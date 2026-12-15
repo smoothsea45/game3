@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as G from '../sim.mjs';
+import * as G from '../shop/sim.mjs';
 
 test('건물은 비용을 내고 빈 칸에만 짓는다', () => {
   const s = G.createState(1);

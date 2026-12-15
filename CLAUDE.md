@@ -1,15 +1,19 @@
 # 의식주
 
-판타지 마을 의·식·주 가게 경영 실시간 3D 웹게임. 빌드 없는 정적 웹 + Three.js(`vendor/three.module.js`, r160).
+판타지 마을 3D 웹게임. 1부 광산 채굴 → 이후 자연 채집(식재료·실) → 의·식·주 만들기. 빌드 없는 정적 웹 + Three.js(`vendor/three.module.js`, r160).
 
 ## 코드 지도
-- `sim.mjs` 순수 규칙: 건물·손님·재료·평판·목표·저장 (`createState`, `tick`, `place`, `upgrade`, `demolish`)
-- `scene.js` 3D 장면(그리기만): 건물·손님 모델, 낮밤, 카메라, 칸 고르기(`pick`)
-- `app.js` UI 진입점: 입력, 상단바·건설 메뉴·정보 패널·소식, 자동 저장
+- `data.mjs` 자료: 광물(`ITEMS`)·광석 덩이(`ORES`)·곡괭이·가방·수치. 채집물도 같은 덩이 틀(`kind`)로 넣을 예정
+- `world.mjs` 지도: 마을(`VILLAGE`), 광산 층 만들기(`genFloor`, 씨앗 고정·모든 빈칸 연결 보장)
+- `sim.mjs` 규칙: 움직임·충돌, 캐기(`swing`), 장소(`enterMine`·`descend`·`goVillage`), 팔기·올리기, 저장
+- `scene.js` 3D 장면(그리기만): 툰 재질, 광부 모델·애니메이션, 덩이, 파편, 벽 가림 제거, 카메라
+- `app.js` 진입점: 입력, HUD, 패널(상점·대장간·집·광산 입구), 떠오르는 글자, 자동 저장
+- `sound.js` 합성 효과음
+- `shop/` 이전 가게 경영 시제품(독립, 테스트 `tests/shop.test.mjs`)
 - `tests/*.test.mjs` 규칙 테스트
 
 ## 규칙
-- 규칙은 `sim.mjs`에만 두고 테스트를 붙인다. `scene.js`·`app.js`는 상태를 읽기만 한다.
+- 규칙은 `sim.mjs`·`world.mjs`에만 두고 테스트를 붙인다. `scene.js`·`app.js`는 상태를 읽고 sim 함수만 부른다.
 - 테스트 `node --test`. 실행 `python3 -m http.server`.
 - 작업은 사용자가 요청할 때마다 한다(별도 진행 문서 없음).
 - 답변은 결론 먼저, 짧게, 한국어.

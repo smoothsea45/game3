@@ -1,55 +1,51 @@
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; font-family: "Pretendard", "Noto Sans KR", system-ui, sans-serif; color: #2b2118; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: "Pretendard", "Noto Sans KR", system-ui, sans-serif; color: #2b2118; user-select: none; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-button { font: inherit; cursor: pointer; border: 1px solid #b89a6a; background: #fff8ea; border-radius: 6px; padding: 4px 8px; color: inherit; }
+button { font: inherit; cursor: pointer; border: 1px solid #b89a6a; background: #fff8ea; border-radius: 8px; padding: 4px 10px; color: inherit; }
 button:hover:not(:disabled) { background: #ffeec8; }
 button:disabled { opacity: .45; cursor: default; }
-button.on { background: #f2c230; border-color: #a8801a; }
+a { color: #8a5a1a; }
 
-.panel, #top, #goal, #side section, #build, #help, #toast {
-  background: rgba(255, 249, 236, .92); border: 1px solid #d8c08e; border-radius: 10px; box-shadow: 0 2px 8px rgba(60, 40, 10, .18);
-}
+.card { background: rgba(255, 249, 236, .94); border: 1px solid #d8c08e; border-radius: 12px; box-shadow: 0 3px 12px rgba(0, 0, 0, .3); }
 
-#top { position: fixed; top: 8px; left: 8px; right: 8px; display: flex; align-items: center; gap: 16px; padding: 6px 12px; flex-wrap: wrap; }
+#hud { position: fixed; top: 8px; left: 8px; right: 8px; display: flex; align-items: center; gap: 18px; padding: 6px 14px; flex-wrap: wrap; }
+#hud { background: rgba(255, 249, 236, .94); border: 1px solid #d8c08e; border-radius: 12px; box-shadow: 0 3px 12px rgba(0, 0, 0, .3); }
 .brand { font-weight: 800; font-size: 20px; }
-.brand small { font-weight: 500; font-size: 12px; color: #8a6a3a; margin-left: 4px; }
-#res { display: flex; gap: 12px; flex-wrap: wrap; }
-#res span { white-space: nowrap; }
-#res .neg { color: #c0302a; font-weight: 700; }
-#clock { margin-left: auto; white-space: nowrap; }
-#speed { display: flex; gap: 4px; }
+.brand small { font-weight: 600; font-size: 13px; color: #8a6a3a; margin-left: 6px; }
+.bar { display: flex; align-items: center; gap: 6px; }
+.track { width: 140px; height: 12px; background: #e0d0b0; border-radius: 6px; overflow: hidden; }
+#stamina { height: 100%; background: linear-gradient(90deg, #f0a030, #f2d040); transition: width .2s; }
+#stamina.low { background: #e05040; }
+#mute { margin-left: auto; padding: 2px 8px; }
 
-#goal { position: fixed; top: 60px; left: 8px; padding: 6px 12px; font-size: 14px; }
-#goal b { color: #a8601a; }
+#tip { position: fixed; top: 62px; left: 8px; padding: 6px 12px; font-size: 14px; background: rgba(255, 249, 236, .9); border-radius: 10px; border: 1px solid #d8c08e; max-width: 420px; }
 
-#side { position: fixed; top: 60px; right: 8px; width: 270px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100% - 170px); }
-#side section { padding: 8px 12px; }
-#side h3 { margin: 0 0 6px; font-size: 14px; }
-#logbox { overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
-#log { margin: 0; padding: 0; list-style: none; font-size: 12px; overflow-y: auto; }
-#log li { margin: 2px 0; }
-#log .d { color: #9a8a6a; }
+#inv { position: fixed; left: 8px; bottom: 34px; display: flex; gap: 6px; flex-wrap: wrap; max-width: 60%; }
+#inv .it { background: rgba(255, 249, 236, .92); border: 1px solid #d8c08e; border-radius: 10px; padding: 3px 10px 3px 6px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.dot { width: 14px; height: 14px; border-radius: 4px; display: inline-block; transform: rotate(45deg); border: 1px solid rgba(0, 0, 0, .25); }
 
-#info h3 { font-size: 16px; }
-#info dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 8px; font-size: 13px; }
-#info dt { color: #8a6a3a; }
-#info dd { margin: 0; }
-#info .row { display: flex; gap: 6px; }
+#prompt { position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); font-size: 17px; font-weight: 700; padding: 8px 18px; background: #fff3c8; border: 2px solid #c89a3a; box-shadow: 0 3px 12px rgba(0, 0, 0, .35); }
+#prompt kbd { background: #2b2118; color: #fff; border-radius: 5px; padding: 0 6px; margin-right: 6px; font-family: inherit; }
 
-#build { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; }
-#build button { display: flex; flex-direction: column; align-items: center; min-width: 78px; padding: 4px 6px; }
-#build .g { font-size: 11px; color: #8a6a3a; }
-#build .n { font-weight: 700; }
-#build .c { font-size: 11px; }
+#panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(420px, 92vw); max-height: 80vh; overflow-y: auto; padding: 14px 18px; background: rgba(255, 249, 236, .97); border: 1px solid #d8c08e; border-radius: 14px; box-shadow: 0 6px 30px rgba(0, 0, 0, .45); }
+#panel h2 { margin: 0 0 4px; font-size: 20px; }
+#panel p { margin: 4px 0 10px; color: #6a5a3a; font-size: 14px; }
+#panel .row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #eadcbc; }
+#panel .row .grow { flex: 1; }
+#panel .row small { color: #8a7a5a; }
+#panel .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+#panel .big { font-size: 16px; padding: 8px 14px; }
 
-#help { position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); font-size: 12px; padding: 2px 10px; white-space: nowrap; }
+#floats { position: fixed; inset: 0; pointer-events: none; }
+.float { position: absolute; transform: translate(-50%, -100%); font-weight: 800; font-size: 18px; color: #fff; text-shadow: 0 2px 0 #000, 0 0 6px #000; white-space: nowrap; }
+
+#toast { position: fixed; bottom: 160px; left: 50%; transform: translateX(-50%); padding: 7px 16px; font-weight: 700; background: rgba(40, 24, 10, .85); color: #fff; border-radius: 10px; }
+
+#help { position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); font-size: 12px; padding: 3px 12px; white-space: nowrap; background: rgba(255, 249, 236, .85); border-radius: 8px; }
 #help button { font-size: 11px; padding: 1px 6px; }
 
-#toast { position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%); padding: 6px 14px; font-weight: 600; }
-
-@media (max-width: 720px) {
-  #side { width: 200px; }
-  #build button { min-width: 60px; }
+@media (max-width: 760px) {
   #help { display: none; }
-  #build { bottom: 6px; }
+  .track { width: 80px; }
+  #inv { bottom: 8px; }
 }

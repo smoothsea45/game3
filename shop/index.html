@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>의식주</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <header id="top">
+    <div class="brand">의식주 <small>구름골 가게 경영</small></div>
+    <div id="res"></div>
+    <div id="clock"></div>
+    <div id="speed">
+      <button data-speed="0" title="멈춤 (Space)">⏸</button>
+      <button data-speed="1" class="on">1×</button>
+      <button data-speed="2">2×</button>
+      <button data-speed="4">4×</button>
+    </div>
+  </header>
+
+  <div id="goal"></div>
+
+  <aside id="side">
+    <section id="info" hidden></section>
+    <section id="logbox">
+      <h3>마을 소식</h3>
+      <ul id="log"></ul>
+    </section>
+  </aside>
+
+  <nav id="build"></nav>
+  <div id="toast" hidden></div>
+
+  <div id="help">좌클릭 건설·선택 · 우클릭 끌기 이동 · 휠 확대 · Q/E 회전 · Esc 취소 · <button id="newgame">새 게임</button></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+// 의식주 — 지도 만들기 (순수). 칸 (cx, cz)는 [cx, cx+1) × [cz, cz+1) 영역, 중심은 +0.5.
+import { ORES } from './data.mjs';
+
+export function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function hash(...nums) {
+  let h = 2166136261;
+  for (const n of nums) { h ^= n >>> 0; h = Math.imul(h, 16777619); h ^= h >>> 13; }
+  return h >>> 0;
+}
+
+export const cellAt = (map, cx, cz) =>
+  cx < 0 || cz < 0 || cx >= map.w || cz >= map.h ? '#' : map.cells[cz * map.w + cx];
+
+export const isWall = (map, cx, cz) => cellAt(map, cx, cz) === '#';
+
+// ---- 마을 ----
+export const VILLAGE = (() => {
+  const w = 24, h = 20;
+  let cells = '';
+  for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) cells += x === 0 || z === 0 || x === w - 1 || z === h - 1 ? '#' : '.';
+  return {
+    map: { w, h, cells, kind: 'village' },
+    stations: [
+      { type: 'mine',  x: 12, z: 2.2, r: 1.2, name: '광산 입구' },
+      { type: 'home',  x: 5.5, z: 8,  r: 1.3, name: '우리 집' },
+      { type: 'shop',  x: 12, z: 8.5, r: 1.3, name: '광물 상점' },
+      { type: 'smith', x: 18.5, z: 8, r: 1.3, name: '대장간' },
+    ],
+    spawn: { x: 12, z: 14 },
+    mineFront: { x: 12, z: 4.2 },
+  };
+})();
+
+// ---- 광산 층 ----
+function smooth(grid, w, h) {
+  const out = grid.slice();
+  for (let z = 1; z < h - 1; z++) for (let x = 1; x < w - 1; x++) {
+    let n = 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if ((dx || dz) && grid[(z + dz) * w + x + dx]) n++;
+    out[z * w + x] = n >= 5 ? 1 : n <= 3 ? 0 : grid[z * w + x];
+  }
+  return out;
+}
+
+function bfs(open, w, h, start) {
+  const dist = new Int32Array(w * h).fill(-1);
+  const q = [start];
+  dist[start] = 0;
+  for (let i = 0; i < q.length; i++) {
+    const c = q[i], x = c % w, z = (c / w) | 0;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, nz = z + dz;
+      if (nx < 0 || nz < 0 || nx >= w || nz >= h) continue;
+      const n = nz * w + nx;
+      if (dist[n] < 0 && open(n)) { dist[n] = dist[c] + 1; q.push(n); }
+    }
+  }
+  return dist;
+}
+
+export function oreTable(floor) {
+  return Object.entries(ORES)
+    .filter(([, o]) => floor >= o.floor)
+    .map(([type, o]) => [type, type === 'stone' ? o.weight * Math.max(0.25, 1 - floor * 0.04) : o.weight]);
+}
+
+function pick(table, r) {
+  const total = table.reduce((s, [, w]) => s + w, 0);
+  let x = r() * total;
+  for (const [t, w] of table) if ((x -= w) < 0) return t;
+  return table[table.length - 1][0];
+}
+
+export function genFloor(seed, floor) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const r = rng(hash(seed, floor, attempt));
+    const w = 24 + Math.min(12, floor), h = 22 + Math.min(10, floor);
+    let g = new Array(w * h);
+    for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
+      g[z * w + x] = x < 1 || z < 1 || x >= w - 1 || z >= h - 1 ? 1 : r() < 0.44 ? 1 : 0;
+    }
+    for (let i = 0; i < 5; i++) g = smooth(g, w, h);
+
+    // 가장 큰 빈 영역만 남긴다
+    let best = null;
+    const seen = new Uint8Array(w * h);
+    for (let c = 0; c < w * h; c++) {
+      if (g[c] || seen[c]) continue;
+      const d = bfs((n) => !g[n], w, h, c);
+      const region = [];
+      for (let i = 0; i < d.length; i++) if (d[i] >= 0) { region.push(i); seen[i] = 1; }
+      if (!best || region.length > best.length) best = region;
+    }
+    if (!best || best.length < w * h * 0.33) continue;
+    const inRegion = new Uint8Array(w * h);
+    for (const c of best) inRegion[c] = 1;
+    for (let c = 0; c < w * h; c++) g[c] = inRegion[c] ? 0 : 1;
+
+    const openAround = (c) => {
+      const x = c % w, z = (c / w) | 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (g[(z + dz) * w + x + dx]) return false;
+      return true;
+    };
+    const roomy = best.filter(openAround);
+    if (roomy.length < 4) continue;
+    const spawnC = roomy[Math.floor(r() * roomy.length)];
+    const dist = bfs((n) => !g[n], w, h, spawnC);
+    let stairsC = roomy[0];
+    for (const c of roomy) if (dist[c] > dist[stairsC]) stairsC = c;
+    if (dist[stairsC] < 8) continue;
+
+    // 광석 덩이: 벽 옆을 더 좋아한다. 놓을 때마다 모든 빈칸이 이어져 있는지 확인
+    const blocked = new Uint8Array(w * h);
+    const near = (c, o, k) => Math.abs((c % w) - (o % w)) <= k && Math.abs(((c / w) | 0) - ((o / w) | 0)) <= k;
+    const cand = best.filter((c) => !near(c, spawnC, 2) && !near(c, stairsC, 1));
+    const wallSide = (c) => g[c - 1] || g[c + 1] || g[c - w] || g[c + w];
+    const want = Math.min(48, Math.round(best.length * 0.09) + floor);
+    const table = oreTable(floor);
+    const nodes = [];
+    const freeCount = best.length;
+    for (let tries = 0; nodes.length < want && tries < want * 4; tries++) {
+      const c = cand[Math.floor(r() * cand.length)];
+      if (blocked[c] || (!wallSide(c) && r() < 0.6)) continue;
+      blocked[c] = 1;
+      const d = bfs((n) => !g[n] && !blocked[n], w, h, spawnC);
+      let reach = 0;
+      for (let i = 0; i < d.length; i++) if (d[i] >= 0) reach++;
+      if (reach !== freeCount - nodes.length - 1) { blocked[c] = 0; continue; }
+      const type = pick(table, r);
+      nodes.push({ type, x: (c % w) + 0.5, z: ((c / w) | 0) + 0.5, hp: ORES[type].hp });
+    }
+
+    let cells = '';
+    for (let c = 0; c < w * h; c++) cells += g[c] ? '#' : '.';
+    const cx = (c) => (c % w) + 0.5, cz = (c) => ((c / w) | 0) + 0.5;
+    return {
+      map: { w, h, cells, kind: 'mine' },
+      spawn: { x: cx(spawnC), z: cz(spawnC) + 0.8 },
+      stations: [
+        { type: 'up', x: cx(spawnC), z: cz(spawnC) - 0.2, r: 0, name: '밧줄 사다리' },
+        { type: 'down', x: cx(stairsC), z: cz(stairsC), r: 0, name: '아래층 구멍' },
+      ],
+      nodes,
+    };
+  }
+  throw new Error('층을 만들지 못함');
+}
