@@ -1,6 +1,6 @@
 // 의식주 — 광산 게임 진입점: 입력(키보드·마우스·터치)·HUD·패널·저장
 import * as S from './sim.mjs';
-import { ITEMS, ORES, PICKS, QUALITY, TOOLS, xpNeed } from './data.mjs';
+import { ITEMS, ORES, PICKS, QUALITY, DIG, FACE, levelBonus, xpNeed } from './data.mjs';
 import { createScene } from './scene.js';
 import { sfx, unlock, setMuted, isMuted } from './sound.js';
 
@@ -80,7 +80,6 @@ addEventListener('keydown', (e) => {
   if (k === ' ') actionDown();
   keys.add(k);
   if (['w', 'a', 's', 'd'].includes(k)) target = walkTo = null;
-  if (state.dig && ['1', '2', '3'].includes(k)) { setTool(['tap', 'chisel', 'pick'][Number(k) - 1]); return; }
   if (k === 'e' || k === 'enter') interact();
   if (k === '+' || k === '=') scene.zoom(0.85);
   if (k === '-') scene.zoom(1.18);
@@ -99,15 +98,15 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   const digging = !!state.dig && e.button === 0 && ptrs.size === 0 && !panel;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, button: e.button, dig: digging });
-  if (digging) { hoverCell = scene.digCell(e.clientX, e.clientY); scene.digHover(hoverCell); }
+  if (digging) { aimFrom(e); press(); }
   if (ptrs.size === 2) {
     const [a, b] = [...ptrs.values()];
     gesture = { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), my: (a.y + b.y) / 2 };
   }
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (state.dig && e.pointerType === 'mouse') { hoverCell = scene.digCell(e.clientX, e.clientY); scene.digHover(hoverCell); }
   const p = ptrs.get(e.pointerId);
+  if (state.dig && (e.pointerType === 'mouse' || (p && p.dig))) aimFrom(e);
   if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.x = e.clientX; p.y = e.clientY;
@@ -130,11 +129,7 @@ function endPointer(e) {
   const p = ptrs.get(e.pointerId);
   ptrs.delete(e.pointerId);
   if (ptrs.size < 2) gesture = null;
-  if (p && p.dig) {
-    if (e.type !== 'pointercancel' && Math.hypot(p.x - p.sx, p.y - p.sy) < 14) { const c = scene.digCell(e.clientX, e.clientY); if (c) digHit(c); }
-    if (e.pointerType !== 'mouse') { hoverCell = null; scene.digHover(null); }
-    return;
-  }
+  if (p && p.dig) { release(); if (e.pointerType !== 'mouse') aimPt = null; return; }
   if (!p || p.dragged || p.button !== 0 || panel || e.type === 'pointercancel') return;
   const hit = scene.pick(e.clientX, e.clientY);
   if (!hit) return;
@@ -207,7 +202,6 @@ function refuse(r) {
   warned = r.type;
   return true;
 }
-let digTool = 'tap';
 let taught = false;
 function startDig(id = null) {
   const r = S.beginDig(state, id);
@@ -217,55 +211,111 @@ function startDig(id = null) {
   if (r.type === 'start') {
     sfx.ok();
     target = walkTo = null;
-    setTool(Object.keys(r.node.face.marks).length ? 'chisel' : 'tap');
+    hold = null;
     digMsg('');
-    if (!taught) { taught = true; toast('망치로 두드려 원석 자리를 찾고, 정으로 조심히 깎아내자. 곡괭이는 빠르지만 원석을 깨뜨린다. 너무 치면 무너진다', 5200); }
+    if (!taught) { taught = true; toast('바위를 누르고 있으면 곡괭이를 치켜들고, 놓으면 내려친다. 오래 들수록 세게 파이지만 팔이 떨린다. 드러난 원석 위는 살살! 원석이 흔들리면 꾹 눌러 쇠지레로 떼어내자', 6500); }
   }
   return r;
 }
-function stopDig() { if (state.dig) S.cancelDig(state); scene.digStop(); }
-function setTool(t) { digTool = t; scene.digTool(t); digKey = ''; }
-// Space: 채굴 중이 아니면 시작, 채굴 중이면 가리킨 칸을 친다
-let hoverCell = null;
+function stopDig() { if (state.dig) S.cancelDig(state); hold = null; scene.digStop(); }
+
+// ---- 채굴 조작: 겨누고 → 누르는 동안 치켜들고 → 놓으면 내려친다 ----
+let aimPt = null;   // 면 좌표(m), 흔들림 전
+let hold = null;    // { kind: 'strike', t0 } | { kind: 'pry' }
+let swayAmp = 0, swayOff = [0, 0];
+function aimFrom(e) {
+  // 손가락에 가리지 않게 터치는 조금 위를 겨눈다
+  const p = scene.digAt(e.clientX, e.clientY - (e.pointerType === 'touch' ? 64 : 0));
+  if (p) aimPt = p;
+}
+const holdSecs = () => (hold && hold.kind === 'strike' ? (performance.now() - hold.t0) / 1000 : 0);
+const powerNow = () => Math.min(1, 0.08 + holdSecs() / 0.85);
+function looseLumpAt(pt) {
+  const v = S.digView(state);
+  if (!v || !pt) return -1;
+  return v.face.lumps.findIndex((l) => !l.got && l.loose && Math.hypot(l.x - pt.x, l.y - pt.y) < l.r * 1.25);
+}
+function press() {
+  if (!state.dig || hold || !aimPt) return;
+  const k = looseLumpAt(aimPt);
+  if (k >= 0) {
+    const r = S.pryHold(state, k, true);
+    if (refuse(r)) return;
+    if (r.type === 'press') { hold = { kind: 'pry' }; sfx.thud(); digMsg('쇠지레를 걸었다 — 초록 칸에서 놓자', '#a0e080'); }
+    return;
+  }
+  hold = { kind: 'strike', t0: performance.now() };
+}
+function release() {
+  const h = hold;
+  hold = null;
+  if (!h || !state.dig) return;
+  if (h.kind === 'pry') { pryResult(S.pryHold(state, null, false)); return; }
+  strike(Math.min(1, 0.08 + ((performance.now() - h.t0) / 1000) / 0.85));
+}
+function strike(power) {
+  if (!aimPt || !state.dig) return;
+  const x = aimPt.x + swayOff[0], y = aimPt.y + swayOff[1];
+  const r = S.digStrike(state, x, y, power);
+  if (r.type === 'cool') { setTimeout(() => { if (state.dig) strike(power); }, state.player.cool * 1000 + 20); return; }
+  if (r.type === 'none' || refuse(r)) return;
+  scene.digHit(r);
+  const tier = ORES[r.node.type].tier;
+  setTimeout(() => {
+    if (power > 0.5) sfx.hit(tier); else sfx.chisel(r.removed > 0.02);
+    if (r.oreHit && !r.damaged.length) sfx.ping();
+  }, 90);
+  if (r.damaged.length) setTimeout(() => { sfx.crack(); digMsg('원석에 금이 갔다! 드러난 원석 위는 살살 치자', '#e06050'); }, 100);
+  else if (r.loosened.length) setTimeout(() => { sfx.tapOre(); digMsg('원석이 드러나 흔들린다 — 꾹 눌러 쇠지레로 떼어내자', '#ffd070'); }, 200);
+  else if (ORES[r.node.type].hard > 1.5 && power < 0.3 && r.removed < 0.01) digMsg('단단한 바위다. 더 세게 쳐야 한다', '#c0c8d8');
+}
+const HOW = { clean: '깔끔하게 떼어냈다', rough: '억지로 비틀어 떼어냈다 — 흠이 났다', snap: '힘이 넘쳐 쩍 갈라졌다!' };
+function pryResult(r) {
+  if (!r || r.type === 'none') return;
+  if (r.type === 'early') { sfx.thud(); digMsg('꿈쩍 않는다. 다시 눌러 힘을 더 주자', '#c0b090'); return; }
+  if (r.type === 'got') gotLump(r);
+}
+function gotLump(r) {
+  scene.digHit(r);
+  digMsg(HOW[r.how] || '', r.how === 'clean' ? '#a0e080' : '#e09060');
+  if (r.how === 'snap') sfx.crack();
+  setTimeout(() => showFind(r), 350);
+  if (r.done) setTimeout(() => toast('이 광맥의 원석을 모두 캤다', 2400), 1400);
+  onLevelUp(r.levelUp);
+}
+// 매 프레임: 팔 떨림과 조준 표시
+function digAimTick(dt, time) {
+  if (!state.dig) { scene.digAim(null); return; }
+  const held = holdSecs();
+  const steady = levelBonus(state.level).steady;
+  const tired = state.stamina < S.maxStamina(state) * 0.1 ? 0.02 : 0;
+  const want = (0.006 + (hold && hold.kind === 'strike' ? 0.006 + 0.04 * Math.min(1, Math.max(0, (held - 1.2) / 1.5)) : 0) + tired) * (1 - steady);
+  swayAmp += (want - swayAmp) * Math.min(1, dt * 4);
+  swayOff = [swayAmp * (Math.sin(time * 1.9) + 0.5 * Math.sin(time * 4.7 + 1)), swayAmp * (Math.cos(time * 1.4) + 0.5 * Math.sin(time * 3.9 + 2))];
+  if (!aimPt) { scene.digAim(null); return; }
+  const x = aimPt.x + swayOff[0], y = aimPt.y + swayOff[1];
+  const power = hold && hold.kind === 'strike' ? powerNow() : 0;
+  // 드러난(얇게 덮인) 원석 위를 세게 겨누면 붉게
+  const f = S.digView(state).face;
+  const i = Math.min(FACE.gw - 1, Math.max(0, Math.floor(x / (FACE.w / FACE.gw)))) + FACE.gw * Math.min(FACE.gh - 1, Math.max(0, Math.floor(y / (FACE.h / FACE.gh))));
+  const [fl, own] = S.floorAt(f, i);
+  const over = power > DIG.safePower && own >= 0 && f.t[i] - fl < 0.05;
+  scene.digAim({ x, y, power, held: !!hold && hold.kind === 'strike', over, shake: swayAmp * 0.5 });
+}
+// Space: 채굴 중이 아니면 시작, 채굴 중이면 누르는 동안 치켜든다
 function actionDown() {
   if (panel) return;
   if (!state.dig) { startDig(target != null && state.nodes.some((n) => n.id === target && S.inReach(state, n)) ? target : null); return; }
-  if (hoverCell) digHit(hoverCell);
+  press();
 }
-function actionUp() {}
+function actionUp() { if (state.dig) release(); }
 let msgTimer = 0;
 function digMsg(text, color = '#e8dcc0') {
   const el = $('digMsg');
   el.textContent = text;
   el.style.color = color;
   clearTimeout(msgTimer);
-  if (text) msgTimer = setTimeout(() => (el.textContent = ''), 2200);
-}
-let lastStab = 0;
-function digHit(cell) {
-  const r = S.digHit(state, digTool, cell.x, cell.y);
-  if (r.type === 'cool' || r.type === 'none') return;
-  if (refuse(r)) return;
-  scene.digHit(r);
-  const tier = ORES[r.node.type].tier;
-  if (r.tool === 'tap') {
-    if (r.mark === 'ore') { sfx.tapOre(); digMsg('맑고 묵직한 소리 — 바로 밑에 원석이 있다', '#ffd070'); }
-    else if (r.mark === 'near') { sfx.tapNear(); digMsg('둔탁하게 울린다 — 근처에 무언가 있다', '#e0b070'); }
-    else { sfx.tapNone(); digMsg('푸석한 소리 — 아무것도 없다', '#a09888'); }
-  } else if (r.type === 'bare') { sfx.tapOre(); digMsg('이미 드러난 원석이다'); }
-  else {
-    if (r.tool === 'pick') setTimeout(() => sfx.hit(tier), 160); else setTimeout(() => sfx.chisel(r.layers > 0), 100);
-    if (r.hard && !r.layers) digMsg('단단한 암괴다. 여러 번 쳐야 한다', '#c0c8d8');
-  }
-  if (r.damaged.length) setTimeout(() => { sfx.crack(); digMsg('원석에 금이 갔다! 곡괭이를 조심하자', '#e06050'); }, 170);
-  const stab = r.node.face.stab / 100;
-  if (!r.collapse && ((stab > 0.6 && lastStab <= 0.6) || (stab > 0.85 && lastStab <= 0.85))) setTimeout(() => { sfx.creak(); digMsg(stab > 0.85 ? '암벽이 크게 삐걱인다! 곧 무너진다' : '암벽이 삐걱인다…', '#e08050'); }, 300);
-  lastStab = stab;
-  for (const f of r.found) setTimeout(() => showFind(f), 450);
-  if (r.collapse) setTimeout(() => { sfx.collapse(); toast(`암벽이 무너졌다! 남은 원석 ${r.lost}개를 잃었다`, 3200); }, 200);
-  if (r.done) setTimeout(() => toast('이 암벽의 원석을 모두 캤다', 2400), 1400);
-  if (r.done || r.collapse) { lastStab = 0; save(); }
-  onLevelUp(r.levelUp);
+  if (text) msgTimer = setTimeout(() => (el.textContent = ''), 2600);
 }
 let revealTimer = 0;
 function showFind(f) {
@@ -286,27 +336,36 @@ function showFind(f) {
 
 // ---- 채굴 화면 띠 ----
 let digKey = '';
-const TOOL_HINT = {
-  tap: '두드리기: 칸을 쳐서 소리로 밑을 살핀다 (기력 0, 균열 조금)',
-  chisel: '정: 한 칸을 한 겹씩 조심히 깎는다. 원석을 다치지 않는다',
-  pick: '곡괭이: 십자 다섯 칸을 세게 깬다. 드러났거나 얇게 덮인 원석은 깨진다',
-};
 function digUI() {
   const v = S.digView(state);
   const el = $('dig');
   const on = !!v && !panel;
-  if (on !== !el.hidden) { el.hidden = !on; document.body.classList.toggle('digging', on); if (!on) hoverCell = null; }
+  if (on !== !el.hidden) { el.hidden = !on; document.body.classList.toggle('digging', on); if (!on) { aimPt = null; hold = null; } }
   if (!on) { digKey = ''; return; }
-  const key = `${v.id}:${v.left}:${digTool}:${touchOn}`;
+  const key = `${v.id}:${v.left}:${touchOn}`;
   if (key !== digKey) {
     digKey = key;
     const it = ITEMS[ORES[v.type].item];
     $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 · 남은 원석 <b>${v.left}</b>/${v.total}`;
-    document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === digTool));
-    $('digHint').textContent = TOOL_HINT[digTool] + (touchOn ? '' : ' · 1·2·3 도구, 클릭 치기, Esc 나가기');
+    $('digHint').textContent = touchOn
+      ? '바위를 누르고 있다가 떼면 내려친다 · 오래 누를수록 세게'
+      : '누르고 있다가 놓으면 내려친다(클릭·Space) · 오래 누를수록 세게 · Esc 나가기';
   }
-  $('stab').style.width = `${v.stab * 100}%`;
-  $('stab').className = v.stab > 0.85 ? 'hi' : v.stab > 0.6 ? 'mid' : '';
+  const g = $('gauge'), z = $('gzone'), fill = $('gfill');
+  if (v.pry) {
+    $('glabel').textContent = '지렛대';
+    z.hidden = false;
+    z.style.left = `${v.pry.zone[0] * 100}%`;
+    z.style.width = `${(v.pry.zone[1] - v.pry.zone[0]) * 100}%`;
+    fill.style.width = `${Math.min(1, v.pry.p) * 100}%`;
+    g.className = v.pry.p > v.pry.zone[1] ? 'over' : v.pry.p >= v.pry.zone[0] ? 'in' : 'pry';
+  } else {
+    $('glabel').textContent = '힘';
+    z.hidden = true;
+    const pw = hold && hold.kind === 'strike' ? powerNow() : 0;
+    fill.style.width = `${pw * 100}%`;
+    g.className = pw > DIG.safePower ? 'hard' : '';
+  }
 }
 
 // ---- 장소 ----
@@ -407,7 +466,6 @@ function renderPanel() {
 const STATION_VERB = { mine: '광산으로', home: '집에 들어가기', shop: '상점 열기', smith: '대장간 열기', board: '의뢰 보기', up: '마을로 올라가기', down: '아래층으로', chest: '보물상자 열기' };
 $('prompt').onclick = () => { unlock(); interact(); };
 $('digStop').onclick = () => { stopDig(); };
-document.querySelectorAll('#tools button').forEach((b) => (b.onclick = () => { unlock(); setTool(b.dataset.tool); }));
 let hudKey = '';
 function hud() {
   const s = state;
@@ -450,7 +508,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   const s = state;
-  S.tick(s, dt);
+  for (const ev of S.tick(s, dt)) if (ev.type === 'got') { hold = null; gotLump(ev); }
   const where = `${s.where}:${s.floor}:${s.visits}`;
   if (where !== lastWhere) { lastWhere = where; floats.splice(0).forEach((f) => f.el.remove()); target = walkTo = null; }
 
@@ -503,6 +561,7 @@ function frame(now) {
     $('loadbar').style.width = `${Math.round(scene.progress * 100)}%`;
     if (scene.ready) { const el = loadEl; el.classList.add('done'); setTimeout(() => el.remove(), 900); loadEl = null; }
   }
+  digAimTick(dt, now / 1000);
   digUI();
   scene.render(s, dt, { dig: S.digView(s), moving, target: aim, targetOk: aimNode ? !S.canMine(s, aimNode) : true, walkTo, pick: s.pick });
 
@@ -522,4 +581,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // 자동 확인용
-window.__game = { get state() { return state; }, S, scene , digHit: (c) => digHit(c), setTool: (t) => setTool(t)};
+window.__game = { get state() { return state; }, S, scene, aim: (x, y) => { aimPt = { x, y }; }, press, release };

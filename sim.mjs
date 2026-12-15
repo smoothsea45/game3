@@ -1,13 +1,13 @@
 // 의식주 — 광산 규칙 (순수: DOM·Three.js 없음)
 import {
-  ITEMS, ORES, PICKS, BAGS, QUALITY, TOOLS, FACE_W, FACE_H, STAB_MAX, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT,
+  ITEMS, ORES, PICKS, BAGS, QUALITY, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT,
   xpNeed, levelBonus,
 } from './data.mjs';
 import { VILLAGE, genFloor, hash, isWall, rng, oreTable } from './world.mjs';
 
 export function createState(seed = 1) {
   const s = {
-    v: 5,
+    v: 6,
     dig: null,
     seed: seed >>> 0,
     roll: 0,
@@ -180,52 +180,58 @@ export function targetNode(s) {
 
 export function canMine(s, n) {
   if (pickOf(s).tier < ORES[n.type].tier) return 'weak';
-  if (s.stamina < TOOLS.chisel.stamina) return 'tired';
+  if (s.stamina < DIG.strikeCost[1]) return 'tired';
   if (bagSpace(s) <= 0) return 'full';
   return null;
 }
 
-// ---- 채굴: 암벽 한 면을 한 겹씩 깎아 묻힌 원석을 파낸다 ----
-// 면 = FACE_W × FACE_H 칸. 칸마다 암층 d겹(겉 풍화층은 1번, 아래 암반은 rockHp번 쳐야 한 겹 벗겨짐)
-// 원석(piece)은 맨 아래에 묻혀 있고, 덮은 칸이 모두 벗겨지면 손에 들어온다.
-// 도구: 두드리기(밑에 원석이 있는지 소리로 앎) · 정(한 칸 1씩, 원석을 안 다침) · 곡괭이(넓고 세지만 드러난 원석을 깨뜨림)
-// 칠 때마다 균열(stab)이 쌓이고 STAB_MAX에 닿으면 무너져 남은 원석을 잃는다.
+// ---- 채굴: 자연 암벽을 곡괭이로 깎아 원석을 드러내고, 지렛대로 떼어낸다 ----
+// 암벽 면은 FACE.w × FACE.h(m), 두께 t를 촘촘한 점(gw×gh)으로 기억한다(화면에 칸으로 보이지 않음).
+// 원석 덩이(lump)는 바닥에 박힌 둥근 혹. 내려친 자리가 힘만큼 움푹 파이고, 단단한 바위일수록 덜 파인다.
+// 원석 가까이서 세게(DIG.safePower 초과) 치면 원석에 금이 간다. 충분히 드러나면 지렛대로 떼어낸다.
 export const digNode = (s) => (s.dig ? s.nodes.find((n) => n.id === s.dig.id) || null : null);
-const depthOf = (o) => (o.tier === 1 ? 2 : 3);
-function layerHp(o, f, i) {
-  const c = f.cells[i];
-  if (c.d <= 0) return 0;
-  const top = c.d === f.D;
-  return (top ? 1 : o.rockHp) * (c.hard && !top ? 2 : 1);
+const gx = (i) => ((i % FACE.gw) + 0.5) * (FACE.w / FACE.gw);
+const gy = (i) => (((i / FACE.gw) | 0) + 0.5) * (FACE.h / FACE.gh);
+// 그 점의 바닥 높이: 원석 위면 원석 윗면(둥근 혹), 아니면 암반
+export function floorAt(f, i) {
+  let fl = 0.02, own = -1;
+  f.lumps.forEach((l, k) => {
+    if (l.got) return;
+    const d = Math.hypot(gx(i) - l.x, gy(i) - l.y);
+    if (d < l.r) { const h = l.top * Math.sqrt(1 - (d / l.r) ** 2); if (h > fl) { fl = h; own = k; } }
+  });
+  return [fl, own];
 }
 function makeFace(s, n) {
-  const o = ORES[n.type], W = FACE_W, H = FACE_H, D = depthOf(o);
-  const f = { w: W, h: H, D, cells: [], owner: new Array(W * H).fill(-1), pieces: [], stab: 0, marks: {} };
-  for (let i = 0; i < W * H; i++) f.cells.push({ d: D, hp: 1, hard: false });
-  for (let k = 3 + Math.floor(rand(s) * 4); k > 0; k--) f.cells[Math.floor(rand(s) * W * H)].hard = true;
-  const range = (a) => a[0] + Math.floor(rand(s) * (a[1] - a[0] + 1));
-  const np = range(o.pieces) + (n.big ? 2 : 0);
-  for (let p = 0, tries = 0; p < np && tries < 200; tries++) {
-    const x = 1 + Math.floor(rand(s) * (W - 2)), y = 1 + Math.floor(rand(s) * (H - 2));
-    const start = y * W + x;
-    if (f.owner[start] >= 0) continue;
-    const size = range(o.size) + (n.big ? 1 : 0);
-    const cells = [start];
-    f.owner[start] = p;
-    for (let g = 0; cells.length < size && g < 40; g++) {
-      const c = cells[Math.floor(rand(s) * cells.length)];
-      const dir = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(rand(s) * 4)];
-      const nx = (c % W) + dir[0], ny = ((c / W) | 0) + dir[1];
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-      const ni = ny * W + nx;
-      if (f.owner[ni] >= 0) continue;
-      f.owner[ni] = p;
-      cells.push(ni);
-    }
-    f.pieces.push({ cells, dmg: 0, got: false });
-    p++;
+  const o = ORES[n.type];
+  const range = (a) => a[0] + rand(s) * (a[1] - a[0]);
+  const lumps = [];
+  const want = Math.round(o.lumps[0] + rand(s) * (o.lumps[1] - o.lumps[0])) + (n.big ? 2 : 0);
+  for (let tries = 0; lumps.length < want && tries < 200; tries++) {
+    const r = range(o.size) + (n.big ? 0.03 : 0);
+    const x = 0.4 + rand(s) * (FACE.w - 0.8), y = 0.4 + rand(s) * (FACE.h - 0.8);
+    if (lumps.some((l) => Math.hypot(l.x - x, l.y - y) < l.r + r + 0.12)) continue;
+    lumps.push({ x, y, r, top: r * 0.9, dmg: 0, got: false, exposed: 0, loose: false });
   }
-  return f;
+  // 바위 두께: 큰 굴곡 몇 개
+  const bumps = Array.from({ length: 5 }, () => ({ x: rand(s) * FACE.w, y: rand(s) * FACE.h, a: (rand(s) - 0.5) * 0.12, r: 0.4 + rand(s) * 0.6 }));
+  const t = [];
+  for (let i = 0; i < FACE.gw * FACE.gh; i++) {
+    let v = FACE.rock;
+    for (const b of bumps) v += b.a * Math.exp(-((gx(i) - b.x) ** 2 + (gy(i) - b.y) ** 2) / (b.r * b.r));
+    t.push(Math.max(0.2, v));
+  }
+  return { t, lumps };
+}
+function exposure(f, k) {
+  const l = f.lumps[k];
+  let all = 0, open = 0;
+  for (let i = 0; i < f.t.length; i++) {
+    if (Math.hypot(gx(i) - l.x, gy(i) - l.y) >= l.r) continue;
+    all++;
+    if (f.t[i] <= floorAt(f, i)[0] + 0.012) open++;
+  }
+  return all ? open / all : 1;
 }
 
 // 덩이 앞에서 채굴을 시작한다 (아직 아무것도 얻지 않음)
@@ -236,88 +242,94 @@ export function beginDig(s, id = null) {
   p.face = Math.atan2(n.x - p.x, n.z - p.z);
   const why = canMine(s, n);
   if (why) return { type: why, node: n };
-  if (!n.face) n.face = makeFace(s, n);
-  s.dig = { id: n.id };
+  if (!n.face || !n.face.lumps) n.face = makeFace(s, n);
+  s.dig = { id: n.id, pry: null };
   return { type: 'start', node: n };
 }
 
 export function cancelDig(s) { s.dig = null; }
 
-const near8 = (f, i) => {
-  const x = i % f.w, y = (i / f.w) | 0, out = [];
-  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-    if (!dx && !dy) continue;
-    const nx = x + dx, ny = y + dy;
-    if (nx >= 0 && ny >= 0 && nx < f.w && ny < f.h) out.push(ny * f.w + nx);
+// 곡괭이로 (x, y) 자리를 power(0~1) 힘으로 내려친다
+export function digStrike(s, x, y, power) {
+  const n = digNode(s);
+  if (!n) return { type: 'none' };
+  if (s.dig.pry) return { type: 'none' };
+  if (s.player.cool > 0) return { type: 'cool' };
+  power = Math.max(0.05, Math.min(1, power));
+  const cost = DIG.strikeCost[0] + (DIG.strikeCost[1] - DIG.strikeCost[0]) * power;
+  if (s.stamina < cost) return { type: 'tired', node: n };
+  if (bagSpace(s) <= 0) return { type: 'full', node: n };
+  s.player.cool = DIG.strikeCool;
+  s.stamina -= cost;
+  s.stats.swings += 1;
+  const f = n.face, o = ORES[n.type];
+  const R = 0.06 + 0.08 * power;
+  const D0 = (0.065 * Math.pow(pickOf(s).power, 0.6) * (0.25 + Math.pow(power, 1.5))) / o.hard;
+  // 내려친 한가운데가 원석 바로 위인데 남은 바위보다 세게 치면 원석에 금이 간다 (옆을 치거나 살살 치면 안전)
+  const ci = Math.min(FACE.gw - 1, Math.max(0, Math.floor(x / (FACE.w / FACE.gw)))) + FACE.gw * Math.min(FACE.gh - 1, Math.max(0, Math.floor(y / (FACE.h / FACE.gh))));
+  const [cf, co] = floorAt(f, ci);
+  const hit0 = [D0 - (f.t[ci] - cf), co];
+  const over = new Map();
+  let removed = 0, oreHit = false;
+  for (let i = 0; i < f.t.length; i++) {
+    const dd = Math.hypot(gx(i) - x, gy(i) - y);
+    if (dd >= R) continue;
+    const d = D0 * (1 - (dd / R) ** 2) ** 2;
+    const [fl, own] = floorAt(f, i);
+    if (f.t[i] - d < fl) {
+      if (own >= 0) { oreHit = true; over.set(own, (over.get(own) || 0) + d - (f.t[i] - fl)); }
+      removed += Math.max(0, f.t[i] - fl);
+      f.t[i] = fl;
+    } else { f.t[i] -= d; removed += d; }
   }
-  return out;
-};
-const near4 = (f, i) => near8(f, i).filter((j) => (j % f.w) === (i % f.w) || ((j / f.w) | 0) === ((i / f.w) | 0));
-
-// 한 칸을 깎는다. rough = 곡괭이(드러난 원석이나 남은 힘이 원석에 닿으면 깨뜨림)
-function chip(f, o, i, dmg, rough, res) {
-  const c = f.cells[i], own = f.owner[i];
-  const ore = own >= 0 && !f.pieces[own].got ? f.pieces[own] : null;
-  if (c.d === 0) {
-    if (rough && ore) { ore.dmg += 1; res.damaged.push(own); }
-    return;
-  }
-  while (dmg > 0 && c.d > 0) {
-    const k = Math.min(dmg, c.hp);
-    c.hp -= k; dmg -= k;
-    if (c.hp <= 0) { c.d -= 1; c.hp = layerHp(o, f, i); res.layers += 1; }
-  }
-  if (rough && dmg > 0 && ore) { ore.dmg += 1; res.damaged.push(own); }
-  res.changed.push(i);
+  const cl = co >= 0 ? f.lumps[co] : null; // 원석 가장자리를 스치면 미끄러진다
+  const hurt = power > DIG.safePower && cl && hit0[0] > 0.02 && Math.hypot(cl.x - x, cl.y - y) < cl.r * 0.7 ? [co] : [];
+  for (const k of hurt) f.lumps[k].dmg += 1;
+  const loosened = [];
+  f.lumps.forEach((l, k) => {
+    if (l.got) return;
+    l.exposed = exposure(f, k);
+    if (!l.loose && l.exposed >= DIG.looseAt) { l.loose = true; loosened.push(k); }
+  });
+  return { type: 'hit', node: n, x, y, power, removed, oreHit, damaged: hurt, loosened };
 }
 
-export function digHit(s, tool, x, y) {
-  const n = digNode(s), T = TOOLS[tool];
-  if (!n || !T) return { type: 'none' };
-  const f = n.face, o = ORES[n.type];
-  if (x < 0 || y < 0 || x >= f.w || y >= f.h) return { type: 'none' };
-  if (s.player.cool > 0) return { type: 'cool' };
-  if (s.stamina < T.stamina) return { type: 'tired', node: n };
-  if (bagSpace(s) <= 0) return { type: 'full', node: n };
-  const i = y * f.w + x;
-  s.player.cool = T.cool;
-  s.stamina -= T.stamina;
-  s.stats.swings += 1;
-  f.stab = Math.min(STAB_MAX, f.stab + T.shock * (1 - levelBonus(s.level).steady));
-  const res = { type: 'hit', tool, x, y, node: n, changed: [], damaged: [], found: [], layers: 0, hard: f.cells[i].hard && f.cells[i].d < f.D };
-  if (tool === 'tap') {
-    const own = f.owner[i];
-    const mark = own >= 0 && !f.pieces[own].got ? 'ore' : near8(f, i).some((j) => f.owner[j] >= 0 && !f.pieces[f.owner[j]].got) ? 'near' : 'none';
-    f.marks[i] = mark;
-    res.mark = mark;
-  } else if (tool === 'chisel') {
-    if (f.cells[i].d === 0) res.type = 'bare';
-    else chip(f, o, i, 1, false, res);
-  } else {
-    const power = pickOf(s).power;
-    chip(f, o, i, power + 1, true, res);
-    for (const j of near4(f, i)) chip(f, o, j, Math.ceil(power / 2), true, res);
+// 지렛대: 드러난 원석(k)을 누르고 있으면 힘이 오르고(tick), 놓을 때 초록 칸이면 깔끔하게 떨어진다
+export function pryHold(s, k, on) {
+  const n = digNode(s);
+  if (!n) return { type: 'none' };
+  const f = n.face, d = s.dig;
+  if (on) {
+    const l = f.lumps[k];
+    if (!l || l.got || !l.loose || d.pry) return { type: 'none' };
+    if (s.stamina < DIG.pryCost) return { type: 'tired', node: n };
+    s.stamina -= DIG.pryCost;
+    const w = Math.max(0.1, 0.18 - (ORES[n.type].tier - 1) * 0.025);
+    const a = 0.5 + rand(s) * (0.86 - w - 0.5);
+    d.pry = { k, p: 0, zone: [a, a + w], rate: 0.45 + rand(s) * 0.2 };
+    return { type: 'press', node: n, k };
   }
-  // 덮개가 모두 벗겨진 원석은 손에 넣는다
-  f.pieces.forEach((pc, k) => {
-    if (pc.got || pc.cells.some((c) => f.cells[c].d > 0)) return;
-    pc.got = true;
-    const q = Math.min(QUALITY.length - 1, pc.dmg);
-    const count = Math.max(1, Math.round(pc.cells.length * QUALITY[q].mult));
-    const got = addItem(s, o.item, count);
-    res.found.push({ piece: k, item: o.item, size: pc.cells.length, quality: q, count: got, lost: count - got, value: got * ITEMS[o.item].value });
-    res.levelUp = (res.levelUp || 0) + gainXp(s, Math.ceil(o.xp * pc.cells.length * (q === 0 ? 1.5 : 1)));
-  });
-  if (f.pieces.every((pc) => pc.got)) {
+  if (!d.pry) return { type: 'none' };
+  const pr = d.pry;
+  d.pry = null;
+  if (pr.p < pr.zone[0]) return { type: 'early', node: n, k: pr.k };
+  if (pr.p > pr.zone[1]) f.lumps[pr.k].dmg += 1;
+  return extract(s, n, pr.k, pr.p > pr.zone[1] ? 'rough' : 'clean');
+}
+function extract(s, n, k, how) {
+  const f = n.face, l = f.lumps[k], o = ORES[n.type];
+  l.got = true;
+  const q = Math.min(QUALITY.length - 1, l.dmg);
+  const size = Math.max(2, Math.round(l.r * 35));
+  const count = Math.max(1, Math.round(size * QUALITY[q].mult));
+  const got = addItem(s, o.item, count);
+  const res = { type: 'got', how, node: n, k, item: o.item, size, quality: q, count: got, lost: count - got, value: got * ITEMS[o.item].value };
+  res.levelUp = gainXp(s, Math.ceil(o.xp * size * (q === 0 ? 1.5 : 1) / 3));
+  if (f.lumps.every((x) => x.got)) {
     res.done = true;
     s.nodes = s.nodes.filter((x) => x !== n);
     s.dig = null;
     s.stats.mined += 1;
-  } else if (f.stab >= STAB_MAX) {
-    res.collapse = true;
-    res.lost = f.pieces.filter((pc) => !pc.got).length;
-    s.nodes = s.nodes.filter((x) => x !== n);
-    s.dig = null;
   }
   return res;
 }
@@ -327,14 +339,26 @@ export function digView(s) {
   const n = digNode(s);
   if (!n) return null;
   const f = n.face;
-  return { id: n.id, type: n.type, face: f, stab: f.stab / STAB_MAX, cool: s.player.cool, left: f.pieces.filter((p) => !p.got).length, total: f.pieces.length };
+  return { id: n.id, type: n.type, face: f, pry: s.dig.pry, cool: s.player.cool, left: f.lumps.filter((l) => !l.got).length, total: f.lumps.length };
 }
 
 // ---- 시간 흐름 ----
 export function tick(s, dt) {
   s.player.cool = Math.max(0, s.player.cool - dt);
+  const ev = [];
   if (s.dig && !digNode(s)) s.dig = null;
-  return [];
+  const pr = s.dig && s.dig.pry;
+  if (pr) {
+    pr.p += dt * pr.rate * (0.45 + pr.p * 1.6);
+    if (pr.p >= 1) {
+      // 힘이 넘쳐 원석이 쩍 갈라진다
+      const n = digNode(s);
+      s.dig.pry = null;
+      n.face.lumps[pr.k].dmg += 2;
+      ev.push({ ...extract(s, n, pr.k, 'snap'), snapped: true });
+    }
+  }
+  return ev;
 }
 
 // ---- 장소에서 하는 일 ----
@@ -462,7 +486,7 @@ export function upgradeBag(s) {
 export const serialize = (s) => JSON.stringify(s);
 export function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || !s.player || ![1, 2, 3, 4, 5].includes(s.v)) throw new Error('지원하지 않는 저장');
+  if (!s || !s.player || ![1, 2, 3, 4, 5, 6].includes(s.v)) throw new Error('지원하지 않는 저장');
   if (s.v === 1) {
     // 1판: 레벨·의뢰가 없다
     Object.assign(s, { level: 1, xp: 0, orders: [] });
@@ -485,6 +509,12 @@ export function deserialize(text) {
     s.nodes = s.nodes.filter((n) => ORES[n.type]);
     for (const n of s.nodes) for (const k of ['hp', 'maxHp', 'flaws', 'perfects', 'snaps', 'open', 'pries']) delete n[k];
     s.v = 5;
+  }
+  if (s.v === 5) {
+    // 6판: 기력이 크고, 암벽은 칸 없이 깎는다
+    for (const n of s.nodes) delete n.face;
+    s.stamina = maxStamina(s);
+    s.v = 6;
   }
   s.dig = null;
   fillOrders(s);

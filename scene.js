@@ -1304,7 +1304,7 @@ export function createScene(canvas) {
       u.wobble = Math.max(0, u.wobble - dt * 4);
       // 판 만큼 광석이 더 드러나 보인다
       const f = n.face;
-      const prog = f ? f.cells.filter((c) => c.d < f.D).length / f.cells.length : 0;
+      const prog = f && f.lumps ? f.lumps.filter((l) => l.got || l.loose).length / f.lumps.length : 0;
       const show = 0.5 + prog * 0.6;
       if (Math.abs(show - u.shown) > 0.003) {
         u.shown = show;
@@ -1494,9 +1494,8 @@ export function createScene(canvas) {
     },
     interact: () => { anim.reach = 0; },
     digHit: (r) => { if (digFace) digFace.onHit(r); },
-    digCell: (x, y) => (digFace && digFace.active ? digFace.cellAt(x, y, canvas.getBoundingClientRect()) : null),
-    digHover: (c) => { if (digFace) digFace.setHover(c); },
-    digTool: (t) => { if (digFace) digFace.setTool(t); },
+    digAt: (x, y) => (digFace && digFace.active ? digFace.faceAt(x, y, canvas.getBoundingClientRect()) : null),
+    digAim: (a) => { if (digFace) digFace.setAim(a); },
     digStop: () => { if (digFace) digFace.stop(); },
     get digging() { return !!(digFace && digFace.active); },
     get yaw() { return view.yaw; },

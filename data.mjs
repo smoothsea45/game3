@@ -13,19 +13,19 @@ export const ITEMS = {
   moonstone: { name: '월광석', value: 950, color: 0xc8b8ff },
 };
 
-// 광석 덩이(암벽 한 면): tier = 필요한 곡괭이 등급, pieces = 묻힌 원석 수, size = 원석 하나가 차지하는 칸(=근)
-// rockHp = 깊은 암층 한 겹을 깨는 데 드는 타격(겉의 풍화층은 1), floor = 나오기 시작하는 층, glow = 어둠에서 빛남
+// 광석 덩이(암벽 한 면): tier = 필요한 곡괭이 등급, lumps = 묻힌 원석 덩이 수, size = 원석 반지름(m)
+// hard = 바위 단단함(클수록 한 번에 덜 깎임), floor = 나오기 시작하는 층, glow = 어둠에서 빛남
 export const ORES = {
-  copper:    { kind: 'ore', item: 'copper',    tier: 1, pieces: [2, 3], size: [2, 4], rockHp: 2, floor: 1,  weight: 6, rock: 0x6a5a50, xp: 3 },
-  iron:      { kind: 'ore', item: 'iron',      tier: 2, pieces: [2, 3], size: [2, 4], rockHp: 2, floor: 3,  weight: 5, rock: 0x5a5a62, xp: 4 },
-  silver:    { kind: 'ore', item: 'silver',    tier: 2, pieces: [2, 2], size: [2, 4], rockHp: 3, floor: 7,  weight: 4, rock: 0x5a6068, xp: 6 },
-  gold:      { kind: 'ore', item: 'gold',      tier: 3, pieces: [1, 2], size: [2, 4], rockHp: 3, floor: 10, weight: 3, rock: 0x625a48, xp: 9 },
-  crystal:   { kind: 'ore', item: 'crystal',   tier: 3, pieces: [1, 2], size: [3, 5], rockHp: 3, floor: 13, weight: 2, rock: 0x4a5068, glow: true, xp: 11 },
-  ruby:      { kind: 'ore', item: 'ruby',      tier: 4, pieces: [1, 2], size: [2, 3], rockHp: 4, floor: 15, weight: 2, rock: 0x58404a, glow: true, xp: 16 },
-  moonstone: { kind: 'ore', item: 'moonstone', tier: 4, pieces: [1, 1], size: [2, 3], rockHp: 4, floor: 18, weight: 1, rock: 0x4a4868, glow: true, xp: 24 },
+  copper:    { kind: 'ore', item: 'copper',    tier: 1, lumps: [2, 3], size: [0.09, 0.13], hard: 1,   floor: 1,  weight: 6, rock: 0x6a5a50, stain: 0x3f9a7a, xp: 8 },
+  iron:      { kind: 'ore', item: 'iron',      tier: 2, lumps: [2, 3], size: [0.09, 0.13], hard: 1.4, floor: 3,  weight: 5, rock: 0x5a5a62, stain: 0xa8502a, xp: 12 },
+  silver:    { kind: 'ore', item: 'silver',    tier: 2, lumps: [2, 2], size: [0.09, 0.13], hard: 1.7, floor: 7,  weight: 4, rock: 0x5a6068, stain: 0x2e323c, xp: 18 },
+  gold:      { kind: 'ore', item: 'gold',      tier: 3, lumps: [1, 2], size: [0.09, 0.13], hard: 2.0, floor: 10, weight: 3, rock: 0x625a48, stain: 0xe0d8c4, xp: 26 },
+  crystal:   { kind: 'ore', item: 'crystal',   tier: 3, lumps: [1, 2], size: [0.11, 0.15], hard: 2.0, floor: 13, weight: 2, rock: 0x4a5068, glow: true, stain: 0xd0e0f0, xp: 32 },
+  ruby:      { kind: 'ore', item: 'ruby',      tier: 4, lumps: [1, 2], size: [0.08, 0.11], hard: 2.6, floor: 15, weight: 2, rock: 0x58404a, glow: true, stain: 0xb84868, xp: 45 },
+  moonstone: { kind: 'ore', item: 'moonstone', tier: 4, lumps: [1, 1], size: [0.08, 0.11], hard: 3.0, floor: 18, weight: 1, rock: 0x4a4868, glow: true, stain: 0xa0c0ec, xp: 70 },
 };
 
-// 원석 상태: 곡괭이로 원석을 건드린 횟수(dmg)만큼 금이 가고 근 수가 준다
+// 원석 상태: 원석 가까이서 세게 내려친 횟수(dmg)만큼 금이 가고 근 수가 준다
 export const QUALITY = [
   { name: '온전한', mult: 1,    color: '#ffd24a' },
   { name: '흠집 난', mult: 0.7, color: '#d8d0c0' },
@@ -33,15 +33,15 @@ export const QUALITY = [
   { name: '부서진',  mult: 0.25, color: '#e06050' },
 ];
 
-// 채굴 도구. stamina = 기력, cool = 다음 동작까지(초), shock = 암벽 균열이 쌓이는 양
-export const TOOLS = {
-  tap:    { name: '망치로 두드리기', stamina: 0, cool: 0.35, shock: 0.8 },
-  chisel: { name: '정과 망치',       stamina: 1, cool: 0.45, shock: 2 },
-  pick:   { name: '곡괭이',          stamina: 3, cool: 0.8,  shock: 6 },
+// 암벽 면(미터). 바위 두께 ROCK, 원석 윗면은 바닥에서 원석 크기만큼 솟아 있다
+export const FACE = { w: 2.8, h: 2.1, gw: 40, gh: 30, rock: 0.34 };
+export const DIG = {
+  strikeCool: 0.3,    // 내려친 뒤 다음 휘두르기까지(초)
+  strikeCost: [1, 4], // 기력: 힘 0일 때 ~ 힘 1일 때
+  pryCost: 2,
+  safePower: 0.5,     // 이보다 세게 원석을 치면 금이 간다
+  looseAt: 0.8,       // 원석이 이만큼 드러나면 떼어낼 수 있다
 };
-export const FACE_W = 8;
-export const FACE_H = 6;
-export const STAB_MAX = 100;   // 균열이 이만큼 쌓이면 무너진다
 
 // 곡괭이: level 1부터. power = 곡괭이 한 번에 깨는 양. cost = 다음 단계로 올릴 때 드는 것
 export const PICKS = [
@@ -59,7 +59,7 @@ export const BAGS = [
   { name: '광부 배낭',   size: 160, cost: { money: 7000 } },
 ];
 
-export const STAMINA_MAX = 100;     // 1레벨 기준 (levelBonus 참고)
+export const STAMINA_MAX = 1000;    // 1레벨 기준 (levelBonus 참고)
 export const SPEED = 4.2;         // 걸음(칸/초)
 export const REACH = 1.5;         // 곡괭이가 닿는 거리
 export const RADIUS = 0.3;        // 광부 몸 반지름
@@ -72,6 +72,6 @@ export const CHEST_CHANCE = 0.3;   // 2층부터 보물상자가 나올 확률
 // 숙련도: level → level+1 에 필요한 경험치
 export const xpNeed = (level) => 10 + level * level * 6;
 export const levelBonus = (level) => ({
-  stamina: 100 + (level - 1) * 5,
-  steady: Math.min(0.3, (level - 1) * 0.03),   // 손끝 감각: 균열이 덜 쌓인다
+  stamina: 1000 + (level - 1) * 50,
+  steady: Math.min(0.5, (level - 1) * 0.05),   // 팔 힘: 오래 들어도 덜 떨린다
 });
