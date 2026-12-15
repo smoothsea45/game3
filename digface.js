@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ITEMS, ORES, FACE } from './data.mjs';
 import { rng, hash } from './world.mjs';
 
-const SX = 96, SY = 72;   // 암벽 면 그물 (화면용, 상태 점과 무관)
+const SX = 128, SY = 96;   // 암벽 면 그물 (화면용, 상태 점과 무관)
 const t0Of = new WeakMap();  // 처음 본 두께 (새로 깎인 자리 색)
 
 // 값 잡음 (정적 바위 결)
@@ -25,7 +25,7 @@ function noise2(seed) {
   return (x, y) => one(x * 9, y * 9) * 0.55 + one(x * 23 + 7, y * 23 + 3) * 0.3 + one(x * 61 + 11, y * 61 + 5) * 0.15 - 0.5;
 }
 
-export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv }) {
+export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv, TP }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x060708);
   scene.fog = new THREE.Fog(0x060708, 6, 16);
@@ -159,23 +159,35 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   const steel = new THREE.MeshStandardMaterial({ color: 0x8a8478, metalness: 0.9, roughness: 0.35, normalMap: T.metal.nor, roughnessMap: T.metal.arm });
   const handleMat = W('planks', 0x9a7050, 2.5);
   const mk = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; return m; };
-  // 곡괭이: 끝(0,0,0)이 바위에 닿는다. 자루는 +y 쪽
-  const pick = new THREE.Group();
+  // 곡괭이: 손(pickRoot 원점)에서 자루가 +y로 뻗고, 머리의 뾰족한 끝이 -z(바위 쪽)를 향한다.
+  // pickArm을 x축으로 돌려 치켜들고(θ 작게) 내려친다(θ = HIT). 내려친 순간 끝이 조준점에 닿도록 손 위치를 정한다.
+  const L = 0.8, HIT = 0.55;
+  const pickRoot = new THREE.Group(), pickArm = new THREE.Group();
+  pickRoot.rotation.set(0, 1.0, 0.15);   // 오른쪽 앞에서 비스듬히 휘두른다 (머리 옆모습이 보이게)
+  pickRoot.add(pickArm);
   {
-    const head = new THREE.Group();
-    head.add(mk(new THREE.BoxGeometry(0.06, 0.07, 0.08), steel));
-    for (const s of [-1, 1]) { const a = mk(new THREE.ConeGeometry(0.03, 0.28, 8), steel, s * 0.15, 0, 0); a.rotation.z = -s * (Math.PI / 2 - 0.2); head.add(a); }
-    head.position.set(0.28, 0.03, 0);
-    pick.add(head, mk(new THREE.CylinderGeometry(0.018, 0.024, 0.9, 10), handleMat, 0.28, 0.48, 0));
+    pickArm.add(mk(new THREE.CylinderGeometry(0.017, 0.022, L + 0.06, 10), handleMat, 0, L / 2, 0));
+    pickArm.add(mk(new THREE.BoxGeometry(0.07, 0.09, 0.09), steel, 0, L - 0.02, 0));
+    const tip = mk(new THREE.ConeGeometry(0.034, 0.34, 8), steel, 0, L - 0.07, -0.2);
+    tip.rotation.x = -Math.PI / 2 - 0.24;
+    const back = mk(new THREE.ConeGeometry(0.034, 0.26, 4), steel, 0, L - 0.06, 0.15);
+    back.rotation.x = Math.PI / 2 + 0.24;
+    back.scale.set(1.5, 1, 0.45);
+    pickArm.add(tip, back);
   }
-  pick.visible = false;
-  scene.add(pick);
+  scene.add(pickRoot);
+  const TIP = new THREE.Vector3(0, L - 0.11, -0.36);
+  pickArm.rotation.x = -HIT;
+  pickRoot.updateMatrixWorld(true);
+  const TIP_OFF = pickArm.localToWorld(TIP.clone());   // 손 → 끝 (내려친 순간)
+  let theta = HIT - 0.5;
+  const hands = new THREE.Vector3(), handsWant = new THREE.Vector3();
+  let handsSnap = true;
   const bar = new THREE.Group();
   bar.add(mk(new THREE.CylinderGeometry(0.012, 0.014, 0.9, 8), steel, 0, 0.45, 0), mk(new THREE.BoxGeometry(0.03, 0.06, 0.012), steel, 0, 0.01, 0));
   bar.visible = false;
   scene.add(bar);
-  let swing = null;   // { t, at, lift0, r, hit }
-  let lift = 0;       // 곡괭이를 치켜든 정도
+  let swing = null;   // { t, at, th0, r, hit }
 
   // ---- 조준 고리 (내려칠 자리와 파일 넓이) ----
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.7, depthWrite: false, depthTest: false, toneMapped: false });
@@ -239,6 +251,27 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     return g;
   }
 
+  // 암벽 재질: 삼면 투영 바위 + 깎인 자리(aCut)는 풍화 색을 벗겨 밝은 회색 속살이 드러난다
+  let rockMatC = null;
+  function rockMat() {
+    if (rockMatC) return rockMatC;
+    const m = TP('rock', 0xffffff, 0.48, { vertexColors: true }, 1.4);
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh) => {
+      prev(sh);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aCut; varying float vCut;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = aCut;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vCut;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float cutL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(cutL) * vec3(1.05, 1.02, 0.98) * 1.2, vCut * 0.75);`);
+    };
+    m.customProgramCacheKey = () => 'tpcut';
+    return (rockMatC = m);
+  }
+
   // ---- 한 면 짓기 ----
   function build(view) {
     face = view.face; nodeId = view.id; oreType = view.type;
@@ -283,19 +316,20 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     // 암벽 면
     const geo = new THREE.PlaneGeometry(Wd + 0.3, Hd + 0.3, SX, SY);
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
-    rockMesh = new THREE.Mesh(geo, W('rock', 0xffffff, 0.48, { vertexColors: true }, 1.4));
+    geo.setAttribute('aCut', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count), 1));
+    rockMesh = new THREE.Mesh(geo, rockMat());
     rockMesh.castShadow = rockMesh.receiveShadow = true;
     root.add(rockMesh);
     reshape();
   }
 
   // 두께에 맞춰 면 모양·색을 다시 만든다
-  const cWeather = new THREE.Color(0xb49c80), cFresh = new THREE.Color(0x8c8a88), cOre = new THREE.Color(), cStain = new THREE.Color();
+  const cWeather = new THREE.Color(0xb49c80), cFresh = new THREE.Color(0xe0dcd6), cOre = new THREE.Color(), cStain = new THREE.Color();
   function reshape() {
     const o = ORES[oreType];
     cOre.set(ITEMS[o.item].color);
     cStain.set(o.stain);
-    const pos = rockMesh.geometry.attributes.position, col = rockMesh.geometry.attributes.color;
+    const pos = rockMesh.geometry.attributes.position, col = rockMesh.geometry.attributes.color, cutA = rockMesh.geometry.attributes.aCut;
     const hw = (Wd + 0.3) / 2, hh = (Hd + 0.3) / 2;
     for (let i = 0; i < pos.count; i++) {
       const ix = i % (SX + 1), iy = (i / (SX + 1)) | 0;
@@ -305,11 +339,13 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       const above = t - fl;
       const n = noiseFn(x, y);
       const big = noiseFn(x * 0.31 + 5, y * 0.31 + 9);
-      const z = edge ? 0.05 : t + (n * 0.035 + big * 0.05) * Math.min(1, above / 0.05);
+      const z = edge ? 0.05 : t + (n * 0.02 + big * 0.03) * Math.min(1, above / 0.05);
       pos.setXYZ(i, -hw + (ix / SX) * hw * 2, hh - (iy / SY) * hh * 2, z);
       // 색: 겉은 풍화된 황갈색, 깎인 자리는 회색, 원석 둘레는 광물 얼룩, 얇을수록 원석 빛이 비친다
-      const cut = Math.min(1, Math.max(0, (bilinear(t0, x, y) - t) / 0.05));
-      tmpC.copy(cWeather).lerp(cFresh, cut);
+      const cut = Math.min(1, Math.max(0, (bilinear(t0, x, y) - t) / 0.02));
+      const deep = Math.max(0, bilinear(t0, x, y) - t);
+      cutA.setX(i, cut);
+      tmpC.copy(cWeather).lerp(cFresh, cut).multiplyScalar(1 - Math.min(0.4, deep * 2));   // 깎인 자리는 밝고, 깊을수록 그늘
       if (rel < 1.6) tmpC.lerp(cStain, Math.min(1, (1 - rel / 1.6) * 1.3) * (0.6 + 0.4 * Math.max(0, noiseFn(x * 2.3, y * 2.3) * 2)));
       if (rel < 1) tmpC.lerp(cOre, Math.max(0, 1 - above / 0.09) * 0.45);
       tmpC.multiplyScalar(0.85 + n * 0.5 + big * 0.35);
@@ -317,6 +353,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     }
     pos.needsUpdate = true;
     col.needsUpdate = true;
+    cutA.needsUpdate = true;
     rockMesh.geometry.computeVertexNormals();
     rockMesh.geometry.computeBoundingSphere();
   }
@@ -377,30 +414,36 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     if (showAim) {
       const z = surfaceZ(aim.x, aim.y) + 0.015;
       ring.position.set(X(aim.x), Y(aim.y), z);
-      ring.scale.setScalar(0.06 + 0.08 * aim.power);
+      ring.scale.setScalar(0.07 + 0.07 * aim.power);
       dotM.position.set(X(aim.x), Y(aim.y), z + 0.001);
       ringMat.color.set(aim.over ? 0xff5040 : aim.held ? 0xffb060 : 0xffe8c0);
       ringMat.opacity = aim.held ? 0.85 : 0.5;
     }
-    // 곡괭이: 누르는 동안 치켜들고, 놓으면 내려친다
+    // 곡괭이: 늘 손에 들고 있다. 누르는 동안 치켜들고, 놓으면 내려친다
+    const tgt = swing ? swing.at : tmpS.set(X(aim ? aim.x : Wd / 2), Y(aim ? aim.y : Hd / 2 + 0.3), aim ? surfaceZ(aim.x, aim.y) : 0.3);
+    const held = aim && aim.held && !pry;
     if (swing) {
       swing.t += dt;
-      const u = swing.t;
-      if (u < 0.09) lift = swing.lift0 * (1 - u / 0.09) ** 2;
+      const u = swing.t, T1 = 0.11;
+      if (u < T1) theta = swing.th0 + (HIT - swing.th0) * (u / T1) ** 2;
       else {
         if (!swing.hit) { swing.hit = true; impact(swing); }
-        lift = Math.min(0.25, (u - 0.09) * 1.2);
+        theta = HIT - 0.22 * Math.sin(Math.min(1, (u - T1) / 0.3) * Math.PI * 0.5);
       }
-      if (u > 0.5) swing = null;
-    } else if (aim && aim.held && !pry) lift += (0.25 + aim.power * 0.75 - lift) * Math.min(1, dt * 10);
-    else lift = Math.max(0, lift - dt * 1.5);
-    pick.visible = !pry && (!!swing || lift > 0.02) && !ending;
-    if (pick.visible) {
-      const at = swing ? swing.at : tmpS.set(X(aim ? aim.x : Wd / 2), Y(aim ? aim.y : Hd / 2), aim ? surfaceZ(aim.x, aim.y) : 0.3);
-      const tr = aim && aim.held && !swing ? aim.shake || 0 : 0;
-      pick.position.copy(at).add(tmpV.set(0.18 * lift + tr * (Math.random() - 0.5), 0.3 * lift + tr * (Math.random() - 0.5), 0.12 + 0.75 * lift));
-      pick.rotation.set(-0.2 - lift * 1.25, -0.35, 0.15);
+      handsWant.copy(swing.at).sub(TIP_OFF);
+      hands.copy(handsWant);
+      if (u > 0.42) swing = null;
+    } else {
+      const want = held ? HIT - 0.75 - aim.power * 1.0 : HIT - 0.5;
+      theta += (want - theta) * Math.min(1, dt * 9);
+      handsWant.copy(tgt).sub(TIP_OFF).add(pry ? tmpV.set(0.3, -0.9, 0.4) : held ? tmpV.set(0, -0.02, 0.05) : tmpV.set(0.08, -0.12, 0.2));
+      if (handsSnap) { hands.copy(handsWant); handsSnap = false; }
+      hands.lerp(handsWant, Math.min(1, dt * 10));
     }
+    const tr = held && !swing ? aim.shake || 0 : 0;
+    pickRoot.position.copy(hands).add(tmpV.set(tr * (Math.random() - 0.5), tr * (Math.random() - 0.5), 0));
+    pickArm.rotation.x = -theta;
+    pickRoot.visible = !ending;
     // 쇠지레
     bar.visible = !!pry && !ending;
     if (pry) {
@@ -445,7 +488,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   function onHit(r) {
     if (!face || !r) return;
     if (r.type === 'hit') {
-      swing = { t: 0, at: new THREE.Vector3(X(r.x), Y(r.y), surfaceZ(r.x, r.y)), lift0: Math.max(lift, 0.3), r, hit: false };
+      swing = { t: 0, at: new THREE.Vector3(X(r.x), Y(r.y), surfaceZ(r.x, r.y)), th0: Math.min(theta, HIT - 0.6), r, hit: false };
       dirtyAt = time + 1;   // 맞는 순간(impact)에 다시 깎는다
     } else if (r.type === 'got') {
       const l = face.lumps[r.k], c = ITEMS[ORES[oreType].item].color;
@@ -488,7 +531,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       camera.updateProjectionMatrix();
       fit();
     },
-    start(view) { active = true; ending = 0; swing = null; lift = 0; aim = null; face = null; build(view); fit(); shake = 0.2; },
+    start(view) { active = true; ending = 0; swing = null; theta = HIT - 0.5; handsSnap = true; aim = null; face = null; build(view); fit(); shake = 0.2; },
     stop() { active = false; ending = 0; aim = null; },
     faceAt,
     setAim(a) { aim = a; },

@@ -1281,7 +1281,7 @@ export function createScene(canvas) {
     if (!ready) { renderer.setClearColor(0x050505); renderer.clear(); return; }
     if (!minerBuilt) {
       keepModelGeometry(); buildMiner();
-      digFace = createDigFace({ renderer, T, W, B, glowSprite, GradeShader, MOBILE, getEnv: () => envMine });
+      digFace = createDigFace({ renderer, T, W, B, glowSprite, GradeShader, MOBILE, getEnv: () => envMine, TP: (set, color, scale, o = {}, ns = 1) => triplanar(new THREE.MeshStandardMaterial({ color, roughness: 1, ...o }), T[set], scale, ns) });
       digFace.resize(canvas.clientWidth, canvas.clientHeight);
     }
     // 채굴 근접 화면

@@ -34,7 +34,7 @@ export const QUALITY = [
 ];
 
 // 암벽 면(미터). 바위 두께 ROCK, 원석 윗면은 바닥에서 원석 크기만큼 솟아 있다
-export const FACE = { w: 2.8, h: 2.1, gw: 40, gh: 30, rock: 0.34 };
+export const FACE = { w: 2.8, h: 2.1, gw: 56, gh: 42, rock: 0.34 };
 export const DIG = {
   strikeCool: 0.3,    // 내려친 뒤 다음 휘두르기까지(초)
   strikeCost: [1, 4], // 기력: 힘 0일 때 ~ 힘 1일 때

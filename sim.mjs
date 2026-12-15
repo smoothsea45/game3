@@ -263,8 +263,8 @@ export function digStrike(s, x, y, power) {
   s.stamina -= cost;
   s.stats.swings += 1;
   const f = n.face, o = ORES[n.type];
-  const R = 0.06 + 0.08 * power;
-  const D0 = (0.065 * Math.pow(pickOf(s).power, 0.6) * (0.25 + Math.pow(power, 1.5))) / o.hard;
+  const R = 0.07 + 0.07 * power;
+  const D0 = (0.085 * Math.pow(pickOf(s).power, 0.6) * (0.35 + power)) / o.hard;
   // 내려친 한가운데가 원석 바로 위인데 남은 바위보다 세게 치면 원석에 금이 간다 (옆을 치거나 살살 치면 안전)
   const ci = Math.min(FACE.gw - 1, Math.max(0, Math.floor(x / (FACE.w / FACE.gw)))) + FACE.gw * Math.min(FACE.gh - 1, Math.max(0, Math.floor(y / (FACE.h / FACE.gh))));
   const [cf, co] = floorAt(f, ci);
