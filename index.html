@@ -2,13 +2,13 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="version" content="202612151411">
+  <meta name="version" content="202612151523">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>의식주</title>
   <meta name="claude:search" content="어두운 판타지 세계에서 광부가 되어 횃불 비친 갱도를 내려가며 곡괭이로 광석을 캐는 3D 웹게임. 캐 온 광물을 팔거나 의뢰에 건네 곡괭이와 가방을 올리고 더 깊은 층을 찾는다. 휴대폰 터치 조작도 된다. 사실적 질감과 극적인 조명의 채굴·성장 게임.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=202612151411">
+  <link rel="stylesheet" href="style.css?v=202612151523">
 </head>
 <body>
   <canvas id="view"></canvas>
@@ -29,6 +29,14 @@
   <div id="tip"></div>
   <div id="inv"></div>
   <button id="prompt" hidden></button>
+  <div id="dig" hidden>
+    <div class="top"><span id="digName"></span><span id="digMarks"></span><button id="digStop" title="그만두기 (Esc)">그만두기</button></div>
+    <div id="digStrike" class="gauge"><div id="seam"></div><div id="seamP"></div><div id="needle"></div></div>
+    <div id="digPry" class="gauge" hidden><div id="zone"></div><div id="force"></div></div>
+    <div class="crackbar"><div id="crack"></div></div>
+    <div id="digHint"></div>
+  </div>
+  <div id="reveal" hidden></div>
   <section id="panel" hidden></section>
   <div id="floats"></div>
 
@@ -41,7 +49,7 @@
 
   <div id="help">WASD 걷기 · 클릭 걷기/캐기 · Space 캐기 · E 들어가기 · 끌기·Q/R·←→ 시점 · 휠·+/- 확대 · <button id="newgame">새로 하기</button> · <a href="shop/">가게 경영 시제품</a></div>
 
-  <script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=202612151411","three/addons/":"./vendor/addons/","./data.mjs":"./data.mjs?v=202612151411","./scene.js":"./scene.js?v=202612151411","./sim.mjs":"./sim.mjs?v=202612151411","./sound.js":"./sound.js?v=202612151411","./world.mjs":"./world.mjs?v=202612151411"}}</script>
-  <script type="module" src="app.js?v=202612151411"></script>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=202612151523","three/addons/":"./vendor/addons/","./data.mjs":"./data.mjs?v=202612151523","./scene.js":"./scene.js?v=202612151523","./sim.mjs":"./sim.mjs?v=202612151523","./sound.js":"./sound.js?v=202612151523","./world.mjs":"./world.mjs?v=202612151523"}}</script>
+  <script type="module" src="app.js?v=202612151523"></script>
 </body>
 </html>

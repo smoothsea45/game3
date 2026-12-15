@@ -350,6 +350,8 @@ export function createScene(canvas) {
     const item = ITEMS[o.item];
     const r = rng(hash(n.id, 77));
     const g = new THREE.Group();
+    const nug = [];
+    let oreMat = null, halo = null;
     // 바위: 벽과 같은 실사 바위 질감을 광석 빛깔로 물들인다
     const tint = new THREE.Color(o.rock).lerp(new THREE.Color(0xffffff), 0.45).multiplyScalar(1.5);
     const rock = mesh(lumpy(0.42, MOBILE ? 2 : 3, n.id, 0.2), W('rock', tint.getHex(), 0.9, {}, 1.4));
@@ -364,6 +366,7 @@ export function createScene(canvas) {
         ? new THREE.MeshStandardMaterial({ color: item.color, emissive: item.color, emissiveIntensity: 1.4, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.92 })
         : new THREE.MeshStandardMaterial({ color: item.color, roughness: 0.3, metalness: metal ? 0.95 : 0.3, emissive: item.color, emissiveIntensity: 0.08, normalMap: T.metal.nor });
       track(mat, 1.5);
+      oreMat = mat;
       const geo2 = o.glow ? new THREE.CylinderGeometry(0, 0.07, 0.42, 6, 1) : new THREE.DodecahedronGeometry(0.075, 1);
       for (let i = 0; i < k; i++) {
         const a = r() * Math.PI * 2, up = 0.06 + r() * 0.3;
@@ -379,10 +382,12 @@ export function createScene(canvas) {
           c.scale.set(1 + r() * 0.8, 0.45 + r() * 0.4, 1 + r() * 0.8);
           c.rotation.set(r() * 3, r() * 3, r() * 3);
         }
+        c.userData.s0 = c.scale.clone();
+        nug.push(c);
         g.add(c);
       }
       if (o.glow || n.big) {
-        const halo = glowSprite(item.color, n.big ? 1.8 : 1.1, 0.2);
+        halo = glowSprite(item.color, n.big ? 1.8 : 1.1, 0.2);
         halo.position.y = 0.35;
         g.add(halo);
       }
@@ -392,12 +397,14 @@ export function createScene(canvas) {
           const c = mesh(new THREE.CylinderGeometry(0, 0.08, 0.5, 6, 1), mat, Math.cos(a) * 0.16, 0.5, Math.sin(a) * 0.16);
           c.scale.set(1.3, 1.8, 1.3);
           c.rotation.set(Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5);
+          c.userData.s0 = c.scale.clone();
+          nug.push(c);
           g.add(c);
         }
       }
     }
     g.position.set(n.x, 0, n.z);
-    g.userData = { nodeId: n.id, wobble: 0, maxHp: n.hp, size: n.big ? 1.5 : 1 };
+    g.userData = { nodeId: n.id, wobble: 0, maxHp: n.hp, size: n.big ? 1.5 : 1, rock, nug, oreMat, halo, glow0: oreMat ? oreMat.emissiveIntensity : 0, open: 0, shown: -1 };
     return g;
   }
 
@@ -540,7 +547,7 @@ export function createScene(canvas) {
   const cur = Object.fromEntries(POSE_KEYS.map((k) => [k, 0]));
   const lerp = (a, b, t) => a + (b - a) * t;
   const ease = (t) => t * t * (3 - 2 * t);
-  function animate(dt, moving) {
+  function animate(dt, moving, dig) {
     anim.moving += ((moving ? 1 : 0) - anim.moving) * Math.min(1, dt * 10);
     const mv = anim.moving;
     anim.run += dt * 10.5 * (0.3 + mv);
@@ -579,6 +586,20 @@ export function createScene(canvas) {
     if (anim.reach < 0.9) {
       const w = Math.sin(Math.PI * anim.reach / 0.9);
       P.armL = lerp(P.armL, -1.35, w); P.foreL = lerp(P.foreL, -0.2, w); P.spine = lerp(P.spine, 0.25, w);
+    }
+    if (dig && dig.stage === 'pry' && anim.swing >= SW) {
+      // 떼어내기: 몸을 숙이고 두 손으로 곡괭이 자루를 지렛대처럼 누른다
+      const f = dig.hold ? 0.6 + dig.p * 0.4 : 0.4;
+      const tr = dig.hold ? Math.sin(time * 60) * 0.04 * dig.p : 0;
+      P.armR = -1.0 * f - 0.2 + tr; P.foreR = -0.7; P.handR = 0.9;
+      P.armL = -1.1 * f - 0.15 - tr; P.foreL = -0.6;
+      P.spine = 0.25 + 0.4 * f; P.head = -0.25;
+      P.legL = -0.45 * f; P.legR = 0.35 * f; P.kneeL = 0.5 * f; P.kneeR = 0.3 * f;
+      bob -= 0.08 * f;
+    } else if (dig && dig.stage === 'strike' && anim.swing >= SW) {
+      // 내려칠 준비: 곡괭이를 어깨에 걸고 결을 노린다
+      P.armR = -1.9; P.foreR = -0.9; P.handR = -0.2; P.armL = -1.5; P.foreL = -0.9; P.spine = 0.1; P.head = 0.1;
+      P.legL = -0.3; P.legR = 0.25; P.kneeL = 0.2; P.kneeR = 0.3;
     }
     const k = anim.swing < SW ? 1 : 1 - Math.exp(-dt * 18);
     for (const key of POSE_KEYS) cur[key] += (P[key] - cur[key]) * k;
@@ -1281,9 +1302,24 @@ export function createScene(canvas) {
       if (!m) { m = makeNode(n); nodeMeshes.set(n.id, m); scene.add(m); }
       const u = m.userData;
       u.wobble = Math.max(0, u.wobble - dt * 4);
-      const k = (0.85 + 0.15 * Math.max(0, n.hp / u.maxHp)) * u.size;
+      // 금이 쌓일수록 광석이 드러나고, 깨지면(open) 바위가 내려앉고 원석이 빛난다
+      const prog = 1 - Math.max(0, n.hp) / (n.maxHp || u.maxHp);
+      u.open += ((n.open ? 1 : 0) - u.open) * Math.min(1, dt * 5);
+      const show = 0.45 + prog * 0.6 + u.open * 0.35;
+      if (Math.abs(show - u.shown) > 0.003) {
+        u.shown = show;
+        for (const c of u.nug) c.scale.copy(c.userData.s0).multiplyScalar(show);
+      }
+      u.rock.scale.y = 0.85 * (1 - u.open * 0.45);
+      u.rock.position.y = 0.02 - u.open * 0.08;
+      const mine = ui.dig && ui.dig.id === n.id;
+      if (u.oreMat) u.oreMat.emissiveIntensity = u.glow0 * (1 + u.open) + u.open * (0.12 + (mine && ui.dig.hold ? ui.dig.p * 0.5 : Math.sin(time * 3) * 0.06));
+      if (u.halo) u.halo.material.opacity = 0.2 + u.open * 0.25;
+      const k = u.size;
       m.scale.set(k + u.wobble * 0.12, k - u.wobble * 0.15, k + u.wobble * 0.12);
-      m.rotation.z = Math.sin(time * 50) * u.wobble * 0.06;
+      const shake = mine && ui.dig.hold ? ui.dig.p * ui.dig.p * 0.08 : 0;
+      m.rotation.z = Math.sin(time * 50) * (u.wobble * 0.06 + shake);
+      m.rotation.x = Math.cos(time * 43) * shake;
     }
     for (const [id, m] of nodeMeshes) if (!live.has(id)) { scene.remove(m); nodeMeshes.delete(id); }
 
@@ -1323,7 +1359,7 @@ export function createScene(canvas) {
     let df = p.face - miner.rotation.y;
     df = Math.atan2(Math.sin(df), Math.cos(df));
     miner.rotation.y += df * Math.min(1, dt * 14);
-    animate(dt, ui.moving);
+    animate(dt, ui.moving, ui.dig);
     pickHead.color.set(PICK_COLORS[(ui.pick || 1) - 1]);
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
     aura.position.set(p.x + tv.x * 1.1, 3.4, p.z + tv.z * 1.1);
@@ -1340,11 +1376,23 @@ export function createScene(canvas) {
     if (ui.walkTo) marker.position.set(ui.walkTo.x, 0.04, ui.walkTo.z);
 
     stepParts(dt, p.x, p.z);
+    stepReveals(dt);
     cutaway(p.x, p.z, dt);
 
     // 카메라
-    view.target.lerp(tv.set(p.x, 0.6, p.z), Math.min(1, dt * 7));
-    view.dist += (view.distT - view.dist) * Math.min(1, dt * 10);
+    // 채굴 중에는 광부와 덩이 사이로 다가가 본다
+    const dn = ui.dig && s.nodes.find((n) => n.id === ui.dig.id);
+    if (dn) {
+      tv.set((p.x + dn.x) / 2, 0.5, (p.z + dn.z) / 2);
+      // 등 뒤가 아니라 비스듬한 옆에서 보도록 시점을 천천히 돌린다
+      const f = Math.atan2(dn.x - p.x, dn.z - p.z) + Math.PI;
+      const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+      const d1 = wrap(f + 1.1 - view.yaw), d2 = wrap(f - 1.1 - view.yaw);
+      view.yaw += (Math.abs(d1) < Math.abs(d2) ? d1 : d2) * Math.min(1, dt * 2.5);
+    } else tv.set(p.x, 0.6, p.z);
+    view.target.lerp(tv, Math.min(1, dt * (dn ? 4 : 7)));
+    const wantDist = dn ? Math.min(view.distT, 6.2) : view.distT;
+    view.dist += (wantDist - view.dist) * Math.min(1, dt * (dn ? 3 : 10));
     const c = Math.cos(view.pitch);
     view.shake = Math.max(0, view.shake - dt * 3);
     const sh = view.shake * 0.08;
@@ -1360,6 +1408,31 @@ export function createScene(canvas) {
     }
     grade.uniforms.time.value = time % 100;
     composer.render(dt);
+  }
+
+  // 캐낸 원석이 떠올라 빛난다 (등급 0~3)
+  const reveals = [];
+  function reveal(x, z, color, grade) {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25 + grade * 0.2, metalness: 0.6, roughness: 0.25 });
+    const gem = new THREE.Mesh(new THREE.DodecahedronGeometry(0.12 + grade * 0.03, 1), mat);
+    gem.scale.set(1.2, 0.85, 1);
+    g.add(gem, glowSprite(color, 0.6 + grade * 0.3, 0.22));
+    g.position.set(x, 0.4, z);
+    scene.add(g);
+    reveals.push({ g, gem, t: 0 });
+    for (let i = 0; i < 1 + grade; i++) setTimeout(() => sparkle(x, 1.2, z, i % 2 ? 0xfff0c0 : color, 18 + grade * 8, 0.9), 200 + i * 160);
+  }
+  function stepReveals(dt) {
+    for (let i = reveals.length - 1; i >= 0; i--) {
+      const r = reveals[i];
+      r.t += dt;
+      r.g.position.y = 0.4 + Math.min(1, r.t * 1.5) * 1.0 + Math.sin(r.t * 3) * 0.05;
+      r.gem.rotation.y += dt * 3;
+      const fade = r.t > 1.6 ? Math.max(0, 1 - (r.t - 1.6) * 2) : 1;
+      r.g.scale.setScalar(fade * Math.min(1, r.t * 4));
+      if (r.t > 2.2) { scene.remove(r.g); r.gem.geometry.dispose(); r.gem.material.dispose(); reveals.splice(i, 1); }
+    }
   }
 
   // 휘두른 결과를 화면에 보인다 (곡괭이가 내려치는 때에 맞춰)
@@ -1427,7 +1500,7 @@ export function createScene(canvas) {
 
   resize();
   return {
-    render, resize, pick, project, onSwing,
+    render, resize, pick, project, onSwing, reveal,
     orbit: (dx, dy) => {
       view.yaw -= dx * 0.008;
       view.pitch = Math.min(1.4, Math.max(0.45, view.pitch + dy * 0.005));

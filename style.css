@@ -87,3 +87,30 @@ body.touch #toast { bottom: 220px; }
 #loading .track { width: 220px; height: 6px; }
 #loadbar { height: 100%; width: 0; background: linear-gradient(90deg, #8a6030, var(--gold2)); transition: width .2s; }
 #loading .s { font-size: 13px; color: #a08860; }
+
+/* 채굴 게이지 */
+#dig { position: fixed; left: 50%; bottom: max(96px, calc(env(safe-area-inset-bottom) + 96px)); transform: translateX(-50%); width: min(520px, 92vw); padding: 10px 14px 12px; background: var(--panel); border: 1px solid var(--edge2); box-shadow: 0 0 0 1px #000, 0 8px 30px rgba(0,0,0,.6); color: #e8dcc0; z-index: 12; }
+#dig .top { display: flex; align-items: center; gap: 10px; font-size: 15px; margin-bottom: 8px; }
+#digName { flex: 1; }
+#digMarks { color: #e06050; font-size: 13px; letter-spacing: 2px; }
+#digStop { font-size: 12px; padding: 3px 8px; }
+#dig .gauge { position: relative; height: 26px; background: linear-gradient(#0c0a08, #1a1510); border: 1px solid var(--edge); overflow: hidden; }
+#seam { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(200,150,60,.15), rgba(230,180,80,.55), rgba(200,150,60,.15)); border-left: 1px solid #c8a060; border-right: 1px solid #c8a060; }
+#seamP { position: absolute; top: 0; bottom: 0; background: rgba(255,230,140,.85); box-shadow: 0 0 10px #ffd870; }
+#needle { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 8px #fff, 0 0 2px #000; }
+#needle.cool { opacity: .45; }
+#zone { position: absolute; top: 0; bottom: 0; background: rgba(110,210,110,.45); border-left: 1px solid #8ae08a; border-right: 1px solid #8ae08a; }
+#force { position: absolute; left: 0; top: 5px; bottom: 5px; width: 0; background: linear-gradient(90deg, #6a4a20, #e8b050); }
+#force.over { background: linear-gradient(90deg, #6a2a20, #e05040); }
+#dig .crackbar { height: 4px; margin-top: 6px; background: #0a0806; }
+#crack { height: 100%; width: 0; background: #a08860; transition: width .15s; }
+#digHint { margin-top: 6px; font-size: 12px; color: #b8a888; }
+#reveal { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); text-align: center; pointer-events: none; z-index: 13; animation: rv 2.6s ease-out forwards; text-shadow: 0 2px 8px #000, 0 0 2px #000; }
+#reveal .g { font-size: 44px; font-weight: 700; letter-spacing: .15em; }
+#reveal.g3 .g { text-shadow: 0 0 24px rgba(255,210,80,.8), 0 2px 8px #000; }
+#reveal .n { font-size: 20px; color: #f0e4c8; margin-top: 4px; }
+#reveal .v { font-size: 18px; color: var(--gold2); margin-top: 2px; }
+@keyframes rv { 0% { opacity: 0; transform: translate(-50%, 12px) scale(.9); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.05); } 20% { transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
+body.touch #dig { bottom: max(160px, calc(env(safe-area-inset-bottom) + 160px)); padding: 8px 12px 10px; }
+body.touch #digHint { font-size: 11px; }
+body.digging #zoom, body.digging #inv { display: none; }
