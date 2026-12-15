@@ -1,6 +1,6 @@
 // 의식주 — 광산 게임 진입점: 입력(키보드·마우스·터치)·HUD·패널·저장
 import * as S from './sim.mjs';
-import { ITEMS, ORES, PICKS, MONSTERS, xpNeed } from './data.mjs';
+import { ITEMS, ORES, PICKS, xpNeed } from './data.mjs';
 import { createScene } from './scene.js';
 import { sfx, unlock, setMuted, isMuted } from './sound.js';
 
@@ -58,12 +58,12 @@ function onLevelUp(ups) {
   if (!ups) return;
   sfx.gem();
   scene.levelUp(state.player.x, state.player.z);
-  setTimeout(() => toast(`숙련도 ${state.level}레벨! 기력·체력·치명타가 올랐다`, 2400), 300);
+  setTimeout(() => toast(`숙련도 ${state.level}레벨! 기력·치명타가 올랐다`, 2400), 300);
 }
 
 // ---- 조작 상태 ----
 const keys = new Set();
-let target = null;   // 캐거나 칠 대상 id (덩이·몬스터)
+let target = null;   // 캐려고 고른 덩이 id
 let walkTo = null;   // 걸어갈 땅 위치
 let stuck = 0;
 let panel = null;
@@ -201,16 +201,15 @@ function doSwing(id = null) {
     return r;
   }
   warned = null;
-  const at = r.node || r.mon;
+  const at = r.node;
   if (r.crit) setTimeout(() => floatText('치명타!', at.x, at.z, '#ffe040', true), 120);
   if (r.type === 'hit') sfx.hit(ORES[r.node.type].tier);
-  if (r.type === 'hitMon') sfx.hit(1);
-  if (r.type === 'break' || r.type === 'kill') {
+  if (r.type === 'break') {
     sfx.break();
-    if (r.type === 'break' && (ORES[r.node.type].glow || r.node.big || ITEMS[r.item].value >= 40)) sfx.gem();
+    if (ORES[r.node.type].glow || r.node.big || ITEMS[r.item].value >= 40) sfx.gem();
     if (r.count) setTimeout(() => floatText(`+${r.count} ${ITEMS[r.item].name}`, at.x, at.z, hex(ITEMS[r.item].color)), 150);
     if (r.lost) setTimeout(() => toast(`가방이 차서 ${r.lost}개를 두고 왔다`), 400);
-    if (r.type === 'break' && r.node.big) setTimeout(() => toast('광맥을 캤다!'), 200);
+    if (r.node.big) setTimeout(() => toast('광맥을 캤다!'), 200);
     onLevelUp(r.levelUp);
   }
   return r;
@@ -226,6 +225,7 @@ function interact() {
   if (st.type === 'chest') {
     const r = S.openChest(state, st);
     if (!r.ok) return;
+    scene.interact();
     sfx.coin(); sfx.gem();
     floatText(`+💰${r.money}`, st.x, st.z, '#ffe040', true);
     toast(`보물상자! 💰${r.money}${Object.keys(r.items).length ? ` · ${itemsText(r.items)}` : ''}`, 2600);
@@ -234,6 +234,7 @@ function interact() {
     return;
   }
   sfx.ok();
+  scene.interact();
   openPanel(st.type);
 }
 
@@ -264,11 +265,11 @@ function renderPanel() {
         ${nb ? `<button id="upBag" ${S.afford(s, nb.cost) ? '' : 'disabled'}>사기</button>` : ''}</div>` +
       `<div class="foot"><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'home') {
-    html = `<h2>우리 집</h2><p>기력 ${Math.floor(s.stamina)} / ${S.maxStamina(s)} · 체력 ${Math.max(0, s.hp)} / ${S.maxHp(s)}. 한숨 자면 둘 다 가득 찬다.</p>
-      <p><small>숙련도 ${s.level}레벨 · 캔 덩이 ${s.stats.mined} · 쓰러뜨린 몬스터 ${s.stats.kills} · 연 상자 ${s.stats.chests} · 의뢰 ${s.stats.orders} · 기절 ${s.stats.faints}</small></p>
+    html = `<h2>우리 집</h2><p>기력 ${Math.floor(s.stamina)} / ${S.maxStamina(s)}. 한숨 자면 가득 찬다.</p>
+      <p><small>숙련도 ${s.level}레벨 · 캔 덩이 ${s.stats.mined} · 연 상자 ${s.stats.chests} · 의뢰 ${s.stats.orders}</small></p>
       <div class="foot"><button class="big" id="sleep">자고 일어나기</button><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'mine') {
-    html = `<h2>광산 입구</h2><p>깊을수록 귀한 광물과 센 몬스터가 나온다. 5층마다 승강기로 바로 갈 수 있다. (최고 ${s.deepest}층)</p>` +
+    html = `<h2>광산 입구</h2><p>깊을수록 귀한 광물이 나온다. 5층마다 승강기로 바로 갈 수 있다. (최고 ${s.deepest}층)</p>` +
       S.checkpoints(s).map((f) => `<div class="row"><span class="grow">${f}층</span><button data-floor="${f}">내려가기</button></div>`).join('') +
       `<div class="foot"><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'board') {
@@ -297,7 +298,7 @@ function renderPanel() {
   on('upPick', () => { const r = S.upgradePick(state); r.ok ? (sfx.ok(), toast(`${S.pickOf(state).name}을(를) 만들었다!`)) : toast(r.reason); renderPanel(); });
   on('upBag', () => { const r = S.upgradeBag(state); r.ok ? (sfx.ok(), toast(`${S.bagOf(state).name}을(를) 샀다!`)) : toast(r.reason); renderPanel(); });
   on('reroll', () => { const r = S.rerollOrders(state); r.ok ? sfx.ok() : toast(r.reason); renderPanel(); });
-  on('sleep', () => { S.rest(state); sfx.ok(); toast('푹 잤다. 기력·체력이 가득 찼다'); save(); closePanel(); });
+  on('sleep', () => { S.rest(state); sfx.ok(); toast('푹 잤다. 기력이 가득 찼다'); save(); closePanel(); });
   p.querySelectorAll('[data-floor]').forEach((b) => (b.onclick = () => {
     S.enterMine(state, Number(b.dataset.floor));
     sfx.descend();
@@ -314,17 +315,15 @@ let hudKey = '';
 function hud() {
   const s = state;
   const near = panel ? null : S.nearStation(s);
-  const key = JSON.stringify([s.money, Math.floor(s.stamina), s.hp, s.level, s.xp, s.inv, s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, touchOn]);
+  const key = JSON.stringify([s.money, Math.floor(s.stamina), s.level, s.xp, s.inv, s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, touchOn]);
   if (key === hudKey) return;
   hudKey = key;
   $('place').textContent = s.where === 'village' ? '구름골 마을' : `광산 ${s.floor}층`;
   $('money').textContent = `💰 ${s.money}`;
-  const sm = S.maxStamina(s), hm = S.maxHp(s);
+  const sm = S.maxStamina(s);
   $('stamina').style.width = `${(s.stamina / sm) * 100}%`;
   $('stamina').classList.toggle('low', s.stamina < 20);
   $('staminaText').textContent = Math.floor(s.stamina);
-  $('hp').style.width = `${(Math.max(0, s.hp) / hm) * 100}%`;
-  $('hpText').textContent = Math.max(0, s.hp);
   $('level').textContent = `Lv ${s.level}`;
   $('xp').style.width = `${(s.xp / xpNeed(s.level)) * 100}%`;
   $('bag').textContent = `🎒 ${S.bagCount(s)}/${S.bagOf(s).size}`;
@@ -336,23 +335,15 @@ function hud() {
   $('tip').textContent = tipText(s);
 }
 function tipText(s) {
-  const how = touchOn ? '광석·몬스터를 누르거나 ⛏ 버튼' : '광석·몬스터를 클릭하거나 Space';
+  const how = touchOn ? '광석을 누르거나 ⛏ 버튼' : '광석을 클릭하거나 Space';
   if (s.where === 'village') {
-    if (s.stamina < 30 || s.hp < S.maxHp(s) / 2) return '기력이나 체력이 모자라다. 집에서 자고 가자.';
+    if (s.stamina < 30) return '기력이 모자라다. 집에서 자고 가자.';
     if (S.bagCount(s)) return '상점에서 팔거나 의뢰 게시판에 건네자. 대장간에서 곡괭이를 올리자.';
     return '북쪽 광산 입구로 가자.';
   }
-  if (s.hp < S.maxHp(s) * 0.3) return '체력이 위험하다! 쓰러지면 가방 절반을 잃는다. 빛기둥으로 올라가자.';
   if (S.bagSpace(s) <= 0) return '가방이 찼다! 빛기둥(밧줄 사다리)으로 올라가자.';
   if (s.stamina < 10) return '기력이 거의 없다. 빛기둥으로 올라가 쉬자.';
   return `${how}. 파란 고리 구멍은 아래층. (최고 ${s.deepest}층)`;
-}
-
-function hurtFlash() {
-  const h = $('hurt');
-  h.classList.remove('on');
-  void h.offsetWidth;
-  h.classList.add('on');
 }
 
 // ---- 반복 ----
@@ -362,18 +353,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   const s = state;
-  const events = S.tick(s, dt);
-  for (const ev of events) {
-    if (ev.type === 'hurt') {
-      sfx.no();
-      hurtFlash();
-      floatText(`-${ev.dmg}`, s.player.x, s.player.z, '#ff6060');
-    } else if (ev.type === 'faint') {
-      const lost = itemsText(ev.lost);
-      toast(`쓰러졌다… 집 앞에서 깨어났다.${lost ? ` 잃은 것: ${lost}` : ''}`, 3500);
-      save();
-    }
-  }
+  S.tick(s, dt);
   const where = `${s.where}:${s.floor}:${s.visits}`;
   if (where !== lastWhere) { lastWhere = where; floats.splice(0).forEach((f) => f.el.remove()); target = walkTo = null; }
 
@@ -396,12 +376,10 @@ function frame(now) {
     const mag = Math.min(1, Math.hypot(dx, dz));
     moving = S.move(s, dx * c + dz * sn, -dx * sn + dz * c, dt * mag);
   } else if (target != null) {
-    const o = s.nodes.find((x) => x.id === target) || s.monsters.find((x) => x.id === target);
+    const o = s.nodes.find((x) => x.id === target);
     if (!o) target = null;
     else {
-      const isMon = s.monsters.includes(o);
-      const reach = isMon ? S.distTo(s, o) <= 1.5 + MONSTERS[o.type].radius : S.inReach(s, o);
-      if (!reach) {
+      if (!S.inReach(s, o)) {
         moving = S.move(s, o.x - s.player.x, o.z - s.player.z, dt);
         stuck = moving ? 0 : stuck + dt;
         if (stuck > 0.4) target = null;
@@ -421,8 +399,8 @@ function frame(now) {
   }
   if ((keys.has(' ') || actHeld) && !panel) doSwing();
 
-  // 고리: 고른 대상, 없으면 손 닿는 몬스터·덩이
-  const aim = target ?? (S.targetMonster(s)?.id ?? S.targetNode(s)?.id ?? null);
+  // 고리: 고른 덩이, 없으면 손 닿는 덩이
+  const aim = target ?? (S.targetNode(s)?.id ?? null);
   const aimNode = aim != null && s.nodes.find((n) => n.id === aim);
   scene.render(s, dt, { moving, target: aim, targetOk: aimNode ? !S.canMine(s, aimNode) : true, walkTo, pick: s.pick });
 

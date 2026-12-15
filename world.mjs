@@ -1,5 +1,5 @@
 // 의식주 — 지도 만들기 (순수). 칸 (cx, cz)는 [cx, cx+1) × [cz, cz+1) 영역, 중심은 +0.5.
-import { ORES, MONSTERS, VEIN_CHANCE, CHEST_CHANCE } from './data.mjs';
+import { ORES, VEIN_CHANCE, CHEST_CHANCE } from './data.mjs';
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -165,20 +165,6 @@ export function genFloor(seed, floor) {
       }
     }
 
-    // 몬스터: 입구에서 떨어진 빈칸
-    const monsters = [];
-    const kinds = Object.entries(MONSTERS).filter(([, m]) => floor >= m.floor);
-    if (kinds.length) {
-      const count = Math.min(9, 2 + Math.floor(floor / 3));
-      const spots = best.filter((c) => !blocked[c] && dist[c] >= 7);
-      for (let i = 0; i < count && spots.length; i++) {
-        const c = spots.splice(Math.floor(r() * spots.length), 1)[0];
-        let k = kinds[Math.floor(r() * kinds.length)][0];
-        if (k === 'golem' && r() < 0.5) k = kinds[0][0];
-        monsters.push({ type: k, x: (c % w) + 0.5, z: ((c / w) | 0) + 0.5 });
-      }
-    }
-
     let cells = '';
     for (let c = 0; c < w * h; c++) cells += g[c] ? '#' : '.';
     const cx = (c) => (c % w) + 0.5, cz = (c) => ((c / w) | 0) + 0.5;
@@ -191,7 +177,6 @@ export function genFloor(seed, floor) {
         ...(chest != null ? [{ type: 'chest', x: cx(chest), z: cz(chest), r: 0.4, name: '보물상자', opened: false }] : []),
       ],
       nodes,
-      monsters,
     };
   }
   throw new Error('층을 만들지 못함');

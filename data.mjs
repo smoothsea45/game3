@@ -10,9 +10,6 @@ export const ITEMS = {
   ruby:      { name: '홍옥',   value: 90,  color: 0xe0304a },
   crystal:   { name: '수정',   value: 70,  color: 0x7fe0ff },
   moonstone: { name: '월광석', value: 160, color: 0xc8b8ff },
-  gel:       { name: '슬라임 젤', value: 8,  color: 0x7fe07f },
-  wing:      { name: '박쥐 날개', value: 14, color: 0x6a5a7a },
-  core:      { name: '돌심장',   value: 60, color: 0xff9040 },
 };
 
 // 광석 덩이: tier = 캐는 데 필요한 곡괭이 등급, hp = 버티는 힘, drop = [최소, 최대]
@@ -53,15 +50,6 @@ export const RADIUS = 0.3;        // 광부 몸 반지름
 export const NODE_RADIUS = 0.42;  // 광석 덩이 반지름
 export const CHECKPOINT = 5;      // 이 층마다 승강기로 바로 갈 수 있다
 
-// 몬스터: floor 층부터, sight 안에 들어오면 쫓아온다
-export const MONSTERS = {
-  slime: { name: '슬라임', hp: 3,  speed: 1.3, dmg: 5,  sight: 5, floor: 2,  drop: 'gel',  xp: 3,  radius: 0.32 },
-  bat:   { name: '박쥐',   hp: 2,  speed: 2.6, dmg: 6,  sight: 7, floor: 6,  drop: 'wing', xp: 4,  radius: 0.28, fly: true },
-  golem: { name: '돌거인', hp: 12, speed: 0.9, dmg: 12, sight: 5, floor: 12, drop: 'core', xp: 12, radius: 0.42 },
-};
-
-export const HP_MAX = 50;
-export const HURT_TIME = 1.0;      // 맞은 뒤 무적 시간
 export const CRIT_BASE = 0.08;     // 치명타 기본 확률
 export const CRIT_MULT = 2.5;
 export const VEIN_CHANCE = 0.35;   // 3층부터 광맥이 나올 확률
@@ -71,6 +59,5 @@ export const CHEST_CHANCE = 0.3;   // 2층부터 보물상자가 나올 확률
 export const xpNeed = (level) => 10 + level * level * 6;
 export const levelBonus = (level) => ({
   stamina: 100 + (level - 1) * 5,
-  hp: HP_MAX + (level - 1) * 5,
   crit: Math.min(0.4, CRIT_BASE + (level - 1) * 0.02),
 });
