@@ -10,6 +10,7 @@ const $ = (id) => document.getElementById(id);
 let state = load() || S.createState((Math.random() * 1e9) >>> 0);
 const scene = createScene($('view'));
 addEventListener('resize', () => scene.resize());
+let loadEl = $('loading');
 
 // ---- 저장 ----
 function load() {
@@ -402,6 +403,10 @@ function frame(now) {
   // 고리: 고른 덩이, 없으면 손 닿는 덩이
   const aim = target ?? (S.targetNode(s)?.id ?? null);
   const aimNode = aim != null && s.nodes.find((n) => n.id === aim);
+  if (loadEl) {
+    $('loadbar').style.width = `${Math.round(scene.progress * 100)}%`;
+    if (scene.ready) { const el = loadEl; el.classList.add('done'); setTimeout(() => el.remove(), 900); loadEl = null; }
+  }
   scene.render(s, dt, { moving, target: aim, targetOk: aimNode ? !S.canMine(s, aimNode) : true, walkTo, pick: s.pick });
 
   for (let i = floats.length - 1; i >= 0; i--) {
