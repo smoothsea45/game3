@@ -1,6 +1,6 @@
 // 의식주 — 3D 장면. 규칙 좌표 (x, z)를 그대로 월드 좌표로 쓴다.
 import * as THREE from './vendor/three.module.js';
-import { ITEMS, ORES } from './data.mjs';
+import { ITEMS, ORES, MONSTERS } from './data.mjs';
 import { rng, hash, isWall } from './world.mjs';
 
 // ---- 재질 ----
@@ -106,8 +106,72 @@ function makeNode(n) {
       g.add(c);
     }
   }
+  if (n.big) {
+    const chipMat = toon(item.color, { emissive: item.color, emissiveIntensity: 1 });
+    for (let i = 0; i < 6; i++) {
+      const c = mesh(G.chip, chipMat);
+      const a = (i / 6) * Math.PI * 2;
+      c.position.set(Math.cos(a) * 0.2, 0.55 + r() * 0.15, Math.sin(a) * 0.2);
+      c.scale.set(1, 2.4, 1);
+      c.rotation.set(Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5);
+      g.add(c);
+    }
+  }
   g.position.set(n.x, 0, n.z);
-  g.userData = { nodeId: n.id, wobble: 0, maxHp: n.hp, glow: !!o.glow, color: item.color };
+  g.userData = { nodeId: n.id, wobble: 0, maxHp: n.hp, glow: !!o.glow, color: item.color, size: n.big ? 1.6 : 1 };
+  return g;
+}
+
+// ---- 몬스터 ----
+function eyes(g, y, z, gap, size, color = 0x111111, glow = false) {
+  const mat = glow ? toon(color, { emissive: color, emissiveIntensity: 2 }) : toon(color);
+  for (const s of [-1, 1]) g.add(mesh(new THREE.SphereGeometry(size, 8, 6), mat, s * gap, y, z));
+}
+function makeMonster(m) {
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  g.add(body);
+  const mats = [];
+  const own = (color, opts = {}) => { const x = new THREE.MeshToonMaterial({ color, gradientMap: grad, ...opts }); mats.push(x); return x; };
+  if (m.type === 'slime') {
+    const b = mesh(new THREE.SphereGeometry(0.32, 16, 12), own(0x6fe06f, { transparent: true, opacity: 0.85 }), 0, 0.22, 0);
+    b.scale.y = 0.75;
+    body.add(b);
+    body.add(mesh(new THREE.SphereGeometry(0.12, 10, 8), own(0x3fa03f), 0, 0.18, 0));
+    eyes(body, 0.3, 0.26, 0.1, 0.045);
+  } else if (m.type === 'bat') {
+    body.position.y = 0.95;
+    body.add(mesh(new THREE.SphereGeometry(0.15, 12, 10), own(0x4a3a5a)));
+    for (const s of [-1, 1]) body.add(mesh(new THREE.ConeGeometry(0.05, 0.12, 4), own(0x4a3a5a), s * 0.08, 0.15, 0));
+    eyes(body, 0.03, 0.13, 0.06, 0.03, 0xff4040, true);
+    const wings = [-1, 1].map((s) => {
+      const w = new THREE.Group();
+      w.position.x = s * 0.12;
+      const sk = mesh(new THREE.BoxGeometry(0.42, 0.02, 0.24), own(0x2a2030), s * 0.21, 0, 0);
+      w.add(sk);
+      body.add(w);
+      return w;
+    });
+    body.userData.wings = wings;
+  } else {
+    const rock = own(0x7a6a5a);
+    body.add(mesh(new THREE.DodecahedronGeometry(0.38, 0), rock, 0, 0.45, 0));
+    body.add(mesh(new THREE.DodecahedronGeometry(0.24, 0), rock, 0, 0.92, 0.02));
+    for (const s of [-1, 1]) body.add(mesh(new THREE.DodecahedronGeometry(0.16, 0), rock, s * 0.42, 0.55, 0));
+    eyes(body, 0.95, 0.2, 0.08, 0.04, 0xff9040, true);
+  }
+  // 체력 막대
+  const bar = new THREE.Group();
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.07), new THREE.MeshBasicMaterial({ color: 0x300000, depthTest: false }));
+  const fg = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.07), new THREE.MeshBasicMaterial({ color: 0xff5050, depthTest: false }));
+  fg.position.z = 0.001;
+  bg.renderOrder = fg.renderOrder = 10;
+  bar.add(bg, fg);
+  bar.position.y = m.type === 'golem' ? 1.4 : m.type === 'bat' ? 1.35 : 0.75;
+  bar.visible = false;
+  g.add(bar);
+  g.position.set(m.x, 0, m.z);
+  g.userData = { monId: m.id, body, mats, bar, fg, maxHp: m.hp, flash: 0, phase: Math.random() * 6, lastX: m.x, lastZ: m.z };
   return g;
 }
 
@@ -121,7 +185,7 @@ export function createScene(canvas) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 120);
-  const view = { yaw: 0, dist: 10.5, pitch: 0.95, target: new THREE.Vector3(), shake: 0 };
+  const view = { yaw: 0, dist: 10.5, distT: 10.5, pitch: 0.95, target: new THREE.Vector3(), shake: 0 };
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
   const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
@@ -153,6 +217,7 @@ export function createScene(canvas) {
   scene.add(marker);
 
   const nodeMeshes = new Map();
+  const monMeshes = new Map();
   let wallMesh = null, wallItems = [];
 
   // 카메라와 광부 사이의 벽은 낮춰서 광부가 보이게 한다
@@ -294,6 +359,32 @@ export function createScene(canvas) {
     const g = new THREE.Group();
     g.position.set(st.x, 0, st.z);
     if (st.type === 'home') { g.add(house(0xd2553f)); }
+    else if (st.type === 'board') {
+      const wood = toon(0x8a5a32);
+      g.add(mesh(new THREE.BoxGeometry(0.1, 1.5, 0.1), wood, -0.55, 0.75, 0), mesh(new THREE.BoxGeometry(0.1, 1.5, 0.1), wood, 0.55, 0.75, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.3, 0.8, 0.08), toon(0xb08050), 0, 1.05, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.45, 0.08, 0.2), toon(0x6a4020), 0, 1.5, 0));
+      for (const [x, y, c] of [[-0.35, 1.1, 0xfff6e0], [0.05, 1.0, 0xffe8c0], [0.38, 1.12, 0xfff6e0]]) {
+        const sheet = mesh(new THREE.BoxGeometry(0.3, 0.4, 0.02), toon(c), x, y, 0.05);
+        sheet.rotation.z = (x * 0.3);
+        g.add(sheet);
+      }
+    } else if (st.type === 'chest') {
+      const wood = toon(0x9a6030), trim = toon(0xf2c230, { emissive: 0xf2c230, emissiveIntensity: 0.3 });
+      g.add(mesh(new THREE.BoxGeometry(0.7, 0.4, 0.45), wood, 0, 0.2, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.72, 0.06, 0.47), trim, 0, 0.38, 0));
+      const lid = new THREE.Group();
+      lid.position.set(0, 0.41, -0.22);
+      lid.add(mesh(new THREE.BoxGeometry(0.7, 0.18, 0.45), wood, 0, 0.09, 0.22));
+      lid.add(mesh(new THREE.BoxGeometry(0.12, 0.2, 0.47), trim, 0, 0.09, 0.22));
+      lid.userData = { lid: true, station: st };
+      g.add(lid);
+      const l = new THREE.PointLight(0xffd060, 2.5, 3, 1.5);
+      l.position.y = 0.8;
+      g.add(l);
+      g.rotation.y = Math.PI;
+      return g;
+    }
     else if (st.type === 'shop') {
       g.add(house(0x3f8fd2));
       g.add(mesh(new THREE.BoxGeometry(1.6, 0.5, 0.5), toon(0xb08050), 0, 0.25, 1.25));
@@ -347,8 +438,8 @@ export function createScene(canvas) {
       g.add(glow);
       return g;
     }
-    const label = sign(st.name, { home: '#c0503a', shop: '#3a80c0', smith: '#505058', mine: '#7a5030' }[st.type]);
-    label.position.y = st.type === 'mine' ? 3.2 : 3;
+    const label = sign(st.name, { home: '#c0503a', shop: '#3a80c0', smith: '#505058', mine: '#7a5030', board: '#5a7a2a' }[st.type]);
+    label.position.y = st.type === 'mine' ? 3.2 : st.type === 'board' ? 2.1 : 3;
     g.add(label);
     return g;
   }
@@ -425,6 +516,8 @@ export function createScene(canvas) {
     world.traverse((o) => { if (o.geometry && !Object.values(G).includes(o.geometry)) o.geometry.dispose(); });
     for (const m of nodeMeshes.values()) scene.remove(m);
     nodeMeshes.clear();
+    for (const m of monMeshes.values()) scene.remove(m);
+    monMeshes.clear();
     P.length = 0;
     wallMesh = null; wallItems = [];
     world = s.where === 'village' ? buildVillage(s) : buildMine(s);
@@ -449,15 +542,59 @@ export function createScene(canvas) {
       if (!m) { m = makeNode(n); nodeMeshes.set(n.id, m); scene.add(m); }
       const u = m.userData;
       u.wobble = Math.max(0, u.wobble - dt * 4);
-      const k = 0.85 + 0.15 * (n.hp / u.maxHp);
+      const k = (0.85 + 0.15 * Math.max(0, n.hp / u.maxHp)) * u.size;
       m.scale.set(k + u.wobble * 0.15, k - u.wobble * 0.2, k + u.wobble * 0.15);
       m.rotation.z = Math.sin(time * 50) * u.wobble * 0.08;
     }
     for (const [id, m] of nodeMeshes) if (!live.has(id)) { scene.remove(m); nodeMeshes.delete(id); }
 
-    // 빛나는 광석 근처에 빛
+    // 몬스터
     const p = s.player;
-    const glows = s.nodes.filter((n) => ORES[n.type].glow).sort((a, b) => (a.x - p.x) ** 2 + (a.z - p.z) ** 2 - ((b.x - p.x) ** 2 + (b.z - p.z) ** 2));
+    const liveM = new Set();
+    for (const m of s.monsters) {
+      liveM.add(m.id);
+      let g = monMeshes.get(m.id);
+      if (!g) { g = makeMonster(m); monMeshes.set(m.id, g); scene.add(g); }
+      const u = g.userData;
+      const mv = Math.hypot(m.x - u.lastX, m.z - u.lastZ);
+      if (mv > 1e-4) g.rotation.y = Math.atan2(m.x - u.lastX, m.z - u.lastZ);
+      else if (m.chase) g.rotation.y = Math.atan2(p.x - m.x, p.z - m.z);
+      u.lastX = m.x; u.lastZ = m.z;
+      g.position.set(m.x, 0, m.z);
+      u.phase += dt * (m.type === 'bat' ? 18 : m.chase ? 9 : 5);
+      if (m.type === 'slime') {
+        const hop = Math.abs(Math.sin(u.phase));
+        u.body.position.y = hop * 0.18;
+        u.body.scale.set(1 + (1 - hop) * 0.15, 0.85 + hop * 0.25, 1 + (1 - hop) * 0.15);
+      } else if (m.type === 'bat') {
+        u.body.position.y = 0.95 + Math.sin(u.phase * 0.3) * 0.12;
+        u.body.userData.wings.forEach((w, i) => (w.rotation.z = (i ? -1 : 1) * Math.sin(u.phase) * 0.9));
+      } else {
+        u.body.position.y = Math.abs(Math.sin(u.phase * 0.5)) * 0.06;
+        u.body.rotation.z = Math.sin(u.phase * 0.5) * 0.08;
+      }
+      u.flash = Math.max(0, u.flash - dt * 4);
+      for (const mt of u.mats) mt.emissive.setRGB(u.flash, u.flash, u.flash);
+      u.bar.visible = m.hp < u.maxHp;
+      u.fg.scale.x = Math.max(0.01, m.hp / u.maxHp);
+      u.fg.position.x = -0.3 * (1 - u.fg.scale.x);
+      u.bar.quaternion.copy(camera.quaternion);
+      u.bar.rotation.setFromQuaternion(camera.quaternion);
+      g.updateMatrixWorld();
+      u.bar.quaternion.premultiply(g.getWorldQuaternion(new THREE.Quaternion()).invert());
+    }
+    for (const [id, g] of monMeshes) if (!liveM.has(id)) {
+      const u = g.userData;
+      burst(g.position.x, 0.5, g.position.z, u.mats[0].color.getHex(), 22, 1);
+      scene.remove(g);
+      monMeshes.delete(id);
+    }
+
+    // 상자 뚜껑
+    world.traverse((o) => { if (o.userData.lid) o.rotation.x += ((o.userData.station.opened ? -1.9 : 0) - o.rotation.x) * Math.min(1, dt * 6); });
+
+    // 빛나는 광석 근처에 빛
+    const glows = s.nodes.filter((n) => ORES[n.type].glow || n.big).sort((a, b) => (a.x - p.x) ** 2 + (a.z - p.z) ** 2 - ((b.x - p.x) ** 2 + (b.z - p.z) ** 2));
     glowLights.forEach((l, i) => {
       const n = glows[i];
       l.intensity = n ? 3 + Math.sin(time * 2 + i) * 0.6 : 0;
@@ -484,9 +621,10 @@ export function createScene(canvas) {
     u.arms[1].rotation.x = t >= 1 ? sw * 0.8 : armX;
     u.headMat.color.set([0x9aa0a8, 0xd9824a, 0xa9b4c2, 0xf2c230, 0x7fe0ff][(ui.pick || 1) - 1]);
     lantern.position.set(p.x, 1.6, p.z);
+    miner.visible = p.hurt > 0 ? Math.floor(time * 16) % 2 === 0 : true;
 
     // 고른 덩이 고리
-    const tn = ui.target && s.nodes.find((n) => n.id === ui.target);
+    const tn = ui.target && (s.nodes.find((n) => n.id === ui.target) || s.monsters.find((m) => m.id === ui.target));
     ring.visible = !!tn;
     if (tn) { ring.position.set(tn.x, 0.04, tn.z); ring.material.color.set(ui.targetOk ? 0xfff0a0 : 0xff6060); ring.scale.setScalar(1 + Math.sin(time * 6) * 0.05); }
     marker.visible = !!ui.walkTo;
@@ -497,6 +635,7 @@ export function createScene(canvas) {
 
     // 카메라
     view.target.lerp(new THREE.Vector3(p.x, 0.6, p.z), Math.min(1, dt * 8));
+    view.dist += (view.distT - view.dist) * Math.min(1, dt * 10);
     const c = Math.cos(view.pitch);
     view.shake = Math.max(0, view.shake - dt * 3);
     const sh = view.shake * 0.12;
@@ -512,7 +651,17 @@ export function createScene(canvas) {
   // 휘두른 결과를 화면에 보인다
   function onSwing(r) {
     miner.userData.swingT = 0;
+    if (r.mon) {
+      const g = monMeshes.get(r.mon.id);
+      setTimeout(() => {
+        if (g) g.userData.flash = 1;
+        burst(r.mon.x, 0.5, r.mon.z, r.crit ? 0xffe040 : 0xffffff, r.crit ? 14 : 6, 0.8);
+        view.shake = r.crit ? 1.2 : 0.6;
+      }, 150);
+      return;
+    }
     if (!r.node) return;
+    if (r.crit) setTimeout(() => { burst(r.node.x, 0.7, r.node.z, 0xffe040, 18, 1.3); view.shake = 1.4; }, 150);
     const m = nodeMeshes.get(r.node.id);
     const color = ITEMS[ORES[r.node.type].item].color;
     const rockColor = ORES[r.node.type].rock;
@@ -537,6 +686,7 @@ export function createScene(canvas) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    camera.fov = w < h ? 62 : 45;   // 세로 화면은 더 넓게 본다
     camera.updateProjectionMatrix();
   }
 
@@ -547,11 +697,11 @@ export function createScene(canvas) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hits = ray.intersectObjects([...nodeMeshes.values()], true);
+    const hits = ray.intersectObjects([...monMeshes.values(), ...nodeMeshes.values()], true);
     for (const h of hits) {
       let o = h.object;
-      while (o && o.userData.nodeId == null) o = o.parent;
-      if (o) return { nodeId: o.userData.nodeId };
+      while (o && o.userData.nodeId == null && o.userData.monId == null) o = o.parent;
+      if (o) return { id: o.userData.nodeId ?? o.userData.monId };
     }
     const pt = new THREE.Vector3();
     if (ray.ray.intersectPlane(ground, pt)) return { ground: { x: pt.x, z: pt.z } };
@@ -569,8 +719,13 @@ export function createScene(canvas) {
   resize();
   return {
     render, resize, pick, project, onSwing,
-    rotate: (a) => { view.yaw += a; },
-    zoom: (f) => { view.dist = Math.min(18, Math.max(6, view.dist * f)); },
+    // dx, dy: 화면에서 끈 픽셀
+    orbit: (dx, dy) => {
+      view.yaw -= dx * 0.008;
+      view.pitch = Math.min(1.4, Math.max(0.35, view.pitch + dy * 0.005));
+    },
+    zoom: (f) => { view.distT = Math.min(22, Math.max(4.5, view.distT * f)); },
+    levelUp: (x, z) => { for (let i = 0; i < 3; i++) setTimeout(() => burst(x, 0.2, z, [0xffe040, 0xffffff, 0x80ffb0][i], 24, 1.4), i * 120); },
     get yaw() { return view.yaw; },
   };
 }

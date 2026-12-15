@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
 import { genFloor, isWall, oreTable } from '../world.mjs';
-import { ORES, PICKS, STAMINA_MAX, SWING_COST, SWING_TIME } from '../data.mjs';
+import { ORES, PICKS, MONSTERS, STAMINA_MAX, SWING_COST, SWING_TIME, xpNeed } from '../data.mjs';
 
 // 광부를 덩이 바로 앞에 세운다
 function standBy(s, n) {
@@ -69,7 +69,8 @@ test('광석을 캐면 기력이 줄고 가방에 들어온다', () => {
   const r = mineUntilBreak(s, n);
   assert.equal(r.type, 'break');
   assert.ok(S.bagCount(s) >= 1);
-  assert.equal(s.stamina, STAMINA_MAX - ORES[n.type].hp * SWING_COST);
+  assert.equal(s.stamina, STAMINA_MAX - s.stats.swings * SWING_COST);
+  assert.ok(s.xp > 0);
   assert.ok(!s.nodes.includes(n));
 });
 
@@ -141,4 +142,100 @@ test('저장·불러오기 뒤에도 같은 결과', () => {
     mineUntilBreak(t, n);
   }
   assert.equal(S.serialize(s), S.serialize(c));
+});
+
+test('2층부터 몬스터가 나오고, 닿으면 체력이 준다', () => {
+  const s = S.createState(3);
+  S.enterFloor(s, 1);
+  assert.equal(s.monsters.length, 0);
+  S.enterFloor(s, 4);
+  assert.ok(s.monsters.length >= 2);
+  const m = s.monsters[0];
+  s.player.x = m.x; s.player.z = m.z + 0.5;
+  const hp = s.hp;
+  const ev = S.tick(s, 0.05);
+  assert.equal(ev[0].type, 'hurt');
+  assert.equal(s.hp, hp - MONSTERS[m.type].dmg);
+  assert.equal(S.tick(s, 0.05).length, 0, '맞은 뒤 잠깐은 무적');
+});
+
+test('몬스터를 쓰러뜨리면 전리품과 경험치를 얻는다', () => {
+  const s = S.createState(3);
+  S.enterFloor(s, 4);
+  const m = s.monsters[0];
+  s.player.x = m.x; s.player.z = m.z + 1;
+  let r;
+  for (let i = 0; i < 20; i++) {
+    m.x = s.player.x; m.z = s.player.z - 1;
+    r = S.swing(s, m.id);
+    s.player.cool = 0;
+    if (r.type === 'kill') break;
+  }
+  assert.equal(r.type, 'kill');
+  assert.equal(s.inv[MONSTERS[m.type].drop], 1);
+  assert.equal(s.stats.kills, 1);
+});
+
+test('체력이 다 떨어지면 가방 절반을 잃고 집 앞에서 깬다', () => {
+  const s = S.createState(3);
+  S.enterFloor(s, 4);
+  s.inv = { copper: 9, iron: 2 };
+  s.hp = 1;
+  const m = s.monsters[0];
+  s.player.x = m.x; s.player.z = m.z + 0.5;
+  const ev = S.tick(s, 0.05);
+  assert.equal(ev[1].type, 'faint');
+  assert.deepEqual(s.inv, { copper: 4, iron: 1 });
+  assert.equal(s.where, 'village');
+  assert.equal(s.hp, S.maxHp(s));
+});
+
+test('경험치가 차면 레벨이 오르고 최대 기력·체력이 는다', () => {
+  const s = S.createState(1);
+  assert.equal(S.gainXp(s, xpNeed(1)), 1);
+  assert.equal(s.level, 2);
+  assert.equal(S.maxStamina(s), STAMINA_MAX + 5);
+  assert.equal(s.hp, S.maxHp(s));
+});
+
+test('광맥과 보물상자가 나온다', () => {
+  let veins = 0, chests = 0;
+  for (let i = 0; i < 20; i++) {
+    const s = S.createState(100 + i);
+    S.enterFloor(s, 6);
+    if (s.nodes.some((n) => n.big)) veins++;
+    const st = s.stations.find((x) => x.type === 'chest');
+    if (st) {
+      chests++;
+      const money = s.money;
+      const r = S.openChest(s, st);
+      assert.ok(r.ok && s.money > money);
+      assert.equal(S.openChest(s, st).ok, false);
+    }
+  }
+  assert.ok(veins > 0 && chests > 0);
+});
+
+test('의뢰를 채우면 보상을 받고 새 의뢰가 생긴다', () => {
+  const s = S.createState(1);
+  assert.equal(s.orders.length, 3);
+  const o = s.orders[0];
+  assert.equal(S.deliver(s, 0).ok, false);
+  s.inv[o.item] = o.n;
+  const r = S.deliver(s, 0);
+  assert.equal(r.ok, true);
+  assert.equal(s.money, o.reward);
+  assert.equal(s.orders.length, 3);
+});
+
+test('1판 저장도 불러온다', () => {
+  const s = S.createState(1);
+  const old = JSON.parse(S.serialize(s));
+  old.v = 1;
+  for (const k of ['level', 'xp', 'hp', 'monsters', 'orders']) delete old[k];
+  const t = S.deserialize(JSON.stringify(old));
+  assert.equal(t.v, 2);
+  assert.equal(t.level, 1);
+  assert.equal(t.orders.length, 3);
+  assert.ok(t.stations.some((x) => x.type === 'board'));
 });

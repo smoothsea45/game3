@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: "Pretendard", "Noto Sans KR", system-ui, sans-serif; color: #2b2118; user-select: none; }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #111; touch-action: none; -webkit-tap-highlight-color: transparent; font-family: "Pretendard", "Noto Sans KR", system-ui, sans-serif; color: #2b2118; user-select: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 button { font: inherit; cursor: pointer; border: 1px solid #b89a6a; background: #fff8ea; border-radius: 8px; padding: 4px 10px; color: inherit; }
 button:hover:not(:disabled) { background: #ffeec8; }
 button:disabled { opacity: .45; cursor: default; }
@@ -13,7 +13,11 @@ a { color: #8a5a1a; }
 .brand { font-weight: 800; font-size: 20px; }
 .brand small { font-weight: 600; font-size: 13px; color: #8a6a3a; margin-left: 6px; }
 .bar { display: flex; align-items: center; gap: 6px; }
-.track { width: 140px; height: 12px; background: #e0d0b0; border-radius: 6px; overflow: hidden; }
+.track { width: 110px; height: 12px; background: #e0d0b0; border-radius: 6px; overflow: hidden; }
+.track.thin { width: 70px; height: 6px; }
+#hp { height: 100%; background: linear-gradient(90deg, #e04050, #ff7a7a); transition: width .2s; }
+#xp { height: 100%; background: #60c070; transition: width .3s; }
+.lv { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 #stamina { height: 100%; background: linear-gradient(90deg, #f0a030, #f2d040); transition: width .2s; }
 #stamina.low { background: #e05040; }
 #mute { margin-left: auto; padding: 2px 8px; }
@@ -44,8 +48,34 @@ a { color: #8a5a1a; }
 #help { position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); font-size: 12px; padding: 3px 12px; white-space: nowrap; background: rgba(255, 249, 236, .85); border-radius: 8px; }
 #help button { font-size: 11px; padding: 1px 6px; }
 
+#hurt { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px 40px rgba(255, 0, 0, .55); opacity: 0; }
+#hurt.on { animation: hurt .5s ease-out; }
+@keyframes hurt { from { opacity: 1; } to { opacity: 0; } }
+.float.big { font-size: 24px; }
+
+/* 터치 조작판 */
+#touch { display: none; }
+body.touch #touch { display: block; }
+body.touch #help { display: none; }
+#stick { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); width: 130px; height: 130px; border-radius: 50%; background: rgba(255, 249, 236, .22); border: 2px solid rgba(255, 249, 236, .6); touch-action: none; }
+#knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: rgba(255, 249, 236, .9); box-shadow: 0 2px 8px rgba(0, 0, 0, .4); pointer-events: none; }
+#act { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(30px, env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%; font-size: 40px; background: rgba(255, 220, 120, .92); border: 3px solid #a8801a; box-shadow: 0 3px 12px rgba(0, 0, 0, .45); touch-action: none; padding: 0; }
+#act.on { transform: scale(.92); background: #f2c230; }
+#zoom { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: 140px; display: flex; flex-direction: column; gap: 8px; }
+#zoom button { width: 46px; height: 46px; border-radius: 50%; font-size: 22px; padding: 0; background: rgba(255, 249, 236, .85); }
+body.touch #prompt { bottom: 140px; right: 90px; left: auto; transform: none; font-size: 18px; padding: 12px 18px; }
+body.touch #inv { bottom: 170px; max-width: 70%; }
+body.touch #toast { bottom: 220px; }
+
 @media (max-width: 760px) {
   #help { display: none; }
-  .track { width: 80px; }
+  #hud { gap: 8px 12px; padding: 5px 10px; font-size: 13px; }
+  .brand { font-size: 15px; }
+  .brand small { font-size: 11px; }
+  .track { width: 60px; height: 9px; }
+  .track.thin { width: 40px; }
+  #pick { display: none; }
+  #tip { top: 96px; font-size: 12px; max-width: 70vw; padding: 4px 10px; }
   #inv { bottom: 8px; }
+  .float { font-size: 15px; }
 }

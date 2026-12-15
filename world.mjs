@@ -1,5 +1,5 @@
 // 의식주 — 지도 만들기 (순수). 칸 (cx, cz)는 [cx, cx+1) × [cz, cz+1) 영역, 중심은 +0.5.
-import { ORES } from './data.mjs';
+import { ORES, MONSTERS, VEIN_CHANCE, CHEST_CHANCE } from './data.mjs';
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -35,6 +35,7 @@ export const VILLAGE = (() => {
       { type: 'home',  x: 5.5, z: 8,  r: 1.3, name: '우리 집' },
       { type: 'shop',  x: 12, z: 8.5, r: 1.3, name: '광물 상점' },
       { type: 'smith', x: 18.5, z: 8, r: 1.3, name: '대장간' },
+      { type: 'board', x: 16.5, z: 13.5, r: 0.5, name: '의뢰 게시판' },
     ],
     spawn: { x: 12, z: 14 },
     mineFront: { x: 12, z: 4.2 },
@@ -140,6 +141,44 @@ export function genFloor(seed, floor) {
       nodes.push({ type, x: (c % w) + 0.5, z: ((c / w) | 0) + 0.5, hp: ORES[type].hp });
     }
 
+    // 광맥: 그 층에서 가장 귀한 광석이 크게
+    if (floor >= 3 && nodes.length && r() < VEIN_CHANCE) {
+      const best = table[table.length - 1][0];
+      const n = nodes[Math.floor(r() * nodes.length)];
+      Object.assign(n, { type: best, big: true, hp: ORES[best].hp * 3 });
+    }
+
+    // 보물상자: 입구에서 먼 곳
+    const keeps = (c) => {
+      blocked[c] = 1;
+      const d = bfs((n) => !g[n] && !blocked[n], w, h, spawnC);
+      let reach = 0;
+      for (let i = 0; i < d.length; i++) if (d[i] >= 0) reach++;
+      blocked[c] = 0;
+      return reach === freeCount - nodes.length - 1;
+    };
+    let chest = null;
+    if (floor >= 2 && r() < CHEST_CHANCE) {
+      const far = cand.filter((c) => !blocked[c] && dist[c] > dist[stairsC] * 0.5).sort((a, b) => dist[b] - dist[a]);
+      for (const c of far.slice(0, 12)) {
+        if (keeps(c)) { chest = c; blocked[c] = 1; break; }
+      }
+    }
+
+    // 몬스터: 입구에서 떨어진 빈칸
+    const monsters = [];
+    const kinds = Object.entries(MONSTERS).filter(([, m]) => floor >= m.floor);
+    if (kinds.length) {
+      const count = Math.min(9, 2 + Math.floor(floor / 3));
+      const spots = best.filter((c) => !blocked[c] && dist[c] >= 7);
+      for (let i = 0; i < count && spots.length; i++) {
+        const c = spots.splice(Math.floor(r() * spots.length), 1)[0];
+        let k = kinds[Math.floor(r() * kinds.length)][0];
+        if (k === 'golem' && r() < 0.5) k = kinds[0][0];
+        monsters.push({ type: k, x: (c % w) + 0.5, z: ((c / w) | 0) + 0.5 });
+      }
+    }
+
     let cells = '';
     for (let c = 0; c < w * h; c++) cells += g[c] ? '#' : '.';
     const cx = (c) => (c % w) + 0.5, cz = (c) => ((c / w) | 0) + 0.5;
@@ -149,8 +188,10 @@ export function genFloor(seed, floor) {
       stations: [
         { type: 'up', x: cx(spawnC), z: cz(spawnC) - 0.2, r: 0, name: '밧줄 사다리' },
         { type: 'down', x: cx(stairsC), z: cz(stairsC), r: 0, name: '아래층 구멍' },
+        ...(chest != null ? [{ type: 'chest', x: cx(chest), z: cz(chest), r: 0.4, name: '보물상자', opened: false }] : []),
       ],
       nodes,
+      monsters,
     };
   }
   throw new Error('층을 만들지 못함');
