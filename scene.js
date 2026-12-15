@@ -11,6 +11,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ITEMS, ORES } from './data.mjs';
+import { createDigFace } from './digface.js';
 import { rng, hash, isWall } from './world.mjs';
 
 const MOBILE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -538,7 +539,18 @@ export function createScene(canvas) {
     const lg = glowSprite(0xffa050, 0.25, 0.4);
     lg.position.y = -0.1;
     lamp.add(lg);
-    miner.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    // 벽 뒤로 가려지면 윤곽만 은은하게 보인다 (벽을 줄이지 않는다)
+    const ghost = new THREE.MeshBasicMaterial({ color: 0x5a4020, blending: THREE.AdditiveBlending, depthFunc: THREE.GreaterDepth, depthWrite: false, toneMapped: false });
+    const bodies = [];
+    miner.traverse((o) => { if (o.isMesh) bodies.push(o); });
+    for (const o of bodies) {
+      o.castShadow = true;
+      o.renderOrder = 2;
+      const g = new THREE.Mesh(o.geometry, ghost);
+      g.renderOrder = 1;
+      g.castShadow = false;
+      o.add(g);
+    }
   }
 
   // 자세 (라디안). 팔·다리는 +X 회전이면 뒤로, -X면 앞으로 간다.
@@ -705,28 +717,6 @@ export function createScene(canvas) {
       } else emberPos[i * 3 + 1] = -99;
     }
     emberGeo.attributes.position.needsUpdate = true;
-  }
-
-  // 카메라와 광부 사이의 벽은 낮춰서 광부가 보이게 한다
-  const cutM = new THREE.Matrix4(), cutS = new THREE.Vector3(), cutP = new THREE.Vector3();
-  function cutaway(px, pz, dt) {
-    if (!wallMesh) return;
-    const cx = Math.sin(view.yaw), cz = Math.cos(view.yaw);
-    const reach = 3 + (1.4 - view.pitch) * 6;
-    let dirty = false;
-    for (let i = 0; i < wallItems.length; i++) {
-      const w = wallItems[i];
-      const dx = w.pos.x - px, dz = w.pos.z - pz;
-      const along = dx * cx + dz * cz, perp = Math.abs(dx * cz - dz * cx);
-      const want = along > -0.6 && along < reach && perp < 1.5 + along * 0.3 ? 0.12 : 1;
-      if (Math.abs(w.cur - want) < 0.01) continue;
-      w.cur += (want - w.cur) * Math.min(1, dt * 10);
-      cutS.copy(w.scale).setY(w.scale.y * w.cur);
-      cutM.compose(cutP.copy(w.pos).setY(w.pos.y * w.cur), w.quat, cutS);
-      wallMesh.setMatrixAt(i, cutM);
-      dirty = true;
-    }
-    if (dirty) wallMesh.instanceMatrix.needsUpdate = true;
   }
 
   // ---- 공통 소품 ----
@@ -1284,12 +1274,22 @@ export function createScene(canvas) {
   function keepModelGeometry() { for (const m of Object.values(MD)) m.traverse((o) => { if (o.isMesh) o.geometry.userData.keep = true; }); }
 
   // ---- 매 프레임 ----
-  let time = 0, sparkClock = 0;
+  let time = 0, sparkClock = 0, digFace = null;
   const tv = new THREE.Vector3();
   function render(s, dt, ui = {}) {
     time += dt;
     if (!ready) { renderer.setClearColor(0x050505); renderer.clear(); return; }
-    if (!minerBuilt) { keepModelGeometry(); buildMiner(); }
+    if (!minerBuilt) {
+      keepModelGeometry(); buildMiner();
+      digFace = createDigFace({ renderer, T, W, B, glowSprite, GradeShader, MOBILE, getEnv: () => envMine });
+      digFace.resize(canvas.clientWidth, canvas.clientHeight);
+    }
+    // 채굴 근접 화면
+    if (ui.dig || digFace.active) {
+      if (ui.dig && !digFace.active) digFace.start(ui.dig);
+      if (ui.dig || digFace.ending > 0) { digFace.render(ui.dig, dt); return; }
+      digFace.stop();
+    }
     const key = `${s.where}:${s.floor}:${s.visits}`;
     if (key !== worldKey) { worldKey = key; rebuild(s); }
     const p = s.player;
@@ -1302,24 +1302,17 @@ export function createScene(canvas) {
       if (!m) { m = makeNode(n); nodeMeshes.set(n.id, m); scene.add(m); }
       const u = m.userData;
       u.wobble = Math.max(0, u.wobble - dt * 4);
-      // 금이 쌓일수록 광석이 드러나고, 깨지면(open) 바위가 내려앉고 원석이 빛난다
-      const prog = 1 - Math.max(0, n.hp) / (n.maxHp || u.maxHp);
-      u.open += ((n.open ? 1 : 0) - u.open) * Math.min(1, dt * 5);
-      const show = 0.45 + prog * 0.6 + u.open * 0.35;
+      // 판 만큼 광석이 더 드러나 보인다
+      const f = n.face;
+      const prog = f ? f.cells.filter((c) => c.d < f.D).length / f.cells.length : 0;
+      const show = 0.5 + prog * 0.6;
       if (Math.abs(show - u.shown) > 0.003) {
         u.shown = show;
         for (const c of u.nug) c.scale.copy(c.userData.s0).multiplyScalar(show);
       }
-      u.rock.scale.y = 0.85 * (1 - u.open * 0.45);
-      u.rock.position.y = 0.02 - u.open * 0.08;
-      const mine = ui.dig && ui.dig.id === n.id;
-      if (u.oreMat) u.oreMat.emissiveIntensity = u.glow0 * (1 + u.open) + u.open * (0.12 + (mine && ui.dig.hold ? ui.dig.p * 0.5 : Math.sin(time * 3) * 0.06));
-      if (u.halo) u.halo.material.opacity = 0.2 + u.open * 0.25;
       const k = u.size;
       m.scale.set(k + u.wobble * 0.12, k - u.wobble * 0.15, k + u.wobble * 0.12);
-      const shake = mine && ui.dig.hold ? ui.dig.p * ui.dig.p * 0.08 : 0;
-      m.rotation.z = Math.sin(time * 50) * (u.wobble * 0.06 + shake);
-      m.rotation.x = Math.cos(time * 43) * shake;
+      m.rotation.z = Math.sin(time * 50) * u.wobble * 0.06;
     }
     for (const [id, m] of nodeMeshes) if (!live.has(id)) { scene.remove(m); nodeMeshes.delete(id); }
 
@@ -1359,7 +1352,7 @@ export function createScene(canvas) {
     let df = p.face - miner.rotation.y;
     df = Math.atan2(Math.sin(df), Math.cos(df));
     miner.rotation.y += df * Math.min(1, dt * 14);
-    animate(dt, ui.moving, ui.dig);
+    animate(dt, ui.moving, null);
     pickHead.color.set(PICK_COLORS[(ui.pick || 1) - 1]);
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
     aura.position.set(p.x + tv.x * 1.1, 3.4, p.z + tv.z * 1.1);
@@ -1377,22 +1370,10 @@ export function createScene(canvas) {
 
     stepParts(dt, p.x, p.z);
     stepReveals(dt);
-    cutaway(p.x, p.z, dt);
 
     // 카메라
-    // 채굴 중에는 광부와 덩이 사이로 다가가 본다
-    const dn = ui.dig && s.nodes.find((n) => n.id === ui.dig.id);
-    if (dn) {
-      tv.set((p.x + dn.x) / 2, 0.5, (p.z + dn.z) / 2);
-      // 등 뒤가 아니라 비스듬한 옆에서 보도록 시점을 천천히 돌린다
-      const f = Math.atan2(dn.x - p.x, dn.z - p.z) + Math.PI;
-      const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-      const d1 = wrap(f + 1.1 - view.yaw), d2 = wrap(f - 1.1 - view.yaw);
-      view.yaw += (Math.abs(d1) < Math.abs(d2) ? d1 : d2) * Math.min(1, dt * 2.5);
-    } else tv.set(p.x, 0.6, p.z);
-    view.target.lerp(tv, Math.min(1, dt * (dn ? 4 : 7)));
-    const wantDist = dn ? Math.min(view.distT, 6.2) : view.distT;
-    view.dist += (wantDist - view.dist) * Math.min(1, dt * (dn ? 3 : 10));
+    view.target.lerp(tv.set(p.x, 0.6, p.z), Math.min(1, dt * 7));
+    view.dist += (view.distT - view.dist) * Math.min(1, dt * 10);
     const c = Math.cos(view.pitch);
     view.shake = Math.max(0, view.shake - dt * 3);
     const sh = view.shake * 0.08;
@@ -1467,6 +1448,7 @@ export function createScene(canvas) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
+    if (digFace) digFace.resize(w, h);
     camera.aspect = w / h;
     camera.fov = w < h ? 55 : 38;   // 세로 화면은 더 넓게 본다
     camera.updateProjectionMatrix();
@@ -1511,6 +1493,12 @@ export function createScene(canvas) {
       for (let i = 0; i < 3; i++) setTimeout(() => sparkle(x, 0.3, z, [0xffd040, 0xfff0c0, 0xd8a040][i], 30, 1.3), i * 120);
     },
     interact: () => { anim.reach = 0; },
+    digHit: (r) => { if (digFace) digFace.onHit(r); },
+    digCell: (x, y) => (digFace && digFace.active ? digFace.cellAt(x, y, canvas.getBoundingClientRect()) : null),
+    digHover: (c) => { if (digFace) digFace.setHover(c); },
+    digTool: (t) => { if (digFace) digFace.setTool(t); },
+    digStop: () => { if (digFace) digFace.stop(); },
+    get digging() { return !!(digFace && digFace.active); },
     get yaw() { return view.yaw; },
     get ready() { return ready; },
     get progress() { return progress; },

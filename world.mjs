@@ -72,7 +72,7 @@ function bfs(open, w, h, start) {
 export function oreTable(floor) {
   return Object.entries(ORES)
     .filter(([, o]) => floor >= o.floor)
-    .map(([type, o]) => [type, type === 'stone' ? o.weight * Math.max(0.25, 1 - floor * 0.04) : o.weight]);
+    .map(([type, o]) => [type, o.weight]);
 }
 
 function pick(table, r) {
@@ -125,7 +125,7 @@ export function genFloor(seed, floor) {
     const near = (c, o, k) => Math.abs((c % w) - (o % w)) <= k && Math.abs(((c / w) | 0) - ((o / w) | 0)) <= k;
     const cand = best.filter((c) => !near(c, spawnC, 2) && !near(c, stairsC, 1));
     const wallSide = (c) => g[c - 1] || g[c + 1] || g[c - w] || g[c + w];
-    const want = Math.min(48, Math.round(best.length * 0.09) + floor);
+    const want = Math.min(14, Math.round(best.length * 0.03) + 3 + Math.floor(floor / 4));
     const table = oreTable(floor);
     const nodes = [];
     const freeCount = best.length;
@@ -138,14 +138,14 @@ export function genFloor(seed, floor) {
       for (let i = 0; i < d.length; i++) if (d[i] >= 0) reach++;
       if (reach !== freeCount - nodes.length - 1) { blocked[c] = 0; continue; }
       const type = pick(table, r);
-      nodes.push({ type, x: (c % w) + 0.5, z: ((c / w) | 0) + 0.5, hp: ORES[type].hp });
+      nodes.push({ type, x: (c % w) + 0.5, z: ((c / w) | 0) + 0.5 });
     }
 
     // 광맥: 그 층에서 가장 귀한 광석이 크게
     if (floor >= 3 && nodes.length && r() < VEIN_CHANCE) {
       const best = table[table.length - 1][0];
       const n = nodes[Math.floor(r() * nodes.length)];
-      Object.assign(n, { type: best, big: true, hp: ORES[best].hp * 3 });
+      Object.assign(n, { type: best, big: true });
     }
 
     // 보물상자: 입구에서 먼 곳

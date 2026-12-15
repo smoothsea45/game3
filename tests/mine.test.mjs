@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
 import { genFloor, isWall, oreTable } from '../world.mjs';
-import { ORES, PICKS, GRADES, STAMINA_MAX, SWING_COST, SWING_TIME, xpNeed } from '../data.mjs';
+import { ORES, PICKS, QUALITY, TOOLS, STAB_MAX, STAMINA_MAX, xpNeed } from '../data.mjs';
 
 // 광부를 덩이 바로 앞에 세운다
 function standBy(s, n) {
@@ -11,41 +11,31 @@ function standBy(s, n) {
   s.player.face = Math.PI;
 }
 
-// 바늘이 원하는 자리에 올 때까지 기다렸다가 친다 (how: perfect | good | bad)
-function aimStrike(s, how) {
-  for (let i = 0; i < 4000; i++) {
-    const v = S.digView(s);
-    const [a, b] = v.seam, c = (a + b) / 2, half = ((b - a) / 2) * v.perfect;
-    const x = v.needle;
-    const ok = how === 'perfect' ? Math.abs(x - c) < half * 0.8
-      : how === 'good' ? x > a + 0.005 && x < b - 0.005 && Math.abs(x - c) > half * 1.2
-      : x < a - 0.03 || x > b + 0.03;
-    if (ok && s.player.cool === 0) return S.strike(s);
-    S.tick(s, 0.004);
-  }
-  throw new Error('조준 실패');
+// 쉬는 틈을 기다렸다가 친다
+function hit(s, tool, x, y) {
+  S.tick(s, 1);
+  return S.digHit(s, tool, x, y);
 }
-// 누르고 있다가 힘이 원하는 만큼일 때 놓는다 (how: clean | early | over)
-function aimPry(s, how) {
-  S.pryHold(s, true);
-  for (let i = 0; i < 4000; i++) {
-    const v = S.digView(s);
-    const [a, b] = v.zone, m = (a + b) / 2;
-    if (how === 'clean' && v.p >= m) return S.pryHold(s, false);
-    if (how === 'early' && v.p >= a * 0.5) return S.pryHold(s, false);
-    const ev = S.tick(s, 0.004);
-    if (ev.length) return ev[0];
+// 답을 아는 신중한 광부: 원석 칸만 정으로 판다 (원석이 안 다침)
+function carefulDig(s, n) {
+  S.beginDig(s, n.id);
+  const f = n.face, out = [];
+  for (const pc of f.pieces) for (const c of pc.cells) {
+    while (s.dig && f.cells[c].d > 0) out.push(hit(s, 'chisel', c % f.w, (c / f.w) | 0));
   }
-  throw new Error('떼기 실패');
+  return out;
 }
-// 처음부터 끝까지 캔다
-function mineAll(s, n, strikeHow = 'perfect', pryHow = 'clean') {
-  assert.equal(S.beginDig(s, n.id).type, 'start');
-  let r;
-  for (let i = 0; i < 200 && s.dig; i++) {
-    r = S.digView(s).stage === 'strike' ? aimStrike(s, typeof strikeHow === 'function' ? strikeHow(i) : strikeHow) : aimPry(s, pryHow);
+// 모르는 광부: 두드려 보고, 원석이면 정, 아니면 곡괭이로 걷어낸다. 몇 번 쳤는지 센다
+function blindDig(s, n) {
+  S.beginDig(s, n.id);
+  const f = n.face;
+  let actions = 0, secs = 0;
+  for (let i = 0; i < f.w * f.h && s.dig; i++) {
+    const x = i % f.w, y = (i / f.w) | 0;
+    const r = hit(s, 'tap', x, y); actions++; secs += TOOLS.tap.cool + 0.5;
+    if (r.mark === 'ore') while (s.dig && f.cells[i].d > 0) { hit(s, 'chisel', x, y); actions++; secs += TOOLS.chisel.cool + 0.3; }
   }
-  return r;
+  return { actions, secs, collapsed: !!s.dig === false && n.face.pieces.some((p) => !p.got) };
 }
 
 test('층은 같은 씨앗이면 같고, 입구에서 모든 빈칸과 구멍까지 이어진다', () => {
@@ -69,14 +59,14 @@ test('층은 같은 씨앗이면 같고, 입구에서 모든 빈칸과 구멍까
     assert.ok(seen.has(`${Math.floor(down.x)},${Math.floor(down.z)}`), `${floor}층 구멍에 닿음`);
     const free = [...map.cells].filter((c) => c === '.').length - nodes.length;
     assert.equal(seen.size, free, `${floor}층 빈칸이 모두 이어짐`);
-    assert.ok(nodes.length >= 10);
+    assert.ok(nodes.length >= 5);
     for (const n of nodes) assert.ok(floor >= ORES[n.type].floor);
   }
 });
 
 test('깊을수록 귀한 광석이 섞인다', () => {
   const kinds = (f) => oreTable(f).map(([t]) => t);
-  assert.deepEqual(kinds(1), ['stone', 'copper']);
+  assert.deepEqual(kinds(1), ['copper']);
   assert.ok(kinds(10).includes('gold'));
   assert.ok(kinds(18).includes('moonstone'));
 });
@@ -89,88 +79,87 @@ test('마을에서 시작하고 벽을 뚫고 지나가지 못한다', () => {
   assert.ok(s.player.x < 1.6);
 });
 
-test('한 번 눌러서는 아무것도 얻지 못한다: 결에 맞춰 여러 번 치고 떼어내야 한다', () => {
+test('한 번에 얻지 못한다: 암층을 한 겹씩 벗겨 원석을 드러내야 손에 들어온다', () => {
   const s = S.createState(1);
   S.enterMine(s, 1);
-  const n = s.nodes.find((x) => x.type === 'copper');
+  const n = s.nodes[0];
   standBy(s, n);
   assert.equal(S.beginDig(s, n.id).type, 'start');
+  const f = n.face;
+  assert.ok(f.pieces.length >= 2);
+  const c = f.pieces[0].cells[0], x = c % f.w, y = (c / f.w) | 0;
+  assert.equal(hit(s, 'tap', x, y).mark, 'ore');
+  const r1 = hit(s, 'chisel', x, y);
+  assert.equal(r1.layers, 1, '겉 풍화층은 한 번에');
   assert.equal(S.bagCount(s), 0);
-  const hp = n.hp;
-  assert.equal(aimStrike(s, 'bad').type, 'bad');
-  assert.equal(n.hp, hp);
-  assert.equal(n.flaws, 1);
-  assert.equal(aimStrike(s, 'good').type, 'good');
-  assert.equal(n.hp, hp - 1);
-  assert.equal(aimStrike(s, 'perfect').type, 'perfect');
-  assert.equal(n.hp, hp - 3);
-  assert.equal(S.bagCount(s), 0);
-  let strikes = 3;
-  while (S.digView(s).stage === 'strike') { aimStrike(s, 'perfect'); strikes++; }
-  assert.ok(strikes >= 4, '여러 번 쳐야 깨진다');
-  assert.ok(n.open);
-  assert.equal(S.bagCount(s), 0, '깨기만 해서는 아직 못 얻는다');
-  assert.equal(aimPry(s, 'early').type, 'early');
-  const r = aimPry(s, 'clean');
-  assert.equal(r.type, 'done');
-  assert.ok(r.count >= 1 && S.bagCount(s) === r.count);
-  assert.equal(s.stamina, STAMINA_MAX - s.stats.swings * SWING_COST - 2);
-  assert.ok(!s.nodes.includes(n) && s.dig === null);
+  assert.equal(hit(s, 'chisel', x, y).layers, 0, '아래 암반은 여러 번');
+  const res = carefulDig(s, n);
+  const found = res.flatMap((r) => r.found);
+  assert.equal(found.length, f.pieces.length);
+  assert.ok(found.every((x) => x.quality === 0), '정으로만 파면 온전하다');
+  assert.ok(res.length >= 10, `원석 하나 얻는 데 여러 번 (${res.length}번)`);
+  assert.ok(res.at(-1).done && !s.nodes.includes(n) && s.dig === null);
+  assert.equal(S.bagCount(s), found.reduce((a, x) => a + x.count, 0));
 });
 
-test('깔끔하게 캘수록 등급과 근 수가 높다', () => {
-  const run = (strike, pry) => {
-    const s = S.createState(1);
+test('곡괭이는 넓게 깨지만 드러난 원석을 치면 금이 가 근 수가 준다', () => {
+  const s = S.createState(1);
+  S.enterMine(s, 1);
+  const n = s.nodes[0];
+  standBy(s, n);
+  S.beginDig(s, n.id);
+  const f = n.face, pc = f.pieces[0], c = pc.cells[0], x = c % f.w, y = (c / f.w) | 0;
+  const r = hit(s, 'pick', x, y);
+  assert.ok(r.changed.length >= 2, '곡괭이는 옆 칸도 깎는다');
+  while (f.cells[c].d > 0) hit(s, 'pick', x, y);
+  if (!pc.got) hit(s, 'pick', x, y);
+  assert.ok(pc.dmg >= 1);
+  for (const cc of pc.cells) while (!pc.got && f.cells[cc].d > 0) hit(s, 'chisel', cc % f.w, (cc / f.w) | 0);
+  assert.ok(pc.got);
+  assert.ok(QUALITY[Math.min(3, pc.dmg)].mult < 1);
+});
+
+test('마구 치면 균열이 쌓여 무너지고 남은 원석을 잃는다', () => {
+  const s = S.createState(1);
+  S.enterMine(s, 1);
+  const n = s.nodes[0];
+  standBy(s, n);
+  S.beginDig(s, n.id);
+  let r;
+  for (let k = 0; k < 40 && s.dig; k++) { s.stamina = 100; r = hit(s, 'pick', 0, 0); }
+  assert.equal(r.collapse, true);
+  assert.ok(r.lost >= 1);
+  assert.equal(s.dig, null);
+  assert.ok(!s.nodes.includes(n));
+});
+
+test('모르고 파면 한 면에 수십 번·1분 가까이 걸린다', () => {
+  let total = 0, secs = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const s = S.createState(seed);
     S.enterMine(s, 1);
-    const n = s.nodes.find((x) => x.type === 'copper');
+    const n = s.nodes[0];
     standBy(s, n);
-    return mineAll(s, n, strike, pry);
-  };
-  const best = run('perfect', 'clean');
-  assert.equal(GRADES[best.grade].name, '최상품');
-  const sloppy = run((i) => (i % 2 ? 'bad' : 'good'), 'over');
-  assert.ok(sloppy.grade <= 1, '흠과 깨짐이 많으면 보통 이하');
-  assert.ok(best.count > sloppy.count);
-  assert.ok(best.value >= 15 * 5);
+    const r = blindDig(s, n);
+    total += r.actions; secs += r.secs;
+  }
+  assert.ok(total / 6 >= 40, `평균 ${total / 6}번`);
+  assert.ok(secs / 6 >= 40, `평균 ${secs / 6}초`);
 });
 
-test('떼어낼 때 힘을 너무 주면 원석이 갈라진다', () => {
+test('자리를 떠도 깎은 자국과 균열은 남는다', () => {
   const s = S.createState(1);
   S.enterMine(s, 1);
-  const n = s.nodes.find((x) => x.type === 'copper');
+  const n = s.nodes[0];
   standBy(s, n);
   S.beginDig(s, n.id);
-  while (S.digView(s).stage === 'strike') aimStrike(s, 'perfect');
-  const r = aimPry(s, 'over');
-  assert.equal(r.snapped, true);
-  assert.equal(r.type, 'done');
-  assert.equal(n.snaps, 1);
-  assert.ok(r.grade < 3);
-});
-
-test('자리를 떠도 덩이에 쌓인 금·흠은 남는다', () => {
-  const s = S.createState(1);
-  S.enterMine(s, 1);
-  const n = s.nodes.find((x) => x.type === 'copper');
-  standBy(s, n);
-  S.beginDig(s, n.id);
-  aimStrike(s, 'bad'); aimStrike(s, 'good');
+  hit(s, 'chisel', 0, 0);
+  const stab = n.face.stab;
   S.cancelDig(s);
   assert.equal(s.dig, null);
-  S.tick(s, 1);
   S.beginDig(s, n.id);
-  assert.equal(n.flaws, 1);
-  assert.ok(Math.abs(S.digView(s).progress - 1 / n.maxHp) < 1e-9);
-});
-
-test('돌은 떼어내기 없이 깨면 바로 얻는다', () => {
-  const s = S.createState(1);
-  S.enterMine(s, 1);
-  const n = s.nodes.find((x) => x.type === 'stone');
-  standBy(s, n);
-  const r = mineAll(s, n, 'good');
-  assert.equal(r.type, 'done');
-  assert.equal(r.item, 'stone');
+  assert.equal(n.face.cells[0].d, n.face.D - 1);
+  assert.equal(n.face.stab, stab);
 });
 
 test('곡괭이 등급이 낮으면 못 캔다', () => {
@@ -186,35 +175,38 @@ test('곡괭이 등급이 낮으면 못 캔다', () => {
 test('기력이 없거나 가방이 차면 못 캔다', () => {
   const s = S.createState(1);
   S.enterMine(s, 1);
-  const n = s.nodes.find((x) => x.type === 'stone' || x.type === 'copper');
+  const n = s.nodes[0];
   standBy(s, n);
-  s.stamina = 1;
+  s.stamina = 0;
   assert.equal(S.beginDig(s, n.id).type, 'tired');
+  s.stamina = 2;
+  assert.equal(S.beginDig(s, n.id).type, 'start');
+  assert.equal(hit(s, 'pick', 0, 0).type, 'tired');
   s.stamina = 50;
-  s.inv.stone = 30;
-  assert.equal(S.beginDig(s, n.id).type, 'full');
+  s.inv.copper = 30;
+  assert.equal(hit(s, 'chisel', 0, 0).type, 'full');
 });
 
-test('내려치기 사이에는 쉬는 틈이 있다', () => {
+test('동작 사이에는 쉬는 틈이 있다', () => {
   const s = S.createState(1);
   S.enterMine(s, 1);
   const n = s.nodes[0];
   standBy(s, n);
   S.beginDig(s, n.id);
-  assert.notEqual(S.strike(s).type, 'cool');
-  assert.equal(S.strike(s).type, 'cool');
+  assert.equal(S.digHit(s, 'chisel', 0, 0).type, 'hit');
+  assert.equal(S.digHit(s, 'chisel', 0, 0).type, 'cool');
 });
 
 test('팔고 곡괭이·가방을 올린다', () => {
   const s = S.createState(1);
   s.inv = { copper: 20, stone: 5 };
-  assert.equal(S.sellAll(s).gain, 310);
+  assert.equal(S.sellAll(s).gain, 610);
   assert.equal(S.bagCount(s), 0);
   s.inv.copper = 8;
   assert.equal(S.upgradePick(s).ok, true);
   assert.equal(S.pickOf(s), PICKS[1]);
   assert.equal(s.inv.copper, undefined);
-  assert.equal(s.money, 160);
+  assert.equal(s.money, 310);
   assert.equal(S.upgradeBag(s).ok, false);
 });
 
@@ -238,7 +230,7 @@ test('저장·불러오기 뒤에도 같은 결과', () => {
   for (const t of [s, c]) {
     const n = t.nodes[0];
     standBy(t, n);
-    mineAll(t, n, 'good');
+    carefulDig(t, n);
   }
   assert.equal(S.serialize(s), S.serialize(c));
 });
@@ -286,7 +278,7 @@ test('1판 저장도 불러온다', () => {
   old.v = 1;
   for (const k of ['level', 'xp', 'orders']) delete old[k];
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 4);
+  assert.equal(t.v, 5);
   assert.equal(t.level, 1);
   assert.equal(t.orders.length, 3);
   assert.ok(t.stations.some((x) => x.type === 'board'));
@@ -298,7 +290,7 @@ test('2판 저장(몬스터 있던 때)은 전리품을 돈으로 바꿔 불러�
   Object.assign(old, { v: 2, hp: 30, monsters: [{ id: 99 }], inv: { gel: 2, copper: 1 } });
   old.orders[0] = { item: 'wing', n: 2, reward: 40, xp: 4 };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 4);
+  assert.equal(t.v, 5);
   assert.equal(t.money, 16);
   assert.deepEqual(t.inv, { copper: 1 });
   assert.equal(t.monsters, undefined);

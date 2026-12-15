@@ -1,13 +1,13 @@
 // 의식주 — 광산 규칙 (순수: DOM·Three.js 없음)
 import {
-  ITEMS, ORES, PICKS, BAGS, GRADES, SWING_COST, PRY_COST, SWING_TIME, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT,
-  SEAM_WIDTH, NEEDLE_SPEED, PERFECT_PART, xpNeed, levelBonus,
+  ITEMS, ORES, PICKS, BAGS, QUALITY, TOOLS, FACE_W, FACE_H, STAB_MAX, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT,
+  xpNeed, levelBonus,
 } from './data.mjs';
 import { VILLAGE, genFloor, hash, isWall, rng, oreTable } from './world.mjs';
 
 export function createState(seed = 1) {
   const s = {
-    v: 4,
+    v: 5,
     dig: null,
     seed: seed >>> 0,
     roll: 0,
@@ -180,35 +180,52 @@ export function targetNode(s) {
 
 export function canMine(s, n) {
   if (pickOf(s).tier < ORES[n.type].tier) return 'weak';
-  if (s.stamina < SWING_COST) return 'tired';
+  if (s.stamina < TOOLS.chisel.stamina) return 'tired';
   if (bagSpace(s) <= 0) return 'full';
   return null;
 }
 
-// ---- 채굴: 한 번에 얻지 못한다 ----
-// 1) 내려치기: 바늘이 오가는 막대에서 "결"에 맞춰 친다. 빗나가면 원석에 흠이 남는다.
-// 2) 떼어내기(돌 제외): 눌러 힘을 주다가 초록 칸에서 놓는다. 너무 세면 원석이 깨진다.
-// 3) 등급: 흠·깨짐이 적을수록 높고, 근 수가 늘어난다.
-const tri = (x) => { const m = x % 2; return m < 1 ? m : 2 - m; };
-const tierIx = (n) => ORES[n.type].tier - 1;
+// ---- 채굴: 암벽 한 면을 한 겹씩 깎아 묻힌 원석을 파낸다 ----
+// 면 = FACE_W × FACE_H 칸. 칸마다 암층 d겹(겉 풍화층은 1번, 아래 암반은 rockHp번 쳐야 한 겹 벗겨짐)
+// 원석(piece)은 맨 아래에 묻혀 있고, 덮은 칸이 모두 벗겨지면 손에 들어온다.
+// 도구: 두드리기(밑에 원석이 있는지 소리로 앎) · 정(한 칸 1씩, 원석을 안 다침) · 곡괭이(넓고 세지만 드러난 원석을 깨뜨림)
+// 칠 때마다 균열(stab)이 쌓이고 STAB_MAX에 닿으면 무너져 남은 원석을 잃는다.
 export const digNode = (s) => (s.dig ? s.nodes.find((n) => n.id === s.dig.id) || null : null);
-
-function newSeam(s, n) {
-  const w = SEAM_WIDTH[tierIx(n)] + levelBonus(s.level).seam;
-  const c = w / 2 + 0.04 + rand(s) * (1 - w - 0.08);
-  s.dig.seam = [c - w / 2, c + w / 2];
+const depthOf = (o) => (o.tier === 1 ? 2 : 3);
+function layerHp(o, f, i) {
+  const c = f.cells[i];
+  if (c.d <= 0) return 0;
+  const top = c.d === f.D;
+  return (top ? 1 : o.rockHp) * (c.hard && !top ? 2 : 1);
 }
-function newZone(s, n) {
-  const w = Math.max(0.09, 0.17 - tierIx(n) * 0.02 + levelBonus(s.level).seam * 0.5);
-  const a = 0.5 + rand(s) * (0.88 - w - 0.5);
-  s.dig.zone = [a, a + w];
-  s.dig.p = 0;
-  s.dig.hold = false;
-  s.dig.rate = 0.5 + tierIx(n) * 0.08 + rand(s) * 0.15;
-}
-function openNode(s, n) {
-  n.open = true;
-  n.pries = n.pries ?? (ORES[n.type].tier >= 3 ? 2 : 1) + (n.big ? 1 : 0);
+function makeFace(s, n) {
+  const o = ORES[n.type], W = FACE_W, H = FACE_H, D = depthOf(o);
+  const f = { w: W, h: H, D, cells: [], owner: new Array(W * H).fill(-1), pieces: [], stab: 0, marks: {} };
+  for (let i = 0; i < W * H; i++) f.cells.push({ d: D, hp: 1, hard: false });
+  for (let k = 3 + Math.floor(rand(s) * 4); k > 0; k--) f.cells[Math.floor(rand(s) * W * H)].hard = true;
+  const range = (a) => a[0] + Math.floor(rand(s) * (a[1] - a[0] + 1));
+  const np = range(o.pieces) + (n.big ? 2 : 0);
+  for (let p = 0, tries = 0; p < np && tries < 200; tries++) {
+    const x = 1 + Math.floor(rand(s) * (W - 2)), y = 1 + Math.floor(rand(s) * (H - 2));
+    const start = y * W + x;
+    if (f.owner[start] >= 0) continue;
+    const size = range(o.size) + (n.big ? 1 : 0);
+    const cells = [start];
+    f.owner[start] = p;
+    for (let g = 0; cells.length < size && g < 40; g++) {
+      const c = cells[Math.floor(rand(s) * cells.length)];
+      const dir = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(rand(s) * 4)];
+      const nx = (c % W) + dir[0], ny = ((c / W) | 0) + dir[1];
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const ni = ny * W + nx;
+      if (f.owner[ni] >= 0) continue;
+      f.owner[ni] = p;
+      cells.push(ni);
+    }
+    f.pieces.push({ cells, dmg: 0, got: false });
+    p++;
+  }
+  return f;
 }
 
 // 덩이 앞에서 채굴을 시작한다 (아직 아무것도 얻지 않음)
@@ -219,124 +236,105 @@ export function beginDig(s, id = null) {
   p.face = Math.atan2(n.x - p.x, n.z - p.z);
   const why = canMine(s, n);
   if (why) return { type: why, node: n };
-  if (s.dig && s.dig.id === n.id) return { type: 'already', node: n };
-  n.flaws = n.flaws || 0;
-  n.perfects = n.perfects || 0;
-  n.snaps = n.snaps || 0;
-  n.maxHp = n.maxHp || n.hp;
-  s.dig = { id: n.id, stage: n.open ? 'pry' : 'strike', t: rand(s) * 2, speed: NEEDLE_SPEED[tierIx(n)], seam: [0, 0], zone: [0, 0], p: 0, hold: false, rate: 0.5 };
-  if (n.open) newZone(s, n); else newSeam(s, n);
+  if (!n.face) n.face = makeFace(s, n);
+  s.dig = { id: n.id };
   return { type: 'start', node: n };
 }
 
 export function cancelDig(s) { s.dig = null; }
 
-export const needle = (s) => (s.dig ? tri(s.dig.t * s.dig.speed) : 0);
-
-// 내려치기
-export function strike(s) {
-  const d = s.dig, n = digNode(s);
-  if (!d || !n) { s.dig = null; return { type: 'none' }; }
-  if (d.stage !== 'strike') return { type: 'none' };
-  if (s.player.cool > 0) return { type: 'cool' };
-  const why = canMine(s, n);
-  if (why) return { type: why, node: n };
-  s.player.cool = SWING_TIME;
-  s.stamina -= SWING_COST;
-  s.stats.swings += 1;
-  const x = needle(s);
-  const [a, b] = d.seam;
-  const c = (a + b) / 2, half = ((b - a) / 2) * PERFECT_PART;
-  let type, dmg = 0;
-  const power = pickOf(s).power;
-  if (Math.abs(x - c) <= half) { type = 'perfect'; dmg = power * 2; n.perfects += 1; }
-  else if (x >= a && x <= b) { type = 'good'; dmg = power; }
-  else { type = 'bad'; n.flaws += 1; }
-  n.hp -= dmg;
-  d.speed *= 1.03;
-  if (n.hp > 0) { newSeam(s, n); return { type, node: n, at: x }; }
-  if (n.type === 'stone') return { ...finish(s, n), hit: type };
-  openNode(s, n);
-  d.stage = 'pry';
-  newZone(s, n);
-  return { type, node: n, at: x, opened: true };
-}
-
-// 떼어내기: 누르고 있는 동안 힘이 오른다 (tick), 놓으면 판정
-export function pryHold(s, on) {
-  const d = s.dig, n = digNode(s);
-  if (!d || !n || d.stage !== 'pry') return { type: 'none' };
-  if (on) {
-    if (d.hold) return { type: 'none' };
-    if (s.stamina < PRY_COST) return { type: 'tired', node: n };
-    s.stamina -= PRY_COST;
-    d.hold = true;
-    d.p = 0;
-    return { type: 'press', node: n };
+const near8 = (f, i) => {
+  const x = i % f.w, y = (i / f.w) | 0, out = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    const nx = x + dx, ny = y + dy;
+    if (nx >= 0 && ny >= 0 && nx < f.w && ny < f.h) out.push(ny * f.w + nx);
   }
-  if (!d.hold) return { type: 'none' };
-  d.hold = false;
-  const [a, b] = d.zone;
-  if (d.p < a) { d.p = 0; return { type: 'early', node: n }; }
-  if (d.p <= b) return pried(s, n, 'clean');
-  n.snaps += 1;          // 초록을 넘겼다: 떨어지긴 하지만 금이 간다
-  return pried(s, n, 'rough');
-}
-function pried(s, n, how) {
-  n.pries -= 1;
-  if (n.pries > 0) { newZone(s, n); return { type: how, node: n, left: n.pries }; }
-  return { ...finish(s, n), pry: how };
+  return out;
+};
+const near4 = (f, i) => near8(f, i).filter((j) => (j % f.w) === (i % f.w) || ((j / f.w) | 0) === ((i / f.w) | 0));
+
+// 한 칸을 깎는다. rough = 곡괭이(드러난 원석이나 남은 힘이 원석에 닿으면 깨뜨림)
+function chip(f, o, i, dmg, rough, res) {
+  const c = f.cells[i], own = f.owner[i];
+  const ore = own >= 0 && !f.pieces[own].got ? f.pieces[own] : null;
+  if (c.d === 0) {
+    if (rough && ore) { ore.dmg += 1; res.damaged.push(own); }
+    return;
+  }
+  while (dmg > 0 && c.d > 0) {
+    const k = Math.min(dmg, c.hp);
+    c.hp -= k; dmg -= k;
+    if (c.hp <= 0) { c.d -= 1; c.hp = layerHp(o, f, i); res.layers += 1; }
+  }
+  if (rough && dmg > 0 && ore) { ore.dmg += 1; res.damaged.push(own); }
+  res.changed.push(i);
 }
 
-export function gradeOf(n) {
-  if (n.type === 'stone') return 1;
-  let g = 2 - Math.floor(n.flaws / 2) - n.snaps;
-  if (n.flaws === 0 && n.snaps === 0) g = n.perfects >= 2 ? 3 : 2;
-  else if (n.flaws <= 1 && n.snaps === 0) g = Math.max(g, 2);
-  return Math.max(0, Math.min(3, g));
+export function digHit(s, tool, x, y) {
+  const n = digNode(s), T = TOOLS[tool];
+  if (!n || !T) return { type: 'none' };
+  const f = n.face, o = ORES[n.type];
+  if (x < 0 || y < 0 || x >= f.w || y >= f.h) return { type: 'none' };
+  if (s.player.cool > 0) return { type: 'cool' };
+  if (s.stamina < T.stamina) return { type: 'tired', node: n };
+  if (bagSpace(s) <= 0) return { type: 'full', node: n };
+  const i = y * f.w + x;
+  s.player.cool = T.cool;
+  s.stamina -= T.stamina;
+  s.stats.swings += 1;
+  f.stab = Math.min(STAB_MAX, f.stab + T.shock * (1 - levelBonus(s.level).steady));
+  const res = { type: 'hit', tool, x, y, node: n, changed: [], damaged: [], found: [], layers: 0, hard: f.cells[i].hard && f.cells[i].d < f.D };
+  if (tool === 'tap') {
+    const own = f.owner[i];
+    const mark = own >= 0 && !f.pieces[own].got ? 'ore' : near8(f, i).some((j) => f.owner[j] >= 0 && !f.pieces[f.owner[j]].got) ? 'near' : 'none';
+    f.marks[i] = mark;
+    res.mark = mark;
+  } else if (tool === 'chisel') {
+    if (f.cells[i].d === 0) res.type = 'bare';
+    else chip(f, o, i, 1, false, res);
+  } else {
+    const power = pickOf(s).power;
+    chip(f, o, i, power + 1, true, res);
+    for (const j of near4(f, i)) chip(f, o, j, Math.ceil(power / 2), true, res);
+  }
+  // 덮개가 모두 벗겨진 원석은 손에 넣는다
+  f.pieces.forEach((pc, k) => {
+    if (pc.got || pc.cells.some((c) => f.cells[c].d > 0)) return;
+    pc.got = true;
+    const q = Math.min(QUALITY.length - 1, pc.dmg);
+    const count = Math.max(1, Math.round(pc.cells.length * QUALITY[q].mult));
+    const got = addItem(s, o.item, count);
+    res.found.push({ piece: k, item: o.item, size: pc.cells.length, quality: q, count: got, lost: count - got, value: got * ITEMS[o.item].value });
+    res.levelUp = (res.levelUp || 0) + gainXp(s, Math.ceil(o.xp * pc.cells.length * (q === 0 ? 1.5 : 1)));
+  });
+  if (f.pieces.every((pc) => pc.got)) {
+    res.done = true;
+    s.nodes = s.nodes.filter((x) => x !== n);
+    s.dig = null;
+    s.stats.mined += 1;
+  } else if (f.stab >= STAB_MAX) {
+    res.collapse = true;
+    res.lost = f.pieces.filter((pc) => !pc.got).length;
+    s.nodes = s.nodes.filter((x) => x !== n);
+    s.dig = null;
+  }
+  return res;
 }
 
-function finish(s, n) {
-  const o = ORES[n.type];
-  const g = gradeOf(n);
-  const base = o.drop[0] + Math.floor(rand(s) * (o.drop[1] - o.drop[0] + 1));
-  const count = Math.max(1, Math.round(base * (n.type === 'stone' ? 1 : GRADES[g].mult) * (n.big ? 4 : 1)));
-  const got = addItem(s, o.item, count);
-  s.nodes = s.nodes.filter((x) => x !== n);
-  s.dig = null;
-  s.stats.mined += 1;
-  const levelUp = gainXp(s, Math.ceil(o.xp * (n.big ? 3 : 1) * (0.6 + g * 0.3)));
-  return { type: 'done', node: n, item: o.item, count: got, lost: count - got, grade: g, value: got * ITEMS[o.item].value, levelUp };
-}
-
-// 화면에 그릴 채굴 상태
+// 화면에 그릴 채굴 상태 (face는 그대로 읽기만)
 export function digView(s) {
-  const d = s.dig, n = digNode(s);
-  if (!d || !n) return null;
-  return { id: n.id, stage: d.stage, needle: needle(s), seam: d.seam, perfect: PERFECT_PART, p: d.p, hold: d.hold, zone: d.zone,
-    progress: 1 - Math.max(0, n.hp) / n.maxHp, flaws: n.flaws, perfects: n.perfects, snaps: n.snaps, pries: n.pries || 0, grade: gradeOf(n), cool: s.player.cool };
+  const n = digNode(s);
+  if (!n) return null;
+  const f = n.face;
+  return { id: n.id, type: n.type, face: f, stab: f.stab / STAB_MAX, cool: s.player.cool, left: f.pieces.filter((p) => !p.got).length, total: f.pieces.length };
 }
 
 // ---- 시간 흐름 ----
 export function tick(s, dt) {
   s.player.cool = Math.max(0, s.player.cool - dt);
-  const ev = [];
-  const d = s.dig;
-  if (d) {
-    if (!digNode(s)) { s.dig = null; return ev; }
-    d.t += dt;
-    if (d.stage === 'pry' && d.hold) {
-      d.p += dt * d.rate * (0.45 + d.p * 1.6);
-      if (d.p >= 1) {
-        // 힘이 넘쳐 원석이 쩍 갈라진다
-        const n = digNode(s);
-        d.hold = false;
-        n.snaps += 1;
-        ev.push({ ...pried(s, n, 'snap'), snapped: true });
-      }
-    }
-  }
-  return ev;
+  if (s.dig && !digNode(s)) s.dig = null;
+  return [];
 }
 
 // ---- 장소에서 하는 일 ----
@@ -464,7 +462,7 @@ export function upgradeBag(s) {
 export const serialize = (s) => JSON.stringify(s);
 export function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || !s.player || ![1, 2, 3, 4].includes(s.v)) throw new Error('지원하지 않는 저장');
+  if (!s || !s.player || ![1, 2, 3, 4, 5].includes(s.v)) throw new Error('지원하지 않는 저장');
   if (s.v === 1) {
     // 1판: 레벨·의뢰가 없다
     Object.assign(s, { level: 1, xp: 0, orders: [] });
@@ -481,7 +479,13 @@ export function deserialize(text) {
     delete s.stats.kills; delete s.stats.faints;
     s.v = 3;
   }
-  if (s.v === 3) s.v = 4;   // 4판: 채굴 단계(dig)·덩이 흠·등급
+  if (s.v === 3) s.v = 4;
+  if (s.v === 4) {
+    // 5판: 돌 덩이가 없고, 덩이마다 암벽 면(face)을 판다
+    s.nodes = s.nodes.filter((n) => ORES[n.type]);
+    for (const n of s.nodes) for (const k of ['hp', 'maxHp', 'flaws', 'perfects', 'snaps', 'open', 'pries']) delete n[k];
+    s.v = 5;
+  }
   s.dig = null;
   fillOrders(s);
   return s;
