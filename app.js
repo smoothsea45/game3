@@ -20,8 +20,11 @@ function save() {
 }
 setInterval(save, 5000);
 addEventListener('beforeunload', save);
+let resetArmed = 0;
 $('newgame').onclick = () => {
-  if (!confirm('처음부터 다시 할까요? 지금 기록은 사라집니다.')) return;
+  // 확인 창(confirm)이 막힌 환경이 있어 두 번 눌러 확인한다
+  if (Date.now() - resetArmed > 3000) { resetArmed = Date.now(); toast('한 번 더 누르면 처음부터 시작'); return; }
+  resetArmed = 0;
   state = S.createState((Math.random() * 1e9) >>> 0);
   closePanel();
   save();
