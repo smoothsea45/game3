@@ -10,10 +10,11 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ITEMS, ORES } from './data.mjs';
+import { ITEMS, ORES, HOSTS, FACE } from './data.mjs';
 import { createDigFace } from './digface.js';
-import { VEIN_NOISE } from './veinlook.js';
-import { rng, hash, isWall } from './world.mjs';
+import { faceUniforms, setFace, faceShader } from './veinlook.js';
+import { rng, hash, isWall, wallDir } from './world.mjs';
+import { previewFace, faceBase, cellAt as faceCell } from './sim.mjs';
 
 const MOBILE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
@@ -347,121 +348,72 @@ export function createScene(canvas) {
   }
 
   // ---- 광석 덩이 ----
-  // 광맥 바위 재질: 채굴 화면과 같은 광맥 빛깔(veinlook)을 바위 무더기에 그린다. 광석마다 하나
-  const veinMats = new Map();
-  function veinMat(type) {
-    if (veinMats.has(type)) return veinMats.get(type);
-    const o = ORES[type];
-    const m = track(triplanar(new THREE.MeshStandardMaterial({ color: 0xa89e90, roughness: 1 }), T.rock, 0.45, 1.4), 1);
-    const U = { uBand: { value: new THREE.Color(o.band) }, uBand2: { value: new THREE.Color(o.band2) }, uSpeck: { value: new THREE.Color(o.speck) }, uMetal: { value: o.metal ? 1 : 0 }, uGlow: { value: o.glow ? 1 : 0 } };
-    const prev = m.onBeforeCompile;
-    m.onBeforeCompile = (sh) => {
-      prev(sh);
-      Object.assign(sh.uniforms, U);
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 aLoc; attribute float aBand; varying vec3 vLoc; varying float vBand;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLoc = aLoc; vBand = aBand;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 uBand; uniform vec3 uBand2; uniform vec3 uSpeck; uniform float uMetal; uniform float uGlow; varying vec3 vLoc; varying float vBand;\n' + VEIN_NOISE)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          float texL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-          vec2 q = vec2(vLoc.x + vLoc.z * 0.8, vLoc.y + vLoc.z * 0.3);
-          float t = abs(vBand) + (fbm(q * 16.0) - 0.5) * 0.5;
-          float vm = clamp((1.0 - t) / 0.25, 0.0, 1.0);
-          float sp;
-          vec3 vc = veinCol(q, vBand, vm, texL, uBand, uBand2, uSpeck, 0.82, sp);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vc, vm * 0.92);
-          float specM = sp * vm;`)
-        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-          metalnessFactor = mix(metalnessFactor, 0.9 * uMetal, specM);
-          roughnessFactor = mix(roughnessFactor, 0.35, max(specM, vm * 0.08));`)
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += uSpeck * specM * uGlow * 0.8 + uBand * vm * uGlow * 0.05;`);
-    };
-    m.customProgramCacheKey = () => 'tpveinW';
-    veinMats.set(type, m);
-    return m;
+  // 광석 덩이 = 통바위 벽에 드러난 광맥 면. 채굴 화면과 같은 막장(previewFace: 광맥·모암·무른 광물)을 작게 그린다
+  const NICHE = 0.66;   // 광맥 면은 벽 안쪽으로 파고든 막장(벽 경계 0.5 + 0.16)
+  const wallTint = new THREE.Color(0xc8b8a8);
+  const PS = 0.42, PM = 0.7, PX = MOBILE ? 36 : 48, PY = MOBILE ? 28 : 36;   // 축척, 면 둘레(면 좌표 m), 그물
+  function patchAttrs(geo, f) {
+    const pos = geo.attributes.position, col = geo.attributes.color;
+    const A = geo.attributes, Wd = FACE.w, Hd = FACE.h;
+    for (let i = 0; i < pos.count; i++) {
+      const ix = i % (PX + 1), iy = (i / (PX + 1)) | 0;
+      const x = (ix / PX) * (Wd + 2 * PM) - PM, y = (iy / PY) * (Hd + 2 * PM) - PM;
+      const inside = x >= 0 && x <= Wd && y >= 0 && y <= Hd;
+      const ci = faceCell(x, y);
+      const d = inside ? f.d[ci] : 0, c = inside ? f.c[ci] : 0;
+      const ex = Math.max(0, -x, x - Wd), ey = Math.max(0, -y, y - Hd), e = Math.hypot(ex, ey);
+      const z = (faceBase(f, x, y) - FACE.rock + (noise2(x * 5, y * 5, 21) - 0.5) * 0.05 - d - e * e * 1.6 - e * 0.6) * PS;
+      pos.setXYZ(i, (x - Wd / 2) * PS, (Hd - y) * PS + 0.1, z);
+      A.aFp.setXY(i, x, y);
+      A.aCut.setX(i, Math.min(1, d / 0.015));
+      A.aCrack.setX(i, c);
+      A.aVein.setX(i, inside && d < f.vd - 0.005 ? 1 : 0);
+      const sh = (1 - Math.min(0.55, d * 4.2)) * Math.max(0.55, 1 - e * 0.6);
+      col.setXYZ(i, sh, sh, sh);
+    }
+    for (const k of ['position', 'color', 'aFp', 'aCut', 'aCrack', 'aVein']) A[k].needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
   }
-
-  // 광석 덩이 = 광맥이 지나가는 바위 무더기 (벽 옆이면 벽 무더기에 기대어 쌓임). 채굴 화면도 같은 무더기 앞면이다
   function makeNode(n, map) {
     const o = ORES[n.type];
     const item = ITEMS[o.item];
-    const r = rng(hash(n.id, 77));
     const g = new THREE.Group();
-    const nug = [];
-    let oreMat = null, halo = null;
-    // 벽 쪽 방향 (여럿이면 처음 것)
-    let wx = 0, wz = 0;
-    const cx = Math.floor(n.x), cz = Math.floor(n.z);
-    if (map) for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) if (isWall(map, cx + dx, cz + dz)) { wx = dx; wz = dz; break; }
-    const px = -wz, pz = wx;   // 벽과 나란한 방향
-    const off = wx || wz ? 0.02 : 0;
-    const lay = wx || wz
-      ? [[0, 0.32, 0, 0.6, 1.15, 0.85], [0.4, 0.24, 0.04, 0.42, 1, 0.8], [-0.38, 0.22, 0.06, 0.4, 1, 0.8], [0.06, 0.8, -0.12, 0.45, 1, 0.75]]
-      : [[0.25, 0.26, 0.2, 0.48, 1.05, 0.8], [-0.3, 0.24, 0.15, 0.45, 1, 0.8], [0.05, 0.22, -0.32, 0.46, 1, 0.8], [0, 0.66, 0, 0.42, 1, 0.75]];
-    // 광맥 판: 거의 눕되 비스듬히 기운 판이 무더기를 가로지른다
-    const ta = r() * Math.PI * 2, tilt = 0.35 + r() * 0.3;
-    const N = new THREE.Vector3(Math.sin(ta) * tilt, 1, Math.cos(ta) * tilt).normalize();
-    const c0 = 0.34 + r() * 0.2, hw = o.vein[1] + 0.03;
-    const mat = veinMat(n.type);
-    const cand = [];
-    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p3 = new THREE.Vector3(), v = new THREE.Vector3(), nv = new THREE.Vector3();
-    let rock = null;
-    for (const [a, y, b, rad, sx, sy] of lay) {
-      const geo = lumpy(rad, MOBILE ? 2 : 3, Math.floor(r() * 1e6), 0.2);
-      p3.set(off * wx + px * a + wx * b * -1 + (r() - 0.5) * 0.06, y, off * wz + pz * a + wz * b * -1 + (r() - 0.5) * 0.06);
-      if (!(wx || wz)) p3.set(a, y, b);
-      e.set(r() * 3, r() * 3, r() * 3);
-      geo.applyMatrix4(mtx.compose(p3, q.setFromEuler(e), sc.set(sx, sy, 1)));
-      geo.computeVertexNormals();
-      const pos = geo.attributes.position, nor = geo.attributes.normal;
-      const aLoc = new Float32Array(pos.count * 3), aBand = new Float32Array(pos.count);
-      for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i);
-        aLoc[i * 3] = v.x; aLoc[i * 3 + 1] = v.y; aLoc[i * 3 + 2] = v.z;
-        const t = (v.dot(N) - c0) / hw;
-        aBand[i] = t;
-        nv.fromBufferAttribute(nor, i);
-        if (Math.abs(t) < 0.55 && nv.y > -0.3 && v.y > 0.05) cand.push([v.clone(), nv.clone()]);
-      }
-      geo.setAttribute('aLoc', new THREE.BufferAttribute(aLoc, 3));
-      geo.setAttribute('aBand', new THREE.BufferAttribute(aBand, 1));
-      const m = mesh(geo, mat);
-      if (!rock) rock = m;
-      g.add(m);
-    }
-    // 띠에 박힌 광물 알갱이 (판 만큼 더 드러나 보인다)
-    const metal = !!o.metal;
-    oreMat = o.glow
-      ? new THREE.MeshStandardMaterial({ color: o.speck, emissive: o.speck, emissiveIntensity: 1.2, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.92 })
-      : new THREE.MeshStandardMaterial({ color: o.speck, roughness: 0.3, metalness: metal ? 0.9 : 0.3, emissive: o.speck, emissiveIntensity: 0.06, normalMap: T.metal.nor });
-    track(oreMat, 1.5);
-    const geo2 = o.glow ? new THREE.CylinderGeometry(0, 0.045, 0.2, 6, 1) : new THREE.DodecahedronGeometry(0.035, 0);
-    const k = Math.min(cand.length, 10 + (n.big ? 8 : 0));
-    for (let i = 0; i < k; i++) {
-      const [cp, cn] = cand.splice(Math.floor(r() * cand.length), 1)[0];
-      const c = mesh(geo2, oreMat, cp.x, cp.y, cp.z);
-      if (o.glow) {
-        c.lookAt(cp.x + cn.x, cp.y + cn.y, cp.z + cn.z);
-        c.rotateX(Math.PI / 2);
-        const s = 0.7 + r() * 0.7;
-        c.scale.set(s, s * (1 + r()), s);
-      } else {
-        c.rotation.set(r() * 3, r() * 3, r() * 3);
-        c.scale.set(1 + r() * 0.6, 0.5 + r() * 0.3, 1 + r() * 0.6);
-      }
-      c.userData.s0 = c.scale.clone();
-      nug.push(c);
-      g.add(c);
+    let halo = null;
+    const f = n.face && n.face.host ? n.face : previewFace(n);
+    let dir = map ? wallDir(map, n) : null;
+    const lone = !dir;
+    if (lone) dir = [0, -1];
+    const geo = new THREE.PlaneGeometry(1, 1, PX, PY);
+    const N = geo.attributes.position.count;
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    geo.setAttribute('aFp', new THREE.BufferAttribute(new Float32Array(N * 2), 2));
+    for (const k of ['aCut', 'aCrack', 'aVein']) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(N), 1));
+    patchAttrs(geo, f);
+    const mat = triplanar(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, vertexColors: true }), T.rock, 0.45, 1.4);
+    mat.userData.face = faceUniforms(THREE);
+    setFace(mat.userData.face, f, o, HOSTS, FACE.w);
+    const fu = mat.userData.face;
+    fu.uFH.value = FACE.h; fu.uHostMix.value = 0.22; fu.uTint.value.copy(wallTint);
+    faceShader(mat, fu, 'tpfaceW');
+    track(mat, 1);
+    const patch = mesh(geo, mat);
+    g.add(patch);
+    if (lone) {
+      // 벽이 없는 옛 자리: 바닥에서 솟은 통바위 기둥에 드러난 광맥
+      const pillar = mesh(lumpy(0.55, MOBILE ? 2 : 3, n.id, 0.15), W('rock', 0xb0a498, 0.45, {}, 1.4), 0, 1.1, -0.45);
+      pillar.scale.set(1.25, 2.1, 0.8);
+      g.add(pillar);
     }
     if (o.glow || n.big) {
       halo = glowSprite(item.color, n.big ? 1.8 : 1.1, 0.2);
-      halo.position.set(off * wx, 0.5, off * wz);
+      halo.position.set(0, 0.6, 0.3);
       g.add(halo);
     }
-    g.position.set(n.x, 0, n.z);
-    g.userData = { nodeId: n.id, wobble: 0, maxHp: n.hp, size: n.big ? 1.35 : 1, rock, nug, oreMat, halo, glow0: oreMat ? oreMat.emissiveIntensity : 0, open: 0, shown: -1 };
+    const cx = Math.floor(n.x) + 0.5, cz = Math.floor(n.z) + 0.5;
+    g.position.set(cx + dir[0] * (lone ? 0 : NICHE), 0, cz + dir[1] * (lone ? 0 : NICHE));
+    g.rotation.y = Math.atan2(-dir[0], -dir[1]);
+    g.userData = { nodeId: n.id, wobble: 0, maxHp: n.hp, size: n.big ? 1.3 : 1, patch, nug: [], oreMat: null, halo, glow0: 0, open: 0, shown: -1, key: f.rem };
     return g;
   }
 
@@ -1191,37 +1143,71 @@ export function createScene(canvas) {
     const floorMat = track(terrain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), T.trail, T.rock, 0.45, 1.3), 1);
     g.add(mesh(geo, floorMat, w / 2, 0, h / 2, false));
 
-    // 벽: 빈칸과 닿은 벽만, 실사 바위 질감을 입힌 바위 세 겹
-    const cells = [];
-    for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
-      if (!isWall(s.map, x, z)) continue;
-      let edge = false;
-      for (let dz = -1; dz <= 1 && !edge; dz++) for (let dx = -1; dx <= 1; dx++) if (!isWall(s.map, x + dx, z + dz)) { edge = true; break; }
-      if (edge) cells.push([x, z]);
-    }
-    const wallMat = stone(0xffffff);
-    const walls = new THREE.InstancedMesh(lumpy(0.8, MOBILE ? 2 : 3, 1234, 0.22), wallMat, cells.length * 3);
+    // 벽: 통바위. 칸 지도를 따라 솟은 한 덩어리 바위(높이 지도). 가장자리는 거의 곧추선 절벽, 위는 어둡다
     const base = new THREE.Color(0xc8b8a8).lerp(new THREE.Color(0xa0a4b8), deep);
+    wallTint.copy(base);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p3 = new THREE.Vector3(), col = new THREE.Color();
-    wallItems = [];
-    let i = 0;
-    for (const [x, z] of cells) {
-      for (let k = 0; k < 3; k++) {
-        const hh = 1 + r() * 1.4;
-        p3.set(x + 0.5 + (r() - 0.5) * 0.5, k === 0 ? hh * 0.35 : k === 1 ? hh * 0.8 : hh * 1.25, z + 0.5 + (r() - 0.5) * 0.5);
-        e.set(r() * 3, r() * 3, r() * 3);
-        const wide = k === 0 ? 1.05 + r() * 0.3 : 0.8 + r() * 0.3;
-        sc.set(wide, hh * (k === 0 ? 0.6 : 0.55), wide);
-        walls.setMatrixAt(i, m4.compose(p3, q.setFromEuler(e), sc));
-        walls.setColorAt(i, col.copy(base).multiplyScalar((0.7 + r() * 0.3) * (k === 2 ? 0.75 : 1)));
-        wallItems.push({ pos: p3.clone(), quat: q.clone(), scale: sc.clone(), cur: 1 });
-        i++;
+    {
+      const toFree = (x, z) => {
+        let d = 9;
+        const cx = Math.floor(x), cz = Math.floor(z);
+        for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+          if (isWall(s.map, cx + dx, cz + dz)) continue;
+          const px = Math.max(cx + dx, Math.min(x, cx + dx + 1)), pz = Math.max(cz + dz, Math.min(z, cz + dz + 1));
+          d = Math.min(d, Math.hypot(x - px, z - pz));
+        }
+        return d;
+      };
+      // 광맥이 드러난 자리: 절벽을 곧고 평평하게 (광맥 면이 묻히지 않게)
+      const faces = [];
+      for (const n of s.nodes) {
+        const d = wallDir(s.map, n);
+        if (d) faces.push({ x: Math.floor(n.x) + 0.5 + d[0] * 0.5, z: Math.floor(n.z) + 0.5 + d[1] * 0.5, dx: d[0], dz: d[1] });
       }
+      const RES = MOBILE ? 4 : 6, GW = (w + 2) * RES, GH = (h + 2) * RES;
+      const wg = new THREE.PlaneGeometry(w + 2, h + 2, GW, GH);
+      wg.rotateX(-Math.PI / 2);
+      const pos = wg.attributes.position, cols = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i) + w / 2, z = pos.getZ(i) + h / 2;
+        const wall = isWall(s.map, Math.floor(x), Math.floor(z));
+        const df = wall ? toFree(x, z) : -near(x, z);
+        let nE = (noise2(x * 2.1, z * 2.1, 11) - 0.5) * 0.24 + (noise2(x * 6.5, z * 6.5, 12) - 0.5) * 0.1;
+        let flat = 0;
+        let into = 0;
+        for (const f of faces) {
+          // 벽을 따라 잰 거리(along)와 벽 속으로 든 깊이(into)
+          const rx = x - f.x, rz = z - f.z, al = Math.abs(rx * f.dz - rz * f.dx), dn = rx * f.dx + rz * f.dz;
+          if (dn < -0.6 || dn > 0.8) continue;
+          const fl = 1 - al / 0.9;
+          if (fl > flat) { flat = fl; into = dn; }
+        }
+        // 광맥 면 자리는 벽을 조금 파고든 막장: 면 뒤는 곧추선 벽, 앞은 바닥
+        const t = Math.max(0, Math.min(1, (df + nE + 0.03) / 0.45));
+        const tt0 = t * t * (3 - 2 * t);
+        // 막장 가장자리는 둘레 벽으로 부드럽게 벌어진다 (네모난 홈이 아니게)
+        const al2 = (1 - flat) * (1 - flat), thr = 0.14 + al2 * 0.4 + nE * 0.4;
+        const tt = flat > 0 ? Math.max(tt0 * Math.min(1, al2 * 3), Math.max(0, Math.min(1, (into - thr) / 0.15))) : tt0;
+        const H = 2.1 + noise2(x * 0.6, z * 0.6, 13) * 0.9 + (noise2(x * 3, z * 3, 14) - 0.5) * 0.25 * tt;
+        pos.setY(i, tt * H - (1 - tt) * 0.05);
+        const sh = 0.32 + 0.68 * Math.exp(-Math.max(0, df - 0.45) / 1.4);
+        col.copy(base).multiplyScalar(sh * (0.85 + 0.25 * noise2(x * 1.5, z * 1.5, 15)));
+        cols[i * 3] = col.r; cols[i * 3 + 1] = col.g; cols[i * 3 + 2] = col.b;
+      }
+      // 바닥과 겹치는 낮은 삼각형은 뺀다
+      const idx = wg.index.array, keep = [];
+      for (let k = 0; k < idx.length; k += 3) {
+        if (Math.max(pos.getY(idx[k]), pos.getY(idx[k + 1]), pos.getY(idx[k + 2])) > 0.03) keep.push(idx[k], idx[k + 1], idx[k + 2]);
+      }
+      wg.setIndex(keep);
+      wg.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      wg.computeVertexNormals();
+      const walls = mesh(wg, W('rock', 0xffffff, 0.45, { vertexColors: true }, 1.4), w / 2, 0, h / 2);
+      walls.castShadow = walls.receiveShadow = true;
+      wallMesh = walls;
+      wallItems = [];
+      g.add(walls);
     }
-    walls.castShadow = walls.receiveShadow = true;
-    walls.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    wallMesh = walls;
-    g.add(walls);
 
     // 바닥 자갈
     const pebbles = new THREE.InstancedMesh(lumpy(0.07, 1, 77, 0.3), stone(0xffffff), 160);
@@ -1358,14 +1344,9 @@ export function createScene(canvas) {
       if (!m) { m = makeNode(n, s.map); nodeMeshes.set(n.id, m); scene.add(m); }
       const u = m.userData;
       u.wobble = Math.max(0, u.wobble - dt * 4);
-      // 판 만큼 광석이 더 드러나 보인다
+      // 캔 만큼 벽의 광맥 면도 파여 보인다
       const f = n.face;
-      const prog = f && f.v0 ? 1 - f.rem / f.v0 : 0;
-      const show = 0.5 + prog * 0.6;
-      if (Math.abs(show - u.shown) > 0.003) {
-        u.shown = show;
-        for (const c of u.nug) c.scale.copy(c.userData.s0).multiplyScalar(show);
-      }
+      if (f && f.host && f.rem !== u.key) { u.key = f.rem; patchAttrs(u.patch.geometry, f); }
       const k = u.size;
       m.scale.set(k + u.wobble * 0.12, k - u.wobble * 0.15, k + u.wobble * 0.12);
       m.rotation.z = Math.sin(time * 50) * u.wobble * 0.06;

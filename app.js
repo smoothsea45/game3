@@ -1,6 +1,6 @@
 // 의식주 — 광산 게임 진입점: 입력(키보드·마우스·터치)·HUD·패널·저장
 import * as S from './sim.mjs';
-import { ITEMS, ORES, PICKS, DIG, FACE, levelBonus, xpNeed } from './data.mjs';
+import { ITEMS, ORES, HOSTS, PICKS, DIG, FACE, levelBonus, xpNeed } from './data.mjs';
 import { createScene } from './scene.js';
 import { sfx, unlock, setMuted, isMuted } from './sound.js';
 
@@ -300,6 +300,7 @@ function chiselTick() {
   scene.digHit(r);
   setTimeout(() => sfx.chisel(r.removed > 0.02), 80);
   if (r.hard) tip('금이 안 간 광맥은 정이 먹히지 않는다 — ① 곡괭이로 먼저 깨자', '#c0c8d8');
+  else if (r.softHost) tip(`${HOSTS[r.node.face.host].name}은 무르다 — 정으로 잘게 쪼아봐야 소용없다. ① 곡괭이로 떼어내자`, '#c0c8d8');
   else if (!r.veinHit) tip('그냥 바위다. 광맥 띠를 깎자', '#a09888');
   if (r.ore) setTimeout(() => showOre(r), 120);
   if (r.done) afterDone(r);
@@ -348,6 +349,16 @@ function digMsg(text, color = '#e8dcc0') {
   if (text) msgTimer = setTimeout(() => (el.textContent = ''), 2600);
 }
 let revealTimer = 0;
+function reveal(html) {
+  const el = $('reveal');
+  el.innerHTML = html;
+  el.className = 'g1';
+  el.hidden = true;
+  void el.offsetWidth;
+  el.hidden = false;
+  clearTimeout(revealTimer);
+  revealTimer = setTimeout(() => (el.hidden = true), 1800);
+}
 function showOre(r) {
   const it = ITEMS[r.item];
   sfx.break();
@@ -379,7 +390,7 @@ function digUI() {
   if (key !== digKey) {
     digKey = key;
     const it = ITEMS[ORES[v.type].item];
-    $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 · 원석 <b>${v.taken}</b>kg · 남은 광맥 ${Math.round(v.left * 100)}%`;
+    $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 <small>(${HOSTS[v.face.host].name})</small> · 원석 <b>${v.taken}</b>kg · 남은 광맥 ${Math.round(v.left * 100)}%`;
     $('digHint').textContent = tool === 'pick'
       ? (touchOn ? '곡괭이: 누르고 있다가 떼면 내려친다 · 광맥을 깨 금을 내자' : '곡괭이: 누르고 있다가 놓으면 내려친다(클릭·Space) · 1·2 연장 · 휠 확대 · Esc 나가기')
       : (touchOn ? '정: 누르고 있으면 망치로 두드린다 · 금 간 광맥 위를 문지르듯' : '정: 누르고 있으면 망치로 두드린다 · 금 간 광맥을 따라 움직이자 · 1·2 연장 · 휠 확대');

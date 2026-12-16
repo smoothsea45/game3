@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
 import { genFloor, isWall, oreTable } from '../world.mjs';
-import { ORES, PICKS, FACE, DIG, STAMINA_MAX, xpNeed } from '../data.mjs';
+import { ITEMS, ORES, PICKS, FACE, DIG, STAMINA_MAX, xpNeed } from '../data.mjs';
 
 // 광부를 덩이 바로 앞에 세운다
 function standBy(s, n) {
@@ -29,7 +29,7 @@ function mineVein(s, n, P = 0.7) {
       let left = 0;
       for (let yy = veinY(f, x) - f.vein.hw; yy < veinY(f, x) + f.vein.hw; yy += 0.02) if (S.veinAt(f, x, yy) > 0.3 && f.d[S.cellAt(x, yy)] < f.vd - 0.01) left++;
       if (!left) break;
-      if (f.c[i] < 0.25) { assert.equal(strike(s, px, py, P).type, 'hit'); picks++; }
+      if (f.c[i] < 0.25) { const r = strike(s, px, py, P); assert.equal(r.type, 'hit'); picks++; got += r.ore || 0; }
       else { const r = chisel(s, px, py); assert.equal(r.type, 'hit'); chis++; got += r.ore; }
     }
   }
@@ -67,6 +67,10 @@ test('층은 같은 씨앗이면 같고, 입구에서 모든 빈칸과 구멍까
     assert.equal(seen.size, free, `${floor}층 빈칸이 모두 이어짐`);
     assert.ok(nodes.length >= 5);
     for (const n of nodes) assert.ok(floor >= ORES[n.type].floor);
+    for (const n of nodes) {
+      const x = Math.floor(n.x), z = Math.floor(n.z);
+      assert.ok([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => isWall(map, x + dx, z + dz)), '광맥은 벽에 붙어 있다');
+    }
   }
 });
 
@@ -74,7 +78,13 @@ test('깊을수록 귀한 광석이 섞인다', () => {
   const kinds = (f) => oreTable(f).map(([t]) => t);
   assert.deepEqual(kinds(1), ['copper']);
   assert.ok(kinds(10).includes('gold'));
-  assert.ok(kinds(18).includes('moonstone'));
+  assert.ok(kinds(18).includes('diamond'));
+  // 귀한 것일수록 깊고 단단하고 드물다
+  const ord = ['copper', 'iron', 'crystal', 'gold', 'emerald', 'ruby', 'sapphire', 'diamond'];
+  for (let k = 1; k < ord.length; k++) {
+    const a = ORES[ord[k - 1]], b = ORES[ord[k]];
+    assert.ok(b.floor > a.floor && b.hard > a.hard && b.weight <= a.weight && ITEMS[b.item].value > ITEMS[a.item].value, ord[k]);
+  }
 });
 
 test('마을에서 시작하고 벽을 뚫고 지나가지 못한다', () => {
@@ -104,7 +114,8 @@ test('곡괭이만으로는 원석이 안 나온다: 광맥에 금이 갈 뿐이
 
 test('정은 금 간 광맥을 잘 깎고, 깎은 광맥이 쌓이면 원석이 나온다', () => {
   const { s, f } = startOn();
-  const x = 1.0, y = veinY(f, x);
+  const x = 0.3;
+  const y = veinY(f, x);
   // 금 안 간 광맥: 정이 거의 안 먹힌다
   const hard = chisel(s, x + 0.5, veinY(f, x + 0.5));
   assert.equal(hard.hard, true);
@@ -291,7 +302,7 @@ test('1판 저장도 불러온다', () => {
   old.v = 1;
   for (const k of ['level', 'xp', 'orders']) delete old[k];
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 7);
+  assert.equal(t.v, 8);
   assert.equal(t.level, 1);
   assert.equal(t.orders.length, 3);
   assert.ok(t.stations.some((x) => x.type === 'board'));
@@ -303,7 +314,7 @@ test('2판 저장(몬스터 있던 때)은 전리품을 돈으로 바꿔 불러�
   Object.assign(old, { v: 2, hp: 30, monsters: [{ id: 99 }], inv: { gel: 2, copper: 1 } });
   old.orders[0] = { item: 'wing', n: 2, reward: 40, xp: 4 };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 7);
+  assert.equal(t.v, 8);
   assert.equal(t.money, 16);
   assert.deepEqual(t.inv, { copper: 1 });
   assert.equal(t.monsters, undefined);
@@ -326,7 +337,7 @@ test('옛 저장(5판)은 깎던 면을 버리고 새 판으로 불러온다', (
   old.nodes[0].face = { w: 8, h: 6, D: 3, cells: [], pieces: [], marks: {}, stab: 20 };
   old.stamina = 40;
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 7);
+  assert.equal(t.v, 8);
   assert.equal(t.nodes[0].face, undefined);
   assert.equal(t.stamina, S.maxStamina(t));
   assert.equal(t.dig, null);
@@ -339,6 +350,34 @@ test('원석 덩이 시절(6판) 저장은 깎던 면을 버린다', () => {
   old.v = 6;
   old.nodes[0].face = { t: [0.3], lumps: [{ x: 1, y: 1, r: 0.1 }] };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 7);
+  assert.equal(t.v, 8);
   assert.equal(t.nodes[0].face, undefined);
+});
+
+test('모암에 맞는 연장: 무른 석회암은 곡괭이로 크게 파이고 정은 소용없다, 화강암은 곡괭이가 덜 먹힌다', () => {
+  const hit = (host) => {
+    const { s, f } = startOn(1);
+    f.host = host;
+    const x = 1.4, y = Math.min(FACE.h - 0.1, veinY(f, x) + 0.6);
+    const a = strike(s, x, y, 1);
+    const b = chisel(s, x + 0.3, y);
+    return { pick: a.removed, chisel: b.removed, soft: b.softHost };
+  };
+  const lime = hit('limestone'), gran = hit('granite');
+  assert.ok(lime.pick > gran.pick * 2, `석회암 ${lime.pick} · 화강암 ${gran.pick}`);
+  assert.equal(lime.chisel, 0);
+  assert.equal(lime.soft, true);
+  assert.ok(gran.chisel > 0);
+  assert.equal(gran.soft, false);
+});
+
+test('막장은 덩이마다 정해져 있다: 광산에서 미리 본 광맥이 채굴 화면과 같다', () => {
+  const s = S.createState(5);
+  S.enterMine(s, 1);
+  const n = s.nodes[0];
+  const pre = S.previewFace(n);
+  standBy(s, n);
+  S.beginDig(s, n.id);
+  assert.deepEqual(n.face.vein, pre.vein);
+  assert.equal(n.face.host, pre.host);
 });

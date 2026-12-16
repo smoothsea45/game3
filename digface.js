@@ -1,18 +1,18 @@
-// 의식주 — 채굴 근접 화면: 광산 벽의 바위 무더기에서 광맥을 곡괭이로 깨고 정으로 깎는다 (그리기만, 상태는 읽기만)
-// 캐는 면은 칸이 없는 하나의 바위 무더기 앞면(포개진 바위들)이고, 광맥 띠가 비스듬히 가로지른다. 둘레도 바위 무더기.
+// 의식주 — 채굴 근접 화면: 광산 통바위 벽에 드러난 광맥을 곡괭이로 깨고 정으로 깎는다 (그리기만, 상태는 읽기만)
+// 캐는 면은 칸이 없는 통바위 벽(절리·깨진 결)이고, 광맥 띠가 비스듬히 가로지른다. 벽은 화면 밖까지 이어진다.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ITEMS, ORES, FACE } from './data.mjs';
+import { ITEMS, ORES, HOSTS, FACE } from './data.mjs';
 import { veinAt, faceBase } from './sim.mjs';
 import { rng, hash } from './world.mjs';
-import { VEIN_NOISE } from './veinlook.js';
+import { faceUniforms, setFace, faceShader } from './veinlook.js';
 
-const SX = 156, SY = 120;   // 막장 면 그물 (화면용, 상태 점과 무관)
-const Wd = FACE.w, Hd = FACE.h, M = 0.55;   // 면 둘레 여유
+const SX = 190, SY = 150;   // 막장 면 그물 (화면용, 상태 점과 무관)
+const Wd = FACE.w, Hd = FACE.h, M = 1.2;   // 면 둘레 여유
 
 // 값 잡음 (정적 바위 결)
 function noise2(seed) {
@@ -38,23 +38,22 @@ function facetLayer(r, S, A, G) {
     return b.a + b.sx * (x - b.x) + b.sy * (y - b.y);
   };
 }
-// 포개진 바위들: 둥근 바위 머리가 겹쳐 솟고 사이는 틈 (광산 벽 무더기와 같은 모습)
-function heap(seed) {
-  const r = rng(seed), S = 0.62, sites = [];
-  for (let gy = -1; gy <= Hd / S + 1; gy++) for (let gx = -1; gx <= Wd / S + 1; gx++) {
-    sites.push({ x: (gx + 0.15 + r() * 0.7) * S, y: (gy + 0.15 + r() * 0.7) * S, r: 0.38 + r() * 0.26, h: 0.16 + r() * 0.16, tint: 0.82 + r() * 0.3 });
+// 통바위 절리: 바위를 곧게 가르는 금 몇 줄. 한쪽이 살짝 들어가 턱이 진다
+function joints(seed) {
+  const r = rng(seed), js = [];
+  for (let k = 0; k < 4; k++) {
+    const a = (k < 2 ? 0.15 : 1.3) + (r() - 0.5) * 0.9;   // 눕은 결 둘, 선 결 둘
+    js.push({ nx: Math.cos(a), ny: Math.sin(a), c: Wd / 2 * Math.cos(a) + Hd / 2 * Math.sin(a) + (r() - 0.5) * 1.6, h: (r() - 0.5) * 0.09 });
   }
-  // 높이, 그리고 틈(두 바위가 맞닿은 골)이면 어둡게 할 값·바위마다 빛깔
   const f = (x, y) => {
-    let b1 = 0, b2 = 0, t = 1;
-    for (const s of sites) {
-      const q = ((x - s.x) ** 2 + (y - s.y) ** 2) / (s.r * s.r);
-      if (q >= 1) continue;
-      const h = s.h * Math.sqrt(1 - q);
-      if (h > b1) { b2 = b1; b1 = h; t = s.tint; } else if (h > b2) b2 = h;
+    let z = 0, g = 1;
+    for (const j of js) {
+      const t = x * j.nx + y * j.ny - j.c;
+      z += j.h * (1 / (1 + Math.exp(-t / 0.012)));
+      g *= Math.min(1, 0.45 + Math.abs(t) / 0.03);
     }
-    f.ao = (0.35 + 0.65 * Math.min(1, b1 / 0.08)) * (0.45 + 0.55 * Math.min(1, (b1 - b2) / 0.035)) * t;
-    return b1;
+    f.ao = g;
+    return z;
   };
   return f;
 }
@@ -63,12 +62,6 @@ function facets(seed) {
   const r = rng(seed), big = facetLayer(r, 0.75, 0.12, 0.32), small = facetLayer(r, 0.3, 0.05, 0.36);
   return (x, y) => big(x, y) + small(x, y);
 }
-
-// 막장 면 질감: 삼면 투영 바위 + 광맥 띠·광물 알갱이·금(균열)·깎인 속살을 조각마다 그린다
-const VEIN_GLSL = `
-  uniform vec4 uV1; uniform vec4 uV2; uniform vec2 uV3; uniform vec3 uBand; uniform vec3 uBand2; uniform vec3 uSpeck; uniform float uMetal; uniform float uGlow;
-  varying float vCut; varying float vCrack; varying float vVein;
-` + VEIN_NOISE;
 
 export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv, TP, lumpy }) {
   const scene = new THREE.Scene();
@@ -103,7 +96,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   scene.add(root);
   const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpV = new THREE.Vector3(), tmpS = new THREE.Vector3(), tmpC = new THREE.Color();
 
-  let face = null, nodeId = null, oreType = null, rockMesh = null, noiseFn = null, facetFn = null, heapFn = null, d0 = null;
+  let face = null, nodeId = null, oreType = null, rockMesh = null, noiseFn = null, facetFn = null, jointFn = null, d0 = null;
   let zoom = 1, zoomT = 1;
   const camC = { x: 0, y: 0 };
   let active = false, ending = 0, time = 0, shake = 0, dirtyAt = -1, tool = 'pick';
@@ -122,8 +115,9 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   // 겉면(깎기 전) 높이: 큰 굴곡(sim) + 깨진 판 + 가운데가 오목한 막장 + 단단한 광맥은 살짝 도드라짐
   function base(x, y) {
     const u = (x / Wd) * 2 - 1, v = (y / Hd) * 2 - 1;
-    // 무더기 앞면: 바위 머리들 + 깨진 결, 양옆·위는 뒤로 둥글게 물러난다
-    return faceBase(face, x, y) + facetFn(x, y) * 0.5 + heapFn(x, y) - 0.16 - 0.12 * u * u - 0.16 * Math.max(0, -v) ** 2 + veinAt(face, x, y) * 0.012;
+    // 통바위 벽: 큰 굴곡 + 깨진 판 결 + 절리 턱, 광맥은 살짝 도드라짐
+    void u; void v;
+    return faceBase(face, x, y) + facetFn(x, y) + jointFn(x, y) + veinAt(face, x, y) * 0.012;
   }
   const surfaceZ = (x, y) => (face ? base(x, y) - bilinear(face.d, x, y) : 0.3);
 
@@ -276,46 +270,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   function rockMat() {
     if (rockMatC) return rockMatC;
     const m = TP('rock', 0xffffff, 0.48, { vertexColors: true }, 1.4);
-    m.userData.vein = {
-      uV1: { value: new THREE.Vector4() }, uV2: { value: new THREE.Vector4() }, uV3: { value: new THREE.Vector2() },
-      uBand: { value: new THREE.Color() }, uBand2: { value: new THREE.Color() }, uSpeck: { value: new THREE.Color() }, uMetal: { value: 1 }, uGlow: { value: 0 },
-    };
-    const prev = m.onBeforeCompile;
-    m.onBeforeCompile = (sh) => {
-      prev(sh);
-      Object.assign(sh.uniforms, m.userData.vein);
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aCut; attribute float aCrack; attribute float aVein; varying float vCut; varying float vCrack; varying float vVein;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = aCut; vCrack = aCrack; vVein = aVein;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + VEIN_GLSL)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          vec2 fp = vec2(vTpPos.x + ${(Wd / 2).toFixed(3)}, ${(Hd / 2).toFixed(3)} - vTpPos.y);
-          float texL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-          // 모암: 붉은 사암빛을 눌러 회갈색 굳은 바위로
-          diffuseColor.rgb = mix(vec3(texL) * vec3(1.02, 0.98, 0.92), diffuseColor.rgb, 0.6);
-          // 깎인 자리: 풍화된 겉을 벗긴 회색 속살 (하얗게 뜨지 않게)
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(texL) * vec3(1.0, 0.99, 0.97), vCut * 0.55);
-          // 광맥 띠 (가장자리는 잡음으로 들쭉날쭉)
-          float cy = uV1.x + uV1.y * (fp.x - ${(Wd / 2).toFixed(3)}) + uV1.z * sin(uV1.w * fp.x + uV2.x);
-          float hw = uV2.y * (1.0 + uV2.z * sin(uV2.w * fp.x + uV3.x));
-          float dd = abs(fp.y - cy) + (fbm(fp * 16.0) - 0.5) * hw * 0.5;
-          float vm = clamp((hw - dd) / (hw * 0.25), 0.0, 1.0) * vVein;
-          float sp;
-          vec3 vc = veinCol(fp, (fp.y - cy) / hw, vm, texL, uBand, uBand2, uSpeck, 0.85, sp);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vc, vm * 0.92);
-          // 금: 곡괭이로 친 자리에 갈라진 선
-          float cr = (1.0 - smoothstep(0.0, 0.045, edgeDist(fp * 7.0 + 5.0))) * smoothstep(0.08, 0.55, vCrack);
-          cr = max(cr, (1.0 - smoothstep(0.0, 0.035, edgeDist(fp * 15.0))) * smoothstep(0.45, 1.0, vCrack) * 0.7);
-          diffuseColor.rgb *= 1.0 - cr * 0.75;
-          float specM = sp * vm;`)
-        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-          metalnessFactor = mix(metalnessFactor, 0.9 * uMetal, specM);
-          roughnessFactor = mix(roughnessFactor, 0.35, max(specM, vm * 0.08));`)
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += uSpeck * specM * uGlow * 0.6 + uBand * vm * uGlow * 0.03;`);
-    };
-    m.customProgramCacheKey = () => 'tpvein';
+    m.userData.face = faceUniforms(THREE);
+    faceShader(m, m.userData.face, 'tpfaceD');
     return (rockMatC = m);
   }
 
@@ -329,26 +285,9 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     d0 = face.d.slice();
     noiseFn = noise2(hash(nodeId, 377));
     facetFn = facets(hash(nodeId, 515));
-    heapFn = heap(hash(nodeId, 516));
+    jointFn = joints(hash(nodeId, 516));
     const r = rng(hash(nodeId, 913));
     const o = ORES[oreType], item = ITEMS[o.item];
-    // 둘레: 광산 벽과 같은 바위 무더기 (캐는 면 가장자리를 덮고 뒤로 이어진다)
-    {
-      const bm = W('rock', 0xa89e90, 0.45, {}, 1.4);
-      const spots = [
-        [-1.95, -0.55, 0.05, 0.95], [-1.75, 0.55, -0.25, 0.85], [-1.25, 1.45, -0.45, 0.8], [-0.2, 1.62, -0.55, 0.85], [0.95, 1.5, -0.45, 0.85],
-        [1.8, 0.6, -0.25, 0.85], [2.0, -0.5, 0.05, 0.95], [-2.6, 0.1, -1.2, 1.1], [2.65, 0.2, -1.1, 1.1], [-0.9, 2.3, -1.6, 1.0], [0.8, 2.4, -1.7, 1.1],
-        [-3.1, -0.6, 1.6, 0.9], [3.1, -0.5, 1.5, 0.9], [-3.2, 0.8, 0.4, 1.0], [3.2, 0.9, 0.5, 1.0],
-      ];
-      for (const [x, y, z, k] of spots) {
-        const m = new THREE.Mesh(lumpy(0.8, MOBILE ? 2 : 3, Math.floor(r() * 1e6), 0.22), bm);
-        m.position.set(x, y, z);
-        m.rotation.set(r() * 3, r() * 3, r() * 3);
-        m.scale.set(k * (0.9 + r() * 0.3), k * (0.65 + r() * 0.2), k * (0.8 + r() * 0.3));
-        m.castShadow = m.receiveShadow = true;
-        root.add(m);
-      }
-    }
     // 바닥: 자갈 깔린 흙
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 9), W('trail', 0x9a8a7a, 1.3, {}, 1.3));
     floor.rotation.x = -Math.PI / 2;
@@ -378,29 +317,27 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     const N = geo.attributes.position.count;
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
     for (const k of ['aCut', 'aCrack', 'aVein']) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(N), 1));
+    const aFp = new THREE.BufferAttribute(new Float32Array(N * 2), 2);
+    geo.setAttribute('aFp', aFp);
     geo.userData.base = new Float32Array(N);
     geo.userData.edge = new Float32Array(N);
     geo.userData.ao = new Float32Array(N);
     for (let i = 0; i < N; i++) {
       const ix = i % (SX + 1), iy = (i / (SX + 1)) | 0;
       const x = (ix / SX) * (Wd + M * 2) - M, y = (iy / SY) * (Hd + M * 2) - M;
-      // 면 바깥 둘레는 뒤로 둥글게 물러나 둘레 바위들 뒤로 숨는다 (네모난 판처럼 보이지 않게)
-      const ex = Math.max(0, -x, x - Wd), ey = Math.max(0, -y, y - Hd), e = Math.hypot(ex, ey);
+      // 벽은 화면 밖까지 이어진다: 양옆은 갱 벽처럼 앞으로 굽고, 위는 뒤로 기운다
+      const ex = Math.max(0, -x, x - Wd), eyT = Math.max(0, -y), e = Math.hypot(ex, Math.max(eyT, y - Hd));
       geo.userData.edge[i] = e;
-      geo.userData.base[i] = base(x, y) + noiseFn(x, y) * 0.025 - e * e * 2.4 - e * 0.5;
-      heapFn(x, y);
-      geo.userData.ao[i] = heapFn.ao;
+      geo.userData.base[i] = base(x, y) + noiseFn(x, y) * 0.025 + ex * ex * 0.45 - eyT * eyT * 0.35;
+      jointFn(x, y);
+      geo.userData.ao[i] = jointFn.ao;
+      aFp.setXY(i, x, y);
     }
     rockMesh = new THREE.Mesh(geo, rockMat());
     rockMesh.castShadow = rockMesh.receiveShadow = true;
     root.add(rockMesh);
-    // 광맥 모양·색을 셰이더에 넘긴다
-    const u = rockMatC.userData.vein, v = face.vein;
-    u.uV1.value.set(v.y0, v.slope, v.amp, v.freq);
-    u.uV2.value.set(v.ph, v.hw, v.wa, v.wf);
-    u.uV3.value.set(v.wp, 0);
-    u.uBand.value.set(o.band); u.uBand2.value.set(o.band2); u.uSpeck.value.set(o.speck);
-    u.uMetal.value = o.metal ? 1 : 0; u.uGlow.value = o.glow ? 1 : 0;
+    // 광맥·모암·무른 광물을 셰이더에 넘긴다
+    setFace(rockMatC.userData.face, face, o, HOSTS, Wd);
     // 원석 알갱이 재질 (깎여 나오는 덩이)
     nugMat = new THREE.MeshStandardMaterial({ color: o.glow ? o.speck : o.band, emissive: o.glow ? o.speck : 0x000000, emissiveIntensity: o.glow ? 0.6 : 0, metalness: o.metal ? 0.5 : 0.1, roughness: 0.45, normalMap: T.rock.nor });
     nugSpeck = new THREE.MeshStandardMaterial({ color: o.speck, metalness: o.metal ? 0.95 : 0.1, roughness: 0.25, emissive: o.glow ? o.speck : 0x000000, emissiveIntensity: o.glow ? 0.9 : 0 });
@@ -410,7 +347,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   let nugMat = null, nugSpeck = null;
 
   // 판 깊이·금에 맞춰 면 모양과 색을 다시 만든다
-  const cWeather = new THREE.Color(0x9c9284), cFresh = new THREE.Color(0xb2aca4);
+
   function reshape() {
     const g = rockMesh.geometry, pos = g.attributes.position, col = g.attributes.color;
     const aCut = g.attributes.aCut, aCrack = g.attributes.aCrack, aVein = g.attributes.aVein, b0 = g.userData.base;
@@ -418,15 +355,16 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     for (let i = 0; i < pos.count; i++) {
       const ix = i % (SX + 1), iy = (i / (SX + 1)) | 0;
       const x = (ix / SX) * (Wd + M * 2) - M, y = (iy / SY) * (Hd + M * 2) - M;
-      const d = bilinear(face.d, x, y), c = bilinear(face.c, x, y);
-      const fresh = Math.max(0, d - bilinear(d0, x, y)) + d;   // 이번에 판 곳 + 원래 판 곳
+      const inside = x >= 0 && x <= Wd && y >= 0 && y <= Hd;   // 면 밖 벽은 파이지 않는다
+      const d = inside ? bilinear(face.d, x, y) : 0, c = inside ? bilinear(face.c, x, y) : 0;
+      const fresh = inside ? Math.max(0, d - bilinear(d0, x, y)) + d : 0;   // 이번에 판 곳 + 원래 판 곳
       pos.setXYZ(i, -hw + (ix / SX) * hw * 2, hh - (iy / SY) * hh * 2, b0[i] - d);
       aCut.setX(i, Math.min(1, fresh / 0.015));
       aCrack.setX(i, c);
       aVein.setX(i, d < face.vd - 0.005 ? 1 : Math.max(0, 1 - (d - face.vd + 0.005) / 0.01));
-      // 깊이 판 곳은 그늘
-      tmpC.copy(cWeather).lerp(cFresh, Math.min(1, d / 0.015)).multiplyScalar((1 - Math.min(0.55, d * 4.2)) * Math.max(0.3, 1 - g.userData.edge[i] * 1.7) * (d > 0.01 ? 1 : g.userData.ao[i]));
-      col.setXYZ(i, tmpC.r, tmpC.g, tmpC.b);
+      // 그늘: 깊이 판 곳·절리 틈·화면 밖 벽
+      const sh = (1 - Math.min(0.55, d * 4.2)) * Math.max(0.55, 1 - g.userData.edge[i] * 0.3) * (d > 0.01 ? 1 : g.userData.ao[i]);
+      col.setXYZ(i, sh, sh, sh);
     }
     for (const a of [pos, col, aCut, aCrack, aVein]) a.needsUpdate = true;
     g.computeVertexNormals();
@@ -532,13 +470,13 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     dirtyAt = time;
     if (r.tool === 'pick') {
       const n = Math.min(50, Math.round(5 + r.removed * 9));
-      burstChips(p.x, p.y, p.z, 0x8a8478, n, 0.5 + r.power * 0.7, 1.2);
+      burstChips(p.x, p.y, p.z, HOSTS[face.host].color, n, 0.5 + r.power * 0.7, 1.2);
       if (r.veinHit) burstChips(p.x, p.y, p.z, o.band, Math.round(n / 3), 0.6, 1);
       puff(p.x, p.y, p.z, 1 + Math.round(r.power * 3), 0.25 + r.power * 0.4);
       spark(p.x, p.y, p.z, 0xffc070, o.hard > 1.5 ? 5 : 2);
       shake = Math.max(shake, 0.15 + r.power * 0.6);
     } else {
-      burstChips(p.x, p.y, p.z, r.veinHit ? o.band : 0x8a8478, Math.min(14, 2 + Math.round(r.removed * 12)), 0.4, 0.7);
+      burstChips(p.x, p.y, p.z, r.veinHit ? o.band : HOSTS[face.host].color, Math.min(14, 2 + Math.round(r.removed * 12)), 0.4, 0.7);
       spark(p.x, p.y, p.z, 0xffe0b0, 2);
       if (r.removed > 0.05) puff(p.x, p.y, p.z, 1, 0.15);
       shake = Math.max(shake, 0.08);

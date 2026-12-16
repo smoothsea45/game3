@@ -1,13 +1,13 @@
 // 의식주 — 광산 규칙 (순수: DOM·Three.js 없음)
 import {
-  ITEMS, ORES, PICKS, BAGS, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT,
+  ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT,
   xpNeed, levelBonus,
 } from './data.mjs';
 import { VILLAGE, genFloor, hash, isWall, rng, oreTable } from './world.mjs';
 
 export function createState(seed = 1) {
   const s = {
-    v: 7,
+    v: 8,
     dig: null,
     seed: seed >>> 0,
     roll: 0,
@@ -206,19 +206,27 @@ export function veinAt(f, x, y) {
 // 남은 광맥 부피(m³)
 function veinLeft(f) {
   let v = 0;
-  for (let i = 0; i < f.d.length; i++) { const m = veinAt(f, gx(i), gy(i)); if (m > 0) v += m * Math.max(0, f.vd - f.d[i]) * CA; }
+  for (let i = 0; i < f.d.length; i++) {
+    const m = veinAt(f, gx(i), gy(i));
+    if (m > 0) v += m * Math.max(0, f.vd - f.d[i]) * CA;
+  }
   return v;
 }
-function makeFace(s, n) {
+// 덩이마다 정해진 막장: 덩이 번호·자리로 씨앗을 정해 언제 만들어도 같다 (광산 화면 미리보기와 채굴 화면이 같은 광맥)
+export function previewFace(n) {
   const o = ORES[n.type];
-  const range = (a) => a[0] + rand(s) * (a[1] - a[0]);
+  const rr = rng(hash(n.id, 9173, Math.floor(n.x * 4), Math.floor(n.z * 4)));
+  const range = (a) => a[0] + rr() * (a[1] - a[0]);
   const vein = {
-    y0: 0.75 + rand(s) * 0.6, slope: (rand(s) - 0.5) * 0.6, amp: 0.04 + rand(s) * 0.08, freq: 1.5 + rand(s) * 2, ph: rand(s) * 6.28,
-    hw: range(o.vein) + (n.big ? 0.03 : 0), wa: 0.2 + rand(s) * 0.25, wf: 2 + rand(s) * 3, wp: rand(s) * 6.28,
+    y0: 0.75 + rr() * 0.6, slope: (rr() - 0.5) * 0.6, amp: 0.04 + rr() * 0.08, freq: 1.5 + rr() * 2, ph: rr() * 6.28,
+    hw: range(o.vein) + (n.big ? 0.03 : 0), wa: 0.2 + rr() * 0.25, wf: 2 + rr() * 3, wp: rr() * 6.28,
   };
-  const bumps = Array.from({ length: 5 }, () => ({ x: r4(rand(s) * FACE.w), y: r4(rand(s) * FACE.h), a: r4((rand(s) - 0.5) * 0.12), r: r4(0.4 + rand(s) * 0.6) }));
+  const bumps = Array.from({ length: 5 }, () => ({ x: r4(rr() * FACE.w), y: r4(rr() * FACE.h), a: r4((rr() - 0.5) * 0.12), r: r4(0.4 + rr() * 0.6) }));
+  // 모암: 광석마다 나오는 바위가 다르다
+  let host = 'granite', roll = rr();
+  for (const [k, w] of Object.entries(o.host || { granite: 1 })) { if (roll < w) { host = k; break; } roll -= w; }
   const N = FACE.gw * FACE.gh;
-  const f = { vein, vd: r4(range(o.depth)), bumps, d: new Array(N).fill(0), c: new Array(N).fill(0), acc: 0, taken: 0 };
+  const f = { vein, vd: r4(range(o.depth)), bumps, host, d: new Array(N).fill(0), c: new Array(N).fill(0), acc: 0, taken: 0 };
   f.v0 = veinLeft(f);
   f.n = Math.round(range(o.yield) * (n.big ? 1.4 : 1));
   f.piece = f.v0 / f.n;
@@ -240,7 +248,7 @@ export function beginDig(s, id = null) {
   p.face = Math.atan2(n.x - p.x, n.z - p.z);
   const why = canMine(s, n);
   if (why) return { type: why, node: n };
-  if (!n.face || !n.face.vein) n.face = makeFace(s, n);
+  if (!n.face || !n.face.vein || !n.face.host) n.face = previewFace(n);
   s.dig = { id: n.id };
   return { type: 'start', node: n };
 }
@@ -267,12 +275,14 @@ export function digStrike(s, x, y, power) {
   s.stamina -= cost;
   s.stats.swings += 1;
   const R = 0.07 + 0.08 * power;
-  const D0 = (0.085 * Math.pow(pickOf(s).power, 0.6) * (0.35 + power)) / o.hard;
+  const base = 0.085 * Math.pow(pickOf(s).power, 0.6) * (0.35 + power);
+  const D0 = base / o.hard, DH = base / HOSTS[f.host].hard;
   let removed = 0, cracked = 0, veinHit = false;
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
     if (dd >= R) continue;
-    const a = D0 * (1 - (dd / R) ** 2) ** 2;
+    const k = (1 - (dd / R) ** 2) ** 2;
+    const a = D0 * k;
     const m = veinAt(f, gx(i), gy(i));
     let rem;
     if (m > 0.05 && f.d[i] < f.vd) {
@@ -283,8 +293,9 @@ export function digStrike(s, x, y, power) {
       if (f.c[i] > c0 + 0.02) cracked++;
       rem = a * 0.1;
     } else {
-      rem = a;
-      f.c[i] = r4(Math.min(1, f.c[i] + a * 3));
+      // 모암: 무른 바위는 크게, 단단한 바위는 조금 파인다
+      rem = DH * k;
+      f.c[i] = r4(Math.min(1, f.c[i] + rem * 3));
     }
     rem = Math.min(rem, FACE.maxDig - f.d[i]);
     if (rem <= 0) continue;
@@ -305,12 +316,13 @@ export function digChisel(s, x, y) {
   s.stamina -= DIG.chiselCost;
   s.stats.swings += 1;
   const R = 0.07;
-  const C0 = (0.28 * Math.pow(pickOf(s).power, 0.3)) / o.hard;
-  let removed = 0, vol = 0, veinHit = false, vrem = 0;
+  const C1 = 0.28 * Math.pow(pickOf(s).power, 0.3), C0 = C1 / o.hard, host = HOSTS[f.host];
+  let removed = 0, vol = 0, veinHit = false, vrem = 0, softHost = false;
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
     if (dd >= R) continue;
-    const a = C0 * (1 - (dd / R) ** 2);
+    const k = 1 - (dd / R) ** 2;
+    const a = C0 * k;
     const m = veinAt(f, gx(i), gy(i));
     let rem;
     if (m > 0.05 && f.d[i] < f.vd) {
@@ -319,8 +331,11 @@ export function digChisel(s, x, y) {
       vol += rem * m * CA;
       vrem += rem;
       f.c[i] = r4(Math.max(0, f.c[i] - rem * 3));   // 금 간 켜를 깎아내면 다시 단단한 속이 나온다
+    } else if (!host.chisel) {
+      rem = 0;   // 무른 바위를 정으로 잘게 쪼아봐야 소용없다 → 곡괭이로
+      softHost = true;
     } else {
-      rem = Math.min(a * 0.2 * (0.3 + 0.7 * f.c[i]), FACE.maxDig - f.d[i]);
+      rem = Math.min(C1 / host.hard * k * 0.2 * (0.3 + 0.7 * f.c[i]), FACE.maxDig - f.d[i]);
     }
     if (rem <= 0) continue;
     f.d[i] = r4(f.d[i] + rem);
@@ -330,7 +345,7 @@ export function digChisel(s, x, y) {
   let got = 0;
   while (f.acc >= f.piece && f.taken < f.n) { f.acc -= f.piece; f.taken++; got++; }
   f.rem = veinLeft(f);
-  const res = { type: 'hit', tool: 'chisel', node: n, x, y, removed: removed * CA / 0.0025, veinHit, hard: veinHit && vrem * CA / 0.0025 < 0.06, ore: 0, item: o.item, value: 0 };
+  const res = { type: 'hit', tool: 'chisel', node: n, x, y, removed: removed * CA / 0.0025, veinHit, hard: veinHit && vrem * CA / 0.0025 < 0.06, softHost: softHost && !veinHit, ore: 0, item: o.item, value: 0 };
   if (got) {
     const added = addItem(s, o.item, got);
     res.ore = added;
@@ -343,8 +358,8 @@ export function digChisel(s, x, y) {
 // 광맥이 바닥나면 이 막장은 끝난다 (남은 부스러기는 1kg으로 쳐준다)
 function finishIfDone(s, n, res) {
   const f = n.face;
-  // 가장자리 부스러기(처음의 1할 반)만 남으면 다 캔 것으로 친다
-  if (f.rem >= f.v0 * 0.15 && f.taken < f.n) return res;
+  // 가장자리 부스러기(처음의 2할)만 남으면 다 캔 것으로 친다
+  if (f.rem >= f.v0 * 0.2 && f.taken < f.n) return res;
   if (f.acc >= f.piece * 0.5 && f.taken < f.n) {
     const o = ORES[n.type], added = addItem(s, o.item, 1);
     f.taken++;
@@ -499,7 +514,7 @@ export function upgradeBag(s) {
 export const serialize = (s) => JSON.stringify(s);
 export function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7].includes(s.v)) throw new Error('지원하지 않는 저장');
+  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7, 8].includes(s.v)) throw new Error('지원하지 않는 저장');
   if (s.v === 1) {
     // 1판: 레벨·의뢰가 없다
     Object.assign(s, { level: 1, xp: 0, orders: [] });
@@ -533,6 +548,14 @@ export function deserialize(text) {
     // 7판: 묻힌 원석 덩이 대신 광맥 띠를 곡괭이·정으로 캔다
     for (const n of s.nodes) if (n.face && !n.face.vein) delete n.face;
     s.v = 7;
+  }
+  if (s.v === 7) {
+    // 8판: 막장마다 모암이 있다 (옛 막장은 새로). 은·월광석은 없어졌다: 옛 값으로 쳐서 돈으로
+    for (const n of s.nodes) if (n.face && !n.face.host) delete n.face;
+    s.nodes = s.nodes.filter((n) => ORES[n.type]);
+    for (const [k, v] of Object.entries({ silver: 130, moonstone: 950 })) if (s.inv[k]) { s.money += s.inv[k] * v; delete s.inv[k]; }
+    s.orders = (s.orders || []).filter((o) => ITEMS[o.item]);
+    s.v = 8;
   }
   s.dig = null;
   fillOrders(s);

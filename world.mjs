@@ -23,6 +23,13 @@ export const cellAt = (map, cx, cz) =>
 
 export const isWall = (map, cx, cz) => cellAt(map, cx, cz) === '#';
 
+// 광맥 덩이가 기댄 벽 방향 [dx, dz] (뒤쪽 = 화면 안쪽 벽을 먼저). 벽이 없으면 null
+export function wallDir(map, n) {
+  const cx = Math.floor(n.x), cz = Math.floor(n.z);
+  for (const d of [[0, -1], [1, 0], [-1, 0], [0, 1]]) if (isWall(map, cx + d[0], cz + d[1])) return d;
+  return null;
+}
+
 // ---- 마을 ----
 export const VILLAGE = (() => {
   const w = 24, h = 20;
@@ -129,9 +136,9 @@ export function genFloor(seed, floor) {
     const table = oreTable(floor);
     const nodes = [];
     const freeCount = best.length;
-    for (let tries = 0; nodes.length < want && tries < want * 4; tries++) {
+    for (let tries = 0; nodes.length < want && tries < want * 8; tries++) {
       const c = cand[Math.floor(r() * cand.length)];
-      if (blocked[c] || (!wallSide(c) && r() < 0.6)) continue;
+      if (blocked[c] || !wallSide(c)) continue;   // 광맥은 통바위 벽에 드러난다: 벽에 붙은 칸에만
       blocked[c] = 1;
       const d = bfs((n) => !g[n] && !blocked[n], w, h, spawnC);
       let reach = 0;

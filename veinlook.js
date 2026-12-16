@@ -18,9 +18,99 @@ export const VEIN_NOISE = `
     vec3 b1 = mix(vec3(dot(cA, L)), cA, 0.6);
     vec3 b2 = mix(vec3(dot(cB, L)), cB, 0.55) * 0.7;
     vec3 band = mix(gangue, b2 * (0.4 + 0.6 * texL), smoothstep(0.45, 0.62, n2) * 0.85);
-    band = mix(band, b1 * (0.45 + 0.6 * texL), smoothstep(0.5, 0.7, n1) * 0.8);
+    band = mix(band, b1 * (0.45 + 0.6 * texL), smoothstep(0.62, 0.8, n1) * 0.25);   // 옅은 산화 얼룩
     band = mix(band, vec3(0.36, 0.35, 0.33) * (0.7 + 0.6 * texL), (1.0 - smoothstep(0.0, 0.3, vm)) * step(0.01, vm) * 0.55);
     sp = step(0.8, vn(q * 95.0)) * smoothstep(0.42, 0.62, n2 + 0.08) * step(0.4, vm);
     return mix(band, cS * (0.42 + 0.35 * texL), sp) * k;
   }
 `;
+
+// ---- 광맥이 드러난 통바위 면 재질 (채굴 화면과 광산 벽 광맥이 같이 쓴다) ----
+// 꼭짓점 속성: aFp(면 좌표 m) · aCut(깎인 정도) · aCrack(금) · aVein(광맥 남음)
+const HOSTLOOK = { bed: 0, grain: 1, marble: 2, breccia: 3 };
+export function faceUniforms(THREE) {
+  return {
+    uV1: { value: new THREE.Vector4() }, uV2: { value: new THREE.Vector4() }, uV3: { value: new THREE.Vector2() },
+    uBand: { value: new THREE.Color() }, uBand2: { value: new THREE.Color() }, uSpeck: { value: new THREE.Color() }, uMetal: { value: 1 }, uGlow: { value: 0 },
+    uHost: { value: new THREE.Color() }, uHostLook: { value: 0 }, uFW: { value: 2.8 }, uFH: { value: 2.1 }, uTint: { value: new THREE.Color(0xffffff) }, uHostMix: { value: 0.8 },
+  };
+}
+export function setFace(u, face, ore, hosts, fw) {
+  const v = face.vein, h = hosts[face.host] || hosts.granite;
+  u.uV1.value.set(v.y0, v.slope, v.amp, v.freq);
+  u.uV2.value.set(v.ph, v.hw, v.wa, v.wf);
+  u.uV3.value.set(v.wp, 0);
+  u.uBand.value.set(ore.band); u.uBand2.value.set(ore.band2); u.uSpeck.value.set(ore.speck);
+  u.uMetal.value = ore.metal ? 1 : 0; u.uGlow.value = ore.glow ? 1 : 0;
+  u.uHost.value.set(h.color); u.uHostLook.value = HOSTLOOK[h.look] ?? 1;
+  u.uFW.value = fw;
+}
+// 삼면 투영 바위 재질(onBeforeCompile 있음)에 광맥·모암·무른 광물·금·깎인 자리를 덧그린다
+export function faceShader(m, u, key = 'tpface') {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh) => {
+    prev(sh);
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aFp; attribute float aCut; attribute float aCrack; attribute float aVein; varying vec2 vFp; varying float vCut; varying float vCrack; varying float vVein;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = aFp; vCut = aCut; vCrack = aCrack; vVein = aVein;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform vec4 uV1; uniform vec4 uV2; uniform vec2 uV3; uniform vec3 uBand; uniform vec3 uBand2; uniform vec3 uSpeck; uniform float uMetal; uniform float uGlow;
+        uniform vec3 uHost; uniform float uHostLook; uniform float uFW; uniform float uFH; uniform vec3 uTint; uniform float uHostMix;
+        varying vec2 vFp; varying float vCut; varying float vCrack; varying float vVein;
+        ` + VEIN_NOISE)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 fp = vFp;
+        // 꼭짓점 색 = 그늘(판 깊이·틈·가장자리). 빛깔을 다 그린 뒤 곱한다
+        float ao = 1.0;
+        #ifdef USE_COLOR
+          ao = max(0.05, vColor.r);
+        #endif
+        float texL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / ao;
+        // 모암 빛깔과 결: 석회암 = 켜(층리), 화강암 = 장석·흑운모 알갱이, 대리암 = 희끄무레한 결
+        vec3 hc = uHost * (0.5 + 1.0 * texL);
+        if (uHostLook < 0.5) {
+          float bed = vn(vec2(fp.x * 1.3, fp.y * 10.0) + 3.0);
+          hc *= 0.86 + 0.24 * bed;
+          hc *= 1.0 - 0.3 * smoothstep(0.93, 0.985, fract(fp.y * 2.6 + (fbm(fp * 1.7) - 0.5) * 0.5));
+        } else if (uHostLook < 1.5) {
+          hc = mix(hc, vec3(0.55, 0.47, 0.44) * (0.6 + 0.6 * texL), smoothstep(0.6, 0.75, vn(fp * 90.0)) * 0.35);
+          hc = mix(hc, vec3(0.1, 0.1, 0.11), smoothstep(0.78, 0.86, vn(fp * 120.0 + 7.0)) * 0.6);
+        } else if (uHostLook > 2.5) {
+          // 킴벌라이트: 푸른 회색 바탕에 모난 돌 조각(각력)과 감람석 초록 점
+          vec2 bq = fp * 7.0 + (fbm(fp * 2.0) - 0.5) * 1.5;
+          hc *= 0.72 + 0.45 * vn(floor(bq)) * (1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.06, edgeDist(bq))));
+          hc = mix(hc, vec3(0.32, 0.4, 0.22) * (0.6 + 0.6 * texL), smoothstep(0.82, 0.9, vn(fp * 70.0 + 3.0)) * 0.6);
+        } else {
+          float mv = abs(sin(fp.x * 3.0 + fp.y * 1.5 + fbm(fp * 2.5) * 7.0));
+          hc = mix(hc * 0.62, hc * 1.05, smoothstep(0.0, 0.12, mv));
+        }
+        // 면 밖 둘레(벽으로 이어지는 곳)는 모암 빛깔을 걷어 둘레 벽과 같은 바위가 되게
+        vec2 eo = max(vec2(0.0), max(-fp, fp - vec2(uFW, uFH)));
+        diffuseColor.rgb *= uTint;
+        diffuseColor.rgb = mix(diffuseColor.rgb, hc * mix(vec3(1.0), uTint, 0.6), uHostMix * (1.0 - smoothstep(0.0, 0.5, length(eo))));
+        // 깎인 자리: 풍화된 겉을 벗긴 속살 (조금 밝고 채도가 낮다)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * 1.08, vCut * 0.5);
+        // 광맥 띠 (가장자리는 잡음으로 들쭉날쭉)
+        float cy = uV1.x + uV1.y * (fp.x - uFW * 0.5) + uV1.z * sin(uV1.w * fp.x + uV2.x);
+        float hw = uV2.y * (1.0 + uV2.z * sin(uV2.w * fp.x + uV3.x));
+        float dd = abs(fp.y - cy) + (fbm(fp * 16.0) - 0.5) * hw * 0.5;
+        float vm = clamp((hw - dd) / (hw * 0.25), 0.0, 1.0) * vVein;
+        float sp;
+        vec3 vc = veinCol(fp, (fp.y - cy) / hw, vm, texL, uBand, uBand2, uSpeck, 1.5, sp);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vc, vm * 0.92);
+        // 금: 곡괭이로 친 자리에 갈라진 선
+        float cr = (1.0 - smoothstep(0.0, 0.045, edgeDist(fp * 7.0 + 5.0))) * smoothstep(0.08, 0.55, vCrack);
+        cr = max(cr, (1.0 - smoothstep(0.0, 0.035, edgeDist(fp * 15.0))) * smoothstep(0.45, 1.0, vCrack) * 0.7);
+        diffuseColor.rgb *= (1.0 - cr * 0.75) * ao;
+        float specM = sp * vm;`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 0.9 * uMetal, specM);
+        roughnessFactor = mix(roughnessFactor, 0.35, max(specM, vm * 0.08));`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += uSpeck * specM * uGlow * 0.6 + uBand * vm * uGlow * 0.03;`);
+  };
+  m.customProgramCacheKey = () => key;
+  return m;
+}
