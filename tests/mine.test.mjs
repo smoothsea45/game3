@@ -434,3 +434,15 @@ test('보석 결정은 곡괭이에 깨지고, 금속 광석은 곡괭이로 쳐
   assert.equal(metal.r.shattered.length, 0);
   assert.equal(metal.w, metal.w0);
 });
+
+test('정으로 깎는 양은 곡괭이와 상관없고 숙련도가 오를수록 많다', () => {
+  const cut = (level, pick) => {
+    const { s, f } = startOn(1);
+    s.level = level; s.pick = pick;
+    const x = 1.4, y = veinY(f, x);
+    for (let i = 0; i < f.c.length; i++) f.c[i] = 1;   // 금이 다 갔다고 치고
+    return chisel(s, x, y).removed;
+  };
+  assert.equal(cut(1, 1), cut(1, 3));
+  assert.ok(cut(10, 1) > cut(1, 1) * 1.5);
+});

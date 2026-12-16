@@ -88,6 +88,7 @@ export const levelBonus = (level) => ({
   stamina: 1000 + (level - 1) * 50,
   steady: Math.min(0.5, (level - 1) * 0.05),   // (옛 값) 팔 힘: 오래 들어도 덜 떨린다
   arm: Math.min(1.5, 0.5 + (level - 1) * 0.06),          // 곡괭이 힘: 초보는 광맥에 금 내기가 더디다
+  chisel: Math.min(2, 0.75 + (level - 1) * 0.07),         // 정 솜씨: 숙련될수록 한 번에 더 많이 깎아낸다 (곡괭이와 무관)
   sway: Math.max(0.35, 1.7 - (level - 1) * 0.09),        // 팔 떨림 배율: 초보일수록 크게 흔들린다
   scatter: Math.max(0.004, 0.045 - (level - 1) * 0.0035), // 내려친 곳이 겨눈 곳에서 빗나가는 정도(m)
 });

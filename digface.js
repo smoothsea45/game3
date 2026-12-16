@@ -401,7 +401,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       pos.setXYZ(i, -hw + (ix / SX) * hw * 2, hh - (iy / SY) * hh * 2, b0[i] - d);
       aCut.setX(i, Math.min(1, fresh / 0.015));
       aCrack.setX(i, c);
-      aVein.setX(i, d < face.vd - 0.005 ? 1 : Math.max(0, 1 - (d - face.vd + 0.005) / 0.01));
+      // 면 밖(벽으로 이어지는 둘레)에는 광맥을 그리지 않는다: 보이는 광맥은 모두 닿는 곳
+      aVein.setX(i, (d < face.vd - 0.005 ? 1 : Math.max(0, 1 - (d - face.vd + 0.005) / 0.01)) * (inside ? 1 : 0));
       // 그늘: 깊이 판 곳·절리 틈·화면 밖 벽
       const sh = (1 - Math.min(0.55, d * 4.2)) * Math.max(0.55, 1 - g.userData.edge[i] * 0.3) * (d > 0.01 ? 1 : g.userData.ao[i]);
       col.setXYZ(i, sh, sh, sh);

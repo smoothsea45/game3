@@ -379,7 +379,7 @@ export function digChisel(s, x, y) {
   const R = 0.07;
   // 정 한 번에 몇 mm씩: 금 간 자리라야 깎인다
   // 정은 날 끝에 힘이 모여 단단한 광맥일수록 곡괭이보다 낫다 (단단함에 덜 휘둘림)
-  const C1 = 0.0057 * Math.pow(pickOf(s).power, 0.3), C0 = C1 / Math.pow(o.hard * (f.hm || 1), 0.9), host = HOSTS[f.host];
+  const C1 = 0.0057 * levelBonus(s.level).chisel, C0 = C1 / Math.pow(o.hard * (f.hm || 1), 0.9), host = HOSTS[f.host];
   let removed = 0, veinHit = false, cmax = 0, softHost = false;
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);

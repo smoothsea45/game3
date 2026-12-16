@@ -304,7 +304,9 @@ function chiselTick() {
   const now = performance.now();
   if (now < hold.next || state.player.cool > 0) return;
   hold.next = now + DIG.chiselCool * 1000;
-  const x = aimPt.x + swayOff[0] * 0.4, y = aimPt.y + swayOff[1] * 0.4;
+  // 정: 힘을 주지 않는다. 손 떨림만(숙련도), 곡괭이 무게·힘과 무관
+  const ck = chiselSway();
+  const x = aimPt.x + swayOff[0] * ck, y = aimPt.y + swayOff[1] * ck;
   const r = S.digChisel(state, x, y);
   if (r.type === 'cool' || r.type === 'none') return;
   if (refuse(r)) { hold = null; return; }
@@ -323,6 +325,8 @@ function afterDone(r) {
 }
 // 곡괭이가 팔 힘에 비해 무거운 정도(1 = 넉넉, 클수록 버거움)
 const heavy = () => 1 + Math.max(0, (S.pickOf(state).need || 1) + 3 - state.level) * 0.12;
+// 정을 쥔 손의 떨림 배율: 곡괭이 무게·치켜든 힘을 걷어낸다
+const chiselSway = () => 0.4 / heavy();
 // 매 프레임: 팔 떨림과 조준 표시
 function digAimTick(dt, time) {
   if (!state.dig) { scene.digAim(null); return; }
@@ -344,7 +348,7 @@ function digAimTick(dt, time) {
     aimPt = { x: Math.min(FACE.w - 0.03, Math.max(0.03, aimPt.x + stick.x * sp)), y: Math.min(FACE.h - 0.03, Math.max(0.03, aimPt.y + stick.y * sp)) };
   }
   if (!aimPt) { scene.digAim(null); return; }
-  const k = tool === 'chisel' ? 0.4 : 1;
+  const k = tool === 'chisel' ? chiselSway() : 1;
   const power = hold && hold.kind === 'strike' ? powerNow() : 0;
   scene.digAim({ x: aimPt.x + swayOff[0] * k, y: aimPt.y + swayOff[1] * k, power, held: !!hold, shake: swayAmp * 0.5 });
 }
