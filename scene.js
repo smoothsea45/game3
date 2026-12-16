@@ -1535,6 +1535,8 @@ export function createScene(canvas) {
     digAim: (a) => { if (digFace) digFace.setAim(a); },
     digTool: (t) => { if (digFace) digFace.setTool(t); },
     digZoom: (k) => { if (digFace) digFace.zoom(k); },
+    digPan: (dx, dy) => { if (digFace) digFace.pan(dx, dy, canvas.clientHeight); },
+    digPanMode: (on) => { if (digFace) digFace.panMode(on); },
     digStop: () => { if (digFace) digFace.stop(); },
     get digging() { return !!(digFace && digFace.active); },
     get yaw() { return view.yaw; },

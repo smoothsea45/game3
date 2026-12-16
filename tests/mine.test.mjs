@@ -224,13 +224,17 @@ test('치고 나면 쉬는 틈이 있다', () => {
 test('팔고 곡괭이·가방을 올린다', () => {
   const s = S.createState(1);
   s.inv = { copper: 20, stone: 5 };
-  assert.equal(S.sellAll(s).gain, 610);
+  assert.equal(S.sellAll(s).gain, 1210);
   assert.equal(S.bagCount(s), 0);
-  s.inv.copper = 8;
+  s.inv.copper = 4;
+  // 무거운 곡괭이는 숙련도(힘)가 있어야 든다
+  assert.equal(S.upgradePick(s).ok, false);
+  s.level = PICKS[1].need;
   assert.equal(S.upgradePick(s).ok, true);
   assert.equal(S.pickOf(s), PICKS[1]);
   assert.equal(s.inv.copper, undefined);
-  assert.equal(s.money, 310);
+  assert.equal(s.money, 910);
+  assert.equal(S.upgradeBag(s).ok, true);
   assert.equal(S.upgradeBag(s).ok, false);
 });
 
@@ -380,4 +384,26 @@ test('막장은 덩이마다 정해져 있다: 광산에서 미리 본 광맥이
   S.beginDig(s, n.id);
   assert.deepEqual(n.face.vein, pre.vein);
   assert.equal(n.face.host, pre.host);
+});
+
+test('들어갈수록 같은 광석도 광맥이 단단하고 양이 많다', () => {
+  const s = S.createState(2);
+  S.enterFloor(s, 1);
+  const n = s.nodes.find((q) => q.type === 'copper');
+  const shallow = S.previewFace(n), deep = S.previewFace({ ...n, fl: 12 });
+  assert.ok(deep.hm > shallow.hm && shallow.hm < 1, `단단함 ${shallow.hm} → ${deep.hm}`);
+  assert.ok(deep.n > shallow.n, `양 ${shallow.n} → ${deep.n}`);
+});
+
+test('팔 힘이 약하고 곡괭이가 나쁠수록 광맥에 금이 더디게 간다', () => {
+  const crack = (level, pick) => {
+    const { s, f } = startOn(1);
+    s.level = level; s.pick = pick;
+    const x = 1.4, y = veinY(f, x), i = S.cellAt(x, y);
+    strike(s, x, y, 0.7);
+    return f.c[i];
+  };
+  const weak = crack(1, 1), strong = crack(10, 1), better = crack(1, 3);
+  assert.ok(strong > weak * 1.6, `힘 ${weak} → ${strong}`);
+  assert.ok(better > weak * 2.2, `곡괭이 ${weak} → ${better}`);
 });

@@ -100,9 +100,11 @@ canvas.addEventListener('pointerdown', (e) => {
   unlock();
   if (e.pointerType === 'touch') showTouch();
   canvas.setPointerCapture(e.pointerId);
-  const digging = !!state.dig && e.button === 0 && ptrs.size === 0 && !panel;
-  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, button: e.button, dig: digging });
-  if (digging) { aimFrom(e); if (e.pointerType !== 'touch') press(); }   // 터치는 누른 곳으로 조준만 옮긴다
+  // 채굴 화면: 마우스·펜은 겨누고 누르기, 터치는 손가락으로 밀어 화면 옮기기(조준은 막대로)
+  const digging = !!state.dig && e.button === 0 && ptrs.size === 0 && !panel && e.pointerType !== 'touch';
+  const digPan = !!state.dig && !panel && e.pointerType === 'touch';
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, button: e.button, dig: digging, digPan });
+  if (digging) { aimFrom(e); press(); }
   if (ptrs.size === 2) {
     const [a, b] = [...ptrs.values()];
     gesture = { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), my: (a.y + b.y) / 2 };
@@ -126,6 +128,7 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
   if (p.dig) return;
+  if (p.digPan) { if (state.dig) scene.digPan(dx, dy); return; }
   const moved = Math.hypot(p.x - p.sx, p.y - p.sy);
   if (moved > 8 || p.dragged) { p.dragged = true; scene.orbit(dx, dy); }
 });
@@ -133,7 +136,8 @@ function endPointer(e) {
   const p = ptrs.get(e.pointerId);
   ptrs.delete(e.pointerId);
   if (ptrs.size < 2) gesture = null;
-  if (p && p.dig) { if (e.pointerType !== 'touch') release(); if (e.pointerType === 'pen') aimPt = null; return; }
+  if (p && p.dig) { release(); if (e.pointerType === 'pen') aimPt = null; return; }
+  if (p && p.digPan) return;
   if (!p || p.dragged || p.button !== 0 || panel || e.type === 'pointercancel') return;
   const hit = scene.pick(e.clientX, e.clientY);
   if (!hit) return;
@@ -277,7 +281,9 @@ function tip(text, color, gap = 3500) {
 }
 function strike(power) {
   if (!aimPt || !state.dig) return;
-  const x = aimPt.x + swayOff[0], y = aimPt.y + swayOff[1];
+  // 초보·무거운 곡괭이일수록, 세게 칠수록 겨눈 곳에서 빗나간다
+  const sc = levelBonus(state.level).scatter * heavy() * (0.3 + 0.7 * power) * Math.sqrt(Math.random()), sa = Math.random() * Math.PI * 2;
+  const x = aimPt.x + swayOff[0] + Math.cos(sa) * sc, y = aimPt.y + swayOff[1] + Math.sin(sa) * sc;
   const r = S.digStrike(state, x, y, power);
   if (r.type === 'cool') { setTimeout(() => { if (state.dig) strike(power); }, state.player.cool * 1000 + 20); return; }
   if (r.type === 'none' || refuse(r)) return;
@@ -310,14 +316,18 @@ function afterDone(r) {
   setTimeout(() => toast(`광맥을 다 캤다 · 원석 ${r.node.face.taken}kg`, 2600), 900);
   save();
 }
+// 곡괭이가 팔 힘에 비해 무거운 정도(1 = 넉넉, 클수록 버거움)
+const heavy = () => 1 + Math.max(0, (S.pickOf(state).need || 1) + 3 - state.level) * 0.12;
 // 매 프레임: 팔 떨림과 조준 표시
 function digAimTick(dt, time) {
   if (!state.dig) { scene.digAim(null); return; }
   chiselTick();
   const held = holdSecs();
-  const steady = levelBonus(state.level).steady;
+  // 팔 떨림: 숙련도가 낮을수록, 곡괭이가 팔 힘에 비해 무거울수록 크다
+  const lb = levelBonus(state.level);
   const tired = state.stamina < S.maxStamina(state) * 0.1 ? 0.02 : 0;
-  const want = (0.006 + (hold && hold.kind === 'strike' ? 0.006 + 0.04 * Math.min(1, Math.max(0, (held - 1.2) / 1.5)) : 0) + tired) * (1 - steady);
+  const want = (0.006 + (hold && hold.kind === 'strike' ? 0.006 + 0.04 * Math.min(1, Math.max(0, (held - 1.2) / 1.5)) : 0) + tired) * lb.sway * heavy();
+  scene.digPanMode(touchOn);
   swayAmp += (want - swayAmp) * Math.min(1, dt * 4);
   swayOff = [swayAmp * (Math.sin(time * 1.9) + 0.5 * Math.sin(time * 4.7 + 1)), swayAmp * (Math.cos(time * 1.4) + 0.5 * Math.sin(time * 3.9 + 2))];
   // 터치 막대로 조준을 옮긴다: 살짝 기울이면 천천히, 끝까지 밀면 빠르게
@@ -325,7 +335,7 @@ function digAimTick(dt, time) {
   if (touchOn && v && !aimPt) aimPt = { x: FACE.w / 2, y: v.face.vein.y0 };
   const sm = Math.hypot(stick.x, stick.y);
   if (aimPt && sm > 0.08) {
-    const sp = 0.6 * Math.pow(Math.min(1, sm), 1.6) / sm * dt;
+    const sp = 1.5 * Math.pow(Math.min(1, sm), 1.6) / sm * dt;
     aimPt = { x: Math.min(FACE.w - 0.03, Math.max(0.03, aimPt.x + stick.x * sp)), y: Math.min(FACE.h - 0.03, Math.max(0.03, aimPt.y + stick.y * sp)) };
   }
   if (!aimPt) { scene.digAim(null); return; }
@@ -360,21 +370,68 @@ function reveal(html) {
   revealTimer = setTimeout(() => (el.hidden = true), 1800);
 }
 function showOre(r) {
+  // 큰 숫자 카드 대신: 원석 덩이가 아래 줄에 툭 떨어진다(oreRow) + 짧은 한 줄
   const it = ITEMS[r.item];
   sfx.break();
   setTimeout(() => sfx.gem(), 100);
-  const el = $('reveal');
-  const total = r.node.face.taken;
-  el.innerHTML = `<div class="n">${dot(r.item)}${it.name} 원석 <b>+${r.ore}kg</b></div><div class="v">💰 ${r.value} · 이 광맥에서 ${total}kg</div>`;
-  el.className = 'g1';
-  el.hidden = true;
-  void el.offsetWidth;
-  el.hidden = false;
-  clearTimeout(revealTimer);
-  revealTimer = setTimeout(() => (el.hidden = true), 1800);
+  digMsg(`${it.name} 원석 한 덩이(1kg) · 💰${r.value}`, '#ffd890');
   if (r.lost) setTimeout(() => toast(`가방이 차서 ${r.lost}kg을 두고 왔다`), 600);
   onLevelUp(r.levelUp);
   save();
+}
+
+// ---- 원석 덩이 그림: 캔 원석을 숫자 대신 덩이로 보인다 (광석마다 빛깔, 덩이마다 모양이 조금씩 다름) ----
+const lumpCache = new Map();
+function lumpImg(type, k) {
+  const key = `${type}:${k % 6}`;
+  if (lumpCache.has(key)) return lumpCache.get(key);
+  const o = ORES[type], c = document.createElement('canvas');
+  c.width = 68; c.height = 60;
+  const g = c.getContext('2d');
+  let seed = (k % 6) * 977 + type.length * 131 + 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const col = (n, m = 1) => `rgb(${((n >> 16) & 255) * m | 0},${((n >> 8) & 255) * m | 0},${(n & 255) * m | 0})`;
+  // 모난 덩이 윤곽
+  const pts = [], N = 9;
+  for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2 + rnd() * 0.3, r = 0.75 + rnd() * 0.25; pts.push([34 + Math.cos(a) * 30 * r, 33 + Math.sin(a) * 24 * r]); }
+  g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath();
+  const gr = g.createLinearGradient(10, 8, 56, 58);
+  gr.addColorStop(0, col(o.band2, 1.25)); gr.addColorStop(0.5, col(o.band, 0.8)); gr.addColorStop(1, col(o.band2, 0.35));
+  g.fillStyle = gr; g.fill();
+  g.save(); g.clip();
+  // 깨진 면(밝은 면·어두운 면)
+  for (let i = 0; i < 4; i++) {
+    const [x1, y1] = pts[(i * 2) % N], [x2, y2] = pts[(i * 2 + 3) % N];
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.lineTo(34 + (rnd() - 0.5) * 16, 30 + (rnd() - 0.5) * 12); g.closePath();
+    g.fillStyle = i % 2 ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.18)'; g.fill();
+  }
+  // 광물 알갱이: 금속은 반짝이는 점, 보석은 각진 결정
+  const nS = o.glow ? 5 : 26;
+  for (let i = 0; i < nS; i++) {
+    const x = 12 + rnd() * 44, y = 12 + rnd() * 38, r = o.glow ? 3 + rnd() * 4 : 0.8 + rnd() * 1.8;
+    g.fillStyle = col(o.speck, 0.8 + rnd() * 0.4);
+    g.beginPath();
+    if (o.glow) { g.moveTo(x, y - r * 1.4); g.lineTo(x + r, y); g.lineTo(x, y + r * 1.2); g.lineTo(x - r, y); g.closePath(); }
+    else g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+    if (o.glow || o.metal) { g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(x - r * 0.3, y - r * 0.6, Math.max(1, r * 0.4), Math.max(1, r * 0.4)); }
+  }
+  g.restore();
+  g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5;
+  g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke();
+  const url = c.toDataURL();
+  lumpCache.set(key, url);
+  return url;
+}
+let oreShown = -1, oreNode = -1;
+function oreRow(v) {
+  if (v.id === oreNode && v.taken === oreShown) return;
+  const grew = v.id === oreNode && v.taken > oreShown;
+  oreNode = v.id; oreShown = v.taken;
+  const max = 18, n = Math.min(max, v.taken);
+  $('digOre').innerHTML = v.taken
+    ? Array.from({ length: n }, (_, i) => `<img src="${lumpImg(v.type, v.id * 7 + i)}" alt="" class="${grew && i === n - 1 ? 'new' : ''}">`).join('') + (v.taken > max ? `<span class="more">+${v.taken - max}</span>` : '')
+    : '<span class="empty">캔 원석이 여기 쌓인다</span>';
 }
 
 // ---- 채굴 화면 띠 ----
@@ -386,11 +443,12 @@ function digUI() {
   if (on !== !el.hidden) { el.hidden = !on; document.body.classList.toggle('digging', on); if (!on) { aimPt = null; hold = null; } }
   if (on) document.body.style.setProperty('--digh', `${el.offsetHeight + 14}px`);
   if (!on) { digKey = ''; return; }
+  oreRow(v);
   const key = `${v.id}:${v.taken}:${Math.round(v.left * 100)}:${touchOn}:${tool}`;
   if (key !== digKey) {
     digKey = key;
     const it = ITEMS[ORES[v.type].item];
-    $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 <small>(${HOSTS[v.face.host].name})</small> · 원석 <b>${v.taken}</b>kg · 남은 광맥 ${Math.round(v.left * 100)}%`;
+    $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 <small>(${HOSTS[v.face.host].name})</small> · 원석 ${v.taken}kg · 남은 광맥 ${Math.round(v.left * 100)}%`;
     $('digHint').textContent = tool === 'pick'
       ? (touchOn ? '곡괭이: 누르고 있다가 떼면 내려친다 · 광맥을 깨 금을 내자' : '곡괭이: 누르고 있다가 놓으면 내려친다(클릭·Space) · 1·2 연장 · 휠 확대 · Esc 나가기')
       : (touchOn ? '정: 누르고 있으면 망치로 두드린다 · 금 간 광맥 위를 문지르듯' : '정: 누르고 있으면 망치로 두드린다 · 금 간 광맥을 따라 움직이자 · 1·2 연장 · 휠 확대');
@@ -453,8 +511,8 @@ function renderPanel() {
     const np = S.nextPick(s), nb = S.nextBag(s);
     const pk = S.pickOf(s);
     html = `<h2>대장간</h2><p>지금: <b>${pk.name}</b> (등급 ${pk.tier}, 힘 ${pk.power}) · <b>${S.bagOf(s).name}</b> (${S.bagOf(s).size}칸)</p>` +
-      `<div class="row"><span class="grow">${np ? `<b>${np.name}</b> 등급 ${np.tier}, 힘 ${np.power}<br><small>${costText(np.cost)}</small>` : '곡괭이는 최고 단계'}</span>
-        ${np ? `<button id="upPick" ${S.afford(s, np.cost) ? '' : 'disabled'}>만들기</button>` : ''}</div>` +
+      `<div class="row"><span class="grow">${np ? `<b>${np.name}</b> 등급 ${np.tier}, 힘 ${np.power} · <span style="color:${s.level >= np.need ? '#a8d890' : '#e89070'}">숙련도 ${np.need} 이상이 들 수 있다</span><br><small>${costText(np.cost)}</small>` : '곡괭이는 최고 단계'}</span>
+        ${np ? `<button id="upPick" ${S.afford(s, np.cost) && s.level >= np.need ? '' : 'disabled'}>만들기</button>` : ''}</div>` +
       `<div class="row"><span class="grow">${nb ? `<b>${nb.name}</b> ${nb.size}kg<br><small>${costText(nb.cost)}</small>` : '가방은 최고 단계'}</span>
         ${nb ? `<button id="upBag" ${S.afford(s, nb.cost) ? '' : 'disabled'}>사기</button>` : ''}</div>` +
       `<div class="foot"><button class="big" data-close>닫기</button></div>`;

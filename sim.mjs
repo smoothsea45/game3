@@ -1,7 +1,7 @@
 // 의식주 — 광산 규칙 (순수: DOM·Three.js 없음)
 import {
   ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT,
-  xpNeed, levelBonus,
+  xpNeed, levelBonus, depthScale,
 } from './data.mjs';
 import { VILLAGE, genFloor, hash, isWall, rng, oreTable } from './world.mjs';
 
@@ -91,7 +91,7 @@ export function enterFloor(s, floor) {
   s.deepest = Math.max(s.deepest, floor);
   s.map = f.map;
   s.stations = f.stations;
-  s.nodes = f.nodes.map((n) => ({ ...n, id: s.nextId++ }));
+  s.nodes = f.nodes.map((n) => ({ ...n, id: s.nextId++, fl: floor }));
   Object.assign(s.player, { x: f.spawn.x, z: f.spawn.z, face: 0, cool: 0 });
 }
 
@@ -228,7 +228,9 @@ export function previewFace(n) {
   const N = FACE.gw * FACE.gh;
   const f = { vein, vd: r4(range(o.depth)), bumps, host, d: new Array(N).fill(0), c: new Array(N).fill(0), acc: 0, taken: 0 };
   f.v0 = veinLeft(f);
-  f.n = Math.round(range(o.yield) * (n.big ? 1.4 : 1));
+  const ds = depthScale(Math.max(0, (n.fl ?? o.floor) - o.floor));
+  f.hm = r4(ds.hard);
+  f.n = Math.max(1, Math.round(range(o.yield) * ds.yield * (n.big ? 1.4 : 1)));
   f.piece = f.v0 / f.n;
   f.rem = f.v0;
   return f;
@@ -275,8 +277,10 @@ export function digStrike(s, x, y, power) {
   s.stamina -= cost;
   s.stats.swings += 1;
   const R = 0.07 + 0.08 * power;
-  const base = 0.085 * Math.pow(pickOf(s).power, 0.6) * (0.35 + power);
-  const D0 = base / o.hard, DH = base / HOSTS[f.host].hard;
+  // 좋은 곡괭이일수록, 팔 힘(숙련도)이 셀수록 광맥에 금이 빨리 간다
+  const pk = pickOf(s), arm = levelBonus(s.level).arm, sw = 0.085 * (0.35 + power);
+  const D0 = sw * Math.pow(pk.power, 0.9) * arm / (o.hard * (f.hm || 1));
+  const DH = sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) / HOSTS[f.host].hard;
   let removed = 0, cracked = 0, veinHit = false;
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
@@ -316,7 +320,7 @@ export function digChisel(s, x, y) {
   s.stamina -= DIG.chiselCost;
   s.stats.swings += 1;
   const R = 0.07;
-  const C1 = 0.28 * Math.pow(pickOf(s).power, 0.3), C0 = C1 / o.hard, host = HOSTS[f.host];
+  const C1 = 0.18 * Math.pow(pickOf(s).power, 0.3), C0 = C1 / (o.hard * (f.hm || 1)), host = HOSTS[f.host];
   let removed = 0, vol = 0, veinHit = false, vrem = 0, softHost = false;
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
@@ -495,6 +499,7 @@ export const nextBag = (s) => BAGS[s.bag] || null;
 export function upgradePick(s) {
   const nx = nextPick(s);
   if (!nx) return { ok: false, reason: '최고 곡괭이' };
+  if (s.level < (nx.need || 1)) return { ok: false, reason: `힘이 모자람 (숙련도 ${nx.need} 필요)` };
   if (!afford(s, nx.cost)) return { ok: false, reason: '재료나 돈이 모자람' };
   pay(s, nx.cost);
   s.pick += 1;

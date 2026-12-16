@@ -99,6 +99,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   let face = null, nodeId = null, oreType = null, rockMesh = null, noiseFn = null, facetFn = null, jointFn = null, d0 = null;
   let zoom = 1, zoomT = 1;
   const camC = { x: 0, y: 0 };
+  const panC = { x: 0, y: 0 };   // 터치: 손가락으로 민 화면 가운데(장면 좌표)
+  let manual = false;
   let active = false, ending = 0, time = 0, shake = 0, dirtyAt = -1, tool = 'pick';
   let aim = null;   // { x, y, power, held, shake }
   const X = (x) => x - Wd / 2, Y = (y) => Hd / 2 - y;   // 면 좌표(m) → 장면 좌표
@@ -191,20 +193,21 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       p.sp.position.x += p.vx * dt; p.sp.position.y += p.vy * dt; p.sp.position.z += p.vz * dt;
       if (p.life <= 0) { scene.remove(p.sp); p.sp.material.dispose(); sparks.splice(i, 1); }
     }
-    // 깎여 나온 원석 덩이: 툭 떨어졌다가 오른쪽 아래(가방)로 날아간다
+    // 깎여 나온 원석 덩이: 툭 떨어졌다가 아래 원석 줄로 날아간다
     for (let i = nuggets.length - 1; i >= 0; i--) {
       const g = nuggets[i], u = g.userData;
       u.t += dt;
       if (u.t < 0.45) { u.v.y -= 5 * dt; g.position.addScaledVector(u.v, dt); }
-      else { const e = Math.min(1, (u.t - 0.45) / 0.5); g.position.lerp(tmpV.set(1.4, -1.4, 2.6), e * 0.25); g.scale.setScalar(Math.max(0.01, 1 - e)); }
+      else { const e = Math.min(1, (u.t - 0.45) / 0.5); g.position.lerp(tmpV.set(camera.position.x, camera.position.y - 1.3, camera.position.z - 1.4), e * 0.25); g.scale.setScalar(Math.max(0.01, 1 - e)); }   // 아래 원석 줄로
       g.rotation.x += dt * 5; g.rotation.y += dt * 3;
       if (u.t > 1) { scene.remove(g); nuggets.splice(i, 1); }
     }
   }
 
   // ---- 연장: 곡괭이, 정과 망치 ----
-  const steel = new THREE.MeshStandardMaterial({ color: 0x8a8478, metalness: 0.9, roughness: 0.38, normalMap: T.metal.nor, roughnessMap: T.metal.arm });
-  const handleMat = W('planks', 0x9a7050, 2.5);
+  // 연장은 바위 굴곡에 가리지 않게 늘 바위 위에 그린다 (depthTest 끔, 나중에 그림)
+  const steel = new THREE.MeshStandardMaterial({ color: 0x8a8478, metalness: 0.9, roughness: 0.38, normalMap: T.metal.nor, roughnessMap: T.metal.arm, depthTest: false });
+  const handleMat = W('planks', 0x9a7050, 2.5, { depthTest: false });
   const mk = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; return m; };
   // 곡괭이: 손(pickRoot)에서 자루가 +y로, 뾰족한 끝은 -z(바위 쪽). 내려친 순간 끝이 조준점에 닿게 손 위치를 정한다
   const L = 0.8, HIT = 0.55;
@@ -253,6 +256,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   }
   chisel.visible = false;
   scene.add(chisel);
+  for (const g of [pickRoot, chisel]) g.traverse((m) => { if (m.isMesh) m.renderOrder = 10; });
   let tap = null;   // { t, r, hit }
   let phi = 0.9;    // 망치를 든 각도
   const chiselAt = new THREE.Vector3();
@@ -373,6 +377,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
 
   // ---- 화면 맞추기 ----
   let aspect = 1;
+  // 면 위에서 화면 높이의 반(장면 m)
+  const halfView = () => Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * ((camera.userData.dist || 5) / zoom + 0.1);
   function fit() {
     const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     camera.userData.dist = Math.max((Hd / 2 + 0.35) / t, (Wd / 2 + (aspect < 1 ? 0.02 : 0.25)) / (t * aspect));
@@ -452,8 +458,20 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     zoom += (zoomT - zoom) * Math.min(1, dt * 8);
     const span = 1 - 1 / zoom, fk = Math.min(1, dt * 4);
     const ax = aim ? X(aim.x) : 0, ay = aim ? Y(aim.y) : 0;
-    camC.x += (Math.max(-Wd / 2 * span, Math.min(Wd / 2 * span, ax * span)) - camC.x) * fk;
-    camC.y += (Math.max(-Hd / 2 * span, Math.min(Hd / 2 * span, ay * span)) - camC.y) * fk;
+    if (manual) {
+      // 터치: 화면은 손가락으로 민다. 조준이 화면 밖으로 나가려 하면 그만큼 따라간다
+      const hh = halfView(), hw = hh * aspect, lx = Wd / 2 * span + 0.3, ly = Hd / 2 * span + 0.3;
+      if (aim && !ending) {
+        panC.x = Math.max(ax - hw * 0.7, Math.min(ax + hw * 0.7, panC.x));
+        panC.y = Math.max(ay - hh * 0.6, Math.min(ay + hh * 0.6, panC.y));
+      }
+      panC.x = Math.max(-lx, Math.min(lx, panC.x)); panC.y = Math.max(-ly, Math.min(ly, panC.y));
+      camC.x += (panC.x - camC.x) * Math.min(1, dt * 12);
+      camC.y += (panC.y - camC.y) * Math.min(1, dt * 12);
+    } else {
+      camC.x += (Math.max(-Wd / 2 * span, Math.min(Wd / 2 * span, ax * span)) - camC.x) * fk;
+      camC.y += (Math.max(-Hd / 2 * span, Math.min(Hd / 2 * span, ay * span)) - camC.y) * fk;
+    }
     shake = Math.max(0, shake - dt * 3);
     const sh = shake * 0.03;
     camera.position.set(camC.x + Math.sin(time * 0.4) * 0.03 + (Math.random() - 0.5) * sh, camC.y + 0.1 + Math.sin(time * 0.3) * 0.02 + (Math.random() - 0.5) * sh, 0.3 + dist / zoom);
@@ -538,10 +556,12 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       camera.updateProjectionMatrix();
       fit();
     },
-    start(view) { camC.x = camC.y = 0; active = true; ending = 0; swing = tap = null; theta = HIT - 0.5; handsSnap = true; aim = null; face = null; build(view); fit(); shake = 0.2; },
+    start(view) { camC.x = camC.y = panC.x = panC.y = 0; active = true; ending = 0; swing = tap = null; theta = HIT - 0.5; handsSnap = true; aim = null; face = null; build(view); fit(); shake = 0.2; },
     stop() { active = false; ending = 0; aim = null; },
     faceAt,
     zoom(k) { zoomT = Math.max(1, Math.min(3, zoomT / k)); },
+    pan(dx, dy, h) { const k = (2 * halfView()) / Math.max(1, h); panC.x -= dx * k; panC.y += dy * k; },
+    panMode(on) { if (on && !manual) { panC.x = camC.x; panC.y = camC.y; } manual = on; },
     setAim(a) { aim = a; },
     setTool(t) { tool = t; },
     get active() { return active; },

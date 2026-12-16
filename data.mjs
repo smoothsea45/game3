@@ -4,14 +4,14 @@
 // value = 1kg의 값. 귀한 것일수록 깊은 층·단단한 광맥에 있어 캐기 오래 걸리고 어려운 만큼 비싸다
 export const ITEMS = {
   stone:    { name: '돌',       value: 2,    color: 0x8a8580 },   // 옛 저장 호환용(광산에는 안 나옴)
-  copper:   { name: '구리',     value: 30,   color: 0xd9824a },
-  iron:     { name: '철',       value: 70,   color: 0xa9b4c2 },
-  crystal:  { name: '석영',     value: 110,  color: 0xdfe8ee },   // 옛 저장 호환: 열쇠는 crystal
-  gold:     { name: '금',       value: 260,  color: 0xf2c230 },
-  emerald:  { name: '에메랄드', value: 600,  color: 0x2fb36a },
-  ruby:     { name: '루비',     value: 700,  color: 0xe0304a },
-  sapphire: { name: '사파이어', value: 800,  color: 0x2f5fd8 },
-  diamond:  { name: '다이아몬드', value: 1800, color: 0xeaf6ff },
+  copper:   { name: '구리',     value: 60,   color: 0xd9824a },
+  iron:     { name: '철',       value: 140,   color: 0xa9b4c2 },
+  crystal:  { name: '석영',     value: 220,  color: 0xdfe8ee },   // 옛 저장 호환: 열쇠는 crystal
+  gold:     { name: '금',       value: 520,  color: 0xf2c230 },
+  emerald:  { name: '에메랄드', value: 1200,  color: 0x2fb36a },
+  ruby:     { name: '루비',     value: 1400,  color: 0xe0304a },
+  sapphire: { name: '사파이어', value: 1600,  color: 0x2f5fd8 },
+  diamond:  { name: '다이아몬드', value: 3600, color: 0xeaf6ff },
 };
 
 // 모암(광맥을 품은 통바위). hard = 곡괭이에 덜 파이는 정도(클수록 단단). chisel = 정으로 쪼아 떼어낼 만한가
@@ -32,15 +32,20 @@ export const HOSTS = {
 //   구리·철: 석회암과 화강암이 닿은 곳(스카른) / 석영·금: 화강암 속 석영맥 / 에메랄드: 화강암 페그마타이트
 //   루비·사파이어: 대리암 속 강옥 / 다이아몬드: 킴벌라이트 파이프
 export const ORES = {
-  copper:   { kind: 'ore', item: 'copper',   tier: 1, vein: [0.09, 0.13],  yield: [12, 16], depth: [0.11, 0.14], hard: 1,   floor: 1,  weight: 6, band: 0x3f8f6a, band2: 0x4a4658, speck: 0xc8a040, metal: true, xp: 8,  host: { limestone: 0.6, granite: 0.4 } },
-  iron:     { kind: 'ore', item: 'iron',     tier: 2, vein: [0.09, 0.13],  yield: [10, 14], depth: [0.11, 0.14], hard: 1.4, floor: 3,  weight: 5, band: 0x8a3a22, band2: 0x5a4030, speck: 0x3a3a40, metal: true, xp: 12, host: { limestone: 0.5, granite: 0.5 } },
-  crystal:  { kind: 'ore', item: 'crystal',  tier: 2, vein: [0.08, 0.12],  yield: [7, 10],  depth: [0.1, 0.13],  hard: 1.8, floor: 5,  weight: 4, band: 0xe4e6e2, band2: 0xb8bcbc, speck: 0xf4fbff, glow: true, xp: 18, host: { granite: 1 } },
-  gold:     { kind: 'ore', item: 'gold',     tier: 3, vein: [0.05, 0.08],  yield: [5, 8],   depth: [0.1, 0.13],  hard: 2.0, floor: 8,  weight: 3, band: 0xe4ded0, band2: 0xb8a888, speck: 0xf2c230, metal: true, xp: 26, host: { granite: 1 } },
-  emerald:  { kind: 'ore', item: 'emerald',  tier: 3, vein: [0.05, 0.08],  yield: [3, 5],   depth: [0.1, 0.12],  hard: 2.3, floor: 11, weight: 2, band: 0xd6d2c4, band2: 0x5a5448, speck: 0x2fb36a, glow: true, xp: 40, host: { granite: 1 } },
-  ruby:     { kind: 'ore', item: 'ruby',     tier: 4, vein: [0.05, 0.07],  yield: [3, 5],   depth: [0.1, 0.12],  hard: 2.6, floor: 13, weight: 2, band: 0xe8e0dc, band2: 0xa89a98, speck: 0xe0304a, glow: true, xp: 48, host: { marble: 1 } },
-  sapphire: { kind: 'ore', item: 'sapphire', tier: 4, vein: [0.045, 0.07], yield: [3, 4],   depth: [0.1, 0.12],  hard: 2.7, floor: 15, weight: 2, band: 0xe2e0dc, band2: 0x9a9ca8, speck: 0x2f5fd8, glow: true, xp: 56, host: { marble: 1 } },
+  copper:   { kind: 'ore', item: 'copper',   tier: 1, vein: [0.09, 0.13],  yield: [6, 8], depth: [0.11, 0.14], hard: 1,   floor: 1,  weight: 6, band: 0x3f8f6a, band2: 0x4a4658, speck: 0xc8a040, metal: true, xp: 8,  host: { limestone: 0.6, granite: 0.4 } },
+  iron:     { kind: 'ore', item: 'iron',     tier: 2, vein: [0.09, 0.13],  yield: [5, 7], depth: [0.11, 0.14], hard: 1.4, floor: 3,  weight: 5, band: 0x8a3a22, band2: 0x5a4030, speck: 0x3a3a40, metal: true, xp: 12, host: { limestone: 0.5, granite: 0.5 } },
+  crystal:  { kind: 'ore', item: 'crystal',  tier: 2, vein: [0.08, 0.12],  yield: [4, 5],  depth: [0.1, 0.13],  hard: 1.8, floor: 5,  weight: 4, band: 0xe4e6e2, band2: 0xb8bcbc, speck: 0xf4fbff, glow: true, xp: 18, host: { granite: 1 } },
+  gold:     { kind: 'ore', item: 'gold',     tier: 3, vein: [0.05, 0.08],  yield: [2, 4],   depth: [0.1, 0.13],  hard: 2.0, floor: 8,  weight: 3, band: 0xe4ded0, band2: 0xb8a888, speck: 0xf2c230, metal: true, xp: 26, host: { granite: 1 } },
+  emerald:  { kind: 'ore', item: 'emerald',  tier: 3, vein: [0.05, 0.08],  yield: [2, 2],   depth: [0.1, 0.12],  hard: 2.3, floor: 11, weight: 2, band: 0xd6d2c4, band2: 0x5a5448, speck: 0x2fb36a, glow: true, xp: 40, host: { granite: 1 } },
+  ruby:     { kind: 'ore', item: 'ruby',     tier: 4, vein: [0.05, 0.07],  yield: [2, 2],   depth: [0.1, 0.12],  hard: 2.6, floor: 13, weight: 2, band: 0xe8e0dc, band2: 0xa89a98, speck: 0xe0304a, glow: true, xp: 48, host: { marble: 1 } },
+  sapphire: { kind: 'ore', item: 'sapphire', tier: 4, vein: [0.045, 0.07], yield: [2, 2],   depth: [0.1, 0.12],  hard: 2.7, floor: 15, weight: 2, band: 0xe2e0dc, band2: 0x9a9ca8, speck: 0x2f5fd8, glow: true, xp: 56, host: { marble: 1 } },
   diamond:  { kind: 'ore', item: 'diamond',  tier: 4, vein: [0.04, 0.06],  yield: [1, 2],   depth: [0.1, 0.12],  hard: 3.3, floor: 18, weight: 1, band: 0x3e4a4c, band2: 0x2a3234, speck: 0xf2faff, glow: true, xp: 90, host: { kimberlite: 1 } },
 };
+
+// 들어갈수록(층이 깊을수록) 같은 광석도 광맥이 단단해지고 양이 많아진다 (실제: 겉은 풍화된 산화대라 무르지만
+// 금속이 빗물에 씻겨 빠져 있고, 깊은 곳은 신선한 단단한 암석에 금속이 그대로 남아 있다)
+// d = 그 광석이 처음 나오는 층보다 몇 층 더 깊은가
+export const depthScale = (d) => ({ hard: Math.min(1.6, 0.75 + 0.035 * d), yield: Math.min(2.2, 1 + 0.08 * d) });
 
 // 막장 면(미터, 점 gw×gh). rock = 겉면 기준 두께. maxDig = 겉면에서 더 들어갈 수 없는 깊이
 export const FACE = { w: 2.8, h: 2.1, gw: 56, gh: 42, rock: 0.34, maxDig: 0.45 };
@@ -51,13 +56,13 @@ export const DIG = {
   chiselCost: 1,
 };
 
-// 곡괭이: level 1부터. power = 곡괭이 한 번에 깨는 양. cost = 다음 단계로 올릴 때 드는 것
+// 곡괭이: level 1부터. power = 곡괭이 한 번에 깨는 양(좋을수록 광맥에 금이 빨리 감). need = 들 수 있는 숙련도(무거운 곡괭이는 힘이 있어야 든다). cost = 올릴 때 드는 것
 export const PICKS = [
-  { name: '낡은 곡괭이', tier: 1, power: 1 },
-  { name: '구리 곡괭이', tier: 2, power: 2, cost: { money: 300, copper: 8 } },
-  { name: '철 곡괭이',   tier: 3, power: 3, cost: { money: 1400, iron: 12 } },
-  { name: '금 곡괭이',   tier: 4, power: 4, cost: { money: 4800, gold: 10 } },
-  { name: '강철 곡괭이', tier: 4, power: 6, cost: { money: 14000, iron: 30, crystal: 8 } },
+  { name: '낡은 곡괭이', tier: 1, power: 1, need: 1 },
+  { name: '구리 곡괭이', tier: 2, power: 2, need: 3,  cost: { money: 300, copper: 4 } },
+  { name: '철 곡괭이',   tier: 3, power: 3, need: 6,  cost: { money: 1400, iron: 6 } },
+  { name: '금 곡괭이',   tier: 4, power: 4, need: 10, cost: { money: 4800, gold: 5 } },
+  { name: '강철 곡괭이', tier: 4, power: 6, need: 14, cost: { money: 14000, iron: 15, crystal: 4 } },
 ];
 
 export const BAGS = [
@@ -81,5 +86,8 @@ export const CHEST_CHANCE = 0.3;   // 2층부터 보물상자가 나올 확률
 export const xpNeed = (level) => 10 + level * level * 6;
 export const levelBonus = (level) => ({
   stamina: 1000 + (level - 1) * 50,
-  steady: Math.min(0.5, (level - 1) * 0.05),   // 팔 힘: 오래 들어도 덜 떨린다
+  steady: Math.min(0.5, (level - 1) * 0.05),   // (옛 값) 팔 힘: 오래 들어도 덜 떨린다
+  arm: Math.min(1.5, 0.5 + (level - 1) * 0.06),          // 곡괭이 힘: 초보는 광맥에 금 내기가 더디다
+  sway: Math.max(0.35, 1.7 - (level - 1) * 0.09),        // 팔 떨림 배율: 초보일수록 크게 흔들린다
+  scatter: Math.max(0.004, 0.045 - (level - 1) * 0.0035), // 내려친 곳이 겨눈 곳에서 빗나가는 정도(m)
 });
