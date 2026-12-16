@@ -380,7 +380,7 @@ export function createScene(canvas) {
     const item = ITEMS[o.item];
     const g = new THREE.Group();
     let halo = null;
-    const f = n.face && n.face.host ? n.face : previewFace(n);
+    const f = n.face && n.face.lumps ? n.face : previewFace(n);
     let dir = map ? wallDir(map, n) : null;
     const lone = !dir;
     if (lone) dir = [0, -1];
@@ -1346,7 +1346,7 @@ export function createScene(canvas) {
       u.wobble = Math.max(0, u.wobble - dt * 4);
       // 캔 만큼 벽의 광맥 면도 파여 보인다
       const f = n.face;
-      if (f && f.host && f.rem !== u.key) { u.key = f.rem; patchAttrs(u.patch.geometry, f); }
+      if (f && f.lumps && f.rem !== u.key) { u.key = f.rem; patchAttrs(u.patch.geometry, f); }
       const k = u.size;
       m.scale.set(k + u.wobble * 0.12, k - u.wobble * 0.15, k + u.wobble * 0.12);
       m.rotation.z = Math.sin(time * 50) * u.wobble * 0.06;

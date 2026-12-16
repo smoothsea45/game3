@@ -20,7 +20,7 @@ export const VEIN_NOISE = `
     vec3 band = mix(gangue, b2 * (0.4 + 0.6 * texL), smoothstep(0.45, 0.62, n2) * 0.85);
     band = mix(band, b1 * (0.45 + 0.6 * texL), smoothstep(0.62, 0.8, n1) * 0.25);   // 옅은 산화 얼룩
     band = mix(band, vec3(0.36, 0.35, 0.33) * (0.7 + 0.6 * texL), (1.0 - smoothstep(0.0, 0.3, vm)) * step(0.01, vm) * 0.55);
-    sp = step(0.8, vn(q * 95.0)) * smoothstep(0.42, 0.62, n2 + 0.08) * step(0.4, vm);
+    sp = step(0.9, vn(q * 95.0)) * smoothstep(0.42, 0.62, n2 + 0.08) * step(0.4, vm);
     return mix(band, cS * (0.42 + 0.35 * texL), sp) * k;
   }
 `;

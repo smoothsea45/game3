@@ -259,18 +259,19 @@ function aimFrom(e) {
   const p = scene.digAt(e.clientX, e.clientY);
   if (p) aimPt = p;
 }
-const holdSecs = () => (hold && hold.kind === 'strike' ? (performance.now() - hold.t0) / 1000 : 0);
+const holdSecs = () => (hold && hold.kind === 'strike' ? Math.max(0, (performance.now() - hold.t0) / 1000) : 0);
 const powerNow = () => Math.min(1, 0.08 + holdSecs() / 0.85);
 function press() {
   if (!state.dig || hold || !aimPt) return;
-  if (tool === 'pick') hold = { kind: 'strike', t0: performance.now() };
+  // 내려친 뒤 곡괭이를 다시 추스르는 동안(cool)은 힘이 모이지 않는다
+  if (tool === 'pick') hold = { kind: 'strike', t0: performance.now() + Math.max(0, state.player.cool) * 1000 };
   else { hold = { kind: 'chisel', next: 0 }; chiselTick(); }
 }
 function release() {
   const h = hold;
   hold = null;
   if (!h || !state.dig) return;
-  if (h.kind === 'strike') strike(Math.min(1, 0.08 + ((performance.now() - h.t0) / 1000) / 0.85));
+  if (h.kind === 'strike') strike(Math.min(1, 0.08 + Math.max(0, (performance.now() - h.t0) / 1000) / 0.85));
 }
 let lastTip = 0;
 function tip(text, color, gap = 3500) {
@@ -444,14 +445,14 @@ function digUI() {
   if (on) document.body.style.setProperty('--digh', `${el.offsetHeight + 14}px`);
   if (!on) { digKey = ''; return; }
   oreRow(v);
-  const key = `${v.id}:${v.taken}:${Math.round(v.left * 100)}:${touchOn}:${tool}`;
+  const key = `${v.id}:${v.taken}:${touchOn}:${tool}`;
   if (key !== digKey) {
     digKey = key;
     const it = ITEMS[ORES[v.type].item];
-    $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 <small>(${HOSTS[v.face.host].name})</small> · 원석 ${v.taken}kg · 남은 광맥 ${Math.round(v.left * 100)}%`;
+    $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 <small>(${HOSTS[v.face.host].name})</small> · 원석 ${v.taken}/${v.total}덩이`;
     $('digHint').textContent = tool === 'pick'
       ? (touchOn ? '곡괭이: 누르고 있다가 떼면 내려친다 · 광맥을 깨 금을 내자' : '곡괭이: 누르고 있다가 놓으면 내려친다(클릭·Space) · 1·2 연장 · 휠 확대 · Esc 나가기')
-      : (touchOn ? '정: 누르고 있으면 망치로 두드린다 · 금 간 광맥 위를 문지르듯' : '정: 누르고 있으면 망치로 두드린다 · 금 간 광맥을 따라 움직이자 · 1·2 연장 · 휠 확대');
+      : (touchOn ? '정: 누르고 있으면 망치로 두드린다 · 원석 덩이 둘레를 깎아 드러내자' : '정: 누르고 있으면 망치로 두드린다 · 원석 덩이 둘레를 깎아 드러내자 · 1·2 연장 · 휠 확대');
   }
   const g = $('gauge'), fill = $('gfill');
   if (tool === 'pick') {
@@ -460,8 +461,11 @@ function digUI() {
     fill.style.width = `${pw * 100}%`;
     g.className = pw > 0.6 ? 'hard' : '';
   } else {
-    $('glabel').textContent = '광맥';
-    fill.style.width = `${v.left * 100}%`;
+    // 겨눈 곳 가까이 박힌 원석 덩이가 얼마나 드러났나
+    let ex = 0;
+    if (aimPt) for (const L of v.face.lumps) if (!L.t && Math.hypot(L.x - aimPt.x, L.y - aimPt.y) < L.r + 0.06) ex = Math.max(ex, S.lumpExposure(v.face, L) / 0.75);
+    $('glabel').textContent = '드러남';
+    fill.style.width = `${Math.min(1, ex) * 100}%`;
     g.className = 'vein';
   }
 }

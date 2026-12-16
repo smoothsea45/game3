@@ -197,10 +197,10 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     for (let i = nuggets.length - 1; i >= 0; i--) {
       const g = nuggets[i], u = g.userData;
       u.t += dt;
-      if (u.t < 0.45) { u.v.y -= 5 * dt; g.position.addScaledVector(u.v, dt); }
-      else { const e = Math.min(1, (u.t - 0.45) / 0.5); g.position.lerp(tmpV.set(camera.position.x, camera.position.y - 1.3, camera.position.z - 1.4), e * 0.25); g.scale.setScalar(Math.max(0.01, 1 - e)); }   // 아래 원석 줄로
+      if (u.t < 0.7) { u.v.y -= 4 * dt; g.position.addScaledVector(u.v, dt); }
+      else { const e = Math.min(1, (u.t - 0.7) / 0.5); g.position.lerp(tmpV.set(camera.position.x, camera.position.y - 1.3, camera.position.z - 1.4), e * 0.25); g.scale.setScalar(Math.max(0.01, 1 - e)); }   // 아래 원석 줄로
       g.rotation.x += dt * 5; g.rotation.y += dt * 3;
-      if (u.t > 1) { scene.remove(g); nuggets.splice(i, 1); }
+      if (u.t > 1.25) { scene.remove(g); nuggets.splice(i, 1); }
     }
   }
 
@@ -346,9 +346,44 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     nugMat = new THREE.MeshStandardMaterial({ color: o.glow ? o.speck : o.band, emissive: o.glow ? o.speck : 0x000000, emissiveIntensity: o.glow ? 0.6 : 0, metalness: o.metal ? 0.5 : 0.1, roughness: 0.45, normalMap: T.rock.nor });
     nugSpeck = new THREE.MeshStandardMaterial({ color: o.speck, metalness: o.metal ? 0.95 : 0.1, roughness: 0.25, emissive: o.glow ? o.speck : 0x000000, emissiveIntensity: o.glow ? 0.9 : 0 });
     void item;
+    // 광맥 속 원석 덩이: 바위 속에 박혀 있어 깎아 들어갈수록 드러난다
+    lumpBody = new THREE.MeshStandardMaterial({ color: tmpC.set(o.glow ? o.band : o.band2).lerp(new THREE.Color(o.glow ? 0xd8d4cc : o.band), 0.5).getHex(), metalness: o.metal ? 0.35 : 0.05, roughness: 0.7, normalMap: T.rock.nor });
+    lumpMeshes = face.lumps.map((L, i) => (L.t ? null : makeLump(L, i, o)));
     reshape();
   }
-  let nugMat = null, nugSpeck = null;
+  let nugMat = null, nugSpeck = null, lumpBody = null, lumpMeshes = [];
+  function makeLump(L, i, o) {
+    const g = new THREE.Group();
+    const r = rng(hash(nodeId, 733, i));
+    const geo = new THREE.IcosahedronGeometry(L.r, 1);
+    const P = geo.attributes.position;
+    for (let k = 0; k < P.count; k++) { const f = 0.8 + r() * 0.35; P.setXYZ(k, P.getX(k) * f * 1.15, P.getY(k) * f * 0.9, P.getZ(k) * f * 0.85); }
+    geo.computeVertexNormals();
+    const body = new THREE.Mesh(geo, lumpBody);
+    body.castShadow = body.receiveShadow = true;
+    g.add(body);
+    if (o.glow) {
+      // 보석·석영: 바탕돌에 박힌 육각 결정
+      for (let k = 0; k < 2 + Math.floor(r() * 2); k++) {
+        const c = new THREE.Mesh(new THREE.CylinderGeometry(L.r * 0.28, L.r * 0.32, L.r * (0.9 + r() * 0.6), 6), nugSpeck);
+        c.position.set((r() - 0.5) * L.r * 0.8, (r() - 0.5) * L.r * 0.6, L.r * 0.35);
+        c.rotation.set(Math.PI / 2 + (r() - 0.5) * 0.9, 0, (r() - 0.5) * 1.2);
+        g.add(c);
+      }
+    } else {
+      // 금속 광석: 거친 덩이에 반짝이는 광물 알갱이
+      for (let k = 0; k < 10; k++) {
+        const sp = new THREE.Mesh(new THREE.DodecahedronGeometry(L.r * (0.12 + r() * 0.12), 0), nugSpeck);
+        const a = r() * Math.PI * 2, b = r() * 1.2;
+        sp.position.set(Math.cos(a) * Math.sin(b) * L.r * 0.95, Math.sin(a) * Math.sin(b) * L.r * 0.8, Math.cos(b) * L.r * 0.75);
+        g.add(sp);
+      }
+    }
+    g.rotation.z = r() * 6.28;
+    g.position.set(X(L.x), Y(L.y), base(L.x, L.y) - L.z);
+    root.add(g);
+    return g;
+  }
 
   // 판 깊이·금에 맞춰 면 모양과 색을 다시 만든다
 
@@ -498,7 +533,18 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       spark(p.x, p.y, p.z, 0xffe0b0, 2);
       if (r.removed > 0.05) puff(p.x, p.y, p.z, 1, 0.15);
       shake = Math.max(shake, 0.08);
-      for (let k = 0; k < (r.ore || 0); k++) dropNugget(p);
+    }
+    // 다 드러난 원석 덩이가 바위에서 빠져나온다
+    for (const i of r.freed || []) {
+      const g = lumpMeshes[i];
+      if (!g) { dropNugget(p); continue; }
+      lumpMeshes[i] = null;
+      root.remove(g);
+      scene.add(g);
+      g.userData = { t: 0, v: new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.7, 1.0) };
+      nuggets.push(g);
+      burstChips(g.position.x, g.position.y, g.position.z + 0.02, o.band, 8, 0.5, 0.8);
+      spark(g.position.x, g.position.y, g.position.z + 0.03, o.speck, 6);
     }
   }
   function dropNugget(p) {

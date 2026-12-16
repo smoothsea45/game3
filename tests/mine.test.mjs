@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
 import { genFloor, isWall, oreTable } from '../world.mjs';
-import { ITEMS, ORES, PICKS, FACE, DIG, STAMINA_MAX, xpNeed } from '../data.mjs';
+import { ITEMS, ORES, HOSTS, PICKS, FACE, DIG, STAMINA_MAX, xpNeed } from '../data.mjs';
 
 // 광부를 덩이 바로 앞에 세운다
 function standBy(s, n) {
@@ -15,22 +15,18 @@ function standBy(s, n) {
 function strike(s, x, y, power) { S.tick(s, 1); return S.digStrike(s, x, y, power); }
 function chisel(s, x, y) { S.tick(s, 1); return S.digChisel(s, x, y); }
 const veinY = (f, x) => { const v = f.vein; return v.y0 + v.slope * (x - FACE.w / 2) + v.amp * Math.sin(v.freq * x + v.ph); };
-// 사람처럼 캐는 광부: 광맥을 왼쪽부터 한 뼘씩, 곡괭이로 금을 내고 정으로 깎는다
+// 사람처럼 캐는 광부: 광맥 속 원석 덩이마다 둘레를 곡괭이로 깨고(금) 정으로 깎아 드러낸다
 function mineVein(s, n, P = 0.7) {
   S.beginDig(s, n.id);
   const f = n.face;
-  let picks = 0, chis = 0, got = 0, seed = n.id * 7 + 3;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let x = 0.06; x < FACE.w && s.dig; x += 0.09) {
-    for (let k = 0; k < 200 && s.dig; k++) {
-      const px = x + (rnd() - 0.5) * 0.08, py = veinY(f, px) + (rnd() - 0.5) * f.vein.hw * 1.2;
-      const i = S.cellAt(px, py);
-      if (S.veinAt(f, px, py) < 0.3 || f.d[i] >= f.vd) { if (k > 30) break; continue; }
-      let left = 0;
-      for (let yy = veinY(f, x) - f.vein.hw; yy < veinY(f, x) + f.vein.hw; yy += 0.02) if (S.veinAt(f, x, yy) > 0.3 && f.d[S.cellAt(x, yy)] < f.vd - 0.01) left++;
-      if (!left) break;
-      if (f.c[i] < 0.25) { const r = strike(s, px, py, P); assert.equal(r.type, 'hit'); picks++; got += r.ore || 0; }
-      else { const r = chisel(s, px, py); assert.equal(r.type, 'hit'); chis++; got += r.ore; }
+  let picks = 0, chis = 0, got = 0;
+  for (const L of f.lumps) {
+    for (let k = 0; k < 400 && s.dig && !L.t; k++) {
+      const a = k * 2.4, rr = L.r * (0.2 + 0.8 * ((k * 0.37) % 1));
+      const px = L.x + Math.cos(a) * rr, py = L.y + Math.sin(a) * rr, i = S.cellAt(px, py);
+      const vein = S.veinAt(f, px, py) > 0.05 && f.d[i] < f.vd;
+      if ((vein && f.c[i] < 0.25) || (!vein && !HOSTS[f.host].chisel)) { const r = strike(s, px, py, P); assert.equal(r.type, 'hit'); picks++; got += r.ore || 0; }
+      else { const r = chisel(s, px, py); assert.equal(r.type, 'hit'); chis++; got += r.ore || 0; }
     }
   }
   return { picks, chis, got };
@@ -112,7 +108,7 @@ test('곡괭이만으로는 원석이 안 나온다: 광맥에 금이 갈 뿐이
   assert.ok(f.d[j] > 0.05);
 });
 
-test('정은 금 간 광맥을 잘 깎고, 깎은 광맥이 쌓이면 원석이 나온다', () => {
+test('정은 금 간 광맥을 잘 깎고, 광맥 속 원석 덩이가 드러나면 빠져나온다', () => {
   const { s, f } = startOn();
   const x = 0.3;
   const y = veinY(f, x);
@@ -123,15 +119,20 @@ test('정은 금 간 광맥을 잘 깎고, 깎은 광맥이 쌓이면 원석이 
   strike(s, x, y, 0.8);
   const soft = chisel(s, x, y);
   assert.ok(soft.removed > hard.removed * 4, `${soft.removed} > ${hard.removed}`);
-  let ore = soft.ore;
-  // 광맥을 따라 옮겨 가며 깨고 깎는다
-  for (let k = 0; k < 200 && !ore; k++) {
-    const px = x + (k % 40) * 0.02, py = veinY(f, px);
-    if (f.c[S.cellAt(px, py)] < 0.25) strike(s, px, py, 0.8);
-    ore += chisel(s, px, py).ore;
+  // 광맥 속 원석 덩이: 둘레를 깎을수록 조금씩 드러나다가, 다 드러나면 빠져나온다
+  const L = f.lumps.find((q) => !q.t);
+  const seen = [];
+  let ore = 0;
+  for (let k = 0; k < 400 && !L.t; k++) {
+    const a = k * 2.4, rr = L.r * (0.3 + 0.7 * ((k * 0.37) % 1));
+    const px = L.x + Math.cos(a) * rr, py = L.y + Math.sin(a) * rr;
+    if (S.veinAt(f, px, py) > 0.05 && f.c[S.cellAt(px, py)] < 0.25) ore += strike(s, px, py, 0.8).ore || 0;
+    else ore += chisel(s, px, py).ore;
+    seen.push(S.lumpExposure(f, L));
   }
-  assert.ok(ore >= 1, '원석이 나왔다');
-  assert.ok(S.bagCount(s) >= 1);
+  assert.equal(L.t, 1, '덩이가 빠져나왔다');
+  assert.ok(ore >= 1 && S.bagCount(s) >= 1, '원석이 나왔다');
+  assert.ok(seen.some((e) => e > 0.2 && e < 0.6), '중간쯤 드러난 때가 있다');
 });
 
 test('정으로 바위만 깎으면 원석이 안 나온다', () => {
@@ -146,7 +147,7 @@ test('광맥 하나를 다 캐려면 곡괭이·정을 수십 번 번갈아 쓴�
   for (let seed = 1; seed <= 4; seed++) {
     const { s, n, f } = startOn(seed);
     const r = mineVein(s, n);
-    assert.ok(r.picks >= 20 && r.chis >= 40, `곡괭이 ${r.picks} · 정 ${r.chis}`);
+    assert.ok(r.picks >= 10 && r.chis >= 60, `곡괭이 ${r.picks} · 정 ${r.chis}`);
     assert.ok(r.got >= f.n * 0.6 && r.got <= f.n, `원석 ${r.got}/${f.n}`);
     assert.equal(S.bagCount(s), r.got);
     assert.ok(!s.dig && !s.nodes.includes(n), '다 캐면 광맥이 사라진다');
@@ -306,7 +307,7 @@ test('1판 저장도 불러온다', () => {
   old.v = 1;
   for (const k of ['level', 'xp', 'orders']) delete old[k];
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 8);
+  assert.equal(t.v, 9);
   assert.equal(t.level, 1);
   assert.equal(t.orders.length, 3);
   assert.ok(t.stations.some((x) => x.type === 'board'));
@@ -318,7 +319,7 @@ test('2판 저장(몬스터 있던 때)은 전리품을 돈으로 바꿔 불러�
   Object.assign(old, { v: 2, hp: 30, monsters: [{ id: 99 }], inv: { gel: 2, copper: 1 } });
   old.orders[0] = { item: 'wing', n: 2, reward: 40, xp: 4 };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 8);
+  assert.equal(t.v, 9);
   assert.equal(t.money, 16);
   assert.deepEqual(t.inv, { copper: 1 });
   assert.equal(t.monsters, undefined);
@@ -341,7 +342,7 @@ test('옛 저장(5판)은 깎던 면을 버리고 새 판으로 불러온다', (
   old.nodes[0].face = { w: 8, h: 6, D: 3, cells: [], pieces: [], marks: {}, stab: 20 };
   old.stamina = 40;
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 8);
+  assert.equal(t.v, 9);
   assert.equal(t.nodes[0].face, undefined);
   assert.equal(t.stamina, S.maxStamina(t));
   assert.equal(t.dig, null);
@@ -354,7 +355,7 @@ test('원석 덩이 시절(6판) 저장은 깎던 면을 버린다', () => {
   old.v = 6;
   old.nodes[0].face = { t: [0.3], lumps: [{ x: 1, y: 1, r: 0.1 }] };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 8);
+  assert.equal(t.v, 9);
   assert.equal(t.nodes[0].face, undefined);
 });
 
