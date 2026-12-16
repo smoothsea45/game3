@@ -107,9 +107,11 @@ body.touch #tools button b { display: none; }
 #gauge.vein #gfill { background: #6aa080; }
 #digMsg { min-height: 18px; margin-top: 6px; font-size: 13px; }
 #digHint { font-size: 12px; color: #a89878; }
-body.digging #zoom, body.digging #inv, body.digging #stick, body.digging #act, body.digging #help, body.digging #tip { display: none; }
+body.digging #inv, body.digging #stick, body.digging #act, body.digging #help, body.digging #tip { display: none; }
 /* 터치 채굴: 왼쪽 막대 = 겨누기, 오른쪽 = 곡괭이·정 버튼 (띠 위로) */
 #digPad { display: none; }
+body.touch.digging #zoom { bottom: calc(var(--digh, 110px) + 136px); }
+body:not(.touch).digging #zoom { display: none; }
 body.touch.digging #stick { display: block; bottom: calc(var(--digh, 110px) + 18px); width: 120px; height: 120px; }
 body.touch.digging #digPad { display: flex; position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(var(--digh, 110px) + 18px); gap: 10px; align-items: flex-end; }
 #digPad button { display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 50%; padding: 0; touch-action: none; background: radial-gradient(circle at 40% 35%, #4a3a26, #120e08); border: 2px solid var(--edge2); box-shadow: 0 0 0 2px #000; opacity: .8; }

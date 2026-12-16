@@ -82,11 +82,14 @@ addEventListener('keydown', (e) => {
   keys.add(k);
   if (['w', 'a', 's', 'd'].includes(k)) target = walkTo = null;
   if (k === 'e' || k === 'enter') interact();
-  if (k === '+' || k === '=') scene.zoom(0.85);
-  if (k === '-') scene.zoom(1.18);
+  if (k === '+' || k === '=') zoomBy(0.85);
+  if (k === '-') zoomBy(1.18);
 });
 addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); keys.delete(k); if (k === ' ') actionUp(); });
 addEventListener('blur', () => { keys.clear(); actionUp(); });
+
+// 확대·축소: 채굴 중이면 바위 면을, 아니면 광산 시점을
+const zoomBy = (k) => (state.dig ? scene.digZoom(k) : scene.zoom(k));
 
 // ---- 화면 끌기·집기 (마우스·터치 공통) ----
 const canvas = $('view');
@@ -107,17 +110,17 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 canvas.addEventListener('pointermove', (e) => {
   const p = ptrs.get(e.pointerId);
-  if (state.dig && (e.pointerType === 'mouse' || (p && p.dig))) aimFrom(e);
+  if (state.dig && ptrs.size < 2 && (e.pointerType === 'mouse' || (p && p.dig))) aimFrom(e);
   if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.x = e.clientX; p.y = e.clientY;
   if (ptrs.size >= 2 && gesture) {
     const [a, b] = [...ptrs.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x), my = (a.y + b.y) / 2;
-    if (d > 10) scene.zoom(gesture.d / d);
+    if (d > 10) zoomBy(gesture.d / d);
     let da = ang - gesture.ang;
     da = Math.atan2(Math.sin(da), Math.cos(da));
-    scene.orbit(-da * 120, (my - gesture.my) * 0.6);
+    if (!state.dig) scene.orbit(-da * 120, (my - gesture.my) * 0.6);
     gesture = { d, ang, my };
     for (const q of ptrs.values()) q.dragged = true;
     return;
@@ -142,7 +145,7 @@ canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  scene.zoom(Math.exp(Math.max(-1, Math.min(1, e.deltaY / 300)) * 0.5));
+  zoomBy(Math.exp(Math.max(-1, Math.min(1, e.deltaY / 300)) * 0.5));
 }, { passive: false });
 $('mute').onclick = () => { setMuted(!isMuted()); $('mute').textContent = isMuted() ? '🔇' : '🔊'; };
 
@@ -193,8 +196,8 @@ if (matchMedia('(pointer: coarse)').matches) showTouch();
   const off = () => { act.classList.remove('on'); actionUp(); };
   act.addEventListener('pointerup', off);
   act.addEventListener('pointercancel', off);
-  $('zin').onclick = () => scene.zoom(0.8);
-  $('zout').onclick = () => scene.zoom(1.25);
+  $('zin').onclick = () => zoomBy(0.8);
+  $('zout').onclick = () => zoomBy(1.25);
 }
 
 // ---- 캐기·치기 ----
@@ -376,8 +379,8 @@ function digUI() {
     const it = ITEMS[ORES[v.type].item];
     $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 · 원석 <b>${v.taken}</b>근 · 남은 광맥 ${Math.round(v.left * 100)}%`;
     $('digHint').textContent = tool === 'pick'
-      ? (touchOn ? '곡괭이: 누르고 있다가 떼면 내려친다 · 광맥을 깨 금을 내자' : '곡괭이: 누르고 있다가 놓으면 내려친다(클릭·Space) · 1·2 연장 · Esc 나가기')
-      : (touchOn ? '정: 누르고 있으면 망치로 두드린다 · 금 간 광맥 위를 문지르듯' : '정: 누르고 있으면 망치로 두드린다 · 금 간 광맥을 따라 움직이자 · 1·2 연장');
+      ? (touchOn ? '곡괭이: 누르고 있다가 떼면 내려친다 · 광맥을 깨 금을 내자' : '곡괭이: 누르고 있다가 놓으면 내려친다(클릭·Space) · 1·2 연장 · 휠 확대 · Esc 나가기')
+      : (touchOn ? '정: 누르고 있으면 망치로 두드린다 · 금 간 광맥 위를 문지르듯' : '정: 누르고 있으면 망치로 두드린다 · 금 간 광맥을 따라 움직이자 · 1·2 연장 · 휠 확대');
   }
   const g = $('gauge'), fill = $('gfill');
   if (tool === 'pick') {
