@@ -3,9 +3,9 @@
 판타지 마을 3D 웹게임. 1부 광산 채굴 → 이후 자연 채집(식재료·실) → 의·식·주 만들기. 빌드 없는 정적 웹 + Three.js(`vendor/three.module.js`, r160). 후처리 부품은 `vendor/addons/`(r160 examples/jsm), `index.html`의 importmap으로 `three`·`three/addons/`를 잇는다. 질감·모델·하늘은 `assets/`(Poly Haven CC0, `assets/CREDITS.txt`).
 
 ## 코드 지도
-- `data.mjs` 자료: 광물(`ITEMS`, 근당 값)·광맥(`ORES`: 광맥 폭 `vein`·원석 근 수 `yield`·광맥 깊이 `depth`·단단함·겉빛 `band`/`band2`/`speck`)·암벽 면(`FACE`)·곡괭이/정 수치(`DIG`)·곡괭이·가방·숙련도(`xpNeed`·`levelBonus`)·수치. 채집물도 같은 덩이 틀(`kind`)로 넣을 예정
+- `data.mjs` 자료: 광물(`ITEMS`, kg당 값)·광맥(`ORES`: 광맥 폭 `vein`·원석 kg `yield`·광맥 깊이 `depth`·단단함·겉빛 `band`/`band2`/`speck`)·암벽 면(`FACE`)·곡괭이/정 수치(`DIG`)·곡괭이·가방·숙련도(`xpNeed`·`levelBonus`)·수치. 채집물도 같은 덩이 틀(`kind`)로 넣을 예정
 - `world.mjs` 지도: 마을(`VILLAGE`), 광산 층 만들기(`genFloor`: 덩이·광맥·보물상자, 씨앗 고정·모든 빈칸 연결 보장)
-- `sim.mjs` 규칙: 움직임·충돌, 채굴(`beginDig`로 덩이에 암벽 면 `face` 생성: 굴곡진 광맥 띠 `vein`(`veinAt`), 판 깊이 `d`·금 `c`(gw×gh), `faceBase`/`cellAt` → `digStrike(x, y, 힘)` 곡괭이: 바위를 부수고 광맥에 금을 냄(원석 안 나옴) → `digChisel(x, y)` 정: 금 간 광맥을 깎아 원석 근 단위로 얻음(금 안 간 곳·바위는 거의 안 깎임) → 광맥이 15% 미만 남으면 끝, 화면용 `digView`), 숙련도, 상자, 의뢰, 팔기·올리기, 저장(v7, 광맥 없는 옛 면은 버림, v1~v4 변환: 돌 덩이 제거)
+- `sim.mjs` 규칙: 움직임·충돌, 채굴(`beginDig`로 덩이에 암벽 면 `face` 생성: 굴곡진 광맥 띠 `vein`(`veinAt`), 판 깊이 `d`·금 `c`(gw×gh), `faceBase`/`cellAt` → `digStrike(x, y, 힘)` 곡괭이: 바위를 부수고 광맥에 금을 냄(원석 안 나옴) → `digChisel(x, y)` 정: 금 간 광맥을 깎아 원석 kg 단위로 얻음(금 안 간 곳·바위는 거의 안 깎임) → 광맥이 15% 미만 남으면 끝, 화면용 `digView`), 숙련도, 상자, 의뢰, 팔기·올리기, 저장(v7, 광맥 없는 옛 면은 버림, v1~v4 변환: 돌 덩이 제거)
 - `scene.js` 3D 장면(그리기만, 어두운 판타지 톤): 실사 스캔 질감을 삼면 투영(`triplanar`)·땅 섞기(`terrain`)로 입힘, HDRI 하늘·반사, glTF 소품(통·상자·등불·화덕·이끼 바위), 로딩 진행(`ready`·`progress`), 데스크톱만 GTAO, 두건 쓴 광부(관절을 코드로 움직임: 걷기·휘두르기·환호, 벽 뒤 윤곽), 횃불·화로·불티, 버팀목, 광석 덩이 = 광맥 띠가 지나가는 바위 무더기(벽 옆이면 벽에 기댐, `veinMat`), 큰 광맥, 상자, 파편, 빛 번짐·색보정 후처리, 카메라(`orbit`·`zoom`)
 - `digface.js` 채굴 근접 화면(별도 장면·후처리): 광산 벽과 같은 바위 무더기 앞면(포개진 바위 머리 `heap`·틈 그늘·깨진 판 결, 둘레는 뒤로 물러나 둘레 바위들에 숨음), 횃불, 광맥(`veinlook.js`)·금·깎인 속살, 확대(`zoom`: 겨눈 쪽을 따라감), 곡괭이 옆 휘두르기, 정+망치 두드리기, 돌조각·먼지·불똥·튀어나오는 원석, 화면 점 → 면 좌표(`faceAt`)
 - `veinlook.js` 광맥 겉모습 셰이더 조각(`VEIN_NOISE`·`veinCol`): 광산 덩이(scene)와 채굴 화면(digface)이 같이 쓴다

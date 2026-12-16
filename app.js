@@ -52,7 +52,7 @@ function floatText(text, x, z, color = '#fff', big = false) {
 }
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 const dot = (item) => `<span class="dot" style="background:${hex(ITEMS[item].color)}"></span>`;
-const costText = (c) => Object.entries(c).map(([k, v]) => (k === 'money' ? `💰${v}` : `${ITEMS[k].name} ${v}`)).join(' · ');
+const costText = (c) => Object.entries(c).map(([k, v]) => (k === 'money' ? `💰${v}` : `${ITEMS[k].name} ${v}kg`)).join(' · ');
 const itemsText = (o) => Object.entries(o).map(([k, n]) => `${ITEMS[k].name} ${n}`).join(', ');
 
 function onLevelUp(ups) {
@@ -215,12 +215,14 @@ function refuse(r) {
   return true;
 }
 let taught = false;
+let digStartAt = 0;
 function startDig(id = null) {
   const r = S.beginDig(state, id);
   if (r.type === 'miss') { scene.onSwing({ type: 'miss' }); sfx.swish(); return r; }
   if (refuse(r)) return r;
   warned = null;
   if (r.type === 'start') {
+    digStartAt = performance.now();
     sfx.ok();
     target = walkTo = null;
     hold = null;
@@ -304,7 +306,7 @@ function chiselTick() {
 }
 function afterDone(r) {
   hold = null;
-  setTimeout(() => toast(`광맥을 다 캤다 · 원석 ${r.node.face.taken}근`, 2600), 900);
+  setTimeout(() => toast(`광맥을 다 캤다 · 원석 ${r.node.face.taken}kg`, 2600), 900);
   save();
 }
 // 매 프레임: 팔 떨림과 조준 표시
@@ -352,14 +354,14 @@ function showOre(r) {
   setTimeout(() => sfx.gem(), 100);
   const el = $('reveal');
   const total = r.node.face.taken;
-  el.innerHTML = `<div class="n">${dot(r.item)}${it.name} 원석 <b>+${r.ore}근</b></div><div class="v">💰 ${r.value} · 이 광맥에서 ${total}근</div>`;
+  el.innerHTML = `<div class="n">${dot(r.item)}${it.name} 원석 <b>+${r.ore}kg</b></div><div class="v">💰 ${r.value} · 이 광맥에서 ${total}kg</div>`;
   el.className = 'g1';
   el.hidden = true;
   void el.offsetWidth;
   el.hidden = false;
   clearTimeout(revealTimer);
   revealTimer = setTimeout(() => (el.hidden = true), 1800);
-  if (r.lost) setTimeout(() => toast(`가방이 차서 ${r.lost}근을 두고 왔다`), 600);
+  if (r.lost) setTimeout(() => toast(`가방이 차서 ${r.lost}kg을 두고 왔다`), 600);
   onLevelUp(r.levelUp);
   save();
 }
@@ -377,7 +379,7 @@ function digUI() {
   if (key !== digKey) {
     digKey = key;
     const it = ITEMS[ORES[v.type].item];
-    $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 · 원석 <b>${v.taken}</b>근 · 남은 광맥 ${Math.round(v.left * 100)}%`;
+    $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 · 원석 <b>${v.taken}</b>kg · 남은 광맥 ${Math.round(v.left * 100)}%`;
     $('digHint').textContent = tool === 'pick'
       ? (touchOn ? '곡괭이: 누르고 있다가 떼면 내려친다 · 광맥을 깨 금을 내자' : '곡괭이: 누르고 있다가 놓으면 내려친다(클릭·Space) · 1·2 연장 · 휠 확대 · Esc 나가기')
       : (touchOn ? '정: 누르고 있으면 망치로 두드린다 · 금 간 광맥 위를 문지르듯' : '정: 누르고 있으면 망치로 두드린다 · 금 간 광맥을 따라 움직이자 · 1·2 연장 · 휠 확대');
@@ -432,8 +434,8 @@ function renderPanel() {
     const items = Object.keys(s.inv);
     const total = items.reduce((a, k) => a + ITEMS[k].value * s.inv[k], 0);
     html = `<h2>광물 상점</h2><p>캐 온 것을 사 준다. 곡괭이·의뢰에 쓸 것은 남겨 두자.</p>` +
-      (items.length ? items.map((k) => `<div class="row">${dot(k)}<span class="grow">${ITEMS[k].name} ${s.inv[k]}개 <small>(개당 💰${ITEMS[k].value})</small></span>
-        <button data-sell="${k}" data-n="1">1개</button><button data-sell="${k}">모두 💰${ITEMS[k].value * s.inv[k]}</button></div>`).join('')
+      (items.length ? items.map((k) => `<div class="row">${dot(k)}<span class="grow">${ITEMS[k].name} ${s.inv[k]}kg <small>(kg당 💰${ITEMS[k].value})</small></span>
+        <button data-sell="${k}" data-n="1">1kg</button><button data-sell="${k}">모두 💰${ITEMS[k].value * s.inv[k]}</button></div>`).join('')
         : '<div class="row"><span class="grow">가방이 비었다.</span></div>') +
       `<div class="foot"><button class="big" id="sellAll" ${items.length ? '' : 'disabled'}>전부 팔기 💰${total}</button><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'smith') {
@@ -442,7 +444,7 @@ function renderPanel() {
     html = `<h2>대장간</h2><p>지금: <b>${pk.name}</b> (등급 ${pk.tier}, 힘 ${pk.power}) · <b>${S.bagOf(s).name}</b> (${S.bagOf(s).size}칸)</p>` +
       `<div class="row"><span class="grow">${np ? `<b>${np.name}</b> 등급 ${np.tier}, 힘 ${np.power}<br><small>${costText(np.cost)}</small>` : '곡괭이는 최고 단계'}</span>
         ${np ? `<button id="upPick" ${S.afford(s, np.cost) ? '' : 'disabled'}>만들기</button>` : ''}</div>` +
-      `<div class="row"><span class="grow">${nb ? `<b>${nb.name}</b> ${nb.size}칸<br><small>${costText(nb.cost)}</small>` : '가방은 최고 단계'}</span>
+      `<div class="row"><span class="grow">${nb ? `<b>${nb.name}</b> ${nb.size}kg<br><small>${costText(nb.cost)}</small>` : '가방은 최고 단계'}</span>
         ${nb ? `<button id="upBag" ${S.afford(s, nb.cost) ? '' : 'disabled'}>사기</button>` : ''}</div>` +
       `<div class="foot"><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'home') {
@@ -457,7 +459,7 @@ function renderPanel() {
     html = `<h2>의뢰 게시판</h2><p>마을 사람들의 부탁. 상점보다 값을 더 쳐 주고 숙련도도 오른다.</p>` +
       s.orders.map((o, i) => {
         const have = s.inv[o.item] || 0;
-        return `<div class="row">${dot(o.item)}<span class="grow">${ITEMS[o.item].name} ${o.n}개 <small>(가진 것 ${have})</small><br><small>보상 💰${o.reward} · 경험치 ${o.xp}</small></span>
+        return `<div class="row">${dot(o.item)}<span class="grow">${ITEMS[o.item].name} ${o.n}kg <small>(가진 것 ${have}kg)</small><br><small>보상 💰${o.reward} · 경험치 ${o.xp}</small></span>
           <button data-deliver="${i}" ${have >= o.n ? '' : 'disabled'}>건네기</button></div>`;
       }).join('') +
       `<div class="foot"><button id="reroll">새 의뢰 받기 💰${S.REROLL_COST}</button><button class="big" data-close>닫기</button></div>`;
@@ -492,7 +494,10 @@ function renderPanel() {
 // ---- HUD ----
 const STATION_VERB = { mine: '광산으로', home: '집에 들어가기', shop: '상점 열기', smith: '대장간 열기', board: '의뢰 보기', up: '마을로 올라가기', down: '아래층으로', chest: '보물상자 열기' };
 $('prompt').onclick = () => { unlock(); interact(); };
-$('digStop').onclick = () => { stopDig(); };
+// 나가기: 이 버튼 위에서 새로 누른 것만 받는다 (채굴을 시작한 손가락이 떼어지며 눌리는 것 막기)
+let stopArmed = false;
+$('digStop').addEventListener('pointerdown', () => { stopArmed = performance.now() - digStartAt > 400; });
+$('digStop').onclick = () => { if (!stopArmed) return; stopArmed = false; stopDig(); };
 document.querySelectorAll('#tools button').forEach((b) => (b.onclick = () => { unlock(); setTool(b.dataset.tool); }));
 let hudKey = '';
 function hud() {
@@ -509,7 +514,7 @@ function hud() {
   $('staminaText').textContent = Math.floor(s.stamina);
   $('level').textContent = `Lv ${s.level}`;
   $('xp').style.width = `${(s.xp / xpNeed(s.level)) * 100}%`;
-  $('bag').textContent = `🎒 ${S.bagCount(s)}/${S.bagOf(s).size}`;
+  $('bag').textContent = `🎒 ${S.bagCount(s)}/${S.bagOf(s).size}kg`;
   $('pick').textContent = `⛏️ ${S.pickOf(s).name}`;
   $('inv').innerHTML = Object.entries(s.inv).map(([k, n]) => `<div class="it">${dot(k)}${ITEMS[k].name} <b>${n}</b></div>`).join('');
   const pr = $('prompt');

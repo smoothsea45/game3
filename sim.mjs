@@ -189,7 +189,7 @@ export function canMine(s, n) {
 // 막장 면은 FACE.w × FACE.h(m). 점(gw×gh)마다 판 깊이 d(m)·금 c(0~1)를 기억한다(화면에 칸으로 보이지 않음).
 // 광맥은 면을 비스듬히 가로지르는 띠(veinAt)로, 겉면에서 안쪽 vd(m)까지 이어진다.
 // 곡괭이: 넓게 깨진다. 암반은 파이고, 광맥은 금이 가며 조금 부서져 나간다(부서진 광맥은 잃는다).
-// 정: 좁게 깎는다. 금 간 광맥일수록 잘 깎이고, 깎아낸 광맥이 쌓이면 원석 한 근이 나온다. 깎을수록 금은 줄어든다.
+// 정: 좁게 깎는다. 금 간 광맥일수록 잘 깎이고, 깎아낸 광맥이 쌓이면 원석 1kg이 나온다. 깎을수록 금은 줄어든다.
 export const digNode = (s) => (s.dig ? s.nodes.find((n) => n.id === s.dig.id) || null : null);
 const CW = FACE.w / FACE.gw, CHh = FACE.h / FACE.gh, CA = CW * CHh;
 const gx = (i) => ((i % FACE.gw) + 0.5) * CW;
@@ -296,7 +296,7 @@ export function digStrike(s, x, y, power) {
   return finishIfDone(s, n, res);
 }
 
-// 정을 (x, y)에 대고 망치로 한 번 친다: 금 간 광맥이 깎여 나오고, 쌓이면 원석 한 근
+// 정을 (x, y)에 대고 망치로 한 번 친다: 금 간 광맥이 깎여 나오고, 쌓이면 원석 1kg
 export function digChisel(s, x, y) {
   const no = readyToHit(s, DIG.chiselCost);
   if (no) return no;
@@ -340,7 +340,7 @@ export function digChisel(s, x, y) {
   }
   return finishIfDone(s, n, res);
 }
-// 광맥이 바닥나면 이 막장은 끝난다 (남은 부스러기는 한 근으로 쳐준다)
+// 광맥이 바닥나면 이 막장은 끝난다 (남은 부스러기는 1kg으로 쳐준다)
 function finishIfDone(s, n, res) {
   const f = n.face;
   // 가장자리 부스러기(처음의 1할 반)만 남으면 다 캔 것으로 친다
