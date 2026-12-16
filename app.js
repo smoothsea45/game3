@@ -291,7 +291,11 @@ function strike(power) {
   scene.digHit(r);
   const tier = ORES[r.node.type].tier;
   setTimeout(() => { if (power > 0.5) sfx.hit(tier); else sfx.chisel(true); if (r.veinHit) sfx.crack(); }, 110);
-  if (r.veinHit && r.cracked) tip('광맥에 금이 갔다 — ② 정으로 깎아내자', '#ffd070');
+  const o = ORES[r.node.type];
+  if (r.shattered && r.shattered.length) {
+    const lost = r.shattered.reduce((a, b) => a + b.lost, 0);
+    tip(`${ITEMS[o.item].name} 결정이 곡괭이에 깨졌다 (−${S.kg1(lost)}kg) — 드러난 결정 둘레는 ② 정으로 살살`, '#ff9070', 1200);
+  } else if (r.veinHit && r.cracked && o.glow) tip('광맥에 금이 갔다 — 결정이 보이면 ② 정으로 깎아내자', '#ffd070');
   if (r.done) afterDone(r);
 }
 // 정: 누르는 동안 일정한 박자로 두드린다
@@ -375,7 +379,7 @@ function showOre(r) {
   const it = ITEMS[r.item];
   sfx.break();
   setTimeout(() => sfx.gem(), 100);
-  digMsg(`${it.name} 원석 한 덩이(1kg) · 💰${r.value}`, '#ffd890');
+  digMsg(`${it.name} 원석 ${r.ore}kg · 💰${r.value}`, '#ffd890');
   if (r.lost) setTimeout(() => toast(`가방이 차서 ${r.lost}kg을 두고 왔다`), 600);
   onLevelUp(r.levelUp);
   save();
@@ -424,14 +428,20 @@ function lumpImg(type, k) {
   lumpCache.set(key, url);
   return url;
 }
-let oreShown = -1, oreNode = -1;
+let oreKey = '', oreCount = 0, oreNode = -1;
+// 이 광맥에서 떼어 낸 덩이들: 크기는 무게에 비례(세제곱근), 떼어 낸 차례대로
 function oreRow(v) {
-  if (v.id === oreNode && v.taken === oreShown) return;
-  const grew = v.id === oreNode && v.taken > oreShown;
-  oreNode = v.id; oreShown = v.taken;
-  const max = 18, n = Math.min(max, v.taken);
-  $('digOre').innerHTML = v.taken
-    ? Array.from({ length: n }, (_, i) => `<img src="${lumpImg(v.type, v.id * 7 + i)}" alt="" class="${grew && i === n - 1 ? 'new' : ''}">`).join('') + (v.taken > max ? `<span class="more">+${v.taken - max}</span>` : '')
+  const got = v.face.lumps.map((L, i) => [L, i]).filter(([L]) => L.t === 1).sort((a, b) => (a[0].at || 0) - (b[0].at || 0));
+  const key = `${v.id}:${got.length}`;
+  if (key === oreKey) return;
+  const grew = v.id === oreNode && got.length > oreCount;
+  oreKey = key; oreNode = v.id; oreCount = got.length;
+  const max = 16, shown = got.slice(-max);
+  $('digOre').innerHTML = got.length
+    ? (got.length > max ? `<span class="more">+${got.length - max}</span>` : '') + shown.map(([L, i], k) => {
+      const sz = Math.round(30 * Math.cbrt(Math.max(0.1, L.w)));
+      return `<img src="${lumpImg(v.type, v.id * 7 + i)}" alt="" title="${L.w}kg" style="width:${sz}px;height:${Math.round(sz * 0.88)}px" class="${grew && k === shown.length - 1 ? 'new' : ''}">`;
+    }).join('')
     : '<span class="empty">캔 원석이 여기 쌓인다</span>';
 }
 
@@ -449,7 +459,7 @@ function digUI() {
   if (key !== digKey) {
     digKey = key;
     const it = ITEMS[ORES[v.type].item];
-    $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 <small>(${HOSTS[v.face.host].name})</small> · 원석 ${v.taken}/${v.total}덩이`;
+    $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 <small>(${HOSTS[v.face.host].name})</small> · 원석 ${v.taken}/${v.total}kg`;
     $('digHint').textContent = tool === 'pick'
       ? (touchOn ? '곡괭이: 누르고 있다가 떼면 내려친다 · 광맥을 깨 금을 내자' : '곡괭이: 누르고 있다가 놓으면 내려친다(클릭·Space) · 1·2 연장 · 휠 확대 · Esc 나가기')
       : (touchOn ? '정: 누르고 있으면 망치로 두드린다 · 원석 덩이 둘레를 깎아 드러내자' : '정: 누르고 있으면 망치로 두드린다 · 원석 덩이 둘레를 깎아 드러내자 · 1·2 연장 · 휠 확대');
@@ -505,10 +515,10 @@ function renderPanel() {
   let html = '';
   if (panel === 'shop') {
     const items = Object.keys(s.inv);
-    const total = items.reduce((a, k) => a + ITEMS[k].value * s.inv[k], 0);
+    const total = Math.round(items.reduce((a, k) => a + ITEMS[k].value * s.inv[k], 0));
     html = `<h2>광물 상점</h2><p>캐 온 것을 사 준다. 곡괭이·의뢰에 쓸 것은 남겨 두자.</p>` +
       (items.length ? items.map((k) => `<div class="row">${dot(k)}<span class="grow">${ITEMS[k].name} ${s.inv[k]}kg <small>(kg당 💰${ITEMS[k].value})</small></span>
-        <button data-sell="${k}" data-n="1">1kg</button><button data-sell="${k}">모두 💰${ITEMS[k].value * s.inv[k]}</button></div>`).join('')
+        <button data-sell="${k}" data-n="1">1kg</button><button data-sell="${k}">모두 💰${Math.round(ITEMS[k].value * s.inv[k])}</button></div>`).join('')
         : '<div class="row"><span class="grow">가방이 비었다.</span></div>') +
       `<div class="foot"><button class="big" id="sellAll" ${items.length ? '' : 'disabled'}>전부 팔기 💰${total}</button><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'smith') {

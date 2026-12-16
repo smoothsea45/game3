@@ -131,7 +131,7 @@ test('정은 금 간 광맥을 잘 깎고, 광맥 속 원석 덩이가 드러나
     seen.push(S.lumpExposure(f, L));
   }
   assert.equal(L.t, 1, '덩이가 빠져나왔다');
-  assert.ok(ore >= 1 && S.bagCount(s) >= 1, '원석이 나왔다');
+  assert.ok(ore > 0 && S.bagCount(s) > 0, '원석이 나왔다');
   assert.ok(seen.some((e) => e > 0.2 && e < 0.6), '중간쯤 드러난 때가 있다');
 });
 
@@ -148,8 +148,8 @@ test('광맥 하나를 다 캐려면 곡괭이·정을 수십 번 번갈아 쓴�
     const { s, n, f } = startOn(seed);
     const r = mineVein(s, n);
     assert.ok(r.picks >= 10 && r.chis >= 60, `곡괭이 ${r.picks} · 정 ${r.chis}`);
-    assert.ok(r.got >= f.n * 0.6 && r.got <= f.n, `원석 ${r.got}/${f.n}`);
-    assert.equal(S.bagCount(s), r.got);
+    assert.ok(r.got >= f.n * 0.6 && r.got <= f.n + 0.05, `원석 ${r.got}/${f.n}`);
+    assert.equal(S.bagCount(s), S.kg1(r.got));
     assert.ok(!s.dig && !s.nodes.includes(n), '다 캐면 광맥이 사라진다');
     tot += r.got;
   }
@@ -307,7 +307,7 @@ test('1판 저장도 불러온다', () => {
   old.v = 1;
   for (const k of ['level', 'xp', 'orders']) delete old[k];
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 9);
+  assert.equal(t.v, 10);
   assert.equal(t.level, 1);
   assert.equal(t.orders.length, 3);
   assert.ok(t.stations.some((x) => x.type === 'board'));
@@ -319,7 +319,7 @@ test('2판 저장(몬스터 있던 때)은 전리품을 돈으로 바꿔 불러�
   Object.assign(old, { v: 2, hp: 30, monsters: [{ id: 99 }], inv: { gel: 2, copper: 1 } });
   old.orders[0] = { item: 'wing', n: 2, reward: 40, xp: 4 };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 9);
+  assert.equal(t.v, 10);
   assert.equal(t.money, 16);
   assert.deepEqual(t.inv, { copper: 1 });
   assert.equal(t.monsters, undefined);
@@ -342,7 +342,7 @@ test('옛 저장(5판)은 깎던 면을 버리고 새 판으로 불러온다', (
   old.nodes[0].face = { w: 8, h: 6, D: 3, cells: [], pieces: [], marks: {}, stab: 20 };
   old.stamina = 40;
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 9);
+  assert.equal(t.v, 10);
   assert.equal(t.nodes[0].face, undefined);
   assert.equal(t.stamina, S.maxStamina(t));
   assert.equal(t.dig, null);
@@ -355,7 +355,7 @@ test('원석 덩이 시절(6판) 저장은 깎던 면을 버린다', () => {
   old.v = 6;
   old.nodes[0].face = { t: [0.3], lumps: [{ x: 1, y: 1, r: 0.1 }] };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 9);
+  assert.equal(t.v, 10);
   assert.equal(t.nodes[0].face, undefined);
 });
 
@@ -407,4 +407,30 @@ test('팔 힘이 약하고 곡괭이가 나쁠수록 광맥에 금이 더디게 
   const weak = crack(1, 1), strong = crack(10, 1), better = crack(1, 3);
   assert.ok(strong > weak * 1.6, `힘 ${weak} → ${strong}`);
   assert.ok(better > weak * 2.2, `곡괭이 ${weak} → ${better}`);
+});
+
+test('원석 덩이는 무게가 제각각이고 크기는 무게에 비례한다', () => {
+  const { f } = startOn(4);
+  const ws = f.lumps.map((L) => L.w);
+  assert.ok(new Set(ws).size > 1, `무게 ${ws}`);
+  assert.ok(Math.abs(ws.reduce((a, b) => a + b, 0) - f.n) < 0.05);
+  const [a, b] = [...f.lumps].sort((p, q) => p.w - q.w).filter((L, i, arr) => i === 0 || i === arr.length - 1);
+  assert.ok(Math.abs(b.r / a.r - Math.cbrt(b.w / a.w)) < 0.02);
+});
+
+test('보석 결정은 곡괭이에 깨지고, 금속 광석은 곡괭이로 쳐도 무게가 그대로다', () => {
+  const hitLump = (type) => {
+    const { s, n, f } = startOn(1);
+    n.type = type;
+    const L = f.lumps[0];
+    for (let i = 0; i < f.d.length; i++) if (Math.hypot(S.cellAt(L.x, L.y) % FACE.gw - i % FACE.gw, ((S.cellAt(L.x, L.y) / FACE.gw) | 0) - ((i / FACE.gw) | 0)) < 3) f.d[i] = L.z - L.r * 0.5;   // 반쯤 드러냄
+    const w0 = L.w;
+    const r = strike(s, L.x, L.y, 1);
+    return { w0, w: L.w, r };
+  };
+  const gem = hitLump('ruby');
+  assert.ok(gem.r.shattered.length === 1 && gem.w < gem.w0, `루비 ${gem.w0} → ${gem.w}`);
+  const metal = hitLump('copper');
+  assert.equal(metal.r.shattered.length, 0);
+  assert.equal(metal.w, metal.w0);
 });

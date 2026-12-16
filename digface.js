@@ -380,6 +380,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       }
     }
     g.rotation.z = r() * 6.28;
+    g.scale.setScalar(Math.cbrt(Math.max(0.05, L.w) / (L.w0 || L.w || 1)));
     g.position.set(X(L.x), Y(L.y), base(L.x, L.y) - L.z);
     root.add(g);
     return g;
@@ -533,6 +534,15 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       spark(p.x, p.y, p.z, 0xffe0b0, 2);
       if (r.removed > 0.05) puff(p.x, p.y, p.z, 1, 0.15);
       shake = Math.max(shake, 0.08);
+    }
+    // 곡괭이에 깨진 결정: 작아지고, 다 깨지면 가루로 흩어진다
+    for (const sh of r.shattered || []) {
+      const g = lumpMeshes[sh.i], L = face.lumps[sh.i];
+      if (!g) continue;
+      burstChips(g.position.x, g.position.y, g.position.z + 0.02, o.speck, 14, 0.9, 0.5);
+      spark(g.position.x, g.position.y, g.position.z + 0.03, o.speck, 4);
+      if (sh.gone) { root.remove(g); lumpMeshes[sh.i] = null; }
+      else g.scale.setScalar(Math.cbrt(Math.max(0.05, L.w) / L.w0));
     }
     // 다 드러난 원석 덩이가 바위에서 빠져나온다
     for (const i of r.freed || []) {
