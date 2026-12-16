@@ -108,6 +108,17 @@ body.touch #tools button b { display: none; }
 #digMsg { min-height: 18px; margin-top: 6px; font-size: 13px; }
 #digHint { font-size: 12px; color: #a89878; }
 body.digging #zoom, body.digging #inv, body.digging #stick, body.digging #act, body.digging #help, body.digging #tip { display: none; }
+/* 터치 채굴: 왼쪽 막대 = 겨누기, 오른쪽 = 곡괭이·정 버튼 (띠 위로) */
+#digPad { display: none; }
+body.touch.digging #stick { display: block; bottom: calc(var(--digh, 110px) + 18px); width: 120px; height: 120px; }
+body.touch.digging #digPad { display: flex; position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(var(--digh, 110px) + 18px); gap: 10px; align-items: flex-end; }
+#digPad button { display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 50%; padding: 0; touch-action: none; background: radial-gradient(circle at 40% 35%, #4a3a26, #120e08); border: 2px solid var(--edge2); box-shadow: 0 0 0 2px #000; opacity: .8; }
+#digPad button small { font-size: 10px; color: #c8b088; margin-top: 2px; }
+#padPick { width: 96px; height: 96px; font-size: 38px; }
+#padChisel { width: 76px; height: 76px; font-size: 28px; margin-bottom: 4px; }
+#digPad button.sel { opacity: 1; border-color: var(--gold2); }
+#digPad button.on { transform: scale(.92); box-shadow: 0 0 0 2px #000, 0 0 24px rgba(240, 170, 70, .7); }
+body.touch #dig #tools, body.touch #dig #digHint { display: none; }
 #reveal { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); text-align: center; pointer-events: none; z-index: 13; animation: rv 2.6s ease-out forwards; text-shadow: 0 2px 8px #000, 0 0 2px #000; }
 #reveal .g { font-size: 44px; font-weight: 700; letter-spacing: .15em; }
 #reveal.g3 .g { text-shadow: 0 0 24px rgba(255,210,80,.8), 0 2px 8px #000; }

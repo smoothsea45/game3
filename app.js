@@ -1,6 +1,6 @@
 // 의식주 — 광산 게임 진입점: 입력(키보드·마우스·터치)·HUD·패널·저장
 import * as S from './sim.mjs';
-import { ITEMS, ORES, PICKS, DIG, levelBonus, xpNeed } from './data.mjs';
+import { ITEMS, ORES, PICKS, DIG, FACE, levelBonus, xpNeed } from './data.mjs';
 import { createScene } from './scene.js';
 import { sfx, unlock, setMuted, isMuted } from './sound.js';
 
@@ -99,7 +99,7 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   const digging = !!state.dig && e.button === 0 && ptrs.size === 0 && !panel;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, button: e.button, dig: digging });
-  if (digging) { aimFrom(e); press(); }
+  if (digging) { aimFrom(e); if (e.pointerType !== 'touch') press(); }   // 터치는 누른 곳으로 조준만 옮긴다
   if (ptrs.size === 2) {
     const [a, b] = [...ptrs.values()];
     gesture = { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), my: (a.y + b.y) / 2 };
@@ -130,7 +130,7 @@ function endPointer(e) {
   const p = ptrs.get(e.pointerId);
   ptrs.delete(e.pointerId);
   if (ptrs.size < 2) gesture = null;
-  if (p && p.dig) { release(); if (e.pointerType !== 'mouse') aimPt = null; return; }
+  if (p && p.dig) { if (e.pointerType !== 'touch') release(); if (e.pointerType === 'pen') aimPt = null; return; }
   if (!p || p.dragged || p.button !== 0 || panel || e.type === 'pointercancel') return;
   const hit = scene.pick(e.clientX, e.clientY);
   if (!hit) return;
@@ -180,6 +180,14 @@ if (matchMedia('(pointer: coarse)').matches) showTouch();
   base.addEventListener('pointerup', end);
   base.addEventListener('pointercancel', end);
 
+  // 채굴 버튼: 누르는 동안 해당 연장을 쓴다 (곡괭이 = 떼면 내려침, 정 = 두드리기)
+  for (const [btnId, t] of [['padPick', 'pick'], ['padChisel', 'chisel']]) {
+    const b = $(btnId);
+    b.addEventListener('pointerdown', (e) => { unlock(); e.preventDefault(); b.setPointerCapture(e.pointerId); if (hold) return; setTool(t); b.classList.add('on'); press(); });
+    const up = () => { if (!b.classList.contains('on')) return; b.classList.remove('on'); release(); };
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+  }
   const act = $('act');
   act.addEventListener('pointerdown', (e) => { unlock(); e.preventDefault(); act.setPointerCapture(e.pointerId); act.classList.add('on'); actionDown(); });
   const off = () => { act.classList.remove('on'); actionUp(); };
@@ -215,6 +223,7 @@ function startDig(id = null) {
     hold = null;
     setTool('pick');
     digMsg('');
+    if (!taught && touchOn) { taught = true; toast('왼쪽 막대로 겨누고(바위를 눌러도 옮겨짐) · ⛏ 누르고 있다 떼면 내려쳐 광맥에 금을 낸다 · 🔨 누르고 있으면 정으로 깎아 원석을 얻는다', 7000); }
     if (!taught) { taught = true; toast('① 곡괭이: 누르고 있다가 놓으면 내려친다. 광맥 띠를 깨 금을 내자. ② 정: 누르고 있으면 망치로 두드려 금 간 광맥을 깎아낸다 → 원석이 나온다', 7000); }
   }
   return r;
@@ -233,10 +242,12 @@ function setTool(t) {
   tool = t;
   scene.digTool(t);
   document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
+  $('padPick').classList.toggle('sel', t === 'pick');
+  $('padChisel').classList.toggle('sel', t === 'chisel');
 }
 function aimFrom(e) {
   // 손가락에 가리지 않게 터치는 조금 위를 겨눈다
-  const p = scene.digAt(e.clientX, e.clientY - (e.pointerType === 'touch' ? 64 : 0));
+  const p = scene.digAt(e.clientX, e.clientY);
   if (p) aimPt = p;
 }
 const holdSecs = () => (hold && hold.kind === 'strike' ? (performance.now() - hold.t0) / 1000 : 0);
@@ -303,6 +314,14 @@ function digAimTick(dt, time) {
   const want = (0.006 + (hold && hold.kind === 'strike' ? 0.006 + 0.04 * Math.min(1, Math.max(0, (held - 1.2) / 1.5)) : 0) + tired) * (1 - steady);
   swayAmp += (want - swayAmp) * Math.min(1, dt * 4);
   swayOff = [swayAmp * (Math.sin(time * 1.9) + 0.5 * Math.sin(time * 4.7 + 1)), swayAmp * (Math.cos(time * 1.4) + 0.5 * Math.sin(time * 3.9 + 2))];
+  // 터치 막대로 조준을 옮긴다: 살짝 기울이면 천천히, 끝까지 밀면 빠르게
+  const v = S.digView(state);
+  if (touchOn && v && !aimPt) aimPt = { x: FACE.w / 2, y: v.face.vein.y0 };
+  const sm = Math.hypot(stick.x, stick.y);
+  if (aimPt && sm > 0.08) {
+    const sp = 0.6 * Math.pow(Math.min(1, sm), 1.6) / sm * dt;
+    aimPt = { x: Math.min(FACE.w - 0.03, Math.max(0.03, aimPt.x + stick.x * sp)), y: Math.min(FACE.h - 0.03, Math.max(0.03, aimPt.y + stick.y * sp)) };
+  }
   if (!aimPt) { scene.digAim(null); return; }
   const k = tool === 'chisel' ? 0.4 : 1;
   const power = hold && hold.kind === 'strike' ? powerNow() : 0;
@@ -349,6 +368,7 @@ function digUI() {
   const el = $('dig');
   const on = !!v && !panel;
   if (on !== !el.hidden) { el.hidden = !on; document.body.classList.toggle('digging', on); if (!on) { aimPt = null; hold = null; } }
+  if (on) document.body.style.setProperty('--digh', `${el.offsetHeight + 14}px`);
   if (!on) { digKey = ''; return; }
   const key = `${v.id}:${v.taken}:${Math.round(v.left * 100)}:${touchOn}:${tool}`;
   if (key !== digKey) {
@@ -528,7 +548,7 @@ function frame(now) {
     if (keys.has('arrowright')) scene.orbit(300 * dt, 0);
     if (keys.has('q')) scene.orbit(-300 * dt, 0);
     if (keys.has('r')) scene.orbit(300 * dt, 0);
-    if (!dx && !dz && Math.hypot(stick.x, stick.y) > 0.15) { dx = stick.x; dz = stick.y; }
+    if (!dx && !dz && !s.dig && Math.hypot(stick.x, stick.y) > 0.15) { dx = stick.x; dz = stick.y; }
   }
   let moving = false;
   if ((dx || dz) && s.dig) { stopDig(); toast('채굴을 멈췄다. 깎은 자리는 그대로 남는다'); }
