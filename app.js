@@ -82,7 +82,7 @@ addEventListener('keydown', (e) => {
   if (k === ' ') e.preventDefault();
   if (e.repeat) return;
   if (k === ' ') actionDown();
-  if (state.dig && (k === '1' || k === '2')) { setTool(k === '1' ? 'pick' : 'chisel'); return; }
+  if (state.dig && (k === '1' || k === '2')) { if (k === '1' || gemFace) setTool(k === '1' ? 'pick' : 'chisel'); return; }
   keys.add(k);
   if (['w', 'a', 's', 'd'].includes(k)) target = walkTo = null;
   if (k === 'e' || k === 'enter') interact();
@@ -219,6 +219,7 @@ const WHY = {
   weak: (r) => `곡괭이가 약하다! ${ITEMS[ORES[r.node.type].item].name}은(는) ${PICKS[ORES[r.node.type].tier - 1].name} 이상이 필요`,
   tired: () => '기력이 없다. 마을 집에서 쉬자',
   full: () => '가방이 꽉 찼다. 상점에 팔자',
+  nochisel: () => '광석은 곡괭이로 캔다 — 정은 보석 결정에 쓴다',
 };
 let warned = null;
 function refuse(r) {
@@ -228,7 +229,7 @@ function refuse(r) {
   warned = r.type;
   return true;
 }
-let taught = false;
+let taught = false, taughtGem = false, gemFace = false;
 let digStartAt = 0;
 function startDig(id = null) {
   const r = S.beginDig(state, id);
@@ -241,9 +242,10 @@ function startDig(id = null) {
     target = walkTo = null;
     hold = null;
     setTool('pick');
+    syncGem(r.node.type);
     digMsg('');
-    if (!taught && touchOn) { taught = true; toast('왼쪽 막대로 겨누고(바위를 눌러도 옮겨짐) · ⛏ 누르고 있다 떼면 내려쳐 광맥에 금을 낸다 · 🔨 누르고 있으면 정으로 깎아 원석을 얻는다', 7000); }
-    if (!taught) { taught = true; toast('① 곡괭이: 누르고 있다가 놓으면 내려친다. 광맥 띠를 깨 금을 내자. ② 정: 누르고 있으면 망치로 두드려 금 간 광맥을 깎아낸다 → 원석이 나온다', 7000); }
+    if (!taught) { taught = true; toast(touchOn ? '왼쪽 막대로 겨누고(바위를 눌러도 옮겨짐) · ⛏ 누르고 있다 떼면 내려친다 · 광석 덩이는 곡괭이로 캐낸다' : '곡괭이: 누르고 있다가 놓으면 내려친다. 광맥을 깨 들어가면 광석 덩이가 드러나 빠진다', 7000); }
+    if (gemFace && !taughtGem) { taughtGem = true; toast('보석 결정은 곡괭이에 깨진다 — 고리가 붉어지면 🔨 정(2)으로 바꿔 둘레를 깎아 드러내자', 7000); }
   }
   return r;
 }
@@ -257,6 +259,15 @@ let toolPt = null;  // 연장 끝이 실제로 가 있는 곳: 겨눈 곳을 손
 let hold = null;    // { kind: 'strike', t0 } | { kind: 'chisel', next }
 let tool = 'pick';
 let swayAmp = 0, swayOff = [0, 0];
+// 정은 보석 막장에서만 꺼낸다 (광석은 곡괭이로만)
+function syncGem(type) {
+  const g = !!(type && ORES[type].glow);
+  if (g === gemFace && $('padChisel').style.display === (g ? '' : 'none')) return;
+  gemFace = g;
+  $('padChisel').style.display = g ? '' : 'none';
+  document.querySelector('#tools [data-tool="chisel"]').style.display = g ? '' : 'none';
+  if (!g && tool === 'chisel' && !hold) setTool('pick');
+}
 function setTool(t) {
   if (hold) return;
   tool = t;
@@ -358,6 +369,7 @@ function digAimTick(dt, time) {
   swayOff = [swayAmp * (Math.sin(time * 1.9) + 0.5 * Math.sin(time * 4.7 + 1)), swayAmp * (Math.cos(time * 1.4) + 0.5 * Math.sin(time * 3.9 + 2))];
   // 터치 막대로 조준을 옮긴다: 살짝 기울이면 천천히, 끝까지 밀면 빠르게
   const v = S.digView(state);
+  if (v) syncGem(v.type);
   if (touchOn && v && !aimPt) aimPt = { x: FACE.w / 2, y: v.face.vein.y0 };
   // 숙련될수록 막대로 빠르고 곱게 옮긴다. 정은 섬세한 일이라 더 천천히·곱게(살짝 기울이면 아주 조금)
   const sm = Math.hypot(stick.x, stick.y);
@@ -376,9 +388,9 @@ function digAimTick(dt, time) {
   }
   const k = tool === 'chisel' ? chiselSway() : 1;
   const power = hold && hold.kind === 'strike' ? powerNow() : 0;
-  // 고리 색으로 알린다: 곡괭이가 덩이를 덜 드러난 채 깨 낼 자리면 붉게, 정은 그 자리에서 밝게
+  // 고리 색으로 알린다: 곡괭이가 보석 결정을 깰 자리면 붉게, 정은 그 자리에서 밝게
   const ax = toolPt.x + swayOff[0] * k, ay = toolPt.y + swayOff[1] * k;
-  const risk = v ? S.pryRisk(v.face, ax, ay, tool === 'pick' ? 0.09 + 0.1 * (hold ? power : 0.5) : 0.04) : 0;
+  const risk = v ? S.pickRisk(v.face, ax, ay, tool === 'pick' ? 0.09 + 0.1 * (hold ? power : 0.5) : 0.04, !!ORES[v.type].glow) : 0;
   scene.digAim({ x: ax, y: ay, power, held: !!hold, shake: tremble * 0.6, risk });
 }
 // Space: 채굴 중이 아니면 시작, 채굴 중이면 누르는 동안 연장을 쓴다
@@ -412,10 +424,10 @@ function showOre(r) {
   const it = ITEMS[r.item];
   sfx.break();
   setTimeout(() => sfx.gem(), 100);
-  // 덩이마다 순도: 곡괭이로 떼면 잡석이 붙어 순도가 낮다 (값은 순도만큼)
-  const b = r.lumps[r.lumps.length - 1], low = b.p < 0.75;
+  // 광석 덩이마다 순도(안쪽 깊이 묻힌 덩이일수록 높다), 보석은 결정 그대로
+  const b = r.lumps[r.lumps.length - 1], gem = ORES[r.node.type].glow, low = !gem && b.p < 0.6;
   const how = b.pried ? '곡괭이로 떼어냈다' : '빠져나왔다';
-  digMsg(`${it.name} 덩이 ${b.w}kg ${how} · 순도 ${Math.round(b.p * 100)}% (${it.name} ${S.kg1(b.w * b.p)}kg · 💰${Math.round(b.w * b.p * it.value)})`, low ? '#e8c890' : '#ffd890');
+  digMsg(gem ? `${it.name} 결정 ${b.w}kg ${how} · 💰${Math.round(b.w * it.value)}` : `${it.name} 덩이 ${b.w}kg ${how} · 순도 ${Math.round(b.p * 100)}% (${it.name} ${S.kg1(b.w * b.p)}kg · 💰${Math.round(b.w * b.p * it.value)})`, low ? '#e8c890' : '#ffd890');
   if (S.bagSpace(state) <= 0) setTimeout(() => toast('가방이 찼다 — 마을에 가서 팔자', 2200), 700);
   onLevelUp(r.levelUp);
   save();
@@ -558,8 +570,8 @@ function lumpList(s, shop) {
     const it = ITEMS[k], sum = list.reduce((a, L) => a + S.lumpValue(L), 0);
     return `<div class="kind">${dot(k)}<b>${it.name}</b> <small>${list.length}덩이 · 광물 ${S.oreKg(s, k)}kg · kg당 💰${it.value}</small>${shop ? `<button data-sellkind="${k}">${it.name} 모두 💰${sum}</button>` : ''}</div>` +
       list.map((L) => `<div class="row lump"><img src="${lumpImg(k, L.id, L.p)}" alt="" style="width:${Math.round(26 * Math.cbrt(L.w))}px">
-        <span class="grow">덩이 ${L.w}kg <span class="pv"><span class="purity"><i style="width:${Math.round(L.p * 100)}%;background:${hex(ORES[k].speck)}"></i></span>순도 ${Math.round(L.p * 100)}%</span>
-        <br><small>${it.name} ${S.kg1(S.pure(L))}kg · 잡석 ${S.kg1(L.w - S.pure(L))}kg</small></span>
+        <span class="grow">${L.p >= 1 ? `결정 ${L.w}kg` : `덩이 ${L.w}kg <span class="pv"><span class="purity"><i style="width:${Math.round(L.p * 100)}%;background:${hex(ORES[k].speck)}"></i></span>순도 ${Math.round(L.p * 100)}%</span>
+        <br><small>${it.name} ${S.kg1(S.pure(L))}kg · 잡석 ${S.kg1(L.w - S.pure(L))}kg</small>`}</span>
         ${shop ? `<button data-sell="${L.id}">💰${S.lumpValue(L)}</button>` : `<small>💰${S.lumpValue(L)}</small>`}</div>`).join('');
   }).join('');
 }

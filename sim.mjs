@@ -289,7 +289,7 @@ const PRY_AT = 0.35;    // 이만큼 드러난 덩이는 곡괭이로 쳐서 통
 const PICK_DIG = 0.16;   // 곡괭이 한 번에 광맥이 파이는 깊이 계수 (금 간 자리 한가운데 1~3cm)
 const PRY = 1.5;         // 곡괭이로 덩이를 떼어내는 힘 계수 (1이 쌓이면 떨어진다)
 // 다 드러난 덩이(또는 곡괭이로 떼어낸 덩이 pried)를 가방에 넣는다
-function freeLumps(s, n, res, pried = [], exBefore = null) {
+function freeLumps(s, n, res, pried = []) {
   const f = n.face, o = ORES[n.type];
   const nearlyGone = f.rem < f.v0 * 0.06;   // 광맥이 거의 다 깎였으면 남은 덩이도 빠진다
   const freed = [];
@@ -299,13 +299,10 @@ function freeLumps(s, n, res, pried = [], exBefore = null) {
     const ex = lumpExposure(f, L);
     if (!(nearlyGone || ex >= FREE_AT || pried.includes(i))) return;
     L.t = 1; L.at = f.taken + freed.length * 0.001 + 0.0001; freed.push(i);
-    // 곡괭이로 떼어 내면 치기 전에 아직 묻혀 있던 쪽 바위가 같이 깨져 나온다. 정으로 다 드러내 떼면 깨끗하다
-    const exU = exBefore && exBefore.has(i) ? Math.min(ex, exBefore.get(i)) : ex;
-    const waste = L.w * wasteFrac(exU, nearlyGone);
-    const tw = kg1(L.w + waste);   // 덩이 무게는 0.1kg 단위, 순도는 든 광물이 그대로 남게
-    const B = addLump(s, o.item, tw, L.w / tw);
+    // 광석 덩이 순도는 처음부터 정해져 있다 (안쪽 깊이 묻힌 덩이일수록 높다). 보석은 순도 없음(1)
+    const B = addLump(s, o.item, L.w, lumpGrade(o, L));
     L.p = B.p;
-    res.lumps.push({ i, id: B.id, w: B.w, p: B.p, pried: exU < FREE_AT && !nearlyGone });
+    res.lumps.push({ i, id: B.id, w: B.w, p: B.p, pried: pried.includes(i) });
   });
   res.freed = freed;
   res.ore = 0; res.item = o.item; res.value = 0; res.waste = 0;
@@ -313,15 +310,20 @@ function freeLumps(s, n, res, pried = [], exBefore = null) {
   const w = kg1(freed.reduce((a, i) => a + f.lumps[i].w, 0));
   f.taken = kg1(f.taken + w);
   res.ore = w;
-  res.waste = kg1(res.lumps.reduce((a, b) => a + b.w, 0) - w);
-  res.value = Math.round(w * ITEMS[o.item].value);
+  res.value = res.lumps.reduce((a, b) => a + Math.round(b.w * b.p * ITEMS[o.item].value), 0);
   res.levelUp = gainXp(s, Math.ceil(o.xp * 0.45 * w));
 }
-// 잡석 비율(원석 무게에 대해): 다 드러내 떼면 6%, 덜 드러난 만큼 바위가 붙는다 (35%만 드러난 채 떼면 86%)
-export const WASTE = [0.06, 2.0];
-export const wasteFrac = (ex, loose = false) => WASTE[0] + (loose ? 0 : Math.max(0, FREE_AT - ex) * WASTE[1]);
-// (x, y) 둘레 R을 곡괭이로 치면 덩이를 덜 드러난 채 깨 낼 정도(0~1): 덩이 3cm 앞부터 차오르고, 정으로 다 드러낼수록 줄어든다
-export function pryRisk(f, x, y, R) {
+// 광석 덩이 순도(광물 비율, 나머지는 잡석): 겉 가까이는 낮고 안쪽 깊이(z) 묻힐수록 높다, 덩이마다 조금씩 다르다
+// (현실: 겉 쪽은 풍화로 광물이 빠져나가고 그 아래 부화대가 가장 높다 — 막장 몇 cm 안에서 그렇게 갈리는 건 게임 편의)
+export const GRADE = [0.3, 0.6, 0.3];
+export function lumpGrade(o, L) {
+  if (o.glow) return 1;
+  const h = ((Math.sin(L.x * 127.1 + L.y * 311.7 + L.w * 74.7) * 43758.5453) % 1 + 1) % 1;
+  return Math.round(clamp01(GRADE[0] + GRADE[1] * Math.min(1, L.z / 0.17) + (h - 0.5) * GRADE[2]) * 100) / 100 || 0.15;
+}
+// (x, y) 둘레 R을 곡괭이로 치면 드러나는 보석 결정을 깰 정도(0~1): 결정 3cm 앞부터 차오른다. 광석은 곡괭이로 캐도 그만이라 0
+export function pickRisk(f, x, y, R, glow) {
+  if (!glow) return 0;
   let risk = 0;
   for (const L of f.lumps) {
     if (L.t || Math.hypot(L.x - x, L.y - y) > R + L.r) continue;
@@ -334,8 +336,7 @@ export function pryRisk(f, x, y, R) {
       if (Math.hypot(gx(c) - L.x, gy(c) - L.y) > Rl) continue;
       sum += f.d[c]; cnt++;
     }
-    const near = clamp01(1 - (top - (cnt ? sum / cnt : 0)) / 0.03);
-    risk = Math.max(risk, near * clamp01((FREE_AT - lumpExposure(f, L)) / 0.3));
+    risk = Math.max(risk, clamp01(1 - (top - (cnt ? sum / cnt : 0)) / 0.03));
   }
   return risk;
 }
@@ -388,8 +389,6 @@ export function digStrike(s, x, y, power) {
   const P0 = PICK_DIG * sw * Math.pow(pk.power, 0.7) * arm / Math.pow(o.hard * (f.hm || 1), 1.2);
   const DH = sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) / HOSTS[f.host].hard;
   let removed = 0, cracked = 0, veinHit = false;
-  const exBefore = new Map();
-  f.lumps.forEach((L, i) => { if (!L.t && Math.hypot(L.x - x, L.y - y) <= R + L.r + 0.025) exBefore.set(i, lumpExposure(f, L)); });
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
     if (dd >= R) continue;
@@ -418,15 +417,15 @@ export function digStrike(s, x, y, power) {
   const res = { type: 'hit', tool: 'pick', node: n, x, y, power, removed: removed * CA / 0.0025, veinHit, cracked, shattered: [], pry: [] };
   // 보석·석영 결정: 드러난 결정을 곡괭이로 치면 깨져 일부가 가루가 된다 (금속 광석은 깨져도 그만)
   if (o.glow) f.lumps.forEach((L, i) => {
-    if (L.t || Math.hypot(L.x - x, L.y - y) > R + L.r || lumpExposure(f, L) < 0.15) return;
-    const lost = kg1(Math.max(0.1, L.w * (0.2 + 0.3 * power)));
+    if (L.t || Math.hypot(L.x - x, L.y - y) > R + L.r || lumpExposure(f, L) < 0.05) return;
+    const lost = kg1(Math.max(0.1, L.w * (0.35 + 0.4 * power)));
     L.w = kg1(L.w - lost);
     if (L.w < 0.1) { L.w = 0; L.t = 2; }
     res.shattered.push({ i, lost: kg1(lost + Math.min(0, L.w)), gone: L.t === 2 });
   });
-  // 반쯤 드러난 덩이를 곡괭이로 치면 들썩이다가 통째로 떨어져 나온다 (바위가 붙은 채로)
+  // 반쯤 드러난 광석 덩이를 곡괭이로 치면 들썩이다가 통째로 떨어져 나온다 (보석 결정은 떼지 못하고 깨진다)
   const pried = [];
-  f.lumps.forEach((L, i) => {
+  if (!o.glow) f.lumps.forEach((L, i) => {
     if (L.t) return;
     const dd = Math.hypot(L.x - x, L.y - y);
     if (dd > L.r + R * 0.6) return;
@@ -437,7 +436,7 @@ export function digStrike(s, x, y, power) {
     res.pry.push({ i, k: Math.min(1, L.pry) });
     if (L.pry >= 1) pried.push(i);
   });
-  freeLumps(s, n, res, pried, exBefore);
+  freeLumps(s, n, res, pried);
   return finishIfDone(s, n, res);
 }
 
@@ -446,6 +445,7 @@ export function digChisel(s, x, y) {
   const no = readyToHit(s, DIG.chiselCost);
   if (no) return no;
   const n = digNode(s), f = n.face, o = ORES[n.type];
+  if (!o.glow) return { type: 'nochisel', node: n };   // 광석은 곡괭이로만 캔다
   s.player.cool = DIG.chiselCool;
   spend(s, DIG.chiselCost);
   s.stats.swings += 1;

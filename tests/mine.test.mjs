@@ -16,7 +16,7 @@ function standBy(s, n) {
 function strike(s, x, y, power) { S.tick(s, 1); return S.digStrike(s, x, y, power); }
 function chisel(s, x, y) { S.tick(s, 1); return S.digChisel(s, x, y); }
 const veinY = (f, x) => { const v = f.vein; return v.y0 + v.slope * (x - FACE.w / 2) + v.amp * Math.sin(v.freq * x + v.ph); };
-// 사람처럼 캐는 광부: 광맥 속 원석 덩이마다 둘레를 곡괭이로 깨고(금) 정으로 깎아 드러낸다
+// 사람처럼 캐는 광부: 광석은 덩이 둘레를 곡괭이로 깨 들어가고, 보석은 곡괭이로 금을 내고 정으로 깎아 드러낸다
 function mineVein(s, n, P = 0.7) {
   S.beginDig(s, n.id);
   const f = n.face;
@@ -26,7 +26,7 @@ function mineVein(s, n, P = 0.7) {
       const a = k * 2.4, rr = L.r * (0.2 + 0.8 * ((k * 0.37) % 1));
       const px = L.x + Math.cos(a) * rr, py = L.y + Math.sin(a) * rr, i = S.cellAt(px, py);
       const vein = S.veinAt(f, px, py) > 0.05 && f.d[i] < f.vd;
-      if ((vein && f.c[i] < 0.25) || (!vein && !HOSTS[f.host].chisel)) { const r = strike(s, px, py, P); assert.equal(r.type, 'hit'); picks++; got += r.ore || 0; }
+      if (!ORES[n.type].glow || (vein && f.c[i] < 0.25) || (!vein && !HOSTS[f.host].chisel)) { const r = strike(s, px, py, P); assert.equal(r.type, 'hit'); picks++; got += r.ore || 0; }
       else { const r = chisel(s, px, py); assert.equal(r.type, 'hit'); chis++; got += r.ore || 0; }
     }
   }
@@ -38,6 +38,17 @@ function startOn(seed = 1, floor = 1) {
   const n = s.nodes[0];
   standBy(s, n);
   S.beginDig(s, n.id);
+  return { s, n, f: n.face };
+}
+// 보석(석영 결정) 막장: 정을 쓰는 시험용
+function startGem(seed = 1) {
+  const s = S.createState(seed);
+  s.pick = 3;
+  S.enterMine(s, 1);
+  const n = s.nodes[0];
+  n.type = 'crystal'; delete n.face;
+  standBy(s, n);
+  assert.equal(S.beginDig(s, n.id).type, 'start');
   return { s, n, f: n.face };
 }
 
@@ -109,8 +120,8 @@ test('곡괭이로 광맥을 치면 금이 가고 넓고 깊게 파인다', () =
   assert.ok(f.d[j] > 0.05);
 });
 
-test('정은 금 간 광맥을 잘 깎고, 광맥 속 원석 덩이가 드러나면 빠져나온다', () => {
-  const { s, f } = startOn();
+test('정은 금 간 광맥을 잘 깎고, 광맥 속 보석 결정이 드러나면 빠져나온다', () => {
+  const { s, f } = startGem();
   const x = 0.3;
   const y = veinY(f, x);
   // 금 안 간 광맥: 정이 거의 안 먹힌다
@@ -137,20 +148,20 @@ test('정은 금 간 광맥을 잘 깎고, 광맥 속 원석 덩이가 드러나
 });
 
 test('정으로 바위만 깎으면 원석이 안 나온다', () => {
-  const { s, f } = startOn();
+  const { s, f } = startGem();
   const x = 1.4, y = veinY(f, x) + 0.6;
   for (let k = 0; k < 30; k++) { if (k % 3 === 0) strike(s, x, y, 1); assert.equal(chisel(s, x, y).ore, 0); }
   assert.equal(S.bagCount(s), 0);
 });
 
-test('광맥 하나를 다 캐려면 곡괭이·정을 수십 번 번갈아 쓴다', () => {
+test('광석 광맥 하나를 다 캐려면 곡괭이를 수십 번 휘두른다 (정은 안 쓴다)', () => {
   let tot = 0;
   for (let seed = 1; seed <= 4; seed++) {
     const { s, n, f } = startOn(seed);
     const r = mineVein(s, n);
-    assert.ok(r.picks >= 10 && r.chis >= 60, `곡괭이 ${r.picks} · 정 ${r.chis}`);
+    assert.ok(r.picks >= 10 && r.chis === 0, `곡괭이 ${r.picks} · 정 ${r.chis}`);
     assert.ok(r.got >= f.n * 0.6 && r.got <= f.n + 0.05, `원석 ${r.got}/${f.n}`);
-    assert.equal(S.oreKg(s, ORES[n.type].item), S.kg1(r.got));
+    assert.equal(S.bagCount(s), S.kg1(r.got));
     assert.ok(s.ores.length === f.lumps.filter((L) => L.t === 1).length, '덩이째 가방에 든다');
     assert.ok(!s.dig && !s.nodes.includes(n), '다 캐면 광맥이 사라진다');
     tot += r.got;
@@ -167,9 +178,9 @@ test('기력은 넉넉하다: 1000으로 광맥 여럿을 캐고, 세게 칠수�
   strike(s, 0.5, 0.3, 0.1);
   const light = a - heavy - s.stamina;
   assert.ok(heavy > light * 2);
-  const b = s.stamina;
-  chisel(s, 0.7, 0.3);
-  assert.equal(b - s.stamina, DIG.chiselCost);
+  const g = startGem(), b = g.s.stamina;
+  chisel(g.s, 0.7, 0.3);
+  assert.equal(b - g.s.stamina, DIG.chiselCost);
   S.cancelDig(s);
   const before = s.stamina;
   mineVein(s, n);
@@ -216,7 +227,7 @@ test('기력이 없거나 가방이 차면 못 캔다', () => {
 });
 
 test('치고 나면 쉬는 틈이 있다', () => {
-  const { s } = startOn();
+  const { s } = startGem();
   assert.equal(S.digStrike(s, 1, 1, 0.5).type, 'hit');
   assert.equal(S.digStrike(s, 1, 1, 0.5).type, 'cool');
   S.tick(s, 1);
@@ -375,7 +386,7 @@ test('원석 덩이 시절(6판) 저장은 깎던 면을 버린다', () => {
 
 test('모암에 맞는 연장: 무른 석회암은 곡괭이로 크게 파이고 정은 소용없다, 화강암은 곡괭이가 덜 먹힌다', () => {
   const hit = (host) => {
-    const { s, f } = startOn(1);
+    const { s, f } = startGem(1);
     f.host = host;
     const x = 1.4, y = Math.min(FACE.h - 0.1, veinY(f, x) + 0.6);
     const a = strike(s, x, y, 1);
@@ -451,7 +462,7 @@ test('보석 결정은 곡괭이에 깨지고, 금속 광석은 곡괭이로 쳐
 
 test('정으로 깎는 양은 곡괭이와 상관없고 숙련도가 오를수록 많다', () => {
   const cut = (level, pick) => {
-    const { s, f } = startOn(1);
+    const { s, f } = startGem(1);
     s.level = level; s.pick = pick;
     const x = 1.4, y = veinY(f, x);
     for (let i = 0; i < f.c.length; i++) f.c[i] = 1;   // 금이 다 갔다고 치고
@@ -462,7 +473,7 @@ test('정으로 깎는 양은 곡괭이와 상관없고 숙련도가 오를수�
 });
 
 test('곡괭이는 넓고 깊게, 정은 좁고 얕게 판다', () => {
-  const a = startOn(3), b = startOn(3);
+  const a = startGem(3), b = startGem(3);
   const x = 1.4, y = veinY(a.f, x), i = S.cellAt(x, y);
   for (let k = 0; k < 3; k++) { strike(a.s, x, y, 0.8); chisel(b.s, x, y); }
   const wide = (f) => f.d.filter((d) => d > 0.003).length;
@@ -471,65 +482,71 @@ test('곡괭이는 넓고 깊게, 정은 좁고 얕게 판다', () => {
   assert.ok(wide(a.f) > wide(b.f) * 3, '곡괭이 자국이 훨씬 넓다');
 });
 
-test('곡괭이로만 떼면 잡석이 많이 섞이고, 둘레를 정으로 다듬으면 거의 없다', () => {
-  const run = (smart) => {
-    const { s, f } = startOn(2);
-    s.bag = 3;
-    const L = f.lumps[0];
-    let waste = 0;
-    for (let k = 0; k < 800 && !L.t; k++) {
-      const a = k * 2.4, rr = L.r * (0.2 + 0.8 * ((k * 0.37) % 1));
-      const px = L.x + Math.cos(a) * rr, py = L.y + Math.sin(a) * rr, i = S.cellAt(px, py);
-      const near = f.d[i] > L.z - L.r - 0.02;
-      const r = !smart || !near || !HOSTS[f.host].chisel && S.veinAt(f, px, py) <= 0.05 ? strike(s, px, py, 0.8) : chisel(s, px, py);
-      s.stamina = 1000;
-      waste += r.waste || 0;
+test('광석은 곡괭이로만 캔다: 덩이 순도는 정해져 있고 안쪽 깊이 묻힌 덩이일수록 높다', () => {
+  const { s, n, f } = startOn(2);
+  assert.equal(chisel(s, 1, 1).type, 'nochisel');
+  const o = ORES[n.type];
+  // 같은 막장에서 깊이만 바꿔 본다
+  const L = f.lumps[0], g = (z) => S.lumpGrade(o, { ...L, z });
+  assert.ok(g(0.16) > g(0.03) + 0.3, `${g(0.03)} → ${g(0.16)}`);
+  // 여러 막장의 덩이: 깊을수록 평균 순도가 높고, 다 0~1 사이
+  const shallow = [], deep = [];
+  for (let seed = 1; seed <= 30; seed++) {
+    const t = S.createState(seed); S.enterMine(t, 1);
+    for (const q of t.nodes) for (const M of S.previewFace(q).lumps) {
+      const p = S.lumpGrade(ORES[q.type], M);
+      assert.ok(p > 0 && p < 1, `${p}`);
+      (M.z < 0.07 ? shallow : deep).push(p);
     }
-    assert.equal(L.t, 1);
-    assert.equal(s.ores.length, 1, '덩이 하나가 통째로 든다');
-    return { waste, w: L.w, B: s.ores[0] };
-  };
-  const rough = run(false), fine = run(true);
-  assert.ok(rough.waste >= rough.w * 0.5, `곡괭이만: 잡석 ${rough.waste} / 원석 ${rough.w}`);
-  assert.ok(fine.waste <= fine.w * 0.2, `정 마무리: 잡석 ${fine.waste} / 원석 ${fine.w}`);
-  assert.ok(rough.B.p < 0.7 && fine.B.p > 0.83, `순도 ${rough.B.p} · ${fine.B.p}`);
-  assert.equal(S.kg1(rough.B.w), S.kg1(rough.w + rough.waste));
-  assert.ok(S.lumpValue(fine.B) / fine.B.w > S.lumpValue(rough.B) / rough.B.w, 'kg당 값은 순도가 높은 덩이가 비싸다');
+  }
+  const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  assert.ok(avg(deep) > avg(shallow) + 0.15, `얕은 ${avg(shallow)} · 깊은 ${avg(deep)}`);
+  // 곡괭이로만 캐도 덩이 순도는 그대로 (곡괭이가 바위를 더 붙이지 않는다)
+  const r = mineVein(s, n);
+  assert.ok(r.got > 0 && r.chis === 0);
+  assert.ok(s.ores.every((B) => f.lumps.some((M) => M.t === 1 && M.p === B.p && S.lumpGrade(o, M) === B.p)));
 });
 
-test('반쯤 드러난 덩이는 곡괭이로 쳐서 통째로 떼어낼 수 있다 (바위가 붙어 순도가 낮다)', () => {
+test('반쯤 드러난 광석 덩이는 곡괭이로 쳐서 통째로 떼어낼 수 있다', () => {
   const { s, f } = startOn(2);
   const L = f.lumps.find((q) => q.z > q.r * 1.2) || f.lumps[0];
-  // 정으로 덩이 둘레를 반쯤 드러낸다
-  for (let k = 0; k < 3000 && S.lumpExposure(f, L) < 0.45 && !L.t; k++) {
-    const a = k * 2.4, rr = L.r * (0.2 + 0.8 * ((k * 0.37) % 1));
-    const px = L.x + Math.cos(a) * rr, py = L.y + Math.sin(a) * rr, j = S.cellAt(px, py);
-    const soft = !HOSTS[f.host].chisel && S.veinAt(f, px, py) <= 0.05;
-    if (soft) strike(s, px, py, 0.1); else chisel(s, px, py);
-    s.stamina = 1000;
+  for (let k = 0; k < 300 && S.lumpExposure(f, L) < 0.35 && !L.t; k++) {
+    const a = k * 2.4, rr = L.r + 0.06;
+    strike(s, L.x + Math.cos(a) * rr, L.y + Math.sin(a) * rr, 0.3); s.stamina = 1000;
   }
-  const ex = S.lumpExposure(f, L);
-  assert.ok(!L.t && ex >= 0.35 && ex < 0.75, `드러남 ${ex}`);
   let r = null;
   for (let k = 0; k < 12 && !L.t; k++) { r = strike(s, L.x, L.y, 0.6); s.stamina = 1000; }
   assert.equal(L.t, 1, '곡괭이로 떼어냈다');
-  const got = r.lumps.find((b) => b.i === f.lumps.indexOf(L));
-  assert.ok(got && got.pried && got.p < 0.7, JSON.stringify(got));
+  assert.ok(r.lumps.some((b) => b.i === f.lumps.indexOf(L)));
 });
 
-test('곡괭이가 덩이에 다가가면 위험 표시가 차오르고, 정으로 드러낼수록 줄며, 뗄 때까지 덩이에 바위가 더 붙지 않는다', () => {
-  const { s, f } = startOn(2);
+test('보석 결정은 곡괭이에 닿으면 깨진다: 고리가 결정 3cm 앞부터 붉어지고, 정으로 드러내면 온전히 나온다', () => {
+  const { s, f } = startGem(2);
   const L = f.lumps.find((q) => q.z - q.r > 0.04) || f.lumps[0];
-  const R = 0.15, risk0 = S.pryRisk(f, L.x, L.y, R);
-  const rs = [risk0];
-  for (let k = 0; k < 60 && !L.t && S.pryRisk(f, L.x, L.y, R) < 0.95; k++) { strike(s, L.x + 0.02 * Math.sin(k), L.y, 0.3); s.stamina = 1000; rs.push(S.pryRisk(f, L.x, L.y, R)); }
-  assert.ok(risk0 < 0.3 && rs[rs.length - 1] > 0.9, rs.map((r) => r.toFixed(2)).join(' '));
-  // 정으로 둘레를 드러내면 위험이 준다
-  const r1 = S.pryRisk(f, L.x, L.y, R);
-  for (let k = 0; k < 400 && !L.t && S.lumpExposure(f, L) < 0.6; k++) { const a = k * 2.4; chisel(s, L.x + Math.cos(a) * L.r * 1.1, L.y + Math.sin(a) * L.r * 1.1); s.stamina = 1000; }
-  if (!L.t) assert.ok(S.pryRisk(f, L.x, L.y, R) < r1, `정 뒤 ${S.pryRisk(f, L.x, L.y, R)}`);
-  // 잡석은 뗄 때 드러난 정도로만 정해진다
-  assert.ok(S.wasteFrac(0.4) > S.wasteFrac(0.6) && S.wasteFrac(0.6) > S.wasteFrac(0.75) && S.wasteFrac(0.9) === S.wasteFrac(0.75));
+  const R = 0.15;
+  for (const q of f.lumps) if (q !== L && Math.hypot(q.x - L.x, q.y - L.y) < 0.35) q.t = 2;   // 둘레 다른 결정은 치운다
+  assert.equal(S.pickRisk(f, L.x, L.y, R, false), 0, '광석은 위험 없음');
+  const rs = [S.pickRisk(f, L.x, L.y, R, true)];
+  let broke = null;
+  for (let k = 0; k < 80 && !L.t && !broke; k++) {
+    const r = strike(s, L.x + 0.02 * Math.sin(k), L.y, 0.4); s.stamina = 1000;
+    rs.push(S.pickRisk(f, L.x, L.y, R, true));
+    broke = (r.shattered || []).find((q) => q.i === f.lumps.indexOf(L)) || null;
+  }
+  assert.ok(rs[0] < 0.3 && broke && rs[rs.length - 2] > 0.6, rs.map((r) => r.toFixed(2)).join(' '));
+  assert.ok(L.w < L.w0 || L.t === 2, '결정이 깨져 줄었다');
+  // 다른 결정: 정으로만 드러내면 무게 그대로, 순도 1
+  const M = f.lumps.find((q) => !q.t && q !== L && Math.hypot(q.x - L.x, q.y - L.y) > 0.3);
+  if (M) {
+    for (let k = 0; k < 3000 && !M.t; k++) {
+      const a = k * 2.4, rr = M.r * (0.2 + 0.8 * ((k * 0.37) % 1)), px = M.x + Math.cos(a) * rr, py = M.y + Math.sin(a) * rr;
+      if (S.veinAt(f, px, py) > 0.05 && f.c[S.cellAt(px, py)] < 0.25 && S.pickRisk(f, px, py, 0.1, true) < 0.2) strike(s, px, py, 0.2); else chisel(s, px, py);
+      s.stamina = 1000;
+    }
+    assert.equal(M.t, 1);
+    assert.equal(M.w, M.w0);
+    assert.equal(M.p, 1);
+  }
 });
 
 test('자고 일어날 때마다 방세·기름을 낸다: 못 내면 빚(이자)이 쌓인다', () => {

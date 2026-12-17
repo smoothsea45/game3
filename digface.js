@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ITEMS, ORES, HOSTS, FACE } from './data.mjs';
-import { veinAt, faceBase } from './sim.mjs';
+import { veinAt, faceBase, lumpGrade } from './sim.mjs';
 import { rng, hash } from './world.mjs';
 import { faceUniforms, setFace, faceShader } from './veinlook.js';
 
@@ -511,7 +511,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
         g.add(sp);
       }
     }
-    // 덜 드러난 채 떼어 낸 덩이에 붙어 나온 바위 (붙은 만큼 순도가 낮다): 떼어 낼 때 보인다
+    // 광석 덩이에 섞인 바위: 순도가 낮을수록 많이 보인다 (겉 가까운 덩이일수록)
     const crust = [];
     for (let k = 0; k < 14; k++) {
       const c = new THREE.Mesh(new THREE.DodecahedronGeometry(L.r * (0.38 + r() * 0.24), 0), crustMat);
@@ -519,7 +519,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       c.position.set(Math.cos(a) * Math.sin(b) * L.r * 0.95, Math.sin(a) * Math.sin(b) * L.r * 0.8, Math.cos(b) * L.r * 0.85);
       c.scale.set(1, 1, 0.7);
       c.rotation.set(r() * 3, r() * 3, r() * 3);
-      c.visible = false;
+      c.visible = k < Math.round(Math.min(1, (1 / lumpGrade(o, L) - 1) / 1.5) * 14);
       c.castShadow = true;
       g.add(c);
       crust.push(c);
@@ -721,10 +721,6 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       dropGrains(i);
       if (!g) { dropNugget(p); continue; }
       lumpMeshes[i] = null;
-      // 붙어 나온 바위: 순도만큼 보인다 (다 드러내 떼면 거의 없다)
-      const got = (r.lumps || []).find((b) => b.i === i), wf = got && got.p > 0 ? 1 / got.p - 1 : 0;
-      const nc = Math.round(Math.min(1, wf / 0.8) * g.userData.crust.length);
-      g.userData.crust.forEach((c, k) => (c.visible = k < nc));
       root.remove(g);
       scene.add(g);
       g.userData = { t: 0, v: new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.7, 1.0) };
