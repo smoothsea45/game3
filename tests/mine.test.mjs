@@ -149,7 +149,8 @@ test('광맥 하나를 다 캐려면 곡괭이·정을 수십 번 번갈아 쓴�
     const r = mineVein(s, n);
     assert.ok(r.picks >= 10 && r.chis >= 60, `곡괭이 ${r.picks} · 정 ${r.chis}`);
     assert.ok(r.got >= f.n * 0.6 && r.got <= f.n + 0.05, `원석 ${r.got}/${f.n}`);
-    assert.equal(S.kg1(s.inv[ORES[n.type].item] || 0), S.kg1(r.got));
+    assert.equal(S.oreKg(s, ORES[n.type].item), S.kg1(r.got));
+    assert.ok(s.ores.length === f.lumps.filter((L) => L.t === 1).length, '덩이째 가방에 든다');
     assert.ok(!s.dig && !s.nodes.includes(n), '다 캐면 광맥이 사라진다');
     tot += r.got;
   }
@@ -209,7 +210,7 @@ test('기력이 없거나 가방이 차면 못 캔다', () => {
   assert.equal(strike(s, 1, 1, 1).type, 'hit');
   assert.equal(strike(s, 1, 1, 1).type, 'tired');
   s.stamina = 50;
-  s.inv.copper = 30;
+  S.addLump(s, 'copper', 30, 1);
   assert.equal(chisel(s, 1, 1).type, 'full');
 });
 
@@ -224,17 +225,26 @@ test('치고 나면 쉬는 틈이 있다', () => {
 
 test('팔고 곡괭이·가방을 올린다', () => {
   const s = S.createState(1);
-  s.inv = { copper: 20, stone: 5 };
-  assert.equal(S.sellAll(s).gain, 1205);   // 잡석은 1kg에 1
+  // 값은 덩이마다 순도만큼: 구리 10kg 덩이(순도 50%) = 구리 5kg 값
+  const a = S.addLump(s, 'copper', 10, 0.5);
+  S.addLump(s, 'copper', 15, 1);
+  assert.equal(S.bagCount(s), 25);
+  assert.equal(S.oreKg(s, 'copper'), 20);
+  assert.equal(S.lumpValue(a), 300);
+  assert.equal(S.sell(s, a.id).gain, 300);
+  assert.equal(S.sellAll(s).gain, 900);
   assert.equal(S.bagCount(s), 0);
-  s.inv.copper = 4;
+  // 재료로 쓸 때도 순도만큼: 순도 높은 덩이부터 쓰고, 덜 쓴 덩이는 남는다
+  S.addLump(s, 'copper', 4, 0.5);
+  S.addLump(s, 'copper', 3, 1);
   // 무거운 곡괭이는 숙련도(힘)가 있어야 든다
   assert.equal(S.upgradePick(s).ok, false);
   s.level = PICKS[1].need;
   assert.equal(S.upgradePick(s).ok, true);
   assert.equal(S.pickOf(s), PICKS[1]);
-  assert.equal(s.inv.copper, undefined);
-  assert.equal(s.money, 905);
+  assert.equal(S.oreKg(s, 'copper'), 1);
+  assert.deepEqual(s.ores.map((L) => [L.w, L.p]), [[2, 0.5]]);
+  assert.equal(s.money, 900);
   assert.equal(S.upgradeBag(s).ok, true);
   assert.equal(S.upgradeBag(s).ok, false);
 });
@@ -294,7 +304,7 @@ test('의뢰를 채우면 보상을 받고 새 의뢰가 생긴다', () => {
   assert.equal(s.orders.length, 3);
   const o = s.orders[0];
   assert.equal(S.deliver(s, 0).ok, false);
-  s.inv[o.item] = o.n;
+  S.addLump(s, o.item, o.n * 2, 0.5);
   const r = S.deliver(s, 0);
   assert.equal(r.ok, true);
   assert.equal(s.money, o.reward);
@@ -307,7 +317,7 @@ test('1판 저장도 불러온다', () => {
   old.v = 1;
   for (const k of ['level', 'xp', 'orders']) delete old[k];
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 10);
+  assert.equal(t.v, 11);
   assert.equal(t.level, 1);
   assert.equal(t.orders.length, 3);
   assert.ok(t.stations.some((x) => x.type === 'board'));
@@ -319,9 +329,10 @@ test('2판 저장(몬스터 있던 때)은 전리품을 돈으로 바꿔 불러�
   Object.assign(old, { v: 2, hp: 30, monsters: [{ id: 99 }], inv: { gel: 2, copper: 1 } });
   old.orders[0] = { item: 'wing', n: 2, reward: 40, xp: 4 };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 10);
+  assert.equal(t.v, 11);
   assert.equal(t.money, 16);
-  assert.deepEqual(t.inv, { copper: 1 });
+  assert.equal(t.inv, undefined);
+  assert.deepEqual(t.ores.map((L) => [L.item, L.w, L.p]), [['copper', 1, 1]]);
   assert.equal(t.monsters, undefined);
   assert.equal(t.orders.length, 3);
   assert.ok(t.orders.every((o) => o.item !== 'wing'));
@@ -342,7 +353,7 @@ test('옛 저장(5판)은 깎던 면을 버리고 새 판으로 불러온다', (
   old.nodes[0].face = { w: 8, h: 6, D: 3, cells: [], pieces: [], marks: {}, stab: 20 };
   old.stamina = 40;
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 10);
+  assert.equal(t.v, 11);
   assert.equal(t.nodes[0].face, undefined);
   assert.equal(t.stamina, S.maxStamina(t));
   assert.equal(t.dig, null);
@@ -355,7 +366,7 @@ test('원석 덩이 시절(6판) 저장은 깎던 면을 버린다', () => {
   old.v = 6;
   old.nodes[0].face = { t: [0.3], lumps: [{ x: 1, y: 1, r: 0.1 }] };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 10);
+  assert.equal(t.v, 11);
   assert.equal(t.nodes[0].face, undefined);
 });
 
@@ -472,11 +483,42 @@ test('곡괭이로만 떼면 잡석이 많이 섞이고, 둘레를 정으로 다
       waste += r.waste || 0;
     }
     assert.equal(L.t, 1);
-    return { waste, w: L.w, stone: s.inv.stone || 0 };
+    assert.equal(s.ores.length, 1, '덩이 하나가 통째로 든다');
+    return { waste, w: L.w, B: s.ores[0] };
   };
   const rough = run(false), fine = run(true);
   assert.ok(rough.waste >= rough.w * 0.5, `곡괭이만: 잡석 ${rough.waste} / 원석 ${rough.w}`);
   assert.ok(fine.waste <= fine.w * 0.2, `정 마무리: 잡석 ${fine.waste} / 원석 ${fine.w}`);
-  assert.equal(S.kg1(rough.stone), S.kg1(rough.waste));
-  assert.equal(ITEMS.stone.name, '잡석');
+  assert.ok(rough.B.p < 0.7 && fine.B.p > 0.83, `순도 ${rough.B.p} · ${fine.B.p}`);
+  assert.equal(S.kg1(rough.B.w), S.kg1(rough.w + rough.waste));
+  assert.ok(S.lumpValue(fine.B) / fine.B.w > S.lumpValue(rough.B) / rough.B.w, 'kg당 값은 순도가 높은 덩이가 비싸다');
+});
+
+test('깊이 파인 자리일수록 곡괭이가 덜 먹힌다', () => {
+  assert.ok(S.pickDepthK(0) === 1 && S.pickDepthK(0.1) < 0.55 && S.pickDepthK(0.25) < 0.25);
+  const { s, f } = startOn(3);
+  const x = 1.4, y = veinY(f, x) + 0.6, i = S.cellAt(x, y);
+  const steps = [];
+  for (let k = 0; k < 10; k++) { const d0 = f.d[i]; strike(s, x, y, 1); s.stamina = 1000; steps.push(f.d[i] - d0); }
+  assert.ok(steps[9] < steps[0] * 0.5, `처음 ${steps[0]} → 나중 ${steps[9]}`);
+});
+
+test('반쯤 드러난 덩이는 곡괭이로 쳐서 통째로 떼어낼 수 있다 (바위가 붙어 순도가 낮다)', () => {
+  const { s, f } = startOn(2);
+  const L = f.lumps.find((q) => q.z > q.r * 1.2) || f.lumps[0];
+  // 정으로 덩이 둘레를 반쯤 드러낸다
+  for (let k = 0; k < 3000 && S.lumpExposure(f, L) < 0.45 && !L.t; k++) {
+    const a = k * 2.4, rr = L.r * (0.2 + 0.8 * ((k * 0.37) % 1));
+    const px = L.x + Math.cos(a) * rr, py = L.y + Math.sin(a) * rr, j = S.cellAt(px, py);
+    const soft = !HOSTS[f.host].chisel && S.veinAt(f, px, py) <= 0.05;
+    if (soft) strike(s, px, py, 0.1); else chisel(s, px, py);
+    s.stamina = 1000;
+  }
+  const ex = S.lumpExposure(f, L);
+  assert.ok(!L.t && ex >= 0.35 && ex < 0.75, `드러남 ${ex}`);
+  let r = null;
+  for (let k = 0; k < 12 && !L.t; k++) { r = strike(s, L.x, L.y, 1); s.stamina = 1000; }
+  assert.equal(L.t, 1, '곡괭이로 떼어냈다');
+  const got = r.lumps.find((b) => b.i === f.lumps.indexOf(L));
+  assert.ok(got && got.pried && got.p < 0.7, JSON.stringify(got));
 });

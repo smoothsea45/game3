@@ -3,7 +3,7 @@
 
 // value = 1kg의 값. 귀한 것일수록 깊은 층·단단한 광맥에 있어 캐기 오래 걸리고 어려운 만큼 비싸다
 export const ITEMS = {
-  stone:    { name: '잡석',     value: 1,    color: 0x8a8580 },   // 곡괭이로 떼면 원석에 붙어 나오는 쓸모없는 돌
+  stone:    { name: '잡석',     value: 1,    color: 0x8a8580 },   // 옛 저장 호환용: 지금은 덩이마다 순도(나머지가 잡석)로 친다
   copper:   { name: '구리',     value: 60,   color: 0xd9824a },
   iron:     { name: '철',       value: 140,   color: 0xa9b4c2 },
   crystal:  { name: '석영',     value: 220,  color: 0xdfe8ee },   // 옛 저장 호환: 열쇠는 crystal
@@ -91,4 +91,5 @@ export const levelBonus = (level) => ({
   chisel: Math.min(2, 0.75 + (level - 1) * 0.07),         // 정 솜씨: 숙련될수록 한 번에 더 많이 깎아낸다 (곡괭이와 무관)
   sway: Math.max(0.35, 1.7 - (level - 1) * 0.09),        // 팔 떨림 배율: 초보일수록 크게 흔들린다
   scatter: Math.max(0.004, 0.045 - (level - 1) * 0.0035), // 내려친 곳이 겨눈 곳에서 빗나가는 정도(m)
+  ctrl: Math.min(1, (level - 1) / 14),                    // 손놀림(0~1): 연장을 겨눈 곳으로 옮기는 빠르기·정확함
 });

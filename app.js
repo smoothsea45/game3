@@ -33,6 +33,7 @@ function resetGame() {
   save();
   toast('처음부터 다시 시작한다');
 }
+$('inv').onclick = () => { unlock(); if (!state.dig) openPanel('bag'); };
 $('settings').onclick = () => { unlock(); panel === 'settings' ? closePanel() : openPanel('settings'); };
 
 // ---- 알림 ----
@@ -250,7 +251,8 @@ function stopDig() { if (state.dig) S.cancelDig(state); hold = null; scene.digSt
 // ---- 채굴 조작 ----
 // 곡괭이: 겨누고 → 누르는 동안 치켜들고 → 놓으면 내려친다 (금을 낸다)
 // 정: 누르고 있는 동안 가리킨 자리를 망치로 일정하게 두드린다 (금 간 광맥을 깎아 원석을 얻는다)
-let aimPt = null;   // 면 좌표(m), 흔들림 전
+let aimPt = null;   // 면 좌표(m), 흔들림 전: 겨누려는 곳
+let toolPt = null;  // 연장 끝이 실제로 가 있는 곳: 겨눈 곳을 손놀림(숙련도)만큼 빠르고 정확하게 따라간다
 let hold = null;    // { kind: 'strike', t0 } | { kind: 'chisel', next }
 let tool = 'pick';
 let swayAmp = 0, swayOff = [0, 0];
@@ -292,7 +294,8 @@ function strike(power) {
   if (!aimPt || !state.dig) return;
   // 초보·무거운 곡괭이일수록, 세게 칠수록 겨눈 곳에서 빗나간다
   const sc = levelBonus(state.level).scatter * heavy() * (0.3 + 0.7 * power) * Math.sqrt(Math.random()), sa = Math.random() * Math.PI * 2;
-  const x = aimPt.x + swayOff[0] + Math.cos(sa) * sc, y = aimPt.y + swayOff[1] + Math.sin(sa) * sc;
+  const t = toolPt || aimPt;
+  const x = t.x + swayOff[0] + Math.cos(sa) * sc, y = t.y + swayOff[1] + Math.sin(sa) * sc;
   const r = S.digStrike(state, x, y, power);
   if (r.type === 'cool') { setTimeout(() => { if (state.dig) strike(power); }, state.player.cool * 1000 + 20); return; }
   if (r.type === 'none' || refuse(r)) return;
@@ -301,7 +304,8 @@ function strike(power) {
   if (r.shattered && r.shattered.length) {
     const lost = r.shattered.reduce((a, b) => a + b.lost, 0);
     tip(`${ITEMS[o.item].name} 결정이 곡괭이에 깨졌다 (−${S.kg1(lost)}kg) — 드러난 결정 둘레는 ② 정으로 살살`, '#ff9070', 1200);
-  } else if (r.veinHit && r.cracked && o.glow) tip('광맥에 금이 갔다 — 결정이 보이면 ② 정으로 깎아내자', '#ffd070');
+  } else if (r.pry && r.pry.length && !(r.freed || []).length) tip('덩이가 들썩인다 — 더 치면 통째로 떨어진다 (바위가 붙어 순도는 낮다)', '#e8d0a0', 2500);
+  else if (r.veinHit && r.cracked && o.glow) tip('광맥에 금이 갔다 — 결정이 보이면 ② 정으로 깎아내자', '#ffd070');
   if (r.done) afterDone(r);
 }
 // 정: 누르는 동안 일정한 박자로 두드린다
@@ -312,7 +316,8 @@ function chiselTick() {
   hold.next = now + DIG.chiselCool * 1000;
   // 정: 힘을 주지 않는다. 손 떨림만(숙련도), 곡괭이 무게·힘과 무관
   const ck = chiselSway();
-  const x = aimPt.x + swayOff[0] * ck, y = aimPt.y + swayOff[1] * ck;
+  const t = toolPt || aimPt;
+  const x = t.x + swayOff[0] * ck, y = t.y + swayOff[1] * ck;
   const r = S.digChisel(state, x, y);
   if (r.type === 'cool' || r.type === 'none') return;
   if (refuse(r)) { hold = null; return; }
@@ -341,22 +346,35 @@ function digAimTick(dt, time) {
   // 팔 떨림: 숙련도가 낮을수록, 곡괭이가 팔 힘에 비해 무거울수록 크다
   const lb = levelBonus(state.level);
   const tired = state.stamina < S.maxStamina(state) * 0.1 ? 0.02 : 0;
-  const want = (0.006 + (hold && hold.kind === 'strike' ? 0.006 + 0.04 * Math.min(1, Math.max(0, (held - 1.2) / 1.5)) : 0) + tired) * lb.sway * heavy();
+  // 곡괭이를 치켜드는 동안: 처음엔 거의 안 떨리다가 힘이 꽉 찰 무렵 크게 부들부들 (꽉 찬 채 오래 버티면 더)
+  const pw = hold && hold.kind === 'strike' ? powerNow() : 0;
+  const strain = hold && hold.kind === 'strike' ? 0.03 * Math.pow(pw, 5) + 0.035 * Math.min(1, Math.max(0, (held - 0.85) / 1.5)) : 0;
+  const want = (0.004 + strain + tired) * lb.sway * heavy();
   scene.digPanMode(touchOn);
-  swayAmp += (want - swayAmp) * Math.min(1, dt * 4);
+  swayAmp += (want - swayAmp) * Math.min(1, dt * 6);
+  const tremble = strain * lb.sway * heavy();
   swayOff = [swayAmp * (Math.sin(time * 1.9) + 0.5 * Math.sin(time * 4.7 + 1)), swayAmp * (Math.cos(time * 1.4) + 0.5 * Math.sin(time * 3.9 + 2))];
   // 터치 막대로 조준을 옮긴다: 살짝 기울이면 천천히, 끝까지 밀면 빠르게
   const v = S.digView(state);
   if (touchOn && v && !aimPt) aimPt = { x: FACE.w / 2, y: v.face.vein.y0 };
+  // 숙련될수록 막대로 빠르고 곱게 옮긴다. 정은 섬세한 일이라 더 천천히·곱게(살짝 기울이면 아주 조금)
   const sm = Math.hypot(stick.x, stick.y);
   if (aimPt && sm > 0.08) {
-    const sp = 1.5 * Math.pow(Math.min(1, sm), 1.6) / sm * dt;
+    const fast = tool === 'chisel' ? 0.45 + 0.55 * lb.ctrl : 1.1 + 0.7 * lb.ctrl, curve = tool === 'chisel' ? 2.2 : 1.6;
+    const sp = fast * Math.pow(Math.min(1, sm), curve) / sm * dt;
     aimPt = { x: Math.min(FACE.w - 0.03, Math.max(0.03, aimPt.x + stick.x * sp)), y: Math.min(FACE.h - 0.03, Math.max(0.03, aimPt.y + stick.y * sp)) };
   }
-  if (!aimPt) { scene.digAim(null); return; }
+  if (!aimPt) { toolPt = null; scene.digAim(null); return; }
+  // 연장 끝이 겨눈 곳을 따라간다: 초보는 굼뜨고 지나쳤다 돌아오며, 숙련되면 바로 붙는다
+  if (!toolPt) toolPt = { x: aimPt.x, y: aimPt.y, vx: 0, vy: 0 };
+  const wN = 7 + 25 * lb.ctrl, zeta = 0.55 + 0.45 * lb.ctrl, n = Math.min(12, Math.ceil(dt / 0.008)), h = Math.min(dt, 0.1) / n;
+  for (let q = 0; q < n; q++) for (const [p, v] of [['x', 'vx'], ['y', 'vy']]) {
+    toolPt[v] += (wN * wN * (aimPt[p] - toolPt[p]) - 2 * zeta * wN * toolPt[v]) * h;
+    toolPt[p] += toolPt[v] * h;
+  }
   const k = tool === 'chisel' ? chiselSway() : 1;
   const power = hold && hold.kind === 'strike' ? powerNow() : 0;
-  scene.digAim({ x: aimPt.x + swayOff[0] * k, y: aimPt.y + swayOff[1] * k, power, held: !!hold, shake: swayAmp * 0.5 });
+  scene.digAim({ x: toolPt.x + swayOff[0] * k, y: toolPt.y + swayOff[1] * k, power, held: !!hold, shake: tremble * 0.6 });
 }
 // Space: 채굴 중이 아니면 시작, 채굴 중이면 누르는 동안 연장을 쓴다
 function actionDown() {
@@ -389,10 +407,11 @@ function showOre(r) {
   const it = ITEMS[r.item];
   sfx.break();
   setTimeout(() => sfx.gem(), 100);
-  // 곡괭이로 떼어 낸 덩이엔 잡석이 붙어 나온다 (가방만 차지하고 값은 거의 없다)
-  const w = r.waste >= 0.3 ? ` · 잡석 ${r.waste}kg 섞임 — 둘레는 ② 정으로 다듬자` : r.waste ? ` · 잡석 ${r.waste}kg` : '';
-  digMsg(`${it.name} 원석 ${r.ore}kg · 💰${r.value}${w}`, r.waste >= 0.3 ? '#e8c890' : '#ffd890');
-  if (r.lost) setTimeout(() => toast(`가방이 차서 ${r.lost}kg을 두고 왔다`), 600);
+  // 덩이마다 순도: 곡괭이로 떼면 잡석이 붙어 순도가 낮다 (값은 순도만큼)
+  const b = r.lumps[r.lumps.length - 1], low = b.p < 0.75;
+  const how = b.pried ? '곡괭이로 떼어냈다' : '빠져나왔다';
+  digMsg(`${it.name} 덩이 ${b.w}kg ${how} · 순도 ${Math.round(b.p * 100)}% (${it.name} ${S.kg1(b.w * b.p)}kg · 💰${Math.round(b.w * b.p * it.value)})${low ? ' — 둘레를 ② 정으로 다듬으면 잡석이 덜 붙는다' : ''}`, low ? '#e8c890' : '#ffd890');
+  if (S.bagSpace(state) <= 0) setTimeout(() => toast('가방이 찼다 — 마을에 가서 팔자', 2200), 700);
   onLevelUp(r.levelUp);
   save();
 }
@@ -452,7 +471,7 @@ function oreRow(v) {
   $('digOre').innerHTML = got.length
     ? (got.length > max ? `<span class="more">+${got.length - max}</span>` : '') + shown.map(([L, i], k) => {
       const sz = Math.round(30 * Math.cbrt(Math.max(0.1, L.w)));
-      return `<img src="${lumpImg(v.type, v.id * 7 + i)}" alt="" title="${L.w}kg" style="width:${sz}px;height:${Math.round(sz * 0.88)}px" class="${grew && k === shown.length - 1 ? 'new' : ''}">`;
+      return `<img src="${lumpImg(v.type, v.id * 7 + i)}" alt="" title="${L.w}kg${L.p ? ` · 순도 ${Math.round(L.p * 100)}%` : ''}" style="width:${sz}px;height:${Math.round(sz * 0.88)}px" class="${grew && k === shown.length - 1 ? 'new' : ''}">`;
     }).join('')
     : '<span class="empty">캔 원석이 여기 쌓인다</span>';
 }
@@ -463,7 +482,7 @@ function digUI() {
   const v = S.digView(state);
   const el = $('dig');
   const on = !!v && !panel;
-  if (on !== !el.hidden) { el.hidden = !on; document.body.classList.toggle('digging', on); if (!on) { aimPt = null; hold = null; } }
+  if (on !== !el.hidden) { el.hidden = !on; document.body.classList.toggle('digging', on); if (!on) { aimPt = null; toolPt = null; hold = null; } }
   if (on) document.body.style.setProperty('--digh', `${el.offsetHeight + 14}px`);
   if (!on) { digKey = ''; return; }
   oreRow(v);
@@ -516,23 +535,37 @@ function interact() {
   openPanel(st.type);
 }
 
-function closePanel() { panel = null; $('panel').hidden = true; }
+// 원석 덩이 목록: 광석별로 묶어 순도 높은 것부터
+function lumpList(s, shop) {
+  return [...new Set(s.ores.map((L) => L.item))].map((k) => {
+    const list = s.ores.filter((L) => L.item === k).sort((a, b) => b.p - a.p);
+    const it = ITEMS[k], sum = list.reduce((a, L) => a + S.lumpValue(L), 0);
+    return `<div class="kind">${dot(k)}<b>${it.name}</b> <small>${list.length}덩이 · 광물 ${S.oreKg(s, k)}kg · kg당 💰${it.value}</small>${shop ? `<button data-sellkind="${k}">${it.name} 모두 💰${sum}</button>` : ''}</div>` +
+      list.map((L) => `<div class="row lump"><img src="${lumpImg(k, L.id)}" alt="" style="width:${Math.round(26 * Math.cbrt(L.w))}px">
+        <span class="grow">덩이 ${L.w}kg <span class="pv"><span class="purity"><i style="width:${Math.round(L.p * 100)}%;background:${hex(ORES[k].speck)}"></i></span>순도 ${Math.round(L.p * 100)}%</span>
+        <br><small>${it.name} ${S.kg1(S.pure(L))}kg · 잡석 ${S.kg1(L.w - S.pure(L))}kg</small></span>
+        ${shop ? `<button data-sell="${L.id}">💰${S.lumpValue(L)}</button>` : `<small>💰${S.lumpValue(L)}</small>`}</div>`).join('');
+  }).join('');
+}
+function closePanel() { panel = null; $('panel').hidden = true; document.body.classList.remove('paneled'); }
 function openPanel(type) { panel = type; keys.clear(); actionUp(); renderPanel(); }
 
 function renderPanel() {
   const p = $('panel');
+  document.body.classList.toggle('paneled', !!panel);   // 패널이 열리면 터치 조작판을 가린다
   if (!panel) { p.hidden = true; return; }
   p.hidden = false;
   const s = state;
   let html = '';
   if (panel === 'shop') {
-    const items = Object.keys(s.inv);
-    const total = Math.round(items.reduce((a, k) => a + ITEMS[k].value * s.inv[k], 0));
-    html = `<h2>광물 상점</h2><p>캐 온 것을 사 준다. 곡괭이·의뢰에 쓸 것은 남겨 두자.</p>` +
-      (items.length ? items.map((k) => `<div class="row">${dot(k)}<span class="grow">${ITEMS[k].name} ${s.inv[k]}kg <small>(kg당 💰${ITEMS[k].value}${k === 'stone' ? ' · 쓸모없는 돌, 팔아 치우자' : ''})</small></span>
-        <button data-sell="${k}" data-n="1">1kg</button><button data-sell="${k}">모두 💰${Math.round(ITEMS[k].value * s.inv[k])}</button></div>`).join('')
-        : '<div class="row"><span class="grow">가방이 비었다.</span></div>') +
-      `<div class="foot"><button class="big" id="sellAll" ${items.length ? '' : 'disabled'}>전부 팔기 💰${total}</button><button class="big" data-close>닫기</button></div>`;
+    const total = s.ores.reduce((a, L) => a + S.lumpValue(L), 0);
+    html = `<h2>광물 상점</h2><p>덩이마다 순도(광물 비율)만큼 값을 쳐 준다. 붙은 잡석은 값이 없다. 곡괭이·의뢰에 쓸 것은 남겨 두자.</p>` +
+      (s.ores.length ? lumpList(s, true) : '<div class="row"><span class="grow">가방이 비었다.</span></div>') +
+      `<div class="foot"><button class="big" id="sellAll" ${s.ores.length ? '' : 'disabled'}>전부 팔기 💰${total}</button><button class="big" data-close>닫기</button></div>`;
+  } else if (panel === 'bag') {
+    html = `<h2>${S.bagOf(s).name} <small>${S.bagCount(s)}/${S.bagOf(s).size}kg</small></h2><p>원석 덩이 하나하나. 순도 = 광물 비율, 나머지는 잡석. 둘레를 정으로 다듬어 떼면 순도가 높다.</p>` +
+      (s.ores.length ? lumpList(s, false) : '<div class="row"><span class="grow">가방이 비었다.</span></div>') +
+      `<div class="foot"><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'smith') {
     const np = S.nextPick(s), nb = S.nextBag(s);
     const pk = S.pickOf(s);
@@ -560,7 +593,7 @@ function renderPanel() {
   } else if (panel === 'board') {
     html = `<h2>의뢰 게시판</h2><p>마을 사람들의 부탁. 상점보다 값을 더 쳐 주고 숙련도도 오른다.</p>` +
       s.orders.map((o, i) => {
-        const have = s.inv[o.item] || 0;
+        const have = S.oreKg(s, o.item);
         return `<div class="row">${dot(o.item)}<span class="grow">${ITEMS[o.item].name} ${o.n}kg <small>(가진 것 ${have}kg)</small><br><small>보상 💰${o.reward} · 경험치 ${o.xp}</small></span>
           <button data-deliver="${i}" ${have >= o.n ? '' : 'disabled'}>건네기</button></div>`;
       }).join('') +
@@ -569,7 +602,12 @@ function renderPanel() {
   p.innerHTML = html;
   p.querySelectorAll('[data-close]').forEach((b) => (b.onclick = closePanel));
   p.querySelectorAll('[data-sell]').forEach((b) => (b.onclick = () => {
-    const r = S.sell(state, b.dataset.sell, b.dataset.n ? 1 : undefined);
+    const r = S.sell(state, Number(b.dataset.sell));
+    if (r.ok) { sfx.coin(); toast(`💰${r.gain} 벌었다`); }
+    renderPanel();
+  }));
+  p.querySelectorAll('[data-sellkind]').forEach((b) => (b.onclick = () => {
+    const r = S.sellAll(state, b.dataset.sellkind);
     if (r.ok) { sfx.coin(); toast(`💰${r.gain} 벌었다`); }
     renderPanel();
   }));
@@ -607,7 +645,7 @@ let hudKey = '';
 function hud() {
   const s = state;
   const near = panel || s.dig ? null : S.nearStation(s);
-  const key = JSON.stringify([s.money, Math.floor(s.stamina), s.level, s.xp, s.inv, s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, touchOn]);
+  const key = JSON.stringify([s.money, Math.floor(s.stamina), s.level, s.xp, s.ores.length, S.bagCount(s), s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, touchOn]);
   if (key === hudKey) return;
   hudKey = key;
   $('place').textContent = s.where === 'village' ? '구름골 마을' : `광산 ${s.floor}층`;
@@ -620,7 +658,9 @@ function hud() {
   $('xp').style.width = `${(s.xp / xpNeed(s.level)) * 100}%`;
   $('bag').textContent = `🎒 ${S.bagCount(s)}/${S.bagOf(s).size}kg`;
   $('pick').textContent = `⛏️ ${S.pickOf(s).name}`;
-  $('inv').innerHTML = Object.entries(s.inv).map(([k, n]) => `<div class="it">${dot(k)}${ITEMS[k].name} <b>${n}</b></div>`).join('');
+  // 가방: 광석마다 덩이 수와 든 광물(순도만큼) — 누르면 덩이 하나하나를 본다
+  const kinds = [...new Set(s.ores.map((L) => L.item))];
+  $('inv').innerHTML = kinds.map((k) => `<div class="it" data-bag>${dot(k)}${ITEMS[k].name} ${s.ores.filter((L) => L.item === k).length}덩이 <b>${S.oreKg(s, k)}kg</b></div>`).join('');
   const pr = $('prompt');
   pr.hidden = !near;
   if (near) pr.innerHTML = touchOn ? STATION_VERB[near.type] : `<kbd>E</kbd>${STATION_VERB[near.type]}`;

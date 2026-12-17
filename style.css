@@ -25,6 +25,15 @@ a { color: var(--gold); }
 #stamina { height: 100%; background: linear-gradient(90deg, #8a4a12, #e0a040); box-shadow: 0 0 6px rgba(230, 150, 50, .6); transition: width .2s; }
 #stamina.low { background: linear-gradient(90deg, #6a1a10, #c03a20); }
 #money { color: var(--gold2); }
+#inv .it { cursor: pointer; }
+body.paneled #touch { display: none; }
+#panel .kind { display: flex; align-items: center; gap: 6px; padding: 9px 0 4px; border-top: 1px solid var(--edge); flex-wrap: wrap; }
+#panel .kind button { margin-left: auto; }
+#panel .row.lump { padding: 4px 0; }
+#panel .row.lump img { flex: none; image-rendering: auto; }
+#panel .purity { display: inline-block; width: 70px; height: 6px; background: #3a3430; vertical-align: middle; margin: 0 6px 0 4px; border: 1px solid #000; }
+#panel .purity i { display: block; height: 100%; }
+#panel .pv { white-space: nowrap; font-size: 13px; color: var(--dim); }
 #settings { margin-left: auto; padding: 2px 9px; font-size: 16px; }
 #panel .danger { background: #5a2018; border-color: #a04030; color: #ffd8c8; }
 

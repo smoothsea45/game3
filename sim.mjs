@@ -7,12 +7,12 @@ import { VILLAGE, genFloor, hash, isWall, rng, oreTable } from './world.mjs';
 
 export function createState(seed = 1) {
   const s = {
-    v: 10,
+    v: 11,
     dig: null,
     seed: seed >>> 0,
     roll: 0,
     money: 0,
-    inv: {},
+    ores: [],   // 가방 속 원석 덩이: { id, item, w(덩이 전체 kg), p(순도: 광물 비율, 나머지는 잡석) }
     pick: 1,
     bag: 1,
     level: 1,
@@ -44,14 +44,30 @@ export const pickOf = (s) => PICKS[s.pick - 1];
 export const bagOf = (s) => BAGS[s.bag - 1];
 // 무게는 0.1kg 단위
 export const kg1 = (x) => Math.round(x * 10) / 10;
-export const bagCount = (s) => kg1(Object.values(s.inv).reduce((a, b) => a + b, 0));
-export const bagSpace = (s) => bagOf(s).size - bagCount(s);
+export const bagCount = (s) => kg1(s.ores.reduce((a, L) => a + L.w, 0));
+export const bagSpace = (s) => kg1(bagOf(s).size - bagCount(s));
 export const maxStamina = (s) => levelBonus(s.level).stamina;
 
-function addItem(s, item, n) {
-  const got = kg1(Math.max(0, Math.min(n, bagSpace(s))));
-  if (got) s.inv[item] = kg1((s.inv[item] || 0) + got);
-  return got;
+// ---- 가방 속 원석 덩이: 덩이마다 무게와 순도. 값·의뢰·재료는 순도만큼(광물 kg)만 친다 ----
+export const pure = (L) => L.w * L.p;
+export const oreKg = (s, item) => kg1(s.ores.reduce((a, L) => a + (L.item === item ? pure(L) : 0), 0));
+export const lumpValue = (L) => Math.round(pure(L) * ITEMS[L.item].value);
+// 덩이는 쪼개지 않고 통째로 넣는다 (가방이 넘치면 더 캐지 못한다)
+export function addLump(s, item, w, p) {
+  const L = { id: s.nextId++, item, w: kg1(Math.max(0.1, w)), p: Math.round(Math.max(0.05, Math.min(1, p)) * 1e4) / 1e4 };
+  s.ores.push(L);
+  return L;
+}
+// 광물 kg만큼 덩이에서 떼어 쓴다: 순도 높은 덩이부터, 마지막 덩이는 쓴 만큼 줄어든다
+function takeOre(s, item, kg) {
+  let need = kg;
+  for (const L of s.ores.filter((q) => q.item === item).sort((a, b) => b.p - a.p)) {
+    if (need <= 1e-9) break;
+    const use = Math.min(need, pure(L));
+    L.w = kg1(L.w - use / L.p);
+    need -= use;
+  }
+  s.ores = s.ores.filter((L) => L.w >= 0.1);
 }
 
 // 경험치를 얻고 오른 레벨 수를 돌려준다
@@ -265,35 +281,42 @@ export function lumpExposure(f, L) {
 // 광맥이 단단한 정도: 귀한 광석일수록 가파르게 단단하다 (연장·숙련도가 같으면 다이아몬드는 구리보다 몇 배 더 든다)
 const veinHard = (o, f) => Math.pow(o.hard * (f.hm || 1), 1.6);
 const FREE_AT = 0.75;   // 이만큼 드러나면 덩이가 빠져나온다
-const PICK_DIG = 0.16;   // 곡괭이 한 번에 광맥이 파이는 깊이 계수 (금 간 자리 한가운데 1~3cm)
-// 다 드러난 덩이를 떼어 가방에 넣는다
-function freeLumps(s, n, res) {
+const PRY_AT = 0.35;    // 이만큼 드러난 덩이는 곡괭이로 쳐서 통째로 떼어낼 수 있다 (덜 드러난 만큼 바위가 붙어 나옴)
+const PICK_DIG = 0.16;
+const PRY = 0.35;        // 곡괭이로 덩이를 떼어내는 힘 계수 (1이 쌓이면 떨어진다)   // 곡괭이 한 번에 광맥이 파이는 깊이 계수 (금 간 자리 한가운데 1~3cm)
+// 깊이 파인 자리일수록 곡괭이를 제대로 휘두를 수 없어 덜 부서진다 (10cm에서 절반)
+export const pickDepthK = (d) => 1 / (1 + Math.pow(Math.max(0, d) / 0.1, 1.5));
+// 다 드러난 덩이(또는 곡괭이로 떼어낸 덩이 pried)를 가방에 넣는다
+function freeLumps(s, n, res, pried = []) {
   const f = n.face, o = ORES[n.type];
   const nearlyGone = f.rem < f.v0 * 0.06;   // 광맥이 거의 다 깎였으면 남은 덩이도 빠진다
   const freed = [];
-  let w = 0;
-  f.lumps.forEach((L, i) => { if (!L.t && (nearlyGone || lumpExposure(f, L) >= FREE_AT)) { L.t = 1; L.at = f.taken + freed.length * 0.001 + 0.0001; freed.push(i); w += L.w; } });
+  res.lumps = [];
+  f.lumps.forEach((L, i) => {
+    if (L.t) return;
+    const ex = lumpExposure(f, L);
+    if (!(nearlyGone || ex >= FREE_AT || pried.includes(i))) return;
+    L.t = 1; L.at = f.taken + freed.length * 0.001 + 0.0001; freed.push(i);
+    // 둘레 마지막 켜를 곡괭이로 깼으면 잡석이 붙어 나온다 (정으로 다듬으면 거의 없다). 덜 드러난 채 떼면 바위가 더 붙는다
+    const pr = L.pr || 0, cr = L.cr || 0, share = pr + cr > 0 ? pr / (pr + cr) : 0.5;
+    const waste = L.w * (WASTE[0] + WASTE[1] * share + Math.max(0, FREE_AT - ex) * WASTE[2]);
+    const tw = kg1(L.w + waste);   // 덩이 무게는 0.1kg 단위, 순도는 든 광물이 그대로 남게
+    const B = addLump(s, o.item, tw, L.w / tw);
+    L.p = B.p;
+    res.lumps.push({ i, id: B.id, w: B.w, p: B.p, pried: ex < FREE_AT && !nearlyGone });
+  });
   res.freed = freed;
-  res.ore = 0; res.item = o.item; res.value = 0;
+  res.ore = 0; res.item = o.item; res.value = 0; res.waste = 0;
   if (!freed.length) return;
-  w = kg1(w);
+  const w = kg1(freed.reduce((a, i) => a + f.lumps[i].w, 0));
   f.taken = kg1(f.taken + w);
-  const added = addItem(s, o.item, w);
-  res.ore = added;
-  res.lost = kg1(w - added);
-  res.value = Math.round(added * ITEMS[o.item].value);
+  res.ore = w;
+  res.waste = kg1(res.lumps.reduce((a, b) => a + b.w, 0) - w);
+  res.value = Math.round(w * ITEMS[o.item].value);
   res.levelUp = gainXp(s, Math.ceil(o.xp * 0.45 * w));
-  // 덩이 둘레 마지막 켜를 곡괭이로 깼으면 잡석이 붙어 나온다 (정으로 다듬으면 거의 없다)
-  let waste = 0;
-  for (const i of freed) {
-    const L = f.lumps[i], pr = L.pr || 0, cr = L.cr || 0;
-    const share = pr + cr > 0 ? pr / (pr + cr) : 0.5;
-    waste += L.w * (WASTE[0] + WASTE[1] * share);
-  }
-  res.waste = waste >= 0.05 ? addItem(s, 'stone', kg1(waste)) : 0;
 }
-// 잡석 비율: 정으로만 다듬으면 5%, 곡괭이로만 떼면 원석 무게의 80%
-export const WASTE = [0.05, 0.75];
+// 잡석 비율(원석 무게에 대해): 정으로만 다듬으면 5%, 곡괭이로만 떼면 80%, 덜 드러난 채 떼면 그만큼 더
+export const WASTE = [0.05, 0.75, 2.5];
 // 덩이 둘레(겉 1cm 위 켜부터)를 어느 연장으로 깎았는지 쌓는다
 function trackShell(f, i, d0, d1, key) {
   const x = gx(i), y = gy(i);
@@ -354,7 +377,7 @@ export function digStrike(s, x, y, power) {
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
     if (dd >= R) continue;
-    const k = (1 - (dd / R) ** 2) ** 1.5;
+    const k = (1 - (dd / R) ** 2) ** 1.5 * pickDepthK(f.d[i]);
     const a = D0 * k;
     const m = veinAt(f, gx(i), gy(i));
     let rem;
@@ -378,7 +401,7 @@ export function digStrike(s, x, y, power) {
     removed += rem;
   }
   f.rem = veinLeft(f);
-  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, removed: removed * CA / 0.0025, veinHit, cracked, shattered: [] };
+  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, removed: removed * CA / 0.0025, veinHit, cracked, shattered: [], pry: [] };
   // 보석·석영 결정: 드러난 결정을 곡괭이로 치면 깨져 일부가 가루가 된다 (금속 광석은 깨져도 그만)
   if (o.glow) f.lumps.forEach((L, i) => {
     if (L.t || Math.hypot(L.x - x, L.y - y) > R + L.r || lumpExposure(f, L) < 0.15) return;
@@ -387,7 +410,20 @@ export function digStrike(s, x, y, power) {
     if (L.w < 0.1) { L.w = 0; L.t = 2; }
     res.shattered.push({ i, lost: kg1(lost + Math.min(0, L.w)), gone: L.t === 2 });
   });
-  freeLumps(s, n, res);
+  // 반쯤 드러난 덩이를 곡괭이로 치면 들썩이다가 통째로 떨어져 나온다 (바위가 붙은 채로)
+  const pried = [];
+  f.lumps.forEach((L, i) => {
+    if (L.t) return;
+    const dd = Math.hypot(L.x - x, L.y - y);
+    if (dd > L.r + R * 0.6) return;
+    const ex = lumpExposure(f, L);
+    if (ex < PRY_AT) return;
+    const hitK = 1 - dd / (L.r + R * 0.6);
+    L.pry = r4((L.pry || 0) + PRY * (0.3 + power) * Math.pow(pk.power, 0.6) * arm * hitK * (0.4 + ex) / Math.pow(o.hard * (f.hm || 1), 0.8));
+    res.pry.push({ i, k: Math.min(1, L.pry) });
+    if (L.pry >= 1) pried.push(i);
+  });
+  freeLumps(s, n, res, pried);
   return finishIfDone(s, n, res);
 }
 
@@ -486,8 +522,9 @@ export function openChest(s, st) {
   for (let i = 0; i < 2; i++) {
     const t = table[Math.floor(rand(s) * table.length)][0];
     const item = ORES[t].item;
-    const got = addItem(s, item, 1 + Math.floor(rand(s) * 3));
-    if (got) items[item] = (items[item] || 0) + got;
+    // 상자 속 원석 덩이: 누가 대충 떼어 둔 것이라 잡석이 섞여 있다
+    const B = addLump(s, item, 1 + Math.floor(rand(s) * 3), 0.55 + rand(s) * 0.35);
+    items[item] = kg1((items[item] || 0) + B.w);
   }
   const levelUp = gainXp(s, 5);
   return { ok: true, money, items, levelUp };
@@ -509,9 +546,8 @@ export function fillOrders(s) {
 export function deliver(s, i) {
   const o = s.orders[i];
   if (!o) return { ok: false, reason: '의뢰 없음' };
-  if ((s.inv[o.item] || 0) < o.n) return { ok: false, reason: `${ITEMS[o.item].name}이(가) 모자람` };
-  s.inv[o.item] = kg1(s.inv[o.item] - o.n);
-  if (s.inv[o.item] <= 0) delete s.inv[o.item];
+  if (oreKg(s, o.item) < o.n) return { ok: false, reason: `${ITEMS[o.item].name}이(가) 모자람` };
+  takeOre(s, o.item, o.n);
   s.money += o.reward;
   s.stats.earned += o.reward;
   s.stats.orders += 1;
@@ -531,31 +567,31 @@ export function rerollOrders(s) {
 }
 
 // ---- 상점·대장간 ----
-export function sell(s, item, n = s.inv[item] || 0) {
-  n = Math.min(n, s.inv[item] || 0);
-  if (n <= 0) return { ok: false, reason: '팔 것이 없음' };
-  const gain = Math.round(ITEMS[item].value * n);
-  s.inv[item] = kg1(s.inv[item] - n);
-  if (s.inv[item] <= 0) delete s.inv[item];
+// 덩이 하나를 판다: 값은 순도만큼(광물 kg × kg당 값), 잡석은 값이 없다
+export function sell(s, id) {
+  const L = s.ores.find((q) => q.id === id);
+  if (!L) return { ok: false, reason: '팔 것이 없음' };
+  const gain = lumpValue(L);
+  s.ores = s.ores.filter((q) => q !== L);
   s.money += gain;
   s.stats.earned += gain;
   return { ok: true, gain };
 }
-
-export function sellAll(s) {
+// 한 종류(item) 또는 전부 판다
+export function sellAll(s, item = null) {
   let gain = 0;
-  for (const item of Object.keys(s.inv)) gain += sell(s, item).gain || 0;
+  for (const L of s.ores.filter((q) => !item || q.item === item)) gain += sell(s, L.id).gain;
   return { ok: gain > 0, gain };
 }
 
 export function afford(s, cost) {
-  return Object.entries(cost).every(([k, v]) => (k === 'money' ? s.money : s.inv[k] || 0) >= v);
+  return Object.entries(cost).every(([k, v]) => (k === 'money' ? s.money : oreKg(s, k)) >= v);
 }
 
 function pay(s, cost) {
   for (const [k, v] of Object.entries(cost)) {
     if (k === 'money') s.money -= v;
-    else { s.inv[k] = kg1(s.inv[k] - v); if (s.inv[k] <= 0) delete s.inv[k]; }
+    else takeOre(s, k, v);
   }
 }
 
@@ -585,7 +621,8 @@ export function upgradeBag(s) {
 export const serialize = (s) => JSON.stringify(s);
 export function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(s.v)) throw new Error('지원하지 않는 저장');
+  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(s.v)) throw new Error('지원하지 않는 저장');
+  if (s.v < 11 && !s.inv) s.inv = {};
   if (s.v === 1) {
     // 1판: 레벨·의뢰가 없다
     Object.assign(s, { level: 1, xp: 0, orders: [] });
@@ -637,6 +674,16 @@ export function deserialize(text) {
     // 10판: 원석 덩이 무게가 제각각(w)
     for (const n of s.nodes) if (n.face && n.face.lumps && n.face.lumps.some((L) => L.w == null)) delete n.face;
     s.v = 10;
+  }
+  if (s.v === 10) {
+    // 11판: 가방에 kg 합계 대신 원석 덩이(무게·순도)가 든다. 옛 원석은 2kg 이하 순수 덩이로, 잡석은 kg당 1로 쳐서 돈으로
+    s.ores = [];
+    for (const [k, v] of Object.entries(s.inv || {})) {
+      if (k === 'stone' || !ITEMS[k]) { s.money += Math.round(v * (ITEMS[k] ? ITEMS[k].value : 0)); continue; }
+      for (let left = kg1(v); left >= 0.1; left = kg1(left - 2)) addLump(s, k, Math.min(2, left), 1);
+    }
+    delete s.inv;
+    s.v = 11;
   }
   s.dig = null;
   fillOrders(s);

@@ -90,12 +90,6 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   rim.position.set(3, 4, 1.5);
   scene.add(hemi, lamp, head, head.target, rim);
   const lampGlow = glowSprite(0xffa050, 0.45, 0.6);
-  // 곡괭이가 박히는 순간의 번쩍임
-  const flashL = new THREE.PointLight(0xffd8a8, 0, 1.6, 2);
-  scene.add(flashL);
-  const flashSp = glowSprite(0xfff0d8, 0.3, 0);
-  flashSp.renderOrder = 11;
-  scene.add(flashSp);
   let onImpact = null;
   scene.add(lampGlow);
 
@@ -166,6 +160,17 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       sparks.push({ sp, vx: Math.cos(a) * 2, vy: Math.sin(a) * 2 + 0.6, vz: 0.6 + Math.random(), life: 0.2 + Math.random() * 0.3 });
     }
   }
+  // 쇠 곡괭이가 바위를 때릴 때 튀는 큰 불똥: 날아가는 방향으로 길쭉한 줄 (번쩍이는 빛 대신)
+  function bigSparks(x, y, z, n, power) {
+    for (let i = 0; i < n; i++) {
+      const sp = glowSprite(i % 3 ? 0xffb050 : 0xffe0a0, 1, 0.95);
+      sp.position.set(x, y, z);
+      sp.renderOrder = 11;
+      scene.add(sp);
+      const a = Math.random() * Math.PI * 2, v = (2.2 + Math.random() * 3) * (0.6 + power * 0.6);
+      sparks.push({ sp, vx: Math.cos(a) * v, vy: Math.sin(a) * v + 1, vz: 0.8 + Math.random() * 1.8, life: 0.25 + Math.random() * 0.35, streak: 0.05 + Math.random() * 0.05 });
+    }
+  }
   function stepFx(dt) {
     for (const p of CH) {
       p.vy -= 6 * dt;
@@ -199,6 +204,12 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       p.life -= dt;
       p.vy -= 5 * dt;
       p.sp.position.x += p.vx * dt; p.sp.position.y += p.vy * dt; p.sp.position.z += p.vz * dt;
+      if (p.streak) {
+        // 줄 모양: 빠를수록 길고, 사그라들며 가늘어진다
+        const sp2 = Math.hypot(p.vx, p.vy);
+        p.sp.material.rotation = Math.atan2(p.vy, p.vx);
+        p.sp.scale.set(p.streak * (0.6 + sp2 * 0.35), 0.014 * Math.min(1, p.life * 4), 1);
+      }
       if (p.life <= 0) { scene.remove(p.sp); p.sp.material.dispose(); sparks.splice(i, 1); }
     }
     // 깎여 나온 원석 덩이: 툭 떨어졌다가 아래 원석 줄로 날아간다
@@ -519,9 +530,6 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     }
     shake = Math.max(0, shake - dt * 3);
     punch = Math.max(0, punch - dt * 7);
-    flashL.intensity *= Math.max(0, 1 - dt * 14);
-    flashSp.material.opacity *= Math.max(0, 1 - dt * 12);
-    flashSp.visible = flashSp.material.opacity > 0.02;
     const sh = shake * 0.035, pk = punch * punch;
     camera.position.set(camC.x + Math.sin(time * 0.4) * 0.03 + (Math.random() - 0.5) * sh, camC.y + 0.1 + Math.sin(time * 0.3) * 0.02 + (Math.random() - 0.5) * sh - pk * 0.03, 0.3 + dist / zoom - pk * 0.12);
     camera.lookAt(camC.x, camC.y - 0.02, 0.2);
@@ -547,11 +555,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       stopT = 0.05 + r.power * 0.07;
       punch = 0.5 + r.power * 0.5;
       shake = Math.max(shake, 0.3 + r.power * 1.0);
-      flashL.position.set(p.x, p.y, p.z + 0.15);
-      flashL.intensity = 4 + r.power * 8;
-      flashSp.position.set(p.x, p.y, p.z + 0.03);
-      flashSp.scale.setScalar(0.12 + r.power * 0.25);
-      flashSp.material.opacity = 0.5 + r.power * 0.4;
+      bigSparks(p.x, p.y, p.z + 0.02, Math.round(6 + r.power * 10 + (r.veinHit ? 4 : 0)), r.power);
       if (onImpact) onImpact(r);
     } else {
       burstChips(p.x, p.y, p.z, r.veinHit ? o.band : HOSTS[face.host].color, Math.min(14, 2 + Math.round(r.removed * 12)), 0.4, 0.7);
@@ -567,6 +571,14 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       spark(g.position.x, g.position.y, g.position.z + 0.03, o.speck, 4);
       if (sh.gone) { root.remove(g); lumpMeshes[sh.i] = null; }
       else g.scale.setScalar(Math.cbrt(Math.max(0.05, L.w) / L.w0));
+    }
+    // 곡괭이에 들썩이는 덩이: 조금씩 바깥으로 비어져 나오고 둘레 바위가 부스러진다
+    for (const q of r.pry || []) {
+      const g = lumpMeshes[q.i];
+      if (!g || (r.freed || []).includes(q.i)) continue;
+      g.position.z += 0.006 * q.k;
+      g.rotation.x += (Math.random() - 0.5) * 0.15; g.rotation.y += (Math.random() - 0.5) * 0.15;
+      burstChips(g.position.x, g.position.y, g.position.z + 0.02, HOSTS[face.host].color, 6, 0.6, 0.9);
     }
     // 다 드러난 원석 덩이가 바위에서 빠져나온다
     for (const i of r.freed || []) {
