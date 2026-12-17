@@ -162,45 +162,58 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   }
   // 부싯돌 불똥: 단단한 석영질 바위가 쇠를 깎아 낸 쇳가루가 타며 날아가는 가느다란 줄
   // (빛 덩이 없이 선만: 흰빛 → 주황 → 빨강으로 식으며 떨어지고 바닥에 튄다)
-  const MAXF = 240;
-  const flintGeo = new THREE.BufferGeometry();
-  flintGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXF * 6), 3).setUsage(THREE.DynamicDrawUsage));
-  flintGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAXF * 6), 3).setUsage(THREE.DynamicDrawUsage));
-  const flintLines = new THREE.LineSegments(flintGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
-  flintLines.frustumCulled = false;
-  flintLines.renderOrder = 12;
-  scene.add(flintLines);
+  const MAXF = 320;
+  // 불똥 하나 = 카메라를 보는 가늘고 긴 판(날아가는 방향으로 누움). 가운데가 하얗게 타고 끝이 흐려지는 또렷한 줄 (번지는 빛 없음)
+  const flintTex = (() => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 8;
+    const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 64, 0);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(255,255,255,.55)'); gr.addColorStop(0.92, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0.6)');
+    g.fillStyle = gr; g.fillRect(0, 2, 64, 4);
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 1, 64, 1); g.fillRect(0, 6, 64, 1);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const flintMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: flintTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }), MAXF);
+  flintMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  for (let i = 0; i < MAXF; i++) flintMesh.setColorAt(i, tmpC.set(0xffffff));
+  flintMesh.frustumCulled = false;
+  flintMesh.renderOrder = 12;
+  scene.add(flintMesh);
   const FL = [];
+  // 곡괭이는 오른쪽 위에서 내려오니 불똥은 왼쪽 아래·앞으로 부채꼴로 많이 튄다
   function flint(x, y, z, n, power = 1) {
     for (let i = 0; i < n; i++) {
       if (FL.length >= MAXF) FL.shift();
-      const a = Math.random() * Math.PI * 2, v = (1.5 + Math.random() * 3.5) * (0.6 + power * 0.5);
-      const life = 0.25 + Math.random() * 0.55;
-      FL.push({ x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.8 + 0.8, vz: 0.5 + Math.random() * 1.5, life, max: life });
+      const a = Math.PI * (0.55 + Math.random() * 1.1) + (Math.random() < 0.25 ? Math.PI : 0), v = (2 + Math.random() * 4.5) * (0.6 + power * 0.6);
+      const life = 0.3 + Math.random() * 0.6;
+      FL.push({ x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7 + 1.2, vz: 0.6 + Math.random() * 2, life, max: life, w: 0.009 + Math.random() * 0.008 });
     }
   }
+  const fQ = new THREE.Quaternion(), fZ = new THREE.Vector3(0, 0, 1);
   function stepFlint(dt) {
-    const P = flintGeo.attributes.position.array, C = flintGeo.attributes.color.array;
     for (const p of FL) {
       p.vy -= 9 * dt;
+      p.vx *= 1 - dt * 0.6; p.vz *= 1 - dt * 0.6;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      if (p.y < floorY + 0.005) { p.y = floorY + 0.005; p.vy *= -0.35; p.vx *= 0.6; p.vz *= 0.6; }
+      if (p.y < floorY + 0.005) { p.y = floorY + 0.005; p.vy *= -0.3; p.vx *= 0.5; p.vz *= 0.5; }
       p.life -= dt;
     }
     for (let i = FL.length - 1; i >= 0; i--) if (FL[i].life <= 0) FL.splice(i, 1);
     for (let i = 0; i < MAXF; i++) {
-      const p = FL[i], o = i * 6;
-      if (!p) { P.fill(0, o, o + 6); C.fill(0, o, o + 6); continue; }
-      // 꼬리 길이 = 움직인 거리(잔상), 식을수록 붉고 어둡다
-      const k = 0.012;
-      P[o] = p.x; P[o + 1] = p.y; P[o + 2] = p.z;
-      P[o + 3] = p.x - p.vx * k; P[o + 4] = p.y - p.vy * k; P[o + 5] = p.z - p.vz * k;
-      const t = p.life / p.max, h = 1.6 * t + 0.2;
-      C[o] = h * 1.6; C[o + 1] = h * (0.35 + 0.75 * t); C[o + 2] = h * 0.25 * t * t;
-      C[o + 3] = C[o] * 0.25; C[o + 4] = C[o + 1] * 0.15; C[o + 5] = 0;
+      const p = FL[i];
+      if (!p) { tmpM.makeScale(0, 0, 0); flintMesh.setMatrixAt(i, tmpM); continue; }
+      // 줄 길이 = 잔상(빠를수록 길다), 머리가 앞. 식을수록 흰빛 → 노랑 → 주황 → 빨강, 가늘어진다
+      const sp = Math.hypot(p.vx, p.vy), len = 0.012 + sp * 0.016, t = p.life / p.max;
+      fQ.setFromAxisAngle(fZ, Math.atan2(p.vy, p.vx));
+      tmpV.set(p.x - (p.vx / (sp || 1)) * len * 0.5, p.y - (p.vy / (sp || 1)) * len * 0.5, p.z);
+      tmpS.set(len, p.w * (0.4 + 0.6 * t), 1);
+      tmpM.compose(tmpV, fQ, tmpS);
+      flintMesh.setMatrixAt(i, tmpM);
+      const h = 0.5 + 1.3 * t;
+      flintMesh.setColorAt(i, tmpC.setRGB(h * 1.4, h * (0.38 + 0.5 * t), h * (0.05 + 0.25 * t * t)));
     }
-    flintGeo.attributes.position.needsUpdate = true;
-    flintGeo.attributes.color.needsUpdate = true;
+    flintMesh.instanceMatrix.needsUpdate = true;
+    flintMesh.instanceColor.needsUpdate = true;
   }
   function stepFx(dt) {
     for (const p of CH) {
@@ -616,12 +629,12 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       shake = Math.max(shake, 0.3 + r.power * 1.0);
       // 불똥은 석영질처럼 쇠보다 단단한 바위에서만 튄다 (석회암·대리암·구리 광석은 안 튐)
       const sk = Math.max(HOSTS[face.host].spark || 0, r.veinHit ? o.spark || 0 : 0);
-      if (sk > 0) flint(p.x, p.y, p.z + 0.02, Math.round(sk * (8 + r.power * 22)), r.power);
+      if (sk > 0) flint(p.x, p.y, p.z + 0.02, Math.round(sk * (14 + r.power * 40)), r.power);
       if (onImpact) onImpact(r);
     } else {
       burstChips(p.x, p.y, p.z, r.veinHit ? o.band : HOSTS[face.host].color, Math.min(14, 2 + Math.round(r.removed * 12)), 0.4, 0.7);
       const sk = Math.max(HOSTS[face.host].spark || 0, r.veinHit ? o.spark || 0 : 0);
-      if (sk > 0) flint(p.x, p.y, p.z + 0.01, Math.round(sk * 3), 0.3);
+      if (sk > 0) flint(p.x, p.y, p.z + 0.01, Math.round(sk * 5), 0.3);
       if (r.removed > 0.05) puff(p.x, p.y, p.z, 1, 0.15);
       shake = Math.max(shake, 0.08);
     }

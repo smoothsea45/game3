@@ -25,7 +25,8 @@ export const HOSTS = {
 };
 
 // 광석 덩이 = 갱도 막장(암벽 한 면)을 가로지르는 광맥 한 줄기.
-// spark = 쇠 곡괭이에 부싯돌처럼 불똥이 튀는 정도(석영질·모스 경도 6~7 이상만, 석회암·대리암·황동석은 안 튐)
+// spark = 쇠 곡괭이에 부싯돌처럼 불똥이 튀는 정도: 쇠보다 단단한 석영질(모스 6~7 이상)만. 석회암·대리암은 안 튐,
+//   구리·철 광맥은 석영 맥석이 섞여 조금 튐
 // tier = 필요한 곡괭이 등급, vein = 광맥 반폭(m), yield = 광맥 하나에서 나오는 원석(kg), depth = 광맥이 안쪽으로 이어지는 깊이(m)
 // hard = 단단함(클수록 덜 깨지고 덜 깎임), floor = 나오기 시작하는 층, weight = 나올 비율
 // 겉모습: band = 광맥 바탕색(맥석), band2 = 둘째 바탕색, speck = 광물 알갱이 색, metal = 금속 광택, glow = 어둠에서 반짝
@@ -33,8 +34,8 @@ export const HOSTS = {
 //   구리·철: 석회암과 화강암이 닿은 곳(스카른) / 석영·금: 화강암 속 석영맥 / 에메랄드: 화강암 페그마타이트
 //   루비·사파이어: 대리암 속 강옥 / 다이아몬드: 킴벌라이트 파이프
 export const ORES = {
-  copper:   { kind: 'ore', spark: 0, item: 'copper',   tier: 1, vein: [0.09, 0.13],  yield: [6, 8], depth: [0.198, 0.252], hard: 1,   floor: 1,  weight: 6, band: 0x3f8f6a, band2: 0x4a4658, speck: 0xc8a040, metal: true, xp: 8,  host: { limestone: 0.6, granite: 0.4 } },
-  iron:     { kind: 'ore', spark: 0.3, item: 'iron',     tier: 2, vein: [0.09, 0.13],  yield: [5, 7], depth: [0.198, 0.252], hard: 1.4, floor: 3,  weight: 5, band: 0x8a3a22, band2: 0x5a4030, speck: 0x3a3a40, metal: true, xp: 12, host: { limestone: 0.5, granite: 0.5 } },
+  copper:   { kind: 'ore', spark: 0.4, item: 'copper',   tier: 1, vein: [0.09, 0.13],  yield: [6, 8], depth: [0.198, 0.252], hard: 1,   floor: 1,  weight: 6, band: 0x3f8f6a, band2: 0x4a4658, speck: 0xc8a040, metal: true, xp: 8,  host: { limestone: 0.6, granite: 0.4 } },
+  iron:     { kind: 'ore', spark: 0.6, item: 'iron',     tier: 2, vein: [0.09, 0.13],  yield: [5, 7], depth: [0.198, 0.252], hard: 1.4, floor: 3,  weight: 5, band: 0x8a3a22, band2: 0x5a4030, speck: 0x3a3a40, metal: true, xp: 12, host: { limestone: 0.5, granite: 0.5 } },
   crystal:  { kind: 'ore', spark: 1, item: 'crystal',  tier: 2, vein: [0.08, 0.12],  yield: [4, 5],  depth: [0.18, 0.234],  hard: 1.8, floor: 5,  weight: 4, band: 0xe4e6e2, band2: 0xb8bcbc, speck: 0xf4fbff, glow: true, xp: 18, host: { granite: 1 } },
   gold:     { kind: 'ore', spark: 0.8, item: 'gold',     tier: 3, vein: [0.05, 0.08],  yield: [2, 4],   depth: [0.18, 0.234],  hard: 2.0, floor: 8,  weight: 3, band: 0xe4ded0, band2: 0xb8a888, speck: 0xf2c230, metal: true, xp: 26, host: { granite: 1 } },
   emerald:  { kind: 'ore', spark: 1, item: 'emerald',  tier: 3, vein: [0.05, 0.08],  yield: [2, 2],   depth: [0.18, 0.216],  hard: 2.3, floor: 11, weight: 2, band: 0xd6d2c4, band2: 0x5a5448, speck: 0x2fb36a, glow: true, xp: 40, host: { granite: 1 } },
