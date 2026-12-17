@@ -282,10 +282,8 @@ export function lumpExposure(f, L) {
 const veinHard = (o, f) => Math.pow(o.hard * (f.hm || 1), 1.6);
 const FREE_AT = 0.75;   // 이만큼 드러나면 덩이가 빠져나온다
 const PRY_AT = 0.35;    // 이만큼 드러난 덩이는 곡괭이로 쳐서 통째로 떼어낼 수 있다 (덜 드러난 만큼 바위가 붙어 나옴)
-const PICK_DIG = 0.16;
-const PRY = 0.35;        // 곡괭이로 덩이를 떼어내는 힘 계수 (1이 쌓이면 떨어진다)   // 곡괭이 한 번에 광맥이 파이는 깊이 계수 (금 간 자리 한가운데 1~3cm)
-// 깊이 파인 자리일수록 곡괭이를 제대로 휘두를 수 없어 덜 부서진다 (10cm에서 절반)
-export const pickDepthK = (d) => 1 / (1 + Math.pow(Math.max(0, d) / 0.1, 1.5));
+const PICK_DIG = 0.16;   // 곡괭이 한 번에 광맥이 파이는 깊이 계수 (금 간 자리 한가운데 1~3cm)
+const PRY = 0.6;         // 곡괭이로 덩이를 떼어내는 힘 계수 (1이 쌓이면 떨어진다)
 // 다 드러난 덩이(또는 곡괭이로 떼어낸 덩이 pried)를 가방에 넣는다
 function freeLumps(s, n, res, pried = []) {
   const f = n.face, o = ORES[n.type];
@@ -314,6 +312,32 @@ function freeLumps(s, n, res, pried = []) {
   res.waste = kg1(res.lumps.reduce((a, b) => a + b.w, 0) - w);
   res.value = Math.round(w * ITEMS[o.item].value);
   res.levelUp = gainXp(s, Math.ceil(o.xp * 0.45 * w));
+}
+// 지금 떼면 붙어 나올 잡석 비율(덩이 무게에 대해): 화면에서 덩이에 붙은 바위로 보인다
+export function crustOf(f, L) {
+  const pr = L.pr || 0, cr = L.cr || 0;
+  if (pr + cr <= 0) return 0;
+  const ex = lumpExposure(f, L);
+  return WASTE[1] * pr / (pr + cr) + (L.pry ? Math.max(0, FREE_AT - ex) * WASTE[2] : 0);
+}
+// (x, y) 둘레 R 안을 곡괭이로 치면 원석 덩이 둘레 켜를 건드리는 정도(0~1): 2.5cm 앞부터 차오른다
+export function shellRisk(f, x, y, R) {
+  let risk = 0;
+  for (const L of f.lumps) {
+    if (L.t || Math.hypot(L.x - x, L.y - y) > R + L.r + 0.025) continue;
+    const Rl = L.r + 0.025, top = L.z - L.r - 0.01;
+    let sum = 0, cnt = 0;
+    const i0 = Math.max(0, Math.floor((L.x - Rl) / CW)), i1 = Math.min(FACE.gw - 1, Math.floor((L.x + Rl) / CW));
+    const j0 = Math.max(0, Math.floor((L.y - Rl) / CHh)), j1 = Math.min(FACE.gh - 1, Math.floor((L.y + Rl) / CHh));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const c = j * FACE.gw + i;
+      if (Math.hypot(gx(c) - L.x, gy(c) - L.y) > Rl) continue;
+      sum += f.d[c]; cnt++;
+    }
+    const gap = top - (cnt ? sum / cnt : 0);
+    risk = Math.max(risk, Math.max(0, Math.min(1, 1 - gap / 0.025)));
+  }
+  return risk;
 }
 // 잡석 비율(원석 무게에 대해): 정으로만 다듬으면 5%, 곡괭이로만 떼면 80%, 덜 드러난 채 떼면 그만큼 더
 export const WASTE = [0.05, 0.75, 2.5];
@@ -377,7 +401,7 @@ export function digStrike(s, x, y, power) {
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
     if (dd >= R) continue;
-    const k = (1 - (dd / R) ** 2) ** 1.5 * pickDepthK(f.d[i]);
+    const k = (1 - (dd / R) ** 2) ** 1.5;
     const a = D0 * k;
     const m = veinAt(f, gx(i), gy(i));
     let rem;

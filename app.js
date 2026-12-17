@@ -304,8 +304,7 @@ function strike(power) {
   if (r.shattered && r.shattered.length) {
     const lost = r.shattered.reduce((a, b) => a + b.lost, 0);
     tip(`${ITEMS[o.item].name} 결정이 곡괭이에 깨졌다 (−${S.kg1(lost)}kg) — 드러난 결정 둘레는 ② 정으로 살살`, '#ff9070', 1200);
-  } else if (r.pry && r.pry.length && !(r.freed || []).length) tip('덩이가 들썩인다 — 더 치면 통째로 떨어진다 (바위가 붙어 순도는 낮다)', '#e8d0a0', 2500);
-  else if (r.veinHit && r.cracked && o.glow) tip('광맥에 금이 갔다 — 결정이 보이면 ② 정으로 깎아내자', '#ffd070');
+  } else if (r.veinHit && r.cracked && o.glow) tip('광맥에 금이 갔다 — 결정이 보이면 ② 정으로 깎아내자', '#ffd070');
   if (r.done) afterDone(r);
 }
 // 정: 누르는 동안 일정한 박자로 두드린다
@@ -348,7 +347,9 @@ function digAimTick(dt, time) {
   const tired = state.stamina < S.maxStamina(state) * 0.1 ? 0.02 : 0;
   // 곡괭이를 치켜드는 동안: 처음엔 거의 안 떨리다가 힘이 꽉 찰 무렵 크게 부들부들 (꽉 찬 채 오래 버티면 더)
   const pw = hold && hold.kind === 'strike' ? powerNow() : 0;
-  const strain = hold && hold.kind === 'strike' ? 0.03 * Math.pow(pw, 5) + 0.035 * Math.min(1, Math.max(0, (held - 0.85) / 1.5)) : 0;
+  // 끝까지 치켜든 뒤(힘 최대)부터 떨리기 시작해, 오래 버틸수록 심해진다
+  const tFull = (1 - 0.08) * 0.85;
+  const strain = hold && hold.kind === 'strike' && pw >= 1 ? 0.012 + 0.045 * Math.min(1, (held - tFull) / 1.5) : 0;
   const want = (0.004 + strain + tired) * lb.sway * heavy();
   scene.digPanMode(touchOn);
   swayAmp += (want - swayAmp) * Math.min(1, dt * 6);
@@ -374,7 +375,10 @@ function digAimTick(dt, time) {
   }
   const k = tool === 'chisel' ? chiselSway() : 1;
   const power = hold && hold.kind === 'strike' ? powerNow() : 0;
-  scene.digAim({ x: toolPt.x + swayOff[0] * k, y: toolPt.y + swayOff[1] * k, power, held: !!hold, shake: tremble * 0.6 });
+  // 고리 색으로 알린다: 곡괭이가 원석 덩이 둘레(잡석이 붙는 켜)를 건드리면 붉게, 정은 그 자리에서 밝게
+  const ax = toolPt.x + swayOff[0] * k, ay = toolPt.y + swayOff[1] * k;
+  const risk = v ? S.shellRisk(v.face, ax, ay, tool === 'pick' ? 0.09 + 0.1 * (hold ? power : 0.5) : 0.04) : 0;
+  scene.digAim({ x: ax, y: ay, power, held: !!hold, shake: tremble * 0.6, risk });
 }
 // Space: 채굴 중이 아니면 시작, 채굴 중이면 누르는 동안 연장을 쓴다
 function actionDown() {
@@ -410,7 +414,7 @@ function showOre(r) {
   // 덩이마다 순도: 곡괭이로 떼면 잡석이 붙어 순도가 낮다 (값은 순도만큼)
   const b = r.lumps[r.lumps.length - 1], low = b.p < 0.75;
   const how = b.pried ? '곡괭이로 떼어냈다' : '빠져나왔다';
-  digMsg(`${it.name} 덩이 ${b.w}kg ${how} · 순도 ${Math.round(b.p * 100)}% (${it.name} ${S.kg1(b.w * b.p)}kg · 💰${Math.round(b.w * b.p * it.value)})${low ? ' — 둘레를 ② 정으로 다듬으면 잡석이 덜 붙는다' : ''}`, low ? '#e8c890' : '#ffd890');
+  digMsg(`${it.name} 덩이 ${b.w}kg ${how} · 순도 ${Math.round(b.p * 100)}% (${it.name} ${S.kg1(b.w * b.p)}kg · 💰${Math.round(b.w * b.p * it.value)})`, low ? '#e8c890' : '#ffd890');
   if (S.bagSpace(state) <= 0) setTimeout(() => toast('가방이 찼다 — 마을에 가서 팔자', 2200), 700);
   onLevelUp(r.levelUp);
   save();
@@ -418,8 +422,10 @@ function showOre(r) {
 
 // ---- 원석 덩이 그림: 캔 원석을 숫자 대신 덩이로 보인다 (광석마다 빛깔, 덩이마다 모양이 조금씩 다름) ----
 const lumpCache = new Map();
-function lumpImg(type, k) {
-  const key = `${type}:${k % 6}`;
+function lumpImg(type, k, p = 1) {
+  // 순도가 낮을수록 덩이에 잿빛 바위(잡석)가 덕지덕지 붙어 있다
+  const dirt = Math.round((1 - Math.min(1, p)) * 10);
+  const key = `${type}:${k % 6}:${dirt}`;
   if (lumpCache.has(key)) return lumpCache.get(key);
   const o = ORES[type], c = document.createElement('canvas');
   c.width = 68; c.height = 60;
@@ -452,6 +458,15 @@ function lumpImg(type, k) {
     g.fill();
     if (o.glow || o.metal) { g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(x - r * 0.3, y - r * 0.6, Math.max(1, r * 0.4), Math.max(1, r * 0.4)); }
   }
+  for (let i = 0; i < dirt * 2; i++) {
+    const cx = 8 + rnd() * 52, cy = 8 + rnd() * 46, rr = 7 + rnd() * 6, M = 6;
+    g.beginPath();
+    for (let q = 0; q < M; q++) { const a = (q / M) * Math.PI * 2, d = rr * (0.7 + rnd() * 0.4); q ? g.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.85) : g.moveTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.85); }
+    g.closePath();
+    const sh = 0.75 + rnd() * 0.4;
+    g.fillStyle = `rgb(${138 * sh | 0},${130 * sh | 0},${120 * sh | 0})`; g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; g.stroke();
+  }
   g.restore();
   g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5;
   g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke();
@@ -471,7 +486,7 @@ function oreRow(v) {
   $('digOre').innerHTML = got.length
     ? (got.length > max ? `<span class="more">+${got.length - max}</span>` : '') + shown.map(([L, i], k) => {
       const sz = Math.round(30 * Math.cbrt(Math.max(0.1, L.w)));
-      return `<img src="${lumpImg(v.type, v.id * 7 + i)}" alt="" title="${L.w}kg${L.p ? ` · 순도 ${Math.round(L.p * 100)}%` : ''}" style="width:${sz}px;height:${Math.round(sz * 0.88)}px" class="${grew && k === shown.length - 1 ? 'new' : ''}">`;
+      return `<img src="${lumpImg(v.type, v.id * 7 + i, L.p == null ? 1 : L.p)}" alt="" title="${L.w}kg${L.p ? ` · 순도 ${Math.round(L.p * 100)}%` : ''}" style="width:${sz}px;height:${Math.round(sz * 0.88)}px" class="${grew && k === shown.length - 1 ? 'new' : ''}">`;
     }).join('')
     : '<span class="empty">캔 원석이 여기 쌓인다</span>';
 }
@@ -541,7 +556,7 @@ function lumpList(s, shop) {
     const list = s.ores.filter((L) => L.item === k).sort((a, b) => b.p - a.p);
     const it = ITEMS[k], sum = list.reduce((a, L) => a + S.lumpValue(L), 0);
     return `<div class="kind">${dot(k)}<b>${it.name}</b> <small>${list.length}덩이 · 광물 ${S.oreKg(s, k)}kg · kg당 💰${it.value}</small>${shop ? `<button data-sellkind="${k}">${it.name} 모두 💰${sum}</button>` : ''}</div>` +
-      list.map((L) => `<div class="row lump"><img src="${lumpImg(k, L.id)}" alt="" style="width:${Math.round(26 * Math.cbrt(L.w))}px">
+      list.map((L) => `<div class="row lump"><img src="${lumpImg(k, L.id, L.p)}" alt="" style="width:${Math.round(26 * Math.cbrt(L.w))}px">
         <span class="grow">덩이 ${L.w}kg <span class="pv"><span class="purity"><i style="width:${Math.round(L.p * 100)}%;background:${hex(ORES[k].speck)}"></i></span>순도 ${Math.round(L.p * 100)}%</span>
         <br><small>${it.name} ${S.kg1(S.pure(L))}kg · 잡석 ${S.kg1(L.w - S.pure(L))}kg</small></span>
         ${shop ? `<button data-sell="${L.id}">💰${S.lumpValue(L)}</button>` : `<small>💰${S.lumpValue(L)}</small>`}</div>`).join('');
@@ -563,7 +578,7 @@ function renderPanel() {
       (s.ores.length ? lumpList(s, true) : '<div class="row"><span class="grow">가방이 비었다.</span></div>') +
       `<div class="foot"><button class="big" id="sellAll" ${s.ores.length ? '' : 'disabled'}>전부 팔기 💰${total}</button><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'bag') {
-    html = `<h2>${S.bagOf(s).name} <small>${S.bagCount(s)}/${S.bagOf(s).size}kg</small></h2><p>원석 덩이 하나하나. 순도 = 광물 비율, 나머지는 잡석. 둘레를 정으로 다듬어 떼면 순도가 높다.</p>` +
+    html = `<h2>${S.bagOf(s).name} <small>${S.bagCount(s)}/${S.bagOf(s).size}kg</small></h2><p>원석 덩이 하나하나. 순도 = 광물 비율, 나머지는 잡석.</p>` +
       (s.ores.length ? lumpList(s, false) : '<div class="row"><span class="grow">가방이 비었다.</span></div>') +
       `<div class="foot"><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'smith') {

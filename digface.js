@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ITEMS, ORES, HOSTS, FACE } from './data.mjs';
-import { veinAt, faceBase } from './sim.mjs';
+import { veinAt, faceBase, crustOf } from './sim.mjs';
 import { rng, hash } from './world.mjs';
 import { faceUniforms, setFace, faceShader } from './veinlook.js';
 
@@ -160,16 +160,47 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       sparks.push({ sp, vx: Math.cos(a) * 2, vy: Math.sin(a) * 2 + 0.6, vz: 0.6 + Math.random(), life: 0.2 + Math.random() * 0.3 });
     }
   }
-  // 쇠 곡괭이가 바위를 때릴 때 튀는 큰 불똥: 날아가는 방향으로 길쭉한 줄 (번쩍이는 빛 대신)
-  function bigSparks(x, y, z, n, power) {
+  // 부싯돌 불똥: 단단한 석영질 바위가 쇠를 깎아 낸 쇳가루가 타며 날아가는 가느다란 줄
+  // (빛 덩이 없이 선만: 흰빛 → 주황 → 빨강으로 식으며 떨어지고 바닥에 튄다)
+  const MAXF = 240;
+  const flintGeo = new THREE.BufferGeometry();
+  flintGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXF * 6), 3).setUsage(THREE.DynamicDrawUsage));
+  flintGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAXF * 6), 3).setUsage(THREE.DynamicDrawUsage));
+  const flintLines = new THREE.LineSegments(flintGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
+  flintLines.frustumCulled = false;
+  flintLines.renderOrder = 12;
+  scene.add(flintLines);
+  const FL = [];
+  function flint(x, y, z, n, power = 1) {
     for (let i = 0; i < n; i++) {
-      const sp = glowSprite(i % 3 ? 0xffb050 : 0xffe0a0, 1, 0.95);
-      sp.position.set(x, y, z);
-      sp.renderOrder = 11;
-      scene.add(sp);
-      const a = Math.random() * Math.PI * 2, v = (2.2 + Math.random() * 3) * (0.6 + power * 0.6);
-      sparks.push({ sp, vx: Math.cos(a) * v, vy: Math.sin(a) * v + 1, vz: 0.8 + Math.random() * 1.8, life: 0.25 + Math.random() * 0.35, streak: 0.05 + Math.random() * 0.05 });
+      if (FL.length >= MAXF) FL.shift();
+      const a = Math.random() * Math.PI * 2, v = (1.5 + Math.random() * 3.5) * (0.6 + power * 0.5);
+      const life = 0.25 + Math.random() * 0.55;
+      FL.push({ x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.8 + 0.8, vz: 0.5 + Math.random() * 1.5, life, max: life });
     }
+  }
+  function stepFlint(dt) {
+    const P = flintGeo.attributes.position.array, C = flintGeo.attributes.color.array;
+    for (const p of FL) {
+      p.vy -= 9 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      if (p.y < floorY + 0.005) { p.y = floorY + 0.005; p.vy *= -0.35; p.vx *= 0.6; p.vz *= 0.6; }
+      p.life -= dt;
+    }
+    for (let i = FL.length - 1; i >= 0; i--) if (FL[i].life <= 0) FL.splice(i, 1);
+    for (let i = 0; i < MAXF; i++) {
+      const p = FL[i], o = i * 6;
+      if (!p) { P.fill(0, o, o + 6); C.fill(0, o, o + 6); continue; }
+      // 꼬리 길이 = 움직인 거리(잔상), 식을수록 붉고 어둡다
+      const k = 0.012;
+      P[o] = p.x; P[o + 1] = p.y; P[o + 2] = p.z;
+      P[o + 3] = p.x - p.vx * k; P[o + 4] = p.y - p.vy * k; P[o + 5] = p.z - p.vz * k;
+      const t = p.life / p.max, h = 1.6 * t + 0.2;
+      C[o] = h * 1.6; C[o + 1] = h * (0.35 + 0.75 * t); C[o + 2] = h * 0.25 * t * t;
+      C[o + 3] = C[o] * 0.25; C[o + 4] = C[o + 1] * 0.15; C[o + 5] = 0;
+    }
+    flintGeo.attributes.position.needsUpdate = true;
+    flintGeo.attributes.color.needsUpdate = true;
   }
   function stepFx(dt) {
     for (const p of CH) {
@@ -367,10 +398,20 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     void item;
     // 광맥 속 원석 덩이: 바위 속에 박혀 있어 깎아 들어갈수록 드러난다
     lumpBody = new THREE.MeshStandardMaterial({ color: tmpC.set(o.glow ? o.band : o.band2).lerp(new THREE.Color(o.glow ? 0xd8d4cc : o.band), 0.5).getHex(), metalness: o.metal ? 0.35 : 0.05, roughness: 0.7, normalMap: T.rock.nor });
+    crustMat = new THREE.MeshStandardMaterial({ color: tmpC.set(HOSTS[face.host].color).multiplyScalar(0.55).getHex(), roughness: 0.95, flatShading: true, normalMap: T.rock.nor });
     lumpMeshes = face.lumps.map((L, i) => (L.t ? null : makeLump(L, i, o)));
     reshape();
   }
-  let nugMat = null, nugSpeck = null, lumpBody = null, lumpMeshes = [];
+  let nugMat = null, nugSpeck = null, lumpBody = null, crustMat = null, lumpMeshes = [];
+  // 덩이에 붙은 바위: 지금 떼면 붙어 나올 잡석만큼 보인다
+  function updateCrust() {
+    face.lumps.forEach((L, i) => {
+      const g = lumpMeshes[i];
+      if (!g || !g.userData.crust) return;
+      const n = Math.round(Math.min(1, crustOf(face, L) / 0.8) * g.userData.crust.length);
+      g.userData.crust.forEach((c, k) => (c.visible = k < n));
+    });
+  }
   function makeLump(L, i, o) {
     const g = new THREE.Group();
     const r = rng(hash(nodeId, 733, i));
@@ -398,6 +439,20 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
         g.add(sp);
       }
     }
+    // 곡괭이로 둘레를 깨면 덩이에 바위 조각이 들러붙는다 (붙은 만큼 순도가 낮다): 처음엔 숨겨 둔다
+    const crust = [];
+    for (let k = 0; k < 14; k++) {
+      const c = new THREE.Mesh(new THREE.DodecahedronGeometry(L.r * (0.38 + r() * 0.24), 0), crustMat);
+      const a = r() * Math.PI * 2, b = r() * 1.25;
+      c.position.set(Math.cos(a) * Math.sin(b) * L.r * 0.95, Math.sin(a) * Math.sin(b) * L.r * 0.8, Math.cos(b) * L.r * 0.85);
+      c.scale.set(1, 1, 0.7);
+      c.rotation.set(r() * 3, r() * 3, r() * 3);
+      c.visible = false;
+      c.castShadow = true;
+      g.add(c);
+      crust.push(c);
+    }
+    g.userData.crust = crust;
     g.rotation.z = r() * 6.28;
     g.scale.setScalar(Math.cbrt(Math.max(0.05, L.w) / (L.w0 || L.w || 1)));
     g.position.set(X(L.x), Y(L.y), base(L.x, L.y) - L.z);
@@ -427,6 +482,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       col.setXYZ(i, sh, sh, sh);
     }
     for (const a of [pos, col, aCut, aCrack, aVein]) a.needsUpdate = true;
+    updateCrust();
     g.computeVertexNormals();
     g.computeBoundingSphere();
   }
@@ -446,6 +502,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     if (!face) return;
     if (dirtyAt >= 0 && time >= dirtyAt) { dirtyAt = -1; reshape(); }
     stepFx(dt);
+    stepFlint(dt);
     if (ending > 0) ending -= dt;
 
     // 조준 고리: 곡괭이는 힘만큼 넓게, 정은 좁게
@@ -457,7 +514,10 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       ring.scale.setScalar(tool === 'pick' ? 0.09 + 0.1 * aim.power : 0.07);
       dotM.position.set(X(aim.x), Y(aim.y), z + 0.001);
       ringMat.color.set(tool === 'chisel' ? (aim.held ? 0xa0e0ff : 0xd0e8ff) : aim.held ? 0xffb060 : 0xffe8c0);
-      ringMat.opacity = aim.held ? 0.85 : 0.5;
+      // 곡괭이: 덩이 둘레 켜에 닿으면 붉게 깜빡인다(여기를 곡괭이로 치면 바위가 붙는다). 정: 그 자리에서 초록빛으로 또렷해진다
+      const rk = aim.risk || 0;
+      if (rk > 0) ringMat.color.lerp(tmpC.set(tool === 'pick' ? 0xff3020 : 0x80ffa0), tool === 'pick' ? rk * (0.75 + 0.25 * Math.sin(time * 14)) : rk);
+      ringMat.opacity = Math.min(1, (aim.held ? 0.85 : 0.5) + rk * 0.35);
     }
     const tgt = tmpS.set(X(aim ? aim.x : Wd / 2), Y(aim ? aim.y : Hd / 2 + 0.3), aim ? surfaceZ(aim.x, aim.y) : 0.3);
 
@@ -551,15 +611,17 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       burstChips(p.x, p.y, p.z, host, Math.round(2 + r.power * 6), 0.45 + r.power * 0.4, 2.6);   // 큰 덩이
       if (r.veinHit) burstChips(p.x, p.y, p.z, o.band, Math.round(n / 3), 0.7, 1.3);
       puff(p.x, p.y, p.z, 3 + Math.round(r.power * 5), 0.4 + r.power * 0.7);
-      spark(p.x, p.y, p.z, 0xffc070, (o.hard > 1.5 ? 6 : 3) + Math.round(r.power * 4));
       stopT = 0.05 + r.power * 0.07;
       punch = 0.5 + r.power * 0.5;
       shake = Math.max(shake, 0.3 + r.power * 1.0);
-      bigSparks(p.x, p.y, p.z + 0.02, Math.round(6 + r.power * 10 + (r.veinHit ? 4 : 0)), r.power);
+      // 불똥은 석영질처럼 쇠보다 단단한 바위에서만 튄다 (석회암·대리암·구리 광석은 안 튐)
+      const sk = Math.max(HOSTS[face.host].spark || 0, r.veinHit ? o.spark || 0 : 0);
+      if (sk > 0) flint(p.x, p.y, p.z + 0.02, Math.round(sk * (8 + r.power * 22)), r.power);
       if (onImpact) onImpact(r);
     } else {
       burstChips(p.x, p.y, p.z, r.veinHit ? o.band : HOSTS[face.host].color, Math.min(14, 2 + Math.round(r.removed * 12)), 0.4, 0.7);
-      spark(p.x, p.y, p.z, 0xffe0b0, 2);
+      const sk = Math.max(HOSTS[face.host].spark || 0, r.veinHit ? o.spark || 0 : 0);
+      if (sk > 0) flint(p.x, p.y, p.z + 0.01, Math.round(sk * 3), 0.3);
       if (r.removed > 0.05) puff(p.x, p.y, p.z, 1, 0.15);
       shake = Math.max(shake, 0.08);
     }

@@ -18,13 +18,14 @@ export const ITEMS = {
 // 무른 바위(석회암·대리암)는 곡괭이로 크게 떼어내면 되고, 정으로 잘게 쪼아봐야 소용없다 (실제 채광 방식)
 // 단단한 바위(화강암)는 곡괭이가 잘 안 먹혀 조금씩만 파이고, 정으로도 조금씩 떼어진다
 export const HOSTS = {
-  limestone:  { name: '석회암',     hard: 0.55, chisel: false, color: 0xb2ab9e, look: 'bed' },
-  granite:    { name: '화강암',     hard: 1.35, chisel: true,  color: 0x9c9088, look: 'grain' },
-  marble:     { name: '대리암',     hard: 0.7,  chisel: false, color: 0xc4bfb4, look: 'marble' },
-  kimberlite: { name: '킴벌라이트', hard: 1.5,  chisel: true,  color: 0x5a6664, look: 'breccia' },   // 다이아몬드를 품은 푸른 바위(파이프)
+  limestone:  { name: '석회암',     hard: 0.55, chisel: false, spark: 0, color: 0xb2ab9e, look: 'bed' },
+  granite:    { name: '화강암',     hard: 1.35, chisel: true,  spark: 1, color: 0x9c9088, look: 'grain' },
+  marble:     { name: '대리암',     hard: 0.7,  chisel: false, spark: 0, color: 0xc4bfb4, look: 'marble' },
+  kimberlite: { name: '킴벌라이트', hard: 1.5,  chisel: true,  spark: 0.5, color: 0x5a6664, look: 'breccia' },   // 다이아몬드를 품은 푸른 바위(파이프)
 };
 
 // 광석 덩이 = 갱도 막장(암벽 한 면)을 가로지르는 광맥 한 줄기.
+// spark = 쇠 곡괭이에 부싯돌처럼 불똥이 튀는 정도(석영질·모스 경도 6~7 이상만, 석회암·대리암·황동석은 안 튐)
 // tier = 필요한 곡괭이 등급, vein = 광맥 반폭(m), yield = 광맥 하나에서 나오는 원석(kg), depth = 광맥이 안쪽으로 이어지는 깊이(m)
 // hard = 단단함(클수록 덜 깨지고 덜 깎임), floor = 나오기 시작하는 층, weight = 나올 비율
 // 겉모습: band = 광맥 바탕색(맥석), band2 = 둘째 바탕색, speck = 광물 알갱이 색, metal = 금속 광택, glow = 어둠에서 반짝
@@ -32,14 +33,14 @@ export const HOSTS = {
 //   구리·철: 석회암과 화강암이 닿은 곳(스카른) / 석영·금: 화강암 속 석영맥 / 에메랄드: 화강암 페그마타이트
 //   루비·사파이어: 대리암 속 강옥 / 다이아몬드: 킴벌라이트 파이프
 export const ORES = {
-  copper:   { kind: 'ore', item: 'copper',   tier: 1, vein: [0.09, 0.13],  yield: [6, 8], depth: [0.198, 0.252], hard: 1,   floor: 1,  weight: 6, band: 0x3f8f6a, band2: 0x4a4658, speck: 0xc8a040, metal: true, xp: 8,  host: { limestone: 0.6, granite: 0.4 } },
-  iron:     { kind: 'ore', item: 'iron',     tier: 2, vein: [0.09, 0.13],  yield: [5, 7], depth: [0.198, 0.252], hard: 1.4, floor: 3,  weight: 5, band: 0x8a3a22, band2: 0x5a4030, speck: 0x3a3a40, metal: true, xp: 12, host: { limestone: 0.5, granite: 0.5 } },
-  crystal:  { kind: 'ore', item: 'crystal',  tier: 2, vein: [0.08, 0.12],  yield: [4, 5],  depth: [0.18, 0.234],  hard: 1.8, floor: 5,  weight: 4, band: 0xe4e6e2, band2: 0xb8bcbc, speck: 0xf4fbff, glow: true, xp: 18, host: { granite: 1 } },
-  gold:     { kind: 'ore', item: 'gold',     tier: 3, vein: [0.05, 0.08],  yield: [2, 4],   depth: [0.18, 0.234],  hard: 2.0, floor: 8,  weight: 3, band: 0xe4ded0, band2: 0xb8a888, speck: 0xf2c230, metal: true, xp: 26, host: { granite: 1 } },
-  emerald:  { kind: 'ore', item: 'emerald',  tier: 3, vein: [0.05, 0.08],  yield: [2, 2],   depth: [0.18, 0.216],  hard: 2.3, floor: 11, weight: 2, band: 0xd6d2c4, band2: 0x5a5448, speck: 0x2fb36a, glow: true, xp: 40, host: { granite: 1 } },
-  ruby:     { kind: 'ore', item: 'ruby',     tier: 4, vein: [0.05, 0.07],  yield: [2, 2],   depth: [0.18, 0.216],  hard: 2.6, floor: 13, weight: 2, band: 0xe8e0dc, band2: 0xa89a98, speck: 0xe0304a, glow: true, xp: 48, host: { marble: 1 } },
-  sapphire: { kind: 'ore', item: 'sapphire', tier: 4, vein: [0.045, 0.07], yield: [2, 2],   depth: [0.18, 0.216],  hard: 2.7, floor: 15, weight: 2, band: 0xe2e0dc, band2: 0x9a9ca8, speck: 0x2f5fd8, glow: true, xp: 56, host: { marble: 1 } },
-  diamond:  { kind: 'ore', item: 'diamond',  tier: 4, vein: [0.04, 0.06],  yield: [1, 2],   depth: [0.18, 0.216],  hard: 3.3, floor: 18, weight: 1, band: 0x3e4a4c, band2: 0x2a3234, speck: 0xf2faff, glow: true, xp: 90, host: { kimberlite: 1 } },
+  copper:   { kind: 'ore', spark: 0, item: 'copper',   tier: 1, vein: [0.09, 0.13],  yield: [6, 8], depth: [0.198, 0.252], hard: 1,   floor: 1,  weight: 6, band: 0x3f8f6a, band2: 0x4a4658, speck: 0xc8a040, metal: true, xp: 8,  host: { limestone: 0.6, granite: 0.4 } },
+  iron:     { kind: 'ore', spark: 0.3, item: 'iron',     tier: 2, vein: [0.09, 0.13],  yield: [5, 7], depth: [0.198, 0.252], hard: 1.4, floor: 3,  weight: 5, band: 0x8a3a22, band2: 0x5a4030, speck: 0x3a3a40, metal: true, xp: 12, host: { limestone: 0.5, granite: 0.5 } },
+  crystal:  { kind: 'ore', spark: 1, item: 'crystal',  tier: 2, vein: [0.08, 0.12],  yield: [4, 5],  depth: [0.18, 0.234],  hard: 1.8, floor: 5,  weight: 4, band: 0xe4e6e2, band2: 0xb8bcbc, speck: 0xf4fbff, glow: true, xp: 18, host: { granite: 1 } },
+  gold:     { kind: 'ore', spark: 0.8, item: 'gold',     tier: 3, vein: [0.05, 0.08],  yield: [2, 4],   depth: [0.18, 0.234],  hard: 2.0, floor: 8,  weight: 3, band: 0xe4ded0, band2: 0xb8a888, speck: 0xf2c230, metal: true, xp: 26, host: { granite: 1 } },
+  emerald:  { kind: 'ore', spark: 1, item: 'emerald',  tier: 3, vein: [0.05, 0.08],  yield: [2, 2],   depth: [0.18, 0.216],  hard: 2.3, floor: 11, weight: 2, band: 0xd6d2c4, band2: 0x5a5448, speck: 0x2fb36a, glow: true, xp: 40, host: { granite: 1 } },
+  ruby:     { kind: 'ore', spark: 1, item: 'ruby',     tier: 4, vein: [0.05, 0.07],  yield: [2, 2],   depth: [0.18, 0.216],  hard: 2.6, floor: 13, weight: 2, band: 0xe8e0dc, band2: 0xa89a98, speck: 0xe0304a, glow: true, xp: 48, host: { marble: 1 } },
+  sapphire: { kind: 'ore', spark: 1, item: 'sapphire', tier: 4, vein: [0.045, 0.07], yield: [2, 2],   depth: [0.18, 0.216],  hard: 2.7, floor: 15, weight: 2, band: 0xe2e0dc, band2: 0x9a9ca8, speck: 0x2f5fd8, glow: true, xp: 56, host: { marble: 1 } },
+  diamond:  { kind: 'ore', spark: 1, item: 'diamond',  tier: 4, vein: [0.04, 0.06],  yield: [1, 2],   depth: [0.18, 0.216],  hard: 3.3, floor: 18, weight: 1, band: 0x3e4a4c, band2: 0x2a3234, speck: 0xf2faff, glow: true, xp: 90, host: { kimberlite: 1 } },
 };
 
 // 들어갈수록(층이 깊을수록) 같은 광석도 광맥이 단단해지고 양이 많아진다 (실제: 겉은 풍화된 산화대라 무르지만

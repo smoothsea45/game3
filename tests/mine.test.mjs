@@ -494,15 +494,6 @@ test('곡괭이로만 떼면 잡석이 많이 섞이고, 둘레를 정으로 다
   assert.ok(S.lumpValue(fine.B) / fine.B.w > S.lumpValue(rough.B) / rough.B.w, 'kg당 값은 순도가 높은 덩이가 비싸다');
 });
 
-test('깊이 파인 자리일수록 곡괭이가 덜 먹힌다', () => {
-  assert.ok(S.pickDepthK(0) === 1 && S.pickDepthK(0.1) < 0.55 && S.pickDepthK(0.25) < 0.25);
-  const { s, f } = startOn(3);
-  const x = 1.4, y = veinY(f, x) + 0.6, i = S.cellAt(x, y);
-  const steps = [];
-  for (let k = 0; k < 10; k++) { const d0 = f.d[i]; strike(s, x, y, 1); s.stamina = 1000; steps.push(f.d[i] - d0); }
-  assert.ok(steps[9] < steps[0] * 0.5, `처음 ${steps[0]} → 나중 ${steps[9]}`);
-});
-
 test('반쯤 드러난 덩이는 곡괭이로 쳐서 통째로 떼어낼 수 있다 (바위가 붙어 순도가 낮다)', () => {
   const { s, f } = startOn(2);
   const L = f.lumps.find((q) => q.z > q.r * 1.2) || f.lumps[0];
@@ -517,8 +508,25 @@ test('반쯤 드러난 덩이는 곡괭이로 쳐서 통째로 떼어낼 수 있
   const ex = S.lumpExposure(f, L);
   assert.ok(!L.t && ex >= 0.35 && ex < 0.75, `드러남 ${ex}`);
   let r = null;
-  for (let k = 0; k < 12 && !L.t; k++) { r = strike(s, L.x, L.y, 1); s.stamina = 1000; }
+  for (let k = 0; k < 12 && !L.t; k++) { r = strike(s, L.x, L.y, 0.6); s.stamina = 1000; }
   assert.equal(L.t, 1, '곡괭이로 떼어냈다');
   const got = r.lumps.find((b) => b.i === f.lumps.indexOf(L));
   assert.ok(got && got.pried && got.p < 0.7, JSON.stringify(got));
+});
+
+test('곡괭이가 덩이 둘레 켜에 다가가면 위험 표시가 차오르고, 곡괭이로 깬 만큼 덩이에 바위가 붙는다', () => {
+  const { s, f } = startOn(2);
+  const L = f.lumps.find((q) => q.z - q.r > 0.04) || f.lumps[0];
+  const risk0 = S.shellRisk(f, L.x, L.y, 0.15);
+  assert.equal(S.crustOf(f, L), 0);
+  let rs = [risk0];
+  for (let k = 0; k < 60 && !L.t && S.shellRisk(f, L.x, L.y, 0.15) < 1; k++) { strike(s, L.x + 0.02 * Math.sin(k), L.y, 0.6); s.stamina = 1000; rs.push(S.shellRisk(f, L.x, L.y, 0.15)); }
+  assert.ok(risk0 < 0.5 && rs.some((r) => r > 0.2 && r < 0.9) && rs[rs.length - 1] > 0.9, rs.map((r) => r.toFixed(2)).join(' '));
+  // 둘레 켜를 곡괭이로 더 깨면 바위가 붙는다
+  for (let k = 0; k < 3 && !L.t; k++) { strike(s, L.x, L.y, 0.4); s.stamina = 1000; }
+  const c1 = S.crustOf(f, L);
+  assert.ok(c1 > 0.3, `곡괭이 뒤 ${c1}`);
+  // 같은 덩이를 정으로 다듬으면 붙은 바위 비율이 준다
+  for (let k = 0; k < 40 && !L.t; k++) { chisel(s, L.x + Math.cos(k * 2.4) * L.r * 0.8, L.y + Math.sin(k * 2.4) * L.r * 0.8); s.stamina = 1000; }
+  if (!L.t) assert.ok(S.crustOf(f, L) < c1, `정 뒤 ${S.crustOf(f, L)}`);
 });
