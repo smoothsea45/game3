@@ -190,6 +190,53 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     }
   }
   const fQ = new THREE.Quaternion(), fZ = new THREE.Vector3(0, 0, 1);
+  // 원석 덩이가 묻힌 자리가 가끔 반짝인다: 겉에 비친 광물 알갱이가 흔들리는 등불에 잠깐 빛난다
+  // (늘 빛나지 않음 · 얕게 묻힐수록 자주 · 깊으면(12cm~) 안 보인다)
+  const glintTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const rg = g.createRadialGradient(32, 32, 0, 32, 32, 10);
+    rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+    for (const [w, h] of [[64, 3], [3, 64]]) {
+      const lg = w > h ? g.createLinearGradient(0, 0, 64, 0) : g.createLinearGradient(0, 0, 0, 64);
+      lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,.95)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = lg; g.fillRect(32 - w / 2, 32 - h / 2, w, h);
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const glints = [];
+  let glintClock = 1.2;
+  function stepGlint(dt) {
+    glintClock -= dt;
+    if (glintClock <= 0 && face && !ending) {
+      glintClock = 0.5 + Math.random() * 1.5;
+      const hid = face.lumps.filter((L) => !L.t);
+      const L = hid[Math.floor(Math.random() * hid.length)];
+      if (L) {
+        const gap = L.z - L.r - bilinear(face.d, L.x, L.y);   // 덩이 위를 덮은 바위 두께
+        if (Math.random() < Math.max(0, 1 - gap / 0.12) * 0.9) {
+          const a = Math.random() * Math.PI * 2, rr = L.r * Math.random() * 0.9;
+          const x = L.x + Math.cos(a) * rr, y = L.y + Math.sin(a) * rr;
+          const o = ORES[oreType];
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glintTex, color: tmpC.set(o.speck).lerp(new THREE.Color(0xffffff), 0.45), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
+          sp.position.set(X(x), Y(y), surfaceZ(x, y) + 0.006);
+          sp.renderOrder = 5;
+          scene.add(sp);
+          glints.push({ sp, t: 0, max: 0.35 + Math.random() * 0.3, size: (0.035 + Math.random() * 0.03) * (o.glow ? 1.25 : 1), rot: (Math.random() - 0.5) * 2 });
+        }
+      }
+    }
+    for (let i = glints.length - 1; i >= 0; i--) {
+      const g = glints[i];
+      g.t += dt;
+      const u = Math.min(1, g.t / g.max), k = Math.sin(u * Math.PI);
+      g.sp.scale.setScalar(g.size * (0.3 + 0.7 * k));
+      g.sp.material.opacity = k * 0.95;
+      g.sp.material.rotation += g.rot * dt;
+      if (u >= 1) { scene.remove(g.sp); g.sp.material.dispose(); glints.splice(i, 1); }
+    }
+  }
   function stepFlint(dt) {
     for (const p of FL) {
       p.vy -= 9 * dt;
@@ -516,6 +563,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     if (dirtyAt >= 0 && time >= dirtyAt) { dirtyAt = -1; reshape(); }
     stepFx(dt);
     stepFlint(dt);
+    stepGlint(dt);
     if (ending > 0) ending -= dt;
 
     // 조준 고리: 곡괭이는 힘만큼 넓게, 정은 좁게

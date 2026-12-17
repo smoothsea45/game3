@@ -1,6 +1,6 @@
 // 의식주 — 광산 게임 진입점: 입력(키보드·마우스·터치)·HUD·패널·저장
 import * as S from './sim.mjs';
-import { ITEMS, ORES, HOSTS, PICKS, DIG, FACE, levelBonus, xpNeed } from './data.mjs';
+import { ITEMS, ORES, HOSTS, PICKS, DIG, FACE, LIVING, HUNGRY, DEBT_RATE, levelBonus, xpNeed } from './data.mjs';
 import { createScene } from './scene.js';
 import { sfx, unlock, setMuted, isMuted } from './sound.js';
 
@@ -591,7 +591,11 @@ function renderPanel() {
         ${nb ? `<button id="upBag" ${S.afford(s, nb.cost) ? '' : 'disabled'}>사기</button>` : ''}</div>` +
       `<div class="foot"><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'home') {
-    html = `<h2>우리 집</h2><p>기력 ${Math.floor(s.stamina)} / ${S.maxStamina(s)}. 한숨 자면 가득 찬다.</p>
+    const cost = S.livingCost(), short = s.money < LIVING.food;
+    html = `<h2>우리 집 <small>${s.day}일째</small></h2><p>기력 ${Math.floor(s.stamina)} / ${S.maxStamina(s)}.</p>
+      <div class="row"><span class="grow">오늘 밤 살림값<br><small>끼니 💰${LIVING.food} · 방세 💰${LIVING.rent} · 등잔 기름 💰${LIVING.oil}</small></span><b style="color:${s.money >= cost ? '#e8dcc0' : '#ff9070'}">💰${cost}</b></div>
+      ${s.debt ? `<div class="row"><span class="grow">빚 <small>(하루 이자 ${Math.round(DEBT_RATE * 100)}%)</small></span><b style="color:#ff9070">💰${s.debt}</b></div>` : ''}
+      ${short ? `<p style="color:#ff9070">끼니값이 없다 — 굶고 자면 기력이 ${Math.round(HUNGRY * 100)}%만 찬다</p>` : ''}
       <p><small>숙련도 ${s.level}레벨 · 캔 덩이 ${s.stats.mined} · 연 상자 ${s.stats.chests} · 의뢰 ${s.stats.orders}</small></p>
       <div class="foot"><button class="big" id="sleep">자고 일어나기</button><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'mine') {
@@ -638,7 +642,12 @@ function renderPanel() {
   on('reroll', () => { const r = S.rerollOrders(state); r.ok ? sfx.ok() : toast(r.reason); renderPanel(); });
   on('optMute', () => { setMuted(!isMuted()); renderPanel(); });
   on('optReset', resetGame);
-  on('sleep', () => { S.rest(state); sfx.ok(); toast('푹 잤다. 기력이 가득 찼다'); save(); closePanel(); });
+  on('sleep', () => {
+    const r = S.rest(state);
+    sfx.ok();
+    toast(`${r.day}일째 아침 · 살림값 💰${r.paid}${r.hungry ? ' · 굶었다 (기력 절반)' : ''}${r.unpaid ? ` · 못 낸 ${r.unpaid}은 빚` : ''}${r.repaid ? ` · 빚 ${r.repaid} 갚음` : ''}${r.debt ? ` · 남은 빚 💰${r.debt}` : ''}`, 3200);
+    save(); closePanel();
+  });
   p.querySelectorAll('[data-floor]').forEach((b) => (b.onclick = () => {
     S.enterMine(state, Number(b.dataset.floor));
     sfx.descend();
@@ -660,11 +669,11 @@ let hudKey = '';
 function hud() {
   const s = state;
   const near = panel || s.dig ? null : S.nearStation(s);
-  const key = JSON.stringify([s.money, Math.floor(s.stamina), s.level, s.xp, s.ores.length, S.bagCount(s), s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, touchOn]);
+  const key = JSON.stringify([s.money, Math.floor(s.stamina), s.level, s.xp, s.day, s.debt, s.ores.length, S.bagCount(s), s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, touchOn]);
   if (key === hudKey) return;
   hudKey = key;
   $('place').textContent = s.where === 'village' ? '구름골 마을' : `광산 ${s.floor}층`;
-  $('money').textContent = `💰 ${s.money}`;
+  $('money').innerHTML = `💰 ${s.money}${s.debt ? ` <small style="color:#ff9070">빚 ${s.debt}</small>` : ''} <small>· ${s.day}일째</small>`;
   const sm = S.maxStamina(s);
   $('stamina').style.width = `${(s.stamina / sm) * 100}%`;
   $('stamina').classList.toggle('low', s.stamina < 20);

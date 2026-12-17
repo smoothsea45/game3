@@ -75,6 +75,12 @@ export const BAGS = [
 ];
 
 export const STAMINA_MAX = 1000;    // 1레벨 기준 (levelBonus 참고)
+// 하루 살림: 자고 일어날 때마다 낸다 (끼니·방세·등잔 기름). 못 내면 굶어 기력이 덜 차고, 못 낸 방세·기름은 빚이 된다
+// (옛 광부도 초·연장 값을 제 돈으로 대고 늘 빚에 쪼들렸다). 값은 고정 — 숙련될수록 같은 기력으로 더 벌어 남는다
+export const LIVING = { food: 120, rent: 80, oil: 30 };
+export const HUNGRY = 0.5;       // 굶고 자면 기력이 이만큼만 찬다
+export const DEBT_RATE = 0.05;   // 빚 하루 이자
+export const START_MONEY = 200;
 export const SPEED = 4.2;         // 걸음(칸/초)
 export const REACH = 1.5;         // 곡괭이가 닿는 거리
 export const RADIUS = 0.3;        // 광부 몸 반지름

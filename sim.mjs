@@ -1,17 +1,19 @@
 // 의식주 — 광산 규칙 (순수: DOM·Three.js 없음)
 import {
-  ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT,
+  ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT, LIVING, HUNGRY, DEBT_RATE, START_MONEY,
   xpNeed, levelBonus, depthScale,
 } from './data.mjs';
 import { VILLAGE, genFloor, hash, isWall, rng, oreTable } from './world.mjs';
 
 export function createState(seed = 1) {
   const s = {
-    v: 11,
+    v: 12,
     dig: null,
     seed: seed >>> 0,
     roll: 0,
-    money: 0,
+    money: START_MONEY,
+    day: 1,
+    debt: 0,
     ores: [],   // 가방 속 원석 덩이: { id, item, w(덩이 전체 kg), p(순도: 광물 비율, 나머지는 잡석) }
     pick: 1,
     bag: 1,
@@ -530,9 +532,27 @@ export function nearStation(s) {
   return best;
 }
 
+// 오늘 밤 낼 살림값
+export const livingCost = () => LIVING.food + LIVING.rent + LIVING.oil;
+// 자고 일어난다: 하루가 가고 살림값을 낸다. 끼니를 못 사면 굶어 기력이 덜 차고, 못 낸 방세·기름은 빚(하루 이자)
 export function rest(s) {
-  s.stamina = maxStamina(s);
-  return { ok: true };
+  const r = { ok: true, day: s.day + 1, paid: 0, unpaid: 0, hungry: false, interest: 0, repaid: 0 };
+  if (s.debt > 0) { r.interest = Math.ceil(s.debt * DEBT_RATE); s.debt += r.interest; }
+  if (s.money >= LIVING.food) { s.money -= LIVING.food; r.paid += LIVING.food; }
+  else r.hungry = true;
+  for (const k of ['rent', 'oil']) {
+    const pay = Math.min(s.money, LIVING[k]);
+    s.money -= pay; r.paid += pay;
+    r.unpaid += LIVING[k] - pay;
+  }
+  s.debt += r.unpaid;
+  // 돈이 남으면 빚부터 갚는다
+  r.repaid = Math.min(s.money, s.debt);
+  s.money -= r.repaid; s.debt -= r.repaid;
+  r.debt = s.debt;
+  s.day += 1;
+  s.stamina = Math.round(maxStamina(s) * (r.hungry ? HUNGRY : 1));
+  return r;
 }
 
 export function openChest(s, st) {
@@ -645,7 +665,7 @@ export function upgradeBag(s) {
 export const serialize = (s) => JSON.stringify(s);
 export function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(s.v)) throw new Error('지원하지 않는 저장');
+  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(s.v)) throw new Error('지원하지 않는 저장');
   if (s.v < 11 && !s.inv) s.inv = {};
   if (s.v === 1) {
     // 1판: 레벨·의뢰가 없다
@@ -708,6 +728,11 @@ export function deserialize(text) {
     }
     delete s.inv;
     s.v = 11;
+  }
+  if (s.v === 11) {
+    // 12판: 날짜와 하루 살림값·빚
+    s.day = 1; s.debt = 0;
+    s.v = 12;
   }
   s.dig = null;
   fillOrders(s);

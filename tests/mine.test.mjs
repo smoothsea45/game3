@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
 import { genFloor, isWall, oreTable } from '../world.mjs';
 import { ITEMS, ORES, HOSTS, PICKS, FACE, DIG, STAMINA_MAX, xpNeed } from '../data.mjs';
+import * as D from '../data.mjs';
 
 // 광부를 덩이 바로 앞에 세운다
 function standBy(s, n) {
@@ -225,6 +226,7 @@ test('치고 나면 쉬는 틈이 있다', () => {
 
 test('팔고 곡괭이·가방을 올린다', () => {
   const s = S.createState(1);
+  s.money = 0;
   // 값은 덩이마다 순도만큼: 구리 10kg 덩이(순도 50%) = 구리 5kg 값
   const a = S.addLump(s, 'copper', 10, 0.5);
   S.addLump(s, 'copper', 15, 1);
@@ -249,7 +251,7 @@ test('팔고 곡괭이·가방을 올린다', () => {
   assert.equal(S.upgradeBag(s).ok, false);
 });
 
-test('승강기는 5층마다, 쉬면 기력이 찬다', () => {
+test('승강기는 5층마다, 자면 기력이 찬다', () => {
   const s = S.createState(1);
   assert.equal(S.enterMine(s, 5).ok, false);
   S.enterMine(s, 1);
@@ -301,6 +303,7 @@ test('광맥과 보물상자가 나온다', () => {
 
 test('의뢰를 채우면 보상을 받고 새 의뢰가 생긴다', () => {
   const s = S.createState(1);
+  s.money = 0;
   assert.equal(s.orders.length, 3);
   const o = s.orders[0];
   assert.equal(S.deliver(s, 0).ok, false);
@@ -317,7 +320,7 @@ test('1판 저장도 불러온다', () => {
   old.v = 1;
   for (const k of ['level', 'xp', 'orders']) delete old[k];
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 11);
+  assert.equal(t.v, 12);
   assert.equal(t.level, 1);
   assert.equal(t.orders.length, 3);
   assert.ok(t.stations.some((x) => x.type === 'board'));
@@ -326,10 +329,10 @@ test('1판 저장도 불러온다', () => {
 test('2판 저장(몬스터 있던 때)은 전리품을 돈으로 바꿔 불러온다', () => {
   const s = S.createState(1);
   const old = JSON.parse(S.serialize(s));
-  Object.assign(old, { v: 2, hp: 30, monsters: [{ id: 99 }], inv: { gel: 2, copper: 1 } });
+  Object.assign(old, { v: 2, money: 0, hp: 30, monsters: [{ id: 99 }], inv: { gel: 2, copper: 1 } });
   old.orders[0] = { item: 'wing', n: 2, reward: 40, xp: 4 };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 11);
+  assert.equal(t.v, 12);
   assert.equal(t.money, 16);
   assert.equal(t.inv, undefined);
   assert.deepEqual(t.ores.map((L) => [L.item, L.w, L.p]), [['copper', 1, 1]]);
@@ -353,7 +356,7 @@ test('옛 저장(5판)은 깎던 면을 버리고 새 판으로 불러온다', (
   old.nodes[0].face = { w: 8, h: 6, D: 3, cells: [], pieces: [], marks: {}, stab: 20 };
   old.stamina = 40;
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 11);
+  assert.equal(t.v, 12);
   assert.equal(t.nodes[0].face, undefined);
   assert.equal(t.stamina, S.maxStamina(t));
   assert.equal(t.dig, null);
@@ -366,7 +369,7 @@ test('원석 덩이 시절(6판) 저장은 깎던 면을 버린다', () => {
   old.v = 6;
   old.nodes[0].face = { t: [0.3], lumps: [{ x: 1, y: 1, r: 0.1 }] };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 11);
+  assert.equal(t.v, 12);
   assert.equal(t.nodes[0].face, undefined);
 });
 
@@ -529,4 +532,28 @@ test('곡괭이가 덩이 둘레 켜에 다가가면 위험 표시가 차오르�
   // 같은 덩이를 정으로 다듬으면 붙은 바위 비율이 준다
   for (let k = 0; k < 40 && !L.t; k++) { chisel(s, L.x + Math.cos(k * 2.4) * L.r * 0.8, L.y + Math.sin(k * 2.4) * L.r * 0.8); s.stamina = 1000; }
   if (!L.t) assert.ok(S.crustOf(f, L) < c1, `정 뒤 ${S.crustOf(f, L)}`);
+});
+
+test('자고 일어날 때마다 하루 살림값을 낸다: 못 내면 굶어 기력이 덜 차고 빚(이자)이 쌓인다', () => {
+  const { LIVING, HUNGRY, DEBT_RATE } = D;
+  const cost = LIVING.food + LIVING.rent + LIVING.oil;
+  const s = S.createState(1);
+  s.money = cost + 50; s.stamina = 0;
+  let r = S.rest(s);
+  assert.equal(s.day, 2); assert.equal(s.money, 50); assert.equal(r.hungry, false);
+  assert.equal(s.stamina, S.maxStamina(s));
+  // 끼니값도 없다: 굶고, 방세·기름은 빚
+  s.money = 50; s.stamina = 0;
+  r = S.rest(s);
+  assert.equal(r.hungry, true);
+  assert.equal(s.stamina, Math.round(S.maxStamina(s) * HUNGRY));
+  assert.equal(s.debt, LIVING.rent + LIVING.oil - 50);
+  // 빚엔 이자가 붙고, 돈이 생기면 자는 날 먼저 갚는다
+  const d0 = s.debt;
+  s.money = 1000;
+  r = S.rest(s);
+  assert.equal(r.interest, Math.ceil(d0 * DEBT_RATE));
+  assert.equal(s.debt, 0);
+  assert.equal(s.money, 1000 - cost - d0 - r.interest);
+  assert.equal(s.day, 4);
 });
