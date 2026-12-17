@@ -23,6 +23,11 @@ a { color: var(--gold); }
 #xp { height: 100%; background: linear-gradient(90deg, #6a5a2a, #c8a060); transition: width .3s; }
 .lv { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--gold2); font-family: var(--serif); }
 #stamina { height: 100%; background: linear-gradient(90deg, #8a4a12, #e0a040); box-shadow: 0 0 6px rgba(230, 150, 50, .6); transition: width .2s; }
+#full { height: 100%; background: linear-gradient(90deg, #5a6a20, #b8c050); transition: width .2s; }
+#full.low { background: linear-gradient(90deg, #6a1a10, #c03a20); animation: hungry 1s ease-in-out infinite alternate; }
+@keyframes hungry { to { opacity: .45; } }
+#rice { margin-left: 4px; padding: 1px 5px; font-size: 12px; background: #1a140e; border: 1px solid var(--edge); color: #e8dcc0; border-radius: 4px; cursor: pointer; }
+#rice:disabled { opacity: .4; cursor: default; }
 #stamina.low { background: linear-gradient(90deg, #6a1a10, #c03a20); }
 #money { color: var(--gold2); }
 #inv .it { cursor: pointer; }

@@ -1,6 +1,6 @@
 // 의식주 — 광산 게임 진입점: 입력(키보드·마우스·터치)·HUD·패널·저장
 import * as S from './sim.mjs';
-import { ITEMS, ORES, HOSTS, PICKS, DIG, FACE, LIVING, HUNGRY, DEBT_RATE, levelBonus, xpNeed } from './data.mjs';
+import { ITEMS, ORES, HOSTS, PICKS, DIG, FACE, LIVING, FOOD, HUNGER, DEBT_RATE, levelBonus, xpNeed } from './data.mjs';
 import { createScene } from './scene.js';
 import { sfx, unlock, setMuted, isMuted } from './sound.js';
 
@@ -86,6 +86,7 @@ addEventListener('keydown', (e) => {
   keys.add(k);
   if (['w', 'a', 's', 'd'].includes(k)) target = walkTo = null;
   if (k === 'e' || k === 'enter') interact();
+  if (k === 'f') eatRice();
   if (k === '+' || k === '=') zoomBy(0.85);
   if (k === '-') zoomBy(1.18);
 });
@@ -375,9 +376,9 @@ function digAimTick(dt, time) {
   }
   const k = tool === 'chisel' ? chiselSway() : 1;
   const power = hold && hold.kind === 'strike' ? powerNow() : 0;
-  // 고리 색으로 알린다: 곡괭이가 원석 덩이 둘레(잡석이 붙는 켜)를 건드리면 붉게, 정은 그 자리에서 밝게
+  // 고리 색으로 알린다: 곡괭이가 덩이를 덜 드러난 채 깨 낼 자리면 붉게, 정은 그 자리에서 밝게
   const ax = toolPt.x + swayOff[0] * k, ay = toolPt.y + swayOff[1] * k;
-  const risk = v ? S.shellRisk(v.face, ax, ay, tool === 'pick' ? 0.09 + 0.1 * (hold ? power : 0.5) : 0.04) : 0;
+  const risk = v ? S.pryRisk(v.face, ax, ay, tool === 'pick' ? 0.09 + 0.1 * (hold ? power : 0.5) : 0.04) : 0;
   scene.digAim({ x: ax, y: ay, power, held: !!hold, shake: tremble * 0.6, risk });
 }
 // Space: 채굴 중이 아니면 시작, 채굴 중이면 누르는 동안 연장을 쓴다
@@ -576,6 +577,7 @@ function renderPanel() {
     const total = s.ores.reduce((a, L) => a + S.lumpValue(L), 0);
     html = `<h2>광물 상점</h2><p>덩이마다 순도(광물 비율)만큼 값을 쳐 준다. 붙은 잡석은 값이 없다. 곡괭이·의뢰에 쓸 것은 남겨 두자.</p>` +
       (s.ores.length ? lumpList(s, true) : '<div class="row"><span class="grow">가방이 비었다.</span></div>') +
+      `<div class="row"><span class="grow">🍙 ${FOOD.rice.name} <small>배 +${FOOD.rice.full} · 들고 다니다 아무 데서나 먹는다 (${s.rice}/${HUNGER.carry})</small></span><button id="buyRice" ${s.money >= FOOD.rice.price && s.rice < HUNGER.carry ? '' : 'disabled'}>사기 💰${FOOD.rice.price}</button></div>` +
       `<div class="foot"><button class="big" id="sellAll" ${s.ores.length ? '' : 'disabled'}>전부 팔기 💰${total}</button><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'bag') {
     html = `<h2>${S.bagOf(s).name} <small>${S.bagCount(s)}/${S.bagOf(s).size}kg</small></h2><p>원석 덩이 하나하나. 순도 = 광물 비율, 나머지는 잡석.</p>` +
@@ -591,11 +593,12 @@ function renderPanel() {
         ${nb ? `<button id="upBag" ${S.afford(s, nb.cost) ? '' : 'disabled'}>사기</button>` : ''}</div>` +
       `<div class="foot"><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'home') {
-    const cost = S.livingCost(), short = s.money < LIVING.food;
+    const cost = S.livingCost(), F = FOOD.home;
     html = `<h2>우리 집 <small>${s.day}일째</small></h2><p>기력 ${Math.floor(s.stamina)} / ${S.maxStamina(s)}.</p>
-      <div class="row"><span class="grow">오늘 밤 살림값<br><small>끼니 💰${LIVING.food} · 방세 💰${LIVING.rent} · 등잔 기름 💰${LIVING.oil}</small></span><b style="color:${s.money >= cost ? '#e8dcc0' : '#ff9070'}">💰${cost}</b></div>
+      <div class="row"><span class="grow">🍚 ${F.name} <small>배 +${F.full} (지금 ${Math.round(s.full)})</small></span><button id="eatHome" ${s.money >= F.price && s.full < 100 ? '' : 'disabled'}>먹기 💰${F.price}</button></div>
+      <div class="row"><span class="grow">오늘 밤 살림값<br><small>방세 💰${LIVING.rent} · 등잔 기름 💰${LIVING.oil}</small></span><b style="color:${s.money >= cost ? '#e8dcc0' : '#ff9070'}">💰${cost}</b></div>
       ${s.debt ? `<div class="row"><span class="grow">빚 <small>(하루 이자 ${Math.round(DEBT_RATE * 100)}%)</small></span><b style="color:#ff9070">💰${s.debt}</b></div>` : ''}
-      ${short ? `<p style="color:#ff9070">끼니값이 없다 — 굶고 자면 기력이 ${Math.round(HUNGRY * 100)}%만 찬다</p>` : ''}
+      ${S.restK(s) < 1 ? `<p style="color:#ff9070">배가 고프다 — 이대로 자면 기력이 ${Math.round(S.restK(s) * 100)}%만 찬다</p>` : ''}
       <p><small>숙련도 ${s.level}레벨 · 캔 덩이 ${s.stats.mined} · 연 상자 ${s.stats.chests} · 의뢰 ${s.stats.orders}</small></p>
       <div class="foot"><button class="big" id="sleep">자고 일어나기</button><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'mine') {
@@ -640,12 +643,14 @@ function renderPanel() {
   on('upPick', () => { const r = S.upgradePick(state); r.ok ? (sfx.ok(), toast(`${S.pickOf(state).name}을(를) 만들었다!`)) : toast(r.reason); renderPanel(); });
   on('upBag', () => { const r = S.upgradeBag(state); r.ok ? (sfx.ok(), toast(`${S.bagOf(state).name}을(를) 샀다!`)) : toast(r.reason); renderPanel(); });
   on('reroll', () => { const r = S.rerollOrders(state); r.ok ? sfx.ok() : toast(r.reason); renderPanel(); });
+  on('eatHome', () => { const r = S.eatHome(state); if (r.ok) { sfx.ok(); toast(`배가 부르다 (${Math.round(r.full)})`); } renderPanel(); });
+  on('buyRice', () => { const r = S.buyRice(state); if (r.ok) sfx.coin(); renderPanel(); });
   on('optMute', () => { setMuted(!isMuted()); renderPanel(); });
   on('optReset', resetGame);
   on('sleep', () => {
     const r = S.rest(state);
     sfx.ok();
-    toast(`${r.day}일째 아침 · 살림값 💰${r.paid}${r.hungry ? ' · 굶었다 (기력 절반)' : ''}${r.unpaid ? ` · 못 낸 ${r.unpaid}은 빚` : ''}${r.repaid ? ` · 빚 ${r.repaid} 갚음` : ''}${r.debt ? ` · 남은 빚 💰${r.debt}` : ''}`, 3200);
+    toast(`${r.day}일째 아침 · 살림값 💰${r.paid}${r.hungry ? ` · 배고파 기력이 ${Math.round(r.rest * 100)}%만 찼다` : ''}${r.unpaid ? ` · 못 낸 ${r.unpaid}은 빚` : ''}${r.repaid ? ` · 빚 ${r.repaid} 갚음` : ''}${r.debt ? ` · 남은 빚 💰${r.debt}` : ''}`, 3200);
     save(); closePanel();
   });
   p.querySelectorAll('[data-floor]').forEach((b) => (b.onclick = () => {
@@ -657,6 +662,13 @@ function renderPanel() {
   }));
 }
 
+// 주먹밥 꺼내 먹기 (F 또는 HUD 🍙)
+function eatRice() {
+  const r = S.eatRice(state);
+  if (r.ok) { sfx.ok(); toast(`주먹밥을 먹었다 — 배 ${Math.round(r.full)}`); save(); }
+  else toast(r.why === 'full' ? '배가 부르다' : '주먹밥이 없다 — 상점에서 산다');
+}
+$('rice').onclick = () => { unlock(); eatRice(); };
 // ---- HUD ----
 const STATION_VERB = { mine: '광산으로', home: '집에 들어가기', shop: '상점 열기', smith: '대장간 열기', board: '의뢰 보기', up: '마을로 올라가기', down: '아래층으로', chest: '보물상자 열기' };
 $('prompt').onclick = () => { unlock(); interact(); };
@@ -669,7 +681,7 @@ let hudKey = '';
 function hud() {
   const s = state;
   const near = panel || s.dig ? null : S.nearStation(s);
-  const key = JSON.stringify([s.money, Math.floor(s.stamina), s.level, s.xp, s.day, s.debt, s.ores.length, S.bagCount(s), s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, touchOn]);
+  const key = JSON.stringify([s.money, Math.floor(s.stamina), Math.ceil(s.full), s.rice, s.level, s.xp, s.day, s.debt, s.ores.length, S.bagCount(s), s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, touchOn]);
   if (key === hudKey) return;
   hudKey = key;
   $('place').textContent = s.where === 'village' ? '구름골 마을' : `광산 ${s.floor}층`;
@@ -678,6 +690,10 @@ function hud() {
   $('stamina').style.width = `${(s.stamina / sm) * 100}%`;
   $('stamina').classList.toggle('low', s.stamina < 20);
   $('staminaText').textContent = Math.floor(s.stamina);
+  $('full').style.width = `${s.full}%`;
+  $('full').classList.toggle('low', s.full < HUNGER.weak);
+  $('rice').textContent = `🍙${s.rice}`;
+  $('rice').disabled = !s.rice;
   $('level').textContent = `Lv ${s.level}`;
   $('xp').style.width = `${(s.xp / xpNeed(s.level)) * 100}%`;
   $('bag').textContent = `🎒 ${S.bagCount(s)}/${S.bagOf(s).size}kg`;
@@ -782,4 +798,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // 자동 확인용
-window.__game = { get state() { return state; }, S, scene, aim: (x, y) => { aimPt = { x, y }; }, press, release, setTool };
+window.__game = { get state() { return state; }, S, scene, aim: (x, y) => { aimPt = { x, y }; }, press, release, setTool, openPanel };

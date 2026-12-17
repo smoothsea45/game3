@@ -1,19 +1,21 @@
 // 의식주 — 광산 규칙 (순수: DOM·Three.js 없음)
 import {
-  ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT, LIVING, HUNGRY, DEBT_RATE, START_MONEY,
+  ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT, LIVING, FOOD, HUNGER, DEBT_RATE, START_MONEY,
   xpNeed, levelBonus, depthScale,
 } from './data.mjs';
 import { VILLAGE, genFloor, hash, isWall, rng, oreTable } from './world.mjs';
 
 export function createState(seed = 1) {
   const s = {
-    v: 12,
+    v: 13,
     dig: null,
     seed: seed >>> 0,
     roll: 0,
     money: START_MONEY,
     day: 1,
     debt: 0,
+    full: HUNGER.start,   // 배 부른 정도 0~100
+    rice: 0,              // 들고 다니는 주먹밥
     ores: [],   // 가방 속 원석 덩이: { id, item, w(덩이 전체 kg), p(순도: 광물 비율, 나머지는 잡석) }
     pick: 1,
     bag: 1,
@@ -285,9 +287,9 @@ const veinHard = (o, f) => Math.pow(o.hard * (f.hm || 1), 1.6);
 const FREE_AT = 0.75;   // 이만큼 드러나면 덩이가 빠져나온다
 const PRY_AT = 0.35;    // 이만큼 드러난 덩이는 곡괭이로 쳐서 통째로 떼어낼 수 있다 (덜 드러난 만큼 바위가 붙어 나옴)
 const PICK_DIG = 0.16;   // 곡괭이 한 번에 광맥이 파이는 깊이 계수 (금 간 자리 한가운데 1~3cm)
-const PRY = 0.6;         // 곡괭이로 덩이를 떼어내는 힘 계수 (1이 쌓이면 떨어진다)
+const PRY = 1.5;         // 곡괭이로 덩이를 떼어내는 힘 계수 (1이 쌓이면 떨어진다)
 // 다 드러난 덩이(또는 곡괭이로 떼어낸 덩이 pried)를 가방에 넣는다
-function freeLumps(s, n, res, pried = []) {
+function freeLumps(s, n, res, pried = [], exBefore = null) {
   const f = n.face, o = ORES[n.type];
   const nearlyGone = f.rem < f.v0 * 0.06;   // 광맥이 거의 다 깎였으면 남은 덩이도 빠진다
   const freed = [];
@@ -297,13 +299,13 @@ function freeLumps(s, n, res, pried = []) {
     const ex = lumpExposure(f, L);
     if (!(nearlyGone || ex >= FREE_AT || pried.includes(i))) return;
     L.t = 1; L.at = f.taken + freed.length * 0.001 + 0.0001; freed.push(i);
-    // 둘레 마지막 켜를 곡괭이로 깼으면 잡석이 붙어 나온다 (정으로 다듬으면 거의 없다). 덜 드러난 채 떼면 바위가 더 붙는다
-    const pr = L.pr || 0, cr = L.cr || 0, share = pr + cr > 0 ? pr / (pr + cr) : 0.5;
-    const waste = L.w * (WASTE[0] + WASTE[1] * share + Math.max(0, FREE_AT - ex) * WASTE[2]);
+    // 곡괭이로 떼어 내면 치기 전에 아직 묻혀 있던 쪽 바위가 같이 깨져 나온다. 정으로 다 드러내 떼면 깨끗하다
+    const exU = exBefore && exBefore.has(i) ? Math.min(ex, exBefore.get(i)) : ex;
+    const waste = L.w * wasteFrac(exU, nearlyGone);
     const tw = kg1(L.w + waste);   // 덩이 무게는 0.1kg 단위, 순도는 든 광물이 그대로 남게
     const B = addLump(s, o.item, tw, L.w / tw);
     L.p = B.p;
-    res.lumps.push({ i, id: B.id, w: B.w, p: B.p, pried: ex < FREE_AT && !nearlyGone });
+    res.lumps.push({ i, id: B.id, w: B.w, p: B.p, pried: exU < FREE_AT && !nearlyGone });
   });
   res.freed = freed;
   res.ore = 0; res.item = o.item; res.value = 0; res.waste = 0;
@@ -315,19 +317,15 @@ function freeLumps(s, n, res, pried = []) {
   res.value = Math.round(w * ITEMS[o.item].value);
   res.levelUp = gainXp(s, Math.ceil(o.xp * 0.45 * w));
 }
-// 지금 떼면 붙어 나올 잡석 비율(덩이 무게에 대해): 화면에서 덩이에 붙은 바위로 보인다
-export function crustOf(f, L) {
-  const pr = L.pr || 0, cr = L.cr || 0;
-  if (pr + cr <= 0) return 0;
-  const ex = lumpExposure(f, L);
-  return WASTE[1] * pr / (pr + cr) + (L.pry ? Math.max(0, FREE_AT - ex) * WASTE[2] : 0);
-}
-// (x, y) 둘레 R 안을 곡괭이로 치면 원석 덩이 둘레 켜를 건드리는 정도(0~1): 2.5cm 앞부터 차오른다
-export function shellRisk(f, x, y, R) {
+// 잡석 비율(원석 무게에 대해): 다 드러내 떼면 6%, 덜 드러난 만큼 바위가 붙는다 (35%만 드러난 채 떼면 86%)
+export const WASTE = [0.06, 2.0];
+export const wasteFrac = (ex, loose = false) => WASTE[0] + (loose ? 0 : Math.max(0, FREE_AT - ex) * WASTE[1]);
+// (x, y) 둘레 R을 곡괭이로 치면 덩이를 덜 드러난 채 깨 낼 정도(0~1): 덩이 3cm 앞부터 차오르고, 정으로 다 드러낼수록 줄어든다
+export function pryRisk(f, x, y, R) {
   let risk = 0;
   for (const L of f.lumps) {
-    if (L.t || Math.hypot(L.x - x, L.y - y) > R + L.r + 0.025) continue;
-    const Rl = L.r + 0.025, top = L.z - L.r - 0.01;
+    if (L.t || Math.hypot(L.x - x, L.y - y) > R + L.r) continue;
+    const Rl = L.r + 0.025, top = L.z - L.r;
     let sum = 0, cnt = 0;
     const i0 = Math.max(0, Math.floor((L.x - Rl) / CW)), i1 = Math.min(FACE.gw - 1, Math.floor((L.x + Rl) / CW));
     const j0 = Math.max(0, Math.floor((L.y - Rl) / CHh)), j1 = Math.min(FACE.gh - 1, Math.floor((L.y + Rl) / CHh));
@@ -336,22 +334,12 @@ export function shellRisk(f, x, y, R) {
       if (Math.hypot(gx(c) - L.x, gy(c) - L.y) > Rl) continue;
       sum += f.d[c]; cnt++;
     }
-    const gap = top - (cnt ? sum / cnt : 0);
-    risk = Math.max(risk, Math.max(0, Math.min(1, 1 - gap / 0.025)));
+    const near = clamp01(1 - (top - (cnt ? sum / cnt : 0)) / 0.03);
+    risk = Math.max(risk, near * clamp01((FREE_AT - lumpExposure(f, L)) / 0.3));
   }
   return risk;
 }
-// 잡석 비율(원석 무게에 대해): 정으로만 다듬으면 5%, 곡괭이로만 떼면 80%, 덜 드러난 채 떼면 그만큼 더
-export const WASTE = [0.05, 0.75, 2.5];
-// 덩이 둘레(겉 1cm 위 켜부터)를 어느 연장으로 깎았는지 쌓는다
-function trackShell(f, i, d0, d1, key) {
-  const x = gx(i), y = gy(i);
-  for (const L of f.lumps) {
-    if (L.t || Math.hypot(x - L.x, y - L.y) > L.r + 0.025) continue;
-    const top = L.z - L.r - 0.01, part = d1 - Math.max(d0, top);
-    if (part > 0) L[key] = r4((L[key] || 0) + part);
-  }
-}
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
 // 겉면 높이(기본 굴곡): 화면이 같은 값을 쓴다
 export function faceBase(f, x, y) {
   let v = FACE.rock;
@@ -391,15 +379,17 @@ export function digStrike(s, x, y, power) {
   if (no) return no;
   const n = digNode(s), f = n.face, o = ORES[n.type];
   s.player.cool = DIG.strikeCool;
-  s.stamina -= cost;
+  spend(s, cost);
   s.stats.swings += 1;
   const R = 0.09 + 0.1 * power;   // 곡괭이는 넓게 판다
   // 좋은 곡괭이일수록, 팔 힘(숙련도)이 셀수록 광맥에 금이 빨리 가고 깊이 파인다
-  const pk = pickOf(s), arm = levelBonus(s.level).arm, sw = 0.085 * (0.35 + power);
+  const pk = pickOf(s), arm = levelBonus(s.level).arm * hungerK(s), sw = 0.085 * (0.35 + power);
   const D0 = 0.85 * sw * Math.pow(pk.power, 0.9) * arm / veinHard(o, f);
   const P0 = PICK_DIG * sw * Math.pow(pk.power, 0.7) * arm / Math.pow(o.hard * (f.hm || 1), 1.2);
   const DH = sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) / HOSTS[f.host].hard;
   let removed = 0, cracked = 0, veinHit = false;
+  const exBefore = new Map();
+  f.lumps.forEach((L, i) => { if (!L.t && Math.hypot(L.x - x, L.y - y) <= R + L.r + 0.025) exBefore.set(i, lumpExposure(f, L)); });
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
     if (dd >= R) continue;
@@ -421,9 +411,7 @@ export function digStrike(s, x, y, power) {
     }
     rem = Math.min(rem, FACE.maxDig - f.d[i]);
     if (rem <= 0) continue;
-    const d0 = f.d[i];
     f.d[i] = r4(f.d[i] + rem);
-    trackShell(f, i, d0, f.d[i], 'pr');
     removed += rem;
   }
   f.rem = veinLeft(f);
@@ -449,7 +437,7 @@ export function digStrike(s, x, y, power) {
     res.pry.push({ i, k: Math.min(1, L.pry) });
     if (L.pry >= 1) pried.push(i);
   });
-  freeLumps(s, n, res, pried);
+  freeLumps(s, n, res, pried, exBefore);
   return finishIfDone(s, n, res);
 }
 
@@ -459,12 +447,12 @@ export function digChisel(s, x, y) {
   if (no) return no;
   const n = digNode(s), f = n.face, o = ORES[n.type];
   s.player.cool = DIG.chiselCool;
-  s.stamina -= DIG.chiselCost;
+  spend(s, DIG.chiselCost);
   s.stats.swings += 1;
   const R = 0.07;
   // 정 한 번에 몇 mm씩: 금 간 자리라야 깎인다
   // 정은 날 끝에 힘이 모여 단단한 광맥일수록 곡괭이보다 낫다 (단단함에 덜 휘둘림)
-  const C1 = 0.0075 * levelBonus(s.level).chisel, C0 = C1 / Math.pow(o.hard * (f.hm || 1), 0.9), host = HOSTS[f.host];
+  const C1 = 0.0075 * levelBonus(s.level).chisel * hungerK(s), C0 = C1 / Math.pow(o.hard * (f.hm || 1), 0.9), host = HOSTS[f.host];
   let removed = 0, veinHit = false, cmax = 0, softHost = false;
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
@@ -485,9 +473,7 @@ export function digChisel(s, x, y) {
       rem = Math.min(C1 / host.hard * k * 0.6 * (0.3 + 0.7 * f.c[i]), FACE.maxDig - f.d[i]);
     }
     if (rem <= 0) continue;
-    const d0 = f.d[i];
     f.d[i] = r4(f.d[i] + rem);
-    trackShell(f, i, d0, f.d[i], 'cr');
     removed += rem;
   }
   f.rem = veinLeft(f);
@@ -533,13 +519,48 @@ export function nearStation(s) {
 }
 
 // 오늘 밤 낼 살림값
-export const livingCost = () => LIVING.food + LIVING.rent + LIVING.oil;
+export const livingCost = () => LIVING.rent + LIVING.oil;
+// ---- 배 ----
+// 기력을 쓴 만큼 배가 꺼진다
+function spend(s, n) {
+  s.stamina -= n;
+  s.full = r4(Math.max(0, s.full - n * HUNGER.perStamina));
+}
+// 배가 고프면 연장 힘이 빠진다 (1 = 제 힘)
+export const hungerK = (s) => (s.full >= HUNGER.weak ? 1 : HUNGER.weakMin + (1 - HUNGER.weakMin) * s.full / HUNGER.weak);
+// 잘 때 배가 고프면 기력이 덜 찬다
+export const restK = (s) => HUNGER.restMin + (1 - HUNGER.restMin) * Math.min(1, s.full / HUNGER.restFull);
+// 집밥: 집에서 돈 내고 먹는다
+export function eatHome(s) {
+  const F = FOOD.home;
+  if (s.full >= 100) return { ok: false, why: 'full' };
+  if (s.money < F.price) return { ok: false, why: 'money' };
+  s.money -= F.price;
+  s.full = Math.min(100, s.full + F.full);
+  return { ok: true, full: s.full };
+}
+// 주먹밥: 상점에서 사 두었다가 아무 데서나 꺼내 먹는다
+export function buyRice(s) {
+  if (s.rice >= HUNGER.carry) return { ok: false, why: 'carry' };
+  if (s.money < FOOD.rice.price) return { ok: false, why: 'money' };
+  s.money -= FOOD.rice.price;
+  s.rice += 1;
+  return { ok: true };
+}
+export function eatRice(s) {
+  if (s.rice <= 0) return { ok: false, why: 'none' };
+  if (s.full >= 100) return { ok: false, why: 'full' };
+  s.rice -= 1;
+  s.full = Math.min(100, s.full + FOOD.rice.full);
+  return { ok: true, full: s.full };
+}
 // 자고 일어난다: 하루가 가고 살림값을 낸다. 끼니를 못 사면 굶어 기력이 덜 차고, 못 낸 방세·기름은 빚(하루 이자)
 export function rest(s) {
   const r = { ok: true, day: s.day + 1, paid: 0, unpaid: 0, hungry: false, interest: 0, repaid: 0 };
   if (s.debt > 0) { r.interest = Math.ceil(s.debt * DEBT_RATE); s.debt += r.interest; }
-  if (s.money >= LIVING.food) { s.money -= LIVING.food; r.paid += LIVING.food; }
-  else r.hungry = true;
+  // 배가 고픈 채 자면 기력이 덜 차고, 밤새 배가 더 꺼진다
+  r.rest = restK(s);
+  r.hungry = r.rest < 1;
   for (const k of ['rent', 'oil']) {
     const pay = Math.min(s.money, LIVING[k]);
     s.money -= pay; r.paid += pay;
@@ -551,7 +572,9 @@ export function rest(s) {
   s.money -= r.repaid; s.debt -= r.repaid;
   r.debt = s.debt;
   s.day += 1;
-  s.stamina = Math.round(maxStamina(s) * (r.hungry ? HUNGRY : 1));
+  s.stamina = Math.round(maxStamina(s) * r.rest);
+  s.full = r4(Math.max(0, s.full - HUNGER.night));
+  r.full = s.full;
   return r;
 }
 
@@ -665,7 +688,7 @@ export function upgradeBag(s) {
 export const serialize = (s) => JSON.stringify(s);
 export function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(s.v)) throw new Error('지원하지 않는 저장');
+  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(s.v)) throw new Error('지원하지 않는 저장');
   if (s.v < 11 && !s.inv) s.inv = {};
   if (s.v === 1) {
     // 1판: 레벨·의뢰가 없다
@@ -733,6 +756,11 @@ export function deserialize(text) {
     // 12판: 날짜와 하루 살림값·빚
     s.day = 1; s.debt = 0;
     s.v = 12;
+  }
+  if (s.v === 12) {
+    // 13판: 끼니값 대신 배 게이지
+    s.full = HUNGER.start; s.rice = 0;
+    s.v = 13;
   }
   s.dig = null;
   fillOrders(s);

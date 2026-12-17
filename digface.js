@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ITEMS, ORES, HOSTS, FACE } from './data.mjs';
-import { veinAt, faceBase, crustOf } from './sim.mjs';
+import { veinAt, faceBase } from './sim.mjs';
 import { rng, hash } from './world.mjs';
 import { faceUniforms, setFace, faceShader } from './veinlook.js';
 
@@ -211,13 +211,16 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     glintClock -= dt;
     if (glintClock <= 0 && face && !ending) {
       glintClock = 0.5 + Math.random() * 1.5;
-      const hid = face.lumps.filter((L) => !L.t);
-      const L = hid[Math.floor(Math.random() * hid.length)];
+      const hid = face.lumps.map((L, i) => i).filter((i) => !face.lumps[i].t && grains[i]);
+      const li = hid[Math.floor(Math.random() * hid.length)], L = face.lumps[li];
       if (L) {
         const gap = L.z - L.r - bilinear(face.d, L.x, L.y);   // 덩이 위를 덮은 바위 두께
-        if (Math.random() < Math.max(0, 1 - gap / 0.12) * 0.9) {
+        // 깊이 묻혀도 겉 알갱이가 가끔 반짝이고, 가까워질수록 덩이 둘레가 자주 반짝인다
+        const near = Math.max(0, 1 - gap / 0.12);
+        if (Math.random() < 0.35 + 0.6 * near) {
+          const gs = grains[li], m = gs[Math.floor(Math.random() * gs.length)];
           const a = Math.random() * Math.PI * 2, rr = L.r * Math.random() * 0.9;
-          const x = L.x + Math.cos(a) * rr, y = L.y + Math.sin(a) * rr;
+          const [x, y] = Math.random() < near ? [L.x + Math.cos(a) * rr, L.y + Math.sin(a) * rr] : m.userData.at;
           const o = ORES[oreType];
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glintTex, color: tmpC.set(o.speck).lerp(new THREE.Color(0xffffff), 0.45), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
           sp.position.set(X(x), Y(y), surfaceZ(x, y) + 0.006);
@@ -459,19 +462,28 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     // 광맥 속 원석 덩이: 바위 속에 박혀 있어 깎아 들어갈수록 드러난다
     lumpBody = new THREE.MeshStandardMaterial({ color: tmpC.set(o.glow ? o.band : o.band2).lerp(new THREE.Color(o.glow ? 0xd8d4cc : o.band), 0.5).getHex(), metalness: o.metal ? 0.35 : 0.05, roughness: 0.7, normalMap: T.rock.nor });
     crustMat = new THREE.MeshStandardMaterial({ color: tmpC.set(HOSTS[face.host].color).multiplyScalar(0.55).getHex(), roughness: 0.95, flatShading: true, normalMap: T.rock.nor });
+    grainMat = new THREE.MeshStandardMaterial({ color: o.speck, metalness: o.metal ? 0.95 : 0.2, roughness: 0.2, emissive: o.speck, emissiveIntensity: o.glow ? 0.7 : 0.3 });
     lumpMeshes = face.lumps.map((L, i) => (L.t ? null : makeLump(L, i, o)));
+    grains = face.lumps.map((L, i) => (L.t ? null : makeGrains(L, i, o)));
     reshape();
   }
-  let nugMat = null, nugSpeck = null, lumpBody = null, crustMat = null, lumpMeshes = [];
-  // 덩이에 붙은 바위: 지금 떼면 붙어 나올 잡석만큼 보인다
-  function updateCrust() {
-    face.lumps.forEach((L, i) => {
-      const g = lumpMeshes[i];
-      if (!g || !g.userData.crust) return;
-      const n = Math.round(Math.min(1, crustOf(face, L) / 0.8) * g.userData.crust.length);
-      g.userData.crust.forEach((c, k) => (c.visible = k < n));
-    });
+  let nugMat = null, nugSpeck = null, lumpBody = null, crustMat = null, grainMat = null, lumpMeshes = [];
+  // 겉에 비친 알갱이: 아무리 깊이 묻힌 덩이라도 그 위 겉면에 작은 알갱이가 1~2개 비친다 (반짝임도 여기서 난다)
+  let grains = [];
+  function makeGrains(L, i, o) {
+    const r = rng(hash(nodeId, 811, i)), out = [];
+    for (let k = 0, n = 1 + (r() < 0.6 ? 1 : 0); k < n; k++) {
+      const a = r() * Math.PI * 2, rr = L.r * (0.15 + r() * 0.6);
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.006 + r() * 0.004, 0), grainMat);
+      m.rotation.set(r() * 3, r() * 3, r() * 3);
+      m.userData.at = [L.x + Math.cos(a) * rr, L.y + Math.sin(a) * rr];
+      root.add(m);
+      out.push(m);
+    }
+    void o;
+    return out;
   }
+  function dropGrains(i) { for (const m of grains[i] || []) root.remove(m); grains[i] = null; }
   function makeLump(L, i, o) {
     const g = new THREE.Group();
     const r = rng(hash(nodeId, 733, i));
@@ -499,7 +511,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
         g.add(sp);
       }
     }
-    // 곡괭이로 둘레를 깨면 덩이에 바위 조각이 들러붙는다 (붙은 만큼 순도가 낮다): 처음엔 숨겨 둔다
+    // 덜 드러난 채 떼어 낸 덩이에 붙어 나온 바위 (붙은 만큼 순도가 낮다): 떼어 낼 때 보인다
     const crust = [];
     for (let k = 0; k < 14; k++) {
       const c = new THREE.Mesh(new THREE.DodecahedronGeometry(L.r * (0.38 + r() * 0.24), 0), crustMat);
@@ -542,7 +554,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       col.setXYZ(i, sh, sh, sh);
     }
     for (const a of [pos, col, aCut, aCrack, aVein]) a.needsUpdate = true;
-    updateCrust();
+    for (const gs of grains) if (gs) for (const m of gs) { const [x, y] = m.userData.at; m.position.set(X(x), Y(y), surfaceZ(x, y) + 0.002); }
     g.computeVertexNormals();
     g.computeBoundingSphere();
   }
@@ -692,7 +704,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       if (!g) continue;
       burstChips(g.position.x, g.position.y, g.position.z + 0.02, o.speck, 14, 0.9, 0.5);
       spark(g.position.x, g.position.y, g.position.z + 0.03, o.speck, 4);
-      if (sh.gone) { root.remove(g); lumpMeshes[sh.i] = null; }
+      if (sh.gone) { root.remove(g); lumpMeshes[sh.i] = null; dropGrains(sh.i); }
       else g.scale.setScalar(Math.cbrt(Math.max(0.05, L.w) / L.w0));
     }
     // 곡괭이에 들썩이는 덩이: 조금씩 바깥으로 비어져 나오고 둘레 바위가 부스러진다
@@ -706,8 +718,13 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     // 다 드러난 원석 덩이가 바위에서 빠져나온다
     for (const i of r.freed || []) {
       const g = lumpMeshes[i];
+      dropGrains(i);
       if (!g) { dropNugget(p); continue; }
       lumpMeshes[i] = null;
+      // 붙어 나온 바위: 순도만큼 보인다 (다 드러내 떼면 거의 없다)
+      const got = (r.lumps || []).find((b) => b.i === i), wf = got && got.p > 0 ? 1 / got.p - 1 : 0;
+      const nc = Math.round(Math.min(1, wf / 0.8) * g.userData.crust.length);
+      g.userData.crust.forEach((c, k) => (c.visible = k < nc));
       root.remove(g);
       scene.add(g);
       g.userData = { t: 0, v: new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.7, 1.0) };

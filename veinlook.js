@@ -13,13 +13,13 @@ export const VEIN_NOISE = `
   vec3 veinCol(vec2 q, float across, float vm, float texL, vec3 cA, vec3 cB, vec3 cS, float k, out float sp) {
     const vec3 L = vec3(0.3, 0.59, 0.11);
     float lay = vn(vec2(q.x * 3.0, across * 2.2) + 11.0);
-    vec3 gangue = vec3(0.29, 0.28, 0.265) * (0.55 + 0.9 * texL) * (0.85 + 0.25 * lay);
+    vec3 gangue = vec3(0.4, 0.385, 0.35) * (0.6 + 0.8 * texL) * (0.85 + 0.25 * lay);   // 젖빛 석영·방해석: 둘레 바위보다 밝다
     float n1 = fbm(q * 6.0 + 3.0), n2 = fbm(q * 11.0 + 21.0);
     vec3 b1 = mix(vec3(dot(cA, L)), cA, 0.6);
-    vec3 b2 = mix(vec3(dot(cB, L)), cB, 0.55) * 0.7;
-    vec3 band = mix(gangue, b2 * (0.4 + 0.6 * texL), smoothstep(0.45, 0.62, n2) * 0.85);
-    band = mix(band, b1 * (0.45 + 0.6 * texL), smoothstep(0.62, 0.8, n1) * 0.25);   // 옅은 산화 얼룩
-    band = mix(band, vec3(0.36, 0.35, 0.33) * (0.7 + 0.6 * texL), (1.0 - smoothstep(0.0, 0.3, vm)) * step(0.01, vm) * 0.55);
+    vec3 b2 = mix(vec3(dot(cB, L)), cB, 0.75) * 0.85;
+    vec3 band = mix(gangue, b2 * (0.45 + 0.6 * texL), smoothstep(0.4, 0.58, n2) * 0.88);
+    band = mix(band, b1 * (0.5 + 0.6 * texL), smoothstep(0.5, 0.72, n1) * 0.6);   // 산화 얼룩 (구리 공작석 녹색, 철 붉은 녹)
+    band = mix(band, vec3(0.13, 0.12, 0.11) * (0.7 + 0.6 * texL), (1.0 - smoothstep(0.0, 0.35, vm)) * step(0.01, vm) * 0.75);   // 어두운 접촉면(벽 가장자리)
     sp = step(0.9, vn(q * 95.0)) * smoothstep(0.42, 0.62, n2 + 0.08) * step(0.4, vm);
     return mix(band, cS * (0.42 + 0.35 * texL), sp) * k;
   }
@@ -99,7 +99,7 @@ export function faceShader(m, u, key = 'tpface') {
         float vm = clamp((hw - dd) / (hw * 0.25), 0.0, 1.0) * vVein;
         float sp;
         vec3 vc = veinCol(fp, (fp.y - cy) / hw, vm, texL, uBand, uBand2, uSpeck, 1.5, sp);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vc, vm * 0.92);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vc, min(1.0, vm * 1.4) * 0.95);
         // 금: 곡괭이로 친 자리에 갈라진 선
         float cr = (1.0 - smoothstep(0.0, 0.045, edgeDist(fp * 7.0 + 5.0))) * smoothstep(0.08, 0.55, vCrack);
         cr = max(cr, (1.0 - smoothstep(0.0, 0.035, edgeDist(fp * 15.0))) * smoothstep(0.45, 1.0, vCrack) * 0.7);

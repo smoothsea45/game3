@@ -320,7 +320,7 @@ test('1판 저장도 불러온다', () => {
   old.v = 1;
   for (const k of ['level', 'xp', 'orders']) delete old[k];
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 12);
+  assert.equal(t.v, 13);
   assert.equal(t.level, 1);
   assert.equal(t.orders.length, 3);
   assert.ok(t.stations.some((x) => x.type === 'board'));
@@ -332,7 +332,7 @@ test('2판 저장(몬스터 있던 때)은 전리품을 돈으로 바꿔 불러�
   Object.assign(old, { v: 2, money: 0, hp: 30, monsters: [{ id: 99 }], inv: { gel: 2, copper: 1 } });
   old.orders[0] = { item: 'wing', n: 2, reward: 40, xp: 4 };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 12);
+  assert.equal(t.v, 13);
   assert.equal(t.money, 16);
   assert.equal(t.inv, undefined);
   assert.deepEqual(t.ores.map((L) => [L.item, L.w, L.p]), [['copper', 1, 1]]);
@@ -356,7 +356,7 @@ test('옛 저장(5판)은 깎던 면을 버리고 새 판으로 불러온다', (
   old.nodes[0].face = { w: 8, h: 6, D: 3, cells: [], pieces: [], marks: {}, stab: 20 };
   old.stamina = 40;
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 12);
+  assert.equal(t.v, 13);
   assert.equal(t.nodes[0].face, undefined);
   assert.equal(t.stamina, S.maxStamina(t));
   assert.equal(t.dig, null);
@@ -369,7 +369,7 @@ test('원석 덩이 시절(6판) 저장은 깎던 면을 버린다', () => {
   old.v = 6;
   old.nodes[0].face = { t: [0.3], lumps: [{ x: 1, y: 1, r: 0.1 }] };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 12);
+  assert.equal(t.v, 13);
   assert.equal(t.nodes[0].face, undefined);
 });
 
@@ -517,43 +517,67 @@ test('반쯤 드러난 덩이는 곡괭이로 쳐서 통째로 떼어낼 수 있
   assert.ok(got && got.pried && got.p < 0.7, JSON.stringify(got));
 });
 
-test('곡괭이가 덩이 둘레 켜에 다가가면 위험 표시가 차오르고, 곡괭이로 깬 만큼 덩이에 바위가 붙는다', () => {
+test('곡괭이가 덩이에 다가가면 위험 표시가 차오르고, 정으로 드러낼수록 줄며, 뗄 때까지 덩이에 바위가 더 붙지 않는다', () => {
   const { s, f } = startOn(2);
   const L = f.lumps.find((q) => q.z - q.r > 0.04) || f.lumps[0];
-  const risk0 = S.shellRisk(f, L.x, L.y, 0.15);
-  assert.equal(S.crustOf(f, L), 0);
-  let rs = [risk0];
-  for (let k = 0; k < 60 && !L.t && S.shellRisk(f, L.x, L.y, 0.15) < 1; k++) { strike(s, L.x + 0.02 * Math.sin(k), L.y, 0.6); s.stamina = 1000; rs.push(S.shellRisk(f, L.x, L.y, 0.15)); }
-  assert.ok(risk0 < 0.5 && rs.some((r) => r > 0.2 && r < 0.9) && rs[rs.length - 1] > 0.9, rs.map((r) => r.toFixed(2)).join(' '));
-  // 둘레 켜를 곡괭이로 더 깨면 바위가 붙는다
-  for (let k = 0; k < 3 && !L.t; k++) { strike(s, L.x, L.y, 0.4); s.stamina = 1000; }
-  const c1 = S.crustOf(f, L);
-  assert.ok(c1 > 0.3, `곡괭이 뒤 ${c1}`);
-  // 같은 덩이를 정으로 다듬으면 붙은 바위 비율이 준다
-  for (let k = 0; k < 40 && !L.t; k++) { chisel(s, L.x + Math.cos(k * 2.4) * L.r * 0.8, L.y + Math.sin(k * 2.4) * L.r * 0.8); s.stamina = 1000; }
-  if (!L.t) assert.ok(S.crustOf(f, L) < c1, `정 뒤 ${S.crustOf(f, L)}`);
+  const R = 0.15, risk0 = S.pryRisk(f, L.x, L.y, R);
+  const rs = [risk0];
+  for (let k = 0; k < 60 && !L.t && S.pryRisk(f, L.x, L.y, R) < 0.95; k++) { strike(s, L.x + 0.02 * Math.sin(k), L.y, 0.3); s.stamina = 1000; rs.push(S.pryRisk(f, L.x, L.y, R)); }
+  assert.ok(risk0 < 0.3 && rs[rs.length - 1] > 0.9, rs.map((r) => r.toFixed(2)).join(' '));
+  // 정으로 둘레를 드러내면 위험이 준다
+  const r1 = S.pryRisk(f, L.x, L.y, R);
+  for (let k = 0; k < 400 && !L.t && S.lumpExposure(f, L) < 0.6; k++) { const a = k * 2.4; chisel(s, L.x + Math.cos(a) * L.r * 1.1, L.y + Math.sin(a) * L.r * 1.1); s.stamina = 1000; }
+  if (!L.t) assert.ok(S.pryRisk(f, L.x, L.y, R) < r1, `정 뒤 ${S.pryRisk(f, L.x, L.y, R)}`);
+  // 잡석은 뗄 때 드러난 정도로만 정해진다
+  assert.ok(S.wasteFrac(0.4) > S.wasteFrac(0.6) && S.wasteFrac(0.6) > S.wasteFrac(0.75) && S.wasteFrac(0.9) === S.wasteFrac(0.75));
 });
 
-test('자고 일어날 때마다 하루 살림값을 낸다: 못 내면 굶어 기력이 덜 차고 빚(이자)이 쌓인다', () => {
-  const { LIVING, HUNGRY, DEBT_RATE } = D;
-  const cost = LIVING.food + LIVING.rent + LIVING.oil;
+test('자고 일어날 때마다 방세·기름을 낸다: 못 내면 빚(이자)이 쌓인다', () => {
+  const { LIVING, DEBT_RATE } = D;
+  const cost = LIVING.rent + LIVING.oil;
   const s = S.createState(1);
-  s.money = cost + 50; s.stamina = 0;
+  s.money = cost + 50; s.stamina = 0; s.full = 100;
   let r = S.rest(s);
   assert.equal(s.day, 2); assert.equal(s.money, 50); assert.equal(r.hungry, false);
   assert.equal(s.stamina, S.maxStamina(s));
-  // 끼니값도 없다: 굶고, 방세·기름은 빚
-  s.money = 50; s.stamina = 0;
+  s.money = 50; s.stamina = 0; s.full = 100;
   r = S.rest(s);
-  assert.equal(r.hungry, true);
-  assert.equal(s.stamina, Math.round(S.maxStamina(s) * HUNGRY));
-  assert.equal(s.debt, LIVING.rent + LIVING.oil - 50);
+  assert.equal(s.debt, cost - 50);
   // 빚엔 이자가 붙고, 돈이 생기면 자는 날 먼저 갚는다
   const d0 = s.debt;
-  s.money = 1000;
+  s.money = 1000; s.full = 100;
   r = S.rest(s);
   assert.equal(r.interest, Math.ceil(d0 * DEBT_RATE));
   assert.equal(s.debt, 0);
   assert.equal(s.money, 1000 - cost - d0 - r.interest);
   assert.equal(s.day, 4);
+});
+
+test('일할수록 배가 꺼지고, 배고프면 연장 힘이 빠지며 자도 기력이 덜 찬다. 집밥·주먹밥으로 채운다', () => {
+  const { FOOD, HUNGER } = D;
+  const { s, f } = startOn(2);
+  const f0 = s.full;
+  strike(s, 0.5, f.vein.y0, 1); s.player.cool = 0;
+  assert.ok(s.full < f0, '곡괭이질에 배가 꺼진다');
+  // 배고프면 같은 곡괭이질에 덜 파인다
+  const dig = (full) => { const t = startOn(2); t.s.full = full; const i = S.cellAt(1, t.f.vein.y0); strike(t.s, 1, t.f.vein.y0, 1); return t.f.d[i]; };
+  assert.ok(dig(0) < dig(80) * 0.85, `${dig(0)} < ${dig(80)}`);
+  // 자기 전 배가 고프면 기력이 덜 찬다, 밤새 배가 꺼진다
+  s.full = 0; s.stamina = 0; s.money = 1000;
+  let r = S.rest(s);
+  assert.equal(r.hungry, true);
+  assert.equal(s.stamina, Math.round(S.maxStamina(s) * HUNGER.restMin));
+  s.full = 50; r = S.rest(s);
+  assert.equal(s.full, 50 - HUNGER.night);
+  // 집밥
+  s.money = FOOD.home.price; s.full = 10;
+  assert.ok(S.eatHome(s).ok); assert.equal(s.full, 10 + FOOD.home.full); assert.equal(s.money, 0);
+  assert.equal(S.eatHome(s).why, 'money');
+  // 주먹밥: 사서 들고 다니다 먹는다
+  s.money = 1000; s.rice = 0;
+  assert.ok(S.buyRice(s).ok); assert.equal(s.rice, 1);
+  s.full = 20; assert.ok(S.eatRice(s).ok); assert.equal(s.full, 20 + FOOD.rice.full); assert.equal(s.rice, 0);
+  assert.equal(S.eatRice(s).why, 'none');
+  for (let k = 0; k < 10; k++) S.buyRice(s);
+  assert.equal(s.rice, HUNGER.carry);
 });
