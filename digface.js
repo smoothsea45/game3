@@ -97,7 +97,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   scene.add(root);
   const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpV = new THREE.Vector3(), tmpS = new THREE.Vector3(), tmpC = new THREE.Color();
 
-  let face = null, nodeId = null, oreType = null, rockMesh = null, noiseFn = null, facetFn = null, jointFn = null, d0 = null;
+  let curO = null, face = null, nodeId = null, oreType = null, rockMesh = null, noiseFn = null, facetFn = null, jointFn = null, d0 = null;
   let zoom = 1, zoomT = 1;
   const camC = { x: 0, y: 0 };
   const panC = { x: 0, y: 0 };   // 터치: 손가락으로 민 화면 가운데(장면 좌표)
@@ -221,7 +221,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
           const gs = grains[li], m = gs[Math.floor(Math.random() * gs.length)];
           const a = Math.random() * Math.PI * 2, rr = L.r * Math.random() * 0.9;
           const [x, y] = Math.random() < near ? [L.x + Math.cos(a) * rr, L.y + Math.sin(a) * rr] : m.userData.at;
-          const o = ORES[oreType];
+          const o = curO;
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glintTex, color: tmpC.set(o.speck).lerp(new THREE.Color(0xffffff), 0.45), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
           sp.position.set(X(x), Y(y), surfaceZ(x, y) + 0.006);
           sp.renderOrder = 5;
@@ -392,6 +392,110 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     return (rockMatC = m);
   }
 
+  // 채석장은 바깥 낮: 하늘빛을 밝힌다 (광산 막장은 어둡게)
+  const bg0 = scene.background.clone();
+  function daylight(on) {
+    hemi.intensity = on ? 1.1 : 0.22;
+    hemi.color.set(on ? 0xd8e0f0 : 0x8a9ab8);
+    rim.intensity = on ? 1.6 : 0.25;
+    scene.background.set(on ? 0x8a9098 : bg0.getHex());
+    scene.fog.color.copy(scene.background);
+    scene.fog.far = on ? 30 : 9;
+  }
+
+  // ---- 채석: 먹줄·구멍·쐐기·떨어지는 돌 ----
+  const chalkMat = new THREE.MeshBasicMaterial({ color: 0xf2eee2, transparent: true, opacity: 0.8, depthWrite: false });
+  const holeMat = new THREE.MeshBasicMaterial({ color: 0x0c0a08 });
+  const wedgeMat = new THREE.MeshStandardMaterial({ color: 0x5a544e, metalness: 0.85, roughness: 0.35 });
+  let qv = null, slab = null;
+  function buildQuarry() {
+    const q = face.q;
+    qv = { chalk: [], holes: [], wedges: [] };
+    // 먹줄: 덩어리 테두리. 바닥은 점선(쐐기 자리)
+    const seg = (ax, ay, bx, by, dash) => {
+      const L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(L / 0.04));
+      for (let k = 0; k < n; k++) {
+        if (dash && k % 2) continue;
+        const x = ax + (bx - ax) * (k + 0.5) / n, y = ay + (by - ay) * (k + 0.5) / n;
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(L / n * 1.05, 0.007), chalkMat);
+        m.rotation.z = Math.atan2(-(by - ay), bx - ax);
+        m.userData.at = [x, y];
+        m.renderOrder = 3;
+        root.add(m); qv.chalk.push(m);
+      }
+    };
+    seg(q.x0, q.y0, q.x1, q.y0); seg(q.x0, q.y0, q.x0, q.y1); seg(q.x1, q.y0, q.x1, q.y1); seg(q.x0, q.y1, q.x1, q.y1, true);
+    // 구멍 자리: 먹줄 점(고리) → 뚫을수록 검은 구멍이 커진다
+    for (const h of q.holes) {
+      const ringM = new THREE.Mesh(new THREE.RingGeometry(0.013, 0.019, 16), chalkMat);
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(0.013, 14), holeMat);
+      ringM.renderOrder = hole.renderOrder = 3;
+      root.add(ringM, hole);
+      qv.holes.push({ h, ringM, hole });
+    }
+  }
+  function syncQuarry() {
+    if (!qv || !face || !face.q) return;
+    const q = face.q;
+    for (const m of qv.chalk) { const [x, y] = m.userData.at; m.position.set(X(x), Y(y), surfaceZ(x, y) + 0.004); m.visible = q.phase !== 'done'; }
+    for (const { h, ringM, hole } of qv.holes) {
+      const z = surfaceZ(h.x, h.y) + 0.004, k = h.d / 0.08;
+      ringM.position.set(X(h.x), Y(h.y), z);
+      hole.position.set(X(h.x), Y(h.y), z + 0.0005);
+      hole.visible = k > 0.02;
+      hole.scale.setScalar(0.4 + 0.6 * Math.min(1, k));
+      ringM.visible = q.phase === 'drill';
+    }
+    // 쐐기: 구멍(무른 돌은 바닥 먹줄)에 꽂혀 있다가 두드릴수록 박힌다
+    if (q.phase === 'wedge' && !qv.wedges.length) for (const w of q.wedges) {
+      const g = new THREE.Group();
+      // 뾰족한 끝이 구멍 속, 넓은 머리가 바깥 (머리를 망치로 친다)
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.022, 0.09, 4), wedgeMat);
+      body.rotation.x = -Math.PI / 2;   // +Y(뾰족) → 벽 안쪽(-Z)
+      body.position.z = 0.045;
+      body.castShadow = true;
+      g.add(body);
+      g.userData.w = w;
+      root.add(g); qv.wedges.push(g);
+    }
+    for (const g of qv.wedges) { const w = g.userData.w; g.position.set(X(w.x), Y(w.y), surfaceZ(w.x, w.y) - 0.01 - 0.06 * Math.min(1, w.k)); g.visible = q.phase !== 'done'; }
+  }
+  // 떨어진 돌 덩어리: 앞으로 쏠리며 바닥에 쿵
+  function dropSlab(q) {
+    const w = q.x1 - q.x0, h = q.y1 - q.y0, cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2;
+    const geo = new THREE.BoxGeometry(w * 0.98, h * 0.98, 0.32, 6, 4, 2);
+    const P = geo.attributes.position;
+    for (let k = 0; k < P.count; k++) P.setXYZ(k, P.getX(k) + (Math.random() - 0.5) * 0.008, P.getY(k) + (Math.random() - 0.5) * 0.008, P.getZ(k) + (Math.random() - 0.5) * 0.01);
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, W('rock', HOSTS[face.host].color, 1.2, {}, 1.3));
+    m.castShadow = m.receiveShadow = true;
+    m.position.set(X(cx), Y(cy), surfaceZ(cx, cy) - 0.16);
+    root.add(m);
+    // 뜯겨 나간 자리
+    const pit = new THREE.Mesh(new THREE.PlaneGeometry(w, h), holeMat);
+    pit.position.set(X(cx), Y(cy), surfaceZ(cx, cy) - 0.17);
+    root.add(pit);
+    slab = { m, t: 0, vy: 0, h };
+    for (const g of qv ? qv.wedges : []) g.visible = false;
+    for (const c of qv ? qv.chalk : []) c.visible = false;
+    burstChips(X(cx), Y(q.y1), surfaceZ(cx, q.y1), HOSTS[face.host].color, 30, 0.8, 1.6);
+    puff(X(cx), Y(cy), surfaceZ(cx, cy), 8, 0.9);
+    shake = Math.max(shake, 1.2);
+  }
+  function stepSlab(dt) {
+    if (!slab) return;
+    const s = slab;
+    s.t += dt;
+    if (s.t < 0.5) s.m.position.z += dt * 0.45;   // 앞으로 밀려 나온다
+    else {
+      s.vy -= 9 * dt;
+      s.m.position.y = Math.max(floorY + s.h / 2, s.m.position.y + s.vy * dt);
+      s.m.position.z += dt * 0.3;
+      s.m.rotation.x = Math.min(0.5, s.m.rotation.x + dt * 0.8);
+      if (s.m.position.y <= floorY + s.h / 2 + 1e-3 && s.vy < -1) { s.vy = 0; shake = Math.max(shake, 0.8); puff(s.m.position.x, floorY + 0.05, s.m.position.z, 6, 0.8); }
+    }
+  }
+
   // ---- 한 막장 짓기 ----
   function build(view) {
     face = view.face; nodeId = view.id; oreType = view.type;
@@ -404,7 +508,11 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     facetFn = facets(hash(nodeId, 515));
     jointFn = joints(hash(nodeId, 516));
     const r = rng(hash(nodeId, 913));
-    const o = ORES[oreType], item = ITEMS[o.item];
+    // 채석 면은 광맥이 없다: 돌 빛깔로 채운 가짜 광석 겉모습
+    const hc = HOSTS[face.host].color;
+    curO = ORES[oreType] || { item: 'stone', band: hc, band2: hc, speck: 0xe8e4dc, spark: 0, metal: false, glow: false };
+    const o = curO, item = ITEMS[o.item];
+    daylight(!!face.q);
     // 바닥: 자갈 깔린 흙
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 9), W('trail', 0x9a8a7a, 1.3, {}, 1.3));
     floor.rotation.x = -Math.PI / 2;
@@ -465,6 +573,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     grainMat = new THREE.MeshStandardMaterial({ color: o.speck, metalness: o.metal ? 0.95 : 0.2, roughness: 0.2, emissive: o.speck, emissiveIntensity: o.glow ? 0.7 : 0.3 });
     lumpMeshes = face.lumps.map((L, i) => (L.t ? null : makeLump(L, i, o)));
     grains = face.lumps.map((L, i) => (L.t ? null : makeGrains(L, i, o)));
+    qv = null; slab = null;
+    if (face.q) buildQuarry();
     reshape();
   }
   let nugMat = null, nugSpeck = null, lumpBody = null, crustMat = null, grainMat = null, lumpMeshes = [];
@@ -555,6 +665,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     }
     for (const a of [pos, col, aCut, aCrack, aVein]) a.needsUpdate = true;
     for (const gs of grains) if (gs) for (const m of gs) { const [x, y] = m.userData.at; m.position.set(X(x), Y(y), surfaceZ(x, y) + 0.002); }
+    syncQuarry();
     g.computeVertexNormals();
     g.computeBoundingSphere();
   }
@@ -576,6 +687,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     stepFx(dt);
     stepFlint(dt);
     stepGlint(dt);
+    stepSlab(dt);
     if (ending > 0) ending -= dt;
 
     // 조준 고리: 곡괭이는 힘만큼 넓게, 정은 좁게
@@ -674,8 +786,10 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
 
   // 연장이 바위에 닿는 순간: 면을 다시 깎고, 조각·먼지·불똥
   function impact(r, p) {
-    const o = ORES[oreType];
+    const o = curO;
     dirtyAt = time;
+    if (r.split && face.q) setTimeout(() => dropSlab(face.q), 120);
+    if (r.wedge) flint(p.x, p.y, p.z + 0.03, 4, 0.25);   // 쇠 쐐기를 쇠망치로: 작은 불똥
     if (r.tool === 'pick') {
       // 타격감: 잠깐 멈춤 → 화면이 앞으로 쿵 → 흔들림, 번쩍임, 큰 돌덩이와 부스러기, 흙먼지
       const n = Math.min(60, Math.round(8 + Math.sqrt(r.removed) * 9));
@@ -743,7 +857,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     g.userData = { t: 0, v: new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.9, 1.1) };
     scene.add(g);
     nuggets.push(g);
-    spark(p.x, p.y, p.z + 0.03, ORES[oreType].speck, 8);
+    spark(p.x, p.y, p.z + 0.03, curO.speck, 8);
   }
 
   // sim 결과를 보인다

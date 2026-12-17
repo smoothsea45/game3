@@ -1,13 +1,13 @@
 // 의식주 — 광산 규칙 (순수: DOM·Three.js 없음)
 import {
-  ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT, LIVING, FOOD, HUNGER, DEBT_RATE, START_MONEY,
+  ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT, LIVING, FOOD, HUNGER, DEBT_RATE, START_MONEY, STONES, BLOCKS, QUARRY, SLED,
   xpNeed, levelBonus, depthScale,
 } from './data.mjs';
 import { VILLAGE, genFloor, hash, isWall, rng, oreTable } from './world.mjs';
 
 export function createState(seed = 1) {
   const s = {
-    v: 13,
+    v: 14,
     dig: null,
     seed: seed >>> 0,
     roll: 0,
@@ -16,6 +16,8 @@ export function createState(seed = 1) {
     debt: 0,
     full: HUNGER.start,   // 배 부른 정도 0~100
     rice: 0,              // 들고 다니는 주먹밥
+    beds: {},             // 채석 면마다 지금 뜨고 있는 자리 (석재 종류 → 면)
+    sled: null,           // 썰매에 실은 돌 { stone, w, value, x, z, held }
     ores: [],   // 가방 속 원석 덩이: { id, item, w(덩이 전체 kg), p(순도: 광물 비율, 나머지는 잡석) }
     pick: 1,
     bag: 1,
@@ -107,6 +109,7 @@ export function checkpoints(s) {
 
 export function enterFloor(s, floor) {
   s.dig = null;
+  if (s.sled) s.sled.held = false;   // 썰매는 마을에 두고 내려간다
   const f = genFloor(hash(s.seed, s.visits++), floor);
   s.where = 'mine';
   s.floor = floor;
@@ -166,10 +169,52 @@ export function move(s, dx, dz, dt) {
   const len = Math.hypot(dx, dz);
   if (len < 1e-6) return false;
   const p = s.player;
-  const step = Math.min(SPEED * dt, 0.3);
+  const sl = hauling(s) ? s.sled : null;
+  let step = Math.min(SPEED * dt, 0.3);
+  if (sl) {
+    // 썰매를 끌면 무게만큼 느려지고 1m마다 기력이 든다. 기력이 모자라면 꿈쩍도 안 한다
+    step *= sledSpeedK(s);
+    if (s.stamina < sl.w * SLED.perKgM * step) { s.player.stuck = 1; return false; }
+  }
+  s.player.stuck = 0;
   const mx = (dx / len) * step, mz = (dz / len) * step;
   p.face = Math.atan2(mx, mz);
-  return slide(s, p, mx, mz, RADIUS);
+  const x0 = p.x, z0 = p.z;
+  const moved = slide(s, p, mx, mz, RADIUS);
+  if (sl && moved) {
+    spend(s, sl.w * SLED.perKgM * Math.hypot(p.x - x0, p.z - z0));
+    // 썰매는 밧줄 길이만큼 뒤에서 따라온다
+    const ddx = sl.x - p.x, ddz = sl.z - p.z, d = Math.hypot(ddx, ddz);
+    if (d > SLED.rope) { sl.x = r4(p.x + ddx / d * SLED.rope); sl.z = r4(p.z + ddz / d * SLED.rope); }
+  }
+  return moved;
+}
+
+// ---- 썰매 ----
+export const haulCap = (s) => SLED.cap0 + (s.level - 1) * SLED.capLv;
+export const hauling = (s) => !!(s.sled && s.sled.held && s.where === 'village');
+// 썰매 끄는 빠르기 배율: 가벼우면 0.75, 혼자 끌 수 있는 한계면 0.12
+export const sledSpeedK = (s) => (hauling(s) ? Math.max(0.12, 0.75 * (1 - 0.85 * s.sled.w / haulCap(s))) : 1);
+// 썰매 밧줄을 잡거나 놓는다 (기력이 다하면 놓고 쉬었다 와서 다시 끈다)
+export function grabSled(s) {
+  const sl = s.sled;
+  if (!sl || s.where !== 'village') return { ok: false, why: 'none' };
+  if (sl.held) { sl.held = false; return { ok: true, held: false }; }
+  if (Math.hypot(sl.x - s.player.x, sl.z - s.player.z) > SLED.grab) return { ok: false, why: 'far' };
+  if (sl.w > haulCap(s)) return { ok: false, why: 'heavy' };
+  sl.held = true;
+  return { ok: true, held: true };
+}
+// 석재 마당에 썰매째 끌고 와서 판다
+export function sellStone(s) {
+  const sl = s.sled, st = s.stations.find((q) => q.type === 'mason');
+  if (!sl || !st) return { ok: false, why: 'none' };
+  if (Math.hypot(sl.x - st.x, sl.z - st.z) > st.r + SLED.rope + 1.2) return { ok: false, why: 'far' };
+  s.money += sl.value;
+  s.stats.earned += sl.value;
+  s.stats.stones = (s.stats.stones || 0) + 1;
+  s.sled = null;
+  return { ok: true, gain: sl.value };
 }
 
 // ---- 캐기 ----
@@ -201,7 +246,7 @@ export function targetNode(s) {
 }
 
 export function canMine(s, n) {
-  if (pickOf(s).tier < ORES[n.type].tier) return 'weak';
+  if (ORES[n.type] && pickOf(s).tier < ORES[n.type].tier) return 'weak';
   if (s.stamina < DIG.strikeCost[1]) return 'tired';
   if (bagSpace(s) <= 0) return 'full';
   return null;
@@ -212,7 +257,7 @@ export function canMine(s, n) {
 // 광맥은 면을 비스듬히 가로지르는 띠(veinAt)로, 겉면에서 안쪽 vd(m)까지 이어진다.
 // 곡괭이: 넓게 깨진다. 암반은 파이고, 광맥은 금이 가며 조금 부서져 나간다(부서진 광맥은 잃는다).
 // 정: 좁게 깎는다. 금 간 광맥일수록 잘 깎이고, 깎아낸 광맥이 쌓이면 원석 1kg이 나온다. 깎을수록 금은 줄어든다.
-export const digNode = (s) => (s.dig ? s.nodes.find((n) => n.id === s.dig.id) || null : null);
+export const digNode = (s) => (!s.dig ? null : s.dig.bed ? bedNode(s, s.dig.bed) : s.nodes.find((n) => n.id === s.dig.id) || null);
 const CW = FACE.w / FACE.gw, CHh = FACE.h / FACE.gh, CA = CW * CHh;
 const gx = (i) => ((i % FACE.gw) + 0.5) * CW;
 const gy = (i) => (((i / FACE.gw) | 0) + 0.5) * CHh;
@@ -374,6 +419,7 @@ function readyToHit(s, cost) {
 
 // 곡괭이로 (x, y) 자리를 power(0~1) 힘으로 내려친다: 암반은 파이고 광맥은 금이 간다 (원석은 안 나온다)
 export function digStrike(s, x, y, power) {
+  if (s.dig && s.dig.bed) return quarryStrike(s, x, y, power);
   power = Math.max(0.05, Math.min(1, power));
   const cost = DIG.strikeCost[0] + (DIG.strikeCost[1] - DIG.strikeCost[0]) * power;
   const no = readyToHit(s, cost);
@@ -442,6 +488,7 @@ export function digStrike(s, x, y, power) {
 
 // 정을 (x, y)에 대고 망치로 한 번 친다: 금 간 광맥이 깎여 나오고, 쌓이면 원석 1kg
 export function digChisel(s, x, y) {
+  if (s.dig && s.dig.bed) return quarryChisel(s, x, y);
   const no = readyToHit(s, DIG.chiselCost);
   if (no) return no;
   const n = digNode(s), f = n.face, o = ORES[n.type];
@@ -492,11 +539,182 @@ function finishIfDone(s, n, res) {
   return res;
 }
 
+// ---- 채석: 돌 덩어리 뜨기 ----
+// 채석 면 하나 = 마을 밖 벼랑의 한 자리. 덩어리 크기를 골라 시작하면 면에 덩어리 테두리(먹줄)가 그어진다.
+// 무른 돌: 곡괭이로 위·양옆 테두리 바깥에 홈을 판다 → 바닥 쐐기를 망치(정)로 고르게 박으면 떨어진다.
+// 단단한 돌: 정으로 위·양옆 테두리를 따라 구멍을 뚫는다 → 구멍마다 쐐기를 고르게 박으면 쪼개진다.
+// 테두리 안쪽(덩어리)을 곡괭이로 잘못 치면 그만큼 깨져 덩어리가 가벼워진다(값도 준다).
+const bedNode = (s, key) => (s.beds && s.beds[key] ? { id: 9000 + Object.keys(STONES).indexOf(key), bed: key, stone: key, face: s.beds[key] } : null);
+export const blockKg = (stone, size) => Math.round(STONES[stone].density * BLOCKS[size].w * BLOCKS[size].h * BLOCKS[size].d);
+export function quarryFace(stone, size, seed) {
+  const S0 = STONES[stone], B = BLOCKS[size], rr = rng(seed);
+  const N = FACE.gw * FACE.gh;
+  const x0 = r4(FACE.w / 2 - B.w / 2), x1 = r4(FACE.w / 2 + B.w / 2), y0 = QUARRY.top, y1 = r4(QUARRY.top + B.h);
+  const bumps = Array.from({ length: 4 }, () => ({ x: r4(rr() * FACE.w), y: r4(rr() * FACE.h), a: r4((rr() - 0.5) * 0.05), r: r4(0.5 + rr() * 0.6) }));
+  const q = { stone, size, x0, x1, y0, y1, need: r4(Math.min(0.4, B.d * 0.8)), phase: S0.soft ? 'cut' : 'drill', chips: 0, holes: [], wedges: [] };
+  if (!S0.soft) {
+    // 구멍 자리: 위 변과 양옆 변을 따라 고르게, 테두리 바로 바깥
+    const o = 0.02, line = (ax, ay, bx, by) => { const L = Math.hypot(bx - ax, by - ay), n = Math.max(2, Math.round(L / QUARRY.holeGap)); for (let k = 0; k <= n; k++) q.holes.push({ x: r4(ax + (bx - ax) * k / n), y: r4(ay + (by - ay) * k / n), d: 0 }); };
+    line(x0 - o, y0 - o, x1 + o, y0 - o);
+    line(x0 - o, y0 - o + QUARRY.holeGap, x0 - o, y1);
+    line(x1 + o, y0 - o + QUARRY.holeGap, x1 + o, y1);
+  }
+  // 새로 뜨는 면: 거의 평평한 채석 면 (광맥 없음)
+  return { q, vein: { y0: -9, slope: 0, amp: 0, freq: 0, ph: 0, hw: 0.001, wa: 0, wf: 0, wp: 0 }, vd: 0, bumps, host: S0.host, d: new Array(N).fill(0), c: new Array(N).fill(0), lumps: [], taken: 0, n: 1, v0: 1, rem: 1, hm: 1 };
+}
+export function beginQuarry(s, key, size) {
+  const st = s.stations.find((q) => q.type === 'bed' && q.key === key), S0 = STONES[key];
+  if (!st || !S0 || !BLOCKS[size]) return { type: 'miss' };
+  if (distTo(s, st) > st.r + 1.6) return { type: 'miss' };
+  if (s.level < S0.need) return { type: 'skill', need: S0.need };
+  if (s.sled) return { type: 'sled' };
+  if (blockKg(key, size) > haulCap(s)) return { type: 'heavy', cap: haulCap(s) };
+  if (s.stamina < DIG.strikeCost[1]) return { type: 'tired' };
+  s.beds = s.beds || {};
+  const f = s.beds[key];
+  if (!f || f.q.size !== size) s.beds[key] = quarryFace(key, size, hash(s.seed, 4411, (s.stats.stones || 0) + 1, size));
+  s.player.face = Math.atan2(st.x - s.player.x, st.z - s.player.z);
+  s.dig = { bed: key };
+  return { type: 'start', node: bedNode(s, key) };
+}
+const inBlock = (q, x, y, m = 0.025) => x > q.x0 + m && x < q.x1 - m && y > q.y0 + m && y < q.y1 - m;   // 테두리 2.5cm는 홈 여유
+// 홈 자리: 위·양옆 테두리 바로 바깥 band 너비
+function inBand(q, x, y) {
+  const b = QUARRY.band;
+  if (y >= q.y0 - b && y <= q.y0 && x >= q.x0 - b && x <= q.x1 + b) return 'top';
+  if (y > q.y0 && y <= q.y1 && x >= q.x0 - b && x <= q.x0) return 'left';
+  if (y > q.y0 && y <= q.y1 && x >= q.x1 && x <= q.x1 + b) return 'right';
+  return null;
+}
+// 홈 파인 정도(0~1): 위·양옆 홈마다 평균 깊이 / 필요한 깊이, 가장 덜 파인 변
+// 곡괭이로 (x, y)를 반지름 R로 치면 덩어리 안쪽(테두리 2.5cm 안)을 깰 정도(0~1): 조준 고리가 붉어진다
+export function chipRisk(f, x, y, R) {
+  const q = f.q;
+  if (!q || q.phase !== 'cut') return 0;
+  const m = 0.025, dx = Math.max(q.x0 + m - x, 0, x - (q.x1 - m)), dy = Math.max(q.y0 + m - y, 0, y - (q.y1 - m));
+  return Math.max(0, Math.min(1, (R * 0.8 - Math.hypot(dx, dy)) / (R * 0.5)));
+}
+export function channelProgress(f) {
+  const q = f.q, sum = { top: 0, left: 0, right: 0 }, cnt = { top: 0, left: 0, right: 0 };
+  for (let i = 0; i < f.d.length; i++) { const e = inBand(q, gx(i), gy(i)); if (e) { sum[e] += Math.min(1, f.d[i] / q.need); cnt[e]++; } }
+  const out = {};
+  for (const e of ['top', 'left', 'right']) out[e] = cnt[e] ? r4(sum[e] / cnt[e]) : 1;
+  out.min = Math.min(out.top, out.left, out.right);
+  return out;
+}
+function setWedges(f) {
+  const q = f.q;
+  if (STONES[q.stone].soft) {
+    const n = Math.max(2, Math.round((q.x1 - q.x0) / QUARRY.wedgeGap));
+    q.wedges = Array.from({ length: n }, (_, k) => ({ x: r4(q.x0 + (q.x1 - q.x0) * (k + 0.5) / n), y: r4(q.y1 + 0.01), k: 0 }));
+  } else q.wedges = q.holes.map((h) => ({ x: h.x, y: h.y, k: 0 }));
+  q.phase = 'wedge';
+}
+function quarryStrike(s, x, y, power) {
+  power = Math.max(0.05, Math.min(1, power));
+  const cost = DIG.strikeCost[0] + (DIG.strikeCost[1] - DIG.strikeCost[0]) * power;
+  const n = digNode(s);
+  if (s.player.cool > 0) return { type: 'cool' };
+  if (s.stamina < cost) return { type: 'tired', node: n };
+  const f = n.face, q = f.q, host = HOSTS[f.host], S0 = STONES[q.stone];
+  s.player.cool = DIG.strikeCool;
+  spend(s, cost);
+  s.stats.swings += 1;
+  const R = 0.09 + 0.1 * power;
+  const pk = pickOf(s), arm = levelBonus(s.level).arm * hungerK(s), sw = 0.085 * (0.35 + power);
+  const DH = sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) / host.hard;
+  let removed = 0, chip = 0;
+  for (let i = 0; i < f.d.length; i++) {
+    const dd = Math.hypot(gx(i) - x, gy(i) - y);
+    if (dd >= R) continue;
+    const k = (1 - (dd / R) ** 2) ** 1.5;
+    const rem = Math.min(DH * k, FACE.maxDig - f.d[i]);
+    if (rem <= 0) continue;
+    f.d[i] = r4(f.d[i] + rem);
+    f.c[i] = r4(Math.min(1, f.c[i] + rem * 3));
+    removed += rem;
+    if (inBlock(q, gx(i), gy(i))) chip += rem * CA * S0.density;
+  }
+  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, removed: removed * CA / 0.0025, veinHit: false, quarry: true };
+  chipBlock(s, q, chip, res);
+  if (q.phase === 'cut') {
+    res.progress = channelProgress(f);
+    if (res.progress.min >= 0.92) { setWedges(f); res.phaseTo = 'wedge'; }
+  }
+  return res;
+}
+function chipBlock(s, q, kg, res) {
+  if (kg <= 0) return;
+  const full = blockKg(q.stone, q.size);
+  const add = Math.min(kg, full * QUARRY.chipMax - q.chips);
+  if (add <= 0) return;
+  q.chips = r4(q.chips + add);
+  res.chipped = Math.round(add);
+}
+function quarryChisel(s, x, y) {
+  const n = digNode(s);
+  if (s.player.cool > 0) return { type: 'cool' };
+  if (s.stamina < DIG.chiselCost) return { type: 'tired', node: n };
+  const f = n.face, q = f.q, host = HOSTS[f.host];
+  s.player.cool = DIG.chiselCool;
+  spend(s, DIG.chiselCost);
+  s.stats.swings += 1;
+  const res = { type: 'hit', tool: 'chisel', node: n, x, y, removed: 0, veinHit: false, quarry: true };
+  const near = (list) => { let b = null, bd = 0.03; for (const h of list) { const d = Math.hypot(h.x - x, h.y - y); if (d < bd) { bd = d; b = h; } } return b; };
+  if (q.phase === 'drill') {
+    // 구멍 뚫기: 정 끝이 구멍 자리에 닿아야 들어간다 (빗나가면 겉만 긁힌다)
+    const h = near(q.holes);
+    if (!h) { res.miss = true; return res; }
+    const a = 0.0075 * levelBonus(s.level).chisel * hungerK(s) / host.hard;
+    const before = h.d;
+    h.d = r4(Math.min(QUARRY.holeDepth, h.d + a));
+    res.removed = (h.d - before) * 8;
+    res.hole = { x: h.x, y: h.y, k: h.d / QUARRY.holeDepth };
+    const i = cellAt(h.x, h.y);
+    f.d[i] = r4(Math.max(f.d[i], h.d * 0.3));
+    if (q.holes.every((o) => o.d >= QUARRY.holeDepth)) { setWedges(f); res.phaseTo = 'wedge'; }
+    return res;
+  }
+  if (q.phase === 'wedge') {
+    // 쐐기 박기: 한 쐐기만 깊이 박히지 않는다 — 고르게 돌아가며 두드린다
+    const w = near(q.wedges);
+    if (!w) { res.miss = true; return res; }
+    const lo = Math.min(...q.wedges.map((o) => o.k));
+    const lim = Math.min(1, lo + QUARRY.wedgeLead);
+    const a = 0.3 * levelBonus(s.level).chisel / 0.75 * hungerK(s) / Math.sqrt(host.hard);
+    if (w.k >= lim - 1e-6) { res.tight = true; res.wedge = { x: w.x, y: w.y, k: w.k }; return res; }
+    w.k = r4(Math.min(lim, w.k + a));
+    res.wedge = { x: w.x, y: w.y, k: w.k };
+    res.removed = 0.03;
+    if (q.wedges.every((o) => o.k >= 1)) splitBlock(s, n, res);
+    return res;
+  }
+  // 홈 파기 단계에 정: 무른 돌을 잘게 쪼아봐야 소용없다
+  res.softHost = true;
+  return res;
+}
+// 덩어리가 떨어져 썰매에 실린다
+function splitBlock(s, n, res) {
+  const q = n.face.q, S0 = STONES[q.stone];
+  const w = Math.max(1, Math.round(blockKg(q.stone, q.size) - q.chips));
+  const value = Math.round(w * S0.value);
+  const st = s.stations.find((o) => o.type === 'bed' && o.key === q.stone);
+  s.sled = { stone: q.stone, size: q.size, w, value, x: r4(s.player.x - 0.6), z: r4(s.player.z + 0.6), held: true };
+  if (st) { s.sled.x = r4(st.x - st.r - 1.6); s.sled.z = st.z; }
+  res.split = { w, value, stone: q.stone, chips: Math.round(q.chips) };
+  res.levelUp = gainXp(s, Math.ceil(w * S0.xp));
+  res.done = true;
+  q.phase = 'done';
+  delete s.beds[q.stone];
+  s.dig = null;
+}
+
 // 화면에 그릴 채굴 상태 (face는 그대로 읽기만)
 export function digView(s) {
   const n = digNode(s);
   if (!n) return null;
   const f = n.face;
+  if (n.bed) return { id: n.id, type: null, quarry: true, stone: n.stone, face: f, cool: s.player.cool, left: 1, taken: 0, total: 1 };
   return { id: n.id, type: n.type, face: f, cool: s.player.cool, left: f.v0 ? f.rem / f.v0 : 0, taken: f.taken, total: f.n };
 }
 
@@ -688,7 +906,7 @@ export function upgradeBag(s) {
 export const serialize = (s) => JSON.stringify(s);
 export function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(s.v)) throw new Error('지원하지 않는 저장');
+  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].includes(s.v)) throw new Error('지원하지 않는 저장');
   if (s.v < 11 && !s.inv) s.inv = {};
   if (s.v === 1) {
     // 1판: 레벨·의뢰가 없다
@@ -762,6 +980,13 @@ export function deserialize(text) {
     s.full = HUNGER.start; s.rice = 0;
     s.v = 13;
   }
+  if (s.v === 13) {
+    // 14판: 채석장(마을 동쪽 밖)·썰매
+    s.beds = {}; s.sled = null;
+    s.v = 14;
+  }
+  // 마을 지도는 저장하지 않은 최신 것으로 (채석장이 붙었다)
+  if (s.where === 'village') { s.map = VILLAGE.map; s.stations = VILLAGE.stations.map((x) => ({ ...x })); }
   s.dig = null;
   fillOrders(s);
   return s;

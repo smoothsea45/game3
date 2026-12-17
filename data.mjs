@@ -92,6 +92,33 @@ export const HUNGER = {
 };
 export const DEBT_RATE = 0.05;   // 빚 하루 이자
 export const START_MONEY = 200;
+// ---- 채석장 (마을 동쪽 밖) ----
+// 석재: 무른 돌(석회암·대리석)은 곡괭이로 덩어리 둘레(위·양옆)에 홈을 파고 바닥에 쐐기를 박아 떼어 낸다(로마 채석 방식).
+// 단단한 돌(화강암)은 정으로 둘레에 구멍을 한 줄로 뚫고 구멍마다 쐐기를 박아 쪼갠다(쐐기·깃 plug and feathers).
+// 떼어 낸 돌은 썰매에 실어 직접 끌고 마을 석재 마당에 판다. density = kg/m³, value = 1kg 값, need = 뜰 수 있는 숙련도
+export const STONES = {
+  limestone: { name: '석회암', host: 'limestone', soft: true,  density: 2500, value: 1.6, need: 1, xp: 0.04 },
+  granite:   { name: '화강암', host: 'granite',   soft: false, density: 2650, value: 2.4, need: 1, xp: 0.06 },
+  marble:    { name: '대리석', host: 'marble',    soft: true,  density: 2700, value: 4.5, need: 5, xp: 0.08 },
+};
+// 떠낼 덩어리 크기(m): w 가로 · h 높이 · d 안쪽 깊이
+export const BLOCKS = [
+  { name: '작은 돌', w: 0.4, h: 0.3, d: 0.3 },
+  { name: '중간 돌', w: 0.6, h: 0.4, d: 0.4 },
+  { name: '큰 돌',   w: 0.9, h: 0.55, d: 0.5 },
+];
+export const QUARRY = {
+  top: 0.75,        // 덩어리 윗변 높이(면 위에서 m, 아래로 갈수록 큼)
+  band: 0.08,       // 홈 너비: 덩어리 바깥쪽으로
+  holeGap: 0.12,    // 화강암 구멍 간격
+  holeDepth: 0.08,  // 쐐기를 박을 구멍 깊이
+  wedgeGap: 0.2,    // 무른 돌 바닥 쐐기 간격
+  wedgeLead: 0.4,   // 쐐기 하나만 먼저 깊이 박을 수 없다 (가장 덜 박힌 쐐기보다 이만큼까지)
+  chipMax: 0.5,     // 덩어리 안쪽을 잘못 쳐서 깨 먹을 수 있는 최대 비율
+};
+// 썰매: 혼자 끌 수 있는 무게는 숙련도(힘)만큼. 무거울수록 느리고 1m마다 기력이 든다
+// (현실: 마른 땅 나무 썰매는 무게의 0.3~0.5배 힘이 들어 수백 kg은 여럿이나 굴림목·소가 끌었다 — 혼자 끄는 건 게임 편의)
+export const SLED = { cap0: 280, capLv: 45, perKgM: 0.012, rope: 1.5, grab: 2.0 };
 export const SPEED = 4.2;         // 걸음(칸/초)
 export const REACH = 1.5;         // 곡괭이가 닿는 거리
 export const RADIUS = 0.3;        // 광부 몸 반지름

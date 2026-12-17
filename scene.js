@@ -10,10 +10,10 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ITEMS, ORES, HOSTS, FACE } from './data.mjs';
+import { ITEMS, ORES, HOSTS, FACE, STONES, BLOCKS } from './data.mjs';
 import { createDigFace } from './digface.js';
 import { faceUniforms, setFace, faceShader } from './veinlook.js';
-import { rng, hash, isWall, wallDir } from './world.mjs';
+import { rng, hash, isWall, wallDir, VW } from './world.mjs';
 import { previewFace, faceBase, cellAt as faceCell } from './sim.mjs';
 
 const MOBILE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -862,7 +862,7 @@ export function createScene(canvas) {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const splat = new Float32Array(pos.count);
-    const onPath = (x, z) => (Math.abs(x - 12) < 1.0 && z > 3.2 && z < 15.5) || (Math.abs(z - 11) < 0.85 && x > 4 && x < 20) || Math.hypot(x - 8.5, z - 13.5) < 1.9;
+    const onPath = (x, z) => (Math.abs(x - 12) < 1.0 && z > 3.2 && z < 15.5) || (Math.abs(z - 11) < 0.85 && x > 4 && x < 41) || Math.hypot(x - 8.5, z - 13.5) < 1.9 || (x > 33 && x < 46 && z > 0.5 && z < 19.5) || (Math.abs(x - 4.5) < 1.2 && z > 11 && z < 17.5);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) + cx, z = pos.getZ(i) + cz;
       pos.setY(i, hillAt(x, z, w, h) + (noise2(x * 0.7, z * 0.7, 9) - 0.5) * 0.08);
@@ -922,9 +922,10 @@ export function createScene(canvas) {
     const stakeGeo = new THREE.CylinderGeometry(0.09, 0.1, 1.7, 7), tipGeo = new THREE.ConeGeometry(0.1, 0.3, 7);
     const stakeMat = bark(0x9a8a78);
     const stakes = [];
-    for (let x = 0.2; x < w; x += 0.4) { stakes.push([x, 0.15]); stakes.push([x, h - 0.15]); }
-    for (let z = 0.6; z < h - 0.3; z += 0.4) { stakes.push([0.15, z]); stakes.push([w - 0.15, z]); }
-    const usable = stakes.filter(([x, z]) => !(z < 1 && Math.abs(x - 12) < 3.4) && !(z > h - 1 && Math.abs(x - 12) < 1.4));
+    // 목책은 마을(가로 VW)만 두른다. 동쪽 문(z 10~13) 밖이 채석장
+    for (let x = 0.2; x < VW; x += 0.4) { stakes.push([x, 0.15]); stakes.push([x, h - 0.15]); }
+    for (let z = 0.6; z < h - 0.3; z += 0.4) { stakes.push([0.15, z]); stakes.push([VW - 0.15, z]); }
+    const usable = stakes.filter(([x, z]) => !(z < 1 && Math.abs(x - 12) < 3.4) && !(z > h - 1 && Math.abs(x - 12) < 1.4) && !(x > VW - 1 && z > 9.8 && z < 13.2));
     const st1 = new THREE.InstancedMesh(stakeGeo, stakeMat, usable.length), st2 = new THREE.InstancedMesh(tipGeo, stakeMat, usable.length);
     usable.forEach(([x, z], i) => {
       const hh = 0.85 + r() * 0.3, lean = (r() - 0.5) * 0.12;
@@ -955,8 +956,75 @@ export function createScene(canvas) {
     put(model('barrel', 0.8), 10.1, 9.6); put(model('barrel', 0.75), 9.4, 10.2, 1); put(model('crate', 1), 14.2, 9.7, 0.3);
     put(model('crate', 0.9), 14.6, 10.4, 1.2); put(model('crate', 1), 20.4, 9.4, -0.4); put(model('barrel', 0.8), 3.6, 9.6);
     put(model('crate', 0.9), 13.9, 3.6, 0.5); put(model('bucket', 1), 4.2, 9.2);
+    // 채석장: 동쪽 끝 바위 벼랑 (채석 면 둘레는 그 돌 빛깔), 바닥에 떠 놓은 돌·부스러기
+    const cliffColor = (z) => HOSTS[z < 8.3 ? 'limestone' : z < 13.6 ? 'granite' : 'marble'].color;
+    for (let z = -1.5; z < h + 1.5; z += 1.3) {
+      const k = 1.6 + r() * 0.8;
+      const c = mesh(lumpy(k, 2, 700 + Math.round(z * 10), 0.2), stone(cliffColor(z)));
+      c.position.set(44.6 + r() * 1.2, k * 0.8, z);
+      c.scale.set(1, 1.5 + r() * 0.5, 0.9);
+      g.add(c);
+    }
+    for (let i = 0; i < 26; i++) {
+      const x = 34 + r() * 8, z = 1 + r() * 18;
+      if (Math.abs(z - 11) < 1.2 || s.stations.some((st) => Math.hypot(st.x - x, st.z - z) < 1.8)) continue;
+      const big = r() < 0.35, sz = big ? 0.3 + r() * 0.3 : 0.06 + r() * 0.08;
+      const b = mesh(big ? new THREE.BoxGeometry(sz * 1.4, sz, sz) : lumpy(sz, 1, 900 + i, 0.3), stone(cliffColor(z)), x, big ? sz / 2 : sz * 0.5, z);
+      b.rotation.y = r() * 3;
+      g.add(b);
+    }
+    for (const [x, z] of [[33.5, 9.6], [33.5, 12.4]]) { const t = torchPost(); t.position.set(x, 0, z); g.add(t); }
     for (const st of s.stations) g.add(makeStation(st));
+    sledG = makeSled();
+    g.add(sledG);
     return g;
+  }
+
+  // 썰매: 나무 날 두 줄 + 가로대, 위에 뜬 돌 덩어리. 밧줄은 광부 손까지
+  let sledG = null;
+  function makeSled() {
+    const g = new THREE.Group();
+    const wd = wood(0x7a6048);
+    for (const sx of [-0.32, 0.32]) {
+      g.add(mesh(new THREE.BoxGeometry(0.07, 0.08, 1.5), wd, sx, 0.05, 0));
+      const tip = mesh(new THREE.BoxGeometry(0.07, 0.08, 0.3), wd, sx, 0.13, 0.82);
+      tip.rotation.x = -0.6;
+      g.add(tip);
+    }
+    for (let k = 0; k < 6; k++) g.add(mesh(new THREE.BoxGeometry(0.8, 0.04, 0.12), wd, 0, 0.11, -0.6 + k * 0.24));
+    const block = mesh(new THREE.BoxGeometry(1, 1, 1), stone(), 0, 0, 0);
+    g.add(block);
+    const rope = mesh(new THREE.CylinderGeometry(0.022, 0.022, 1, 5), U('fabric', 0xb09060), 0, 0, 0, false);
+    g.userData = { block, rope, key: '' };
+    g.visible = false;
+    return g;
+  }
+  const ropeB = new THREE.Vector3();
+  function updateSled(s) {
+    if (!sledG) return;
+    const sl = s.sled;
+    sledG.visible = !!sl && s.where === 'village';
+    const u = sledG.userData;
+    if (!sledG.visible) { if (u.rope.parent) u.rope.parent.remove(u.rope); return; }
+    const key = `${sl.stone}:${sl.size}:${sl.w}`;
+    if (key !== u.key) {
+      u.key = key;
+      const B = BLOCKS[sl.size] || BLOCKS[0], k = Math.cbrt(sl.w / (STONES[sl.stone].density * B.w * B.h * B.d));
+      u.block.scale.set(B.w * k, B.h * k, B.d * k * 1.4);
+      u.block.position.y = 0.13 + (B.h * k) / 2;
+      u.block.material = stone(HOSTS[STONES[sl.stone].host].color);
+    }
+    const p = s.player;
+    sledG.position.set(sl.x, 0, sl.z);
+    if (sl.held) sledG.rotation.y = Math.atan2(p.x - sl.x, p.z - sl.z);
+    // 밧줄: 썰매 앞 → 광부 허리
+    if (sl.held) {
+      if (!u.rope.parent) scene.add(u.rope);
+      const a = tv.set(sl.x + Math.sin(sledG.rotation.y) * 0.85, 0.22, sl.z + Math.cos(sledG.rotation.y) * 0.85), b = ropeB.set(p.x, 0.85, p.z);
+      u.rope.position.copy(a).add(b).multiplyScalar(0.5);
+      u.rope.scale.set(1, a.distanceTo(b), 1);
+      u.rope.lookAt(b); u.rope.rotateX(Math.PI / 2);
+    } else if (u.rope.parent) u.rope.parent.remove(u.rope);
   }
 
   function makeStation(st) {
@@ -1014,6 +1082,24 @@ export function createScene(canvas) {
         sheet.rotation.z = x * 0.25;
         g.add(sheet);
       }
+    } else if (st.type === 'bed') {
+      // 채석 면: 벼랑을 반듯하게 떠 낸 자리 (서쪽을 본다)
+      const col = HOSTS[STONES[st.key].host].color;
+      g.add(mesh(new THREE.BoxGeometry(0.9, 2.6, 2.6, 4, 8, 8), stone(col), 1.25, 1.3, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.4, 0.6, 2.8), stone(col), 1.6, 2.9, 0));
+      for (let k = 0; k < 3; k++) { const b = mesh(new THREE.BoxGeometry(0.5, 0.35, 0.4), stone(col), 0.2 + k * 0.1, 0.175 + (k === 2 ? 0.35 : 0), -1.4 + (k === 2 ? 0.05 : k * 0.55)); b.rotation.y = k * 0.3; g.add(b); }
+      g.add(mesh(new THREE.BoxGeometry(0.05, 0.05, 0.6), ironM(), 0.3, 0.03, 1.2));
+    } else if (st.type === 'mason') {
+      // 석재 마당: 사 들인 돌 더미와 다듬는 받침
+      const r = rng(77), keys = Object.keys(STONES);
+      for (let k = 0; k < 7; k++) {
+        const c = HOSTS[STONES[keys[k % 3]].host].color, sx = 0.5 + r() * 0.3, sy = 0.3 + r() * 0.2;
+        const b = mesh(new THREE.BoxGeometry(sx, sy, 0.4 + r() * 0.2), stone(c), -0.9 + (k % 4) * 0.6, k < 4 ? sy / 2 : 0.45 + sy / 2, -0.6 + (k < 4 ? 0 : 0.1));
+        b.rotation.y = (r() - 0.5) * 0.3;
+        g.add(b);
+      }
+      g.add(mesh(new THREE.BoxGeometry(0.9, 0.5, 0.6), wood(0x6a5040), 0.6, 0.25, 0.7));
+      g.add(mesh(new THREE.BoxGeometry(0.5, 0.25, 0.35), stone(HOSTS.marble.color), 0.6, 0.62, 0.7));
     } else if (st.type === 'mine') {
       const r = rng(5);
       for (let i = 0; i < 9; i++) {
@@ -1089,7 +1175,7 @@ export function createScene(canvas) {
       return g;
     }
     const label = sign(st.name);
-    label.position.y = st.type === 'mine' ? 3.6 : st.type === 'board' ? 2.15 : 3.5;
+    label.position.y = st.type === 'mine' ? 3.6 : st.type === 'board' ? 2.15 : st.type === 'mason' ? 2.2 : 3.5;
     g.add(label);
     return g;
   }
@@ -1306,7 +1392,8 @@ export function createScene(canvas) {
     nodeMeshes.clear();
     P.length = 0; SP.length = 0;
     for (const e of EM) e.life = 0;
-    wallMesh = null; wallItems = []; fires = []; pendingFires = []; lids = []; spinners = []; pulses = [];
+    if (sledG && sledG.userData.rope.parent) sledG.userData.rope.parent.remove(sledG.userData.rope);
+    wallMesh = null; sledG = null; wallItems = []; fires = []; pendingFires = []; lids = []; spinners = []; pulses = [];
     world = s.where === 'village' ? buildVillage(s) : buildMine(s);
     scene.add(world);
     settleFires();
@@ -1385,6 +1472,7 @@ export function createScene(canvas) {
       for (const g of spinners) { const a = g.userData.sparkAt; if (a && (a.x - p.x) ** 2 + (a.z - p.z) ** 2 < 200) sparkle(a.x, a.y, a.z, 0xffa040, 12, 0.7); }
     }
 
+    if (mode === 'village') updateSled(s);
     // 광부
     miner.position.set(p.x, 0, p.z);
     let df = p.face - miner.rotation.y;
@@ -1459,7 +1547,7 @@ export function createScene(canvas) {
     anim.swing = 0;
     if (!r.node) return;
     const m = nodeMeshes.get(r.node.id);
-    const color = ITEMS[ORES[r.node.type].item].color;
+    const color = ORES[r.node.type] ? ITEMS[ORES[r.node.type].item].color : 0xc8c0b0;
     const rockColor = 0x8a7e70;
     setTimeout(() => {
       const { x, z } = r.node;

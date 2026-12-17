@@ -27,6 +27,8 @@ a { color: var(--gold); }
 #full.low { background: linear-gradient(90deg, #6a1a10, #c03a20); animation: hungry 1s ease-in-out infinite alternate; }
 @keyframes hungry { to { opacity: .45; } }
 #rice { margin-left: 4px; padding: 1px 5px; font-size: 12px; background: #1a140e; border: 1px solid var(--edge); color: #e8dcc0; border-radius: 4px; cursor: pointer; }
+#sled { padding: 2px 8px; font-size: 13px; background: #2a1e12; border: 1px solid var(--edge); color: #f0e0c0; border-radius: 4px; cursor: pointer; }
+#sled small { opacity: .7; }
 #rice:disabled { opacity: .4; cursor: default; }
 #stamina.low { background: linear-gradient(90deg, #6a1a10, #c03a20); }
 #money { color: var(--gold2); }

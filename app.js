@@ -1,6 +1,6 @@
 // 의식주 — 광산 게임 진입점: 입력(키보드·마우스·터치)·HUD·패널·저장
 import * as S from './sim.mjs';
-import { ITEMS, ORES, HOSTS, PICKS, DIG, FACE, LIVING, FOOD, HUNGER, DEBT_RATE, levelBonus, xpNeed } from './data.mjs';
+import { ITEMS, ORES, HOSTS, PICKS, DIG, FACE, LIVING, FOOD, HUNGER, DEBT_RATE, STONES, BLOCKS, QUARRY, levelBonus, xpNeed } from './data.mjs';
 import { createScene } from './scene.js';
 import { sfx, unlock, setMuted, isMuted } from './sound.js';
 
@@ -87,6 +87,7 @@ addEventListener('keydown', (e) => {
   if (['w', 'a', 's', 'd'].includes(k)) target = walkTo = null;
   if (k === 'e' || k === 'enter') interact();
   if (k === 'f') eatRice();
+  if (k === 'g') sledToggle();
   if (k === '+' || k === '=') zoomBy(0.85);
   if (k === '-') zoomBy(1.18);
 });
@@ -158,7 +159,7 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 // 곡괭이가 바위에 박히는 순간: 소리와 손 떨림(진동)을 화면과 맞춘다
 scene.digOnImpact((r) => {
-  sfx.strike(r.power, ORES[r.node.type].tier, r.veinHit);
+  sfx.strike(r.power, r.quarry ? (STONES[r.node.stone] && !STONES[r.node.stone].soft ? 3 : 1) : ORES[r.node.type].tier, r.veinHit);
   if (r.veinHit && r.cracked) setTimeout(() => sfx.crack(), 40);
   if (navigator.vibrate) try { navigator.vibrate(Math.round(20 + 50 * r.power)); } catch { /* 무시 */ }
 });
@@ -220,6 +221,9 @@ const WHY = {
   tired: () => '기력이 없다. 마을 집에서 쉬자',
   full: () => '가방이 꽉 찼다. 상점에 팔자',
   nochisel: () => '광석은 곡괭이로 캔다 — 정은 보석 결정에 쓴다',
+  skill: (r) => `숙련도 ${r.need} 이상이라야 이 돌을 뜰 줄 안다`,
+  sled: () => '썰매에 이미 돌이 있다 — 석재 마당에 팔고 오자',
+  heavy: (r) => `혼자 끌 수 있는 무게(${r.cap}kg)를 넘는다 — 더 작은 돌을 뜨자`,
 };
 let warned = null;
 function refuse(r) {
@@ -229,7 +233,7 @@ function refuse(r) {
   warned = r.type;
   return true;
 }
-let taught = false, taughtGem = false, gemFace = false;
+let taught = false, taughtGem = false, taughtQ = false, gemFace = false;
 let digStartAt = 0;
 function startDig(id = null) {
   const r = S.beginDig(state, id);
@@ -237,17 +241,28 @@ function startDig(id = null) {
   if (refuse(r)) return r;
   warned = null;
   if (r.type === 'start') {
-    digStartAt = performance.now();
-    sfx.ok();
-    target = walkTo = null;
-    hold = null;
-    setTool('pick');
-    syncGem(r.node.type);
-    digMsg('');
+    onDigStart(r);
     if (!taught) { taught = true; toast(touchOn ? '왼쪽 막대로 겨누고(바위를 눌러도 옮겨짐) · ⛏ 누르고 있다 떼면 내려친다 · 광석 덩이는 곡괭이로 캐낸다' : '곡괭이: 누르고 있다가 놓으면 내려친다. 광맥을 깨 들어가면 광석 덩이가 드러나 빠진다', 7000); }
     if (gemFace && !taughtGem) { taughtGem = true; toast('보석 결정은 곡괭이에 깨진다 — 고리가 붉어지면 🔨 정(2)으로 바꿔 둘레를 깎아 드러내자', 7000); }
   }
   return r;
+}
+function onDigStart(r) {
+  digStartAt = performance.now();
+  sfx.ok();
+  target = walkTo = null;
+  hold = null;
+  syncGem(r.node);
+  setTool(r.node.bed && !STONES[r.node.stone].soft ? 'chisel' : 'pick');
+  digMsg('');
+}
+// 채석 면에서 돌 뜨기 시작 (크기를 골라서)
+function startQuarry(key, size) {
+  const r = S.beginQuarry(state, key, size);
+  if (refuse(r) || r.type !== 'start') return;
+  warned = null;
+  onDigStart(r);
+  if (!taughtQ) { taughtQ = true; toast(STONES[key].soft ? '먹줄 바깥(위·양옆)을 ⛏ 곡괭이로 파 홈을 낸다 — 덩어리 안쪽을 치면 깨져 가벼워진다. 홈이 다 파이면 바닥 쐐기를 🔨 망치로 고르게 박는다' : '화강암은 🔨 정으로 먹줄 점마다 구멍을 뚫는다 — 다 뚫으면 구멍마다 쐐기를 고르게 두드려 쪼갠다', 8000); }
 }
 function stopDig() { if (state.dig) S.cancelDig(state); hold = null; scene.digStop(); }
 
@@ -260,8 +275,8 @@ let hold = null;    // { kind: 'strike', t0 } | { kind: 'chisel', next }
 let tool = 'pick';
 let swayAmp = 0, swayOff = [0, 0];
 // 정은 보석 막장에서만 꺼낸다 (광석은 곡괭이로만)
-function syncGem(type) {
-  const g = !!(type && ORES[type].glow);
+function syncGem(n) {
+  const g = !!(n && (n.bed || n.quarry || (ORES[n.type] && ORES[n.type].glow)));
   if (g === gemFace && $('padChisel').style.display === (g ? '' : 'none')) return;
   gemFace = g;
   $('padChisel').style.display = g ? '' : 'none';
@@ -312,6 +327,7 @@ function strike(power) {
   if (r.type === 'cool') { setTimeout(() => { if (state.dig) strike(power); }, state.player.cool * 1000 + 20); return; }
   if (r.type === 'none' || refuse(r)) return;
   scene.digHit(r);   // 소리·진동은 곡괭이가 박히는 순간(onImpact)에
+  if (r.quarry) { quarryTip(r); return; }
   const o = ORES[r.node.type];
   if (r.shattered && r.shattered.length) {
     const lost = r.shattered.reduce((a, b) => a + b.lost, 0);
@@ -334,12 +350,37 @@ function chiselTick() {
   if (refuse(r)) { hold = null; return; }
   scene.digHit(r);
   setTimeout(() => sfx.chisel(r.removed > 0.02), 80);
+  if (r.quarry) { quarryTip(r); return; }
   if (r.hard) tip('금이 안 간 광맥은 정이 먹히지 않는다 — ① 곡괭이로 먼저 깨자', '#c0c8d8');
   else if (r.softHost) tip(`${HOSTS[r.node.face.host].name}은 무르다 — 정으로 잘게 쪼아봐야 소용없다. ① 곡괭이로 떼어내자`, '#c0c8d8');
   else if (!r.veinHit) tip('그냥 바위다. 광맥 띠를 깎자', '#a09888');
   if (r.ore) setTimeout(() => showOre(r), 120);
   if (r.done) afterDone(r);
 }
+// 채석: 단계가 바뀌거나 잘못 쳤을 때 짧게 알린다
+function quarryTip(r) {
+  if (r.chipped) tip(`덩어리 안쪽을 쳤다 — ${r.chipped}kg 깨져 나갔다. 먹줄 바깥 홈을 치자`, '#ff9070', 1400);
+  else if (r.phaseTo === 'wedge') { sfx.ok(); tip(STONES[r.node.stone].soft ? '홈이 다 파였다 — 바닥 쐐기를 🔨 망치(2)로 고르게 박자' : '구멍을 다 뚫었다 — 구멍마다 쐐기를 고르게 두드리자', '#ffd070', 2600); setTool('chisel'); }
+  else if (r.tight) tip('쐐기가 더 안 들어간다 — 다른 쐐기도 고르게 두드리자', '#e8c890');
+  else if (r.miss) tip(r.node.face.q.phase === 'wedge' ? '쐐기 머리에 망치를 대자' : '먹줄 점(구멍 자리)에 정을 대자', '#a09888');
+  else if (r.softHost) tip(`${STONES[r.node.stone].name}은 무르다 — ⛏ 곡괭이로 홈부터 파자`, '#c0c8d8');
+  if (r.split) {
+    hold = null;
+    sfx.break();
+    setTimeout(() => toast(`돌이 떨어졌다! ${STONES[r.split.stone].name} ${r.split.w}kg (💰${r.split.value})${r.split.chips ? ` · 깨 먹은 ${r.split.chips}kg` : ''} — 썰매로 석재 마당까지 끌고 가자`, 4200), 900);
+    onLevelUp(r.levelUp);
+    save();
+  }
+}
+// 썰매 밧줄 잡기·놓기 (G)
+function sledToggle() {
+  const r = S.grabSled(state);
+  if (r.ok) toast(r.held ? '썰매를 잡았다' : '썰매를 놓았다 — 쉬었다 와서 다시 끌자', 1600);
+  else if (r.why === 'far') toast('썰매가 멀다 — 가까이 가서 잡자');
+  else if (r.why === 'heavy') toast('너무 무겁다');
+  sledShown = '';
+}
+let sledShown = '', stuckWarned = 0;
 function afterDone(r) {
   hold = null;
   setTimeout(() => toast(`광맥을 다 캤다 · 원석 ${r.node.face.taken}kg`, 2600), 900);
@@ -369,7 +410,7 @@ function digAimTick(dt, time) {
   swayOff = [swayAmp * (Math.sin(time * 1.9) + 0.5 * Math.sin(time * 4.7 + 1)), swayAmp * (Math.cos(time * 1.4) + 0.5 * Math.sin(time * 3.9 + 2))];
   // 터치 막대로 조준을 옮긴다: 살짝 기울이면 천천히, 끝까지 밀면 빠르게
   const v = S.digView(state);
-  if (v) syncGem(v.type);
+  if (v) syncGem(v);
   if (touchOn && v && !aimPt) aimPt = { x: FACE.w / 2, y: v.face.vein.y0 };
   // 숙련될수록 막대로 빠르고 곱게 옮긴다. 정은 섬세한 일이라 더 천천히·곱게(살짝 기울이면 아주 조금)
   const sm = Math.hypot(stick.x, stick.y);
@@ -390,7 +431,8 @@ function digAimTick(dt, time) {
   const power = hold && hold.kind === 'strike' ? powerNow() : 0;
   // 고리 색으로 알린다: 곡괭이가 보석 결정을 깰 자리면 붉게, 정은 그 자리에서 밝게
   const ax = toolPt.x + swayOff[0] * k, ay = toolPt.y + swayOff[1] * k;
-  const risk = v ? S.pickRisk(v.face, ax, ay, tool === 'pick' ? 0.09 + 0.1 * (hold ? power : 0.5) : 0.04, !!ORES[v.type].glow) : 0;
+  const aR = tool === 'pick' ? 0.09 + 0.1 * (hold ? power : 0.5) : 0.04;
+  const risk = !v ? 0 : v.quarry ? (tool === 'pick' ? S.chipRisk(v.face, ax, ay, aR) : 0) : S.pickRisk(v.face, ax, ay, aR, !!ORES[v.type].glow);
   scene.digAim({ x: ax, y: ay, power, held: !!hold, shake: tremble * 0.6, risk });
 }
 // Space: 채굴 중이 아니면 시작, 채굴 중이면 누르는 동안 연장을 쓴다
@@ -513,6 +555,7 @@ function digUI() {
   if (on !== !el.hidden) { el.hidden = !on; document.body.classList.toggle('digging', on); if (!on) { aimPt = null; toolPt = null; hold = null; } }
   if (on) document.body.style.setProperty('--digh', `${el.offsetHeight + 14}px`);
   if (!on) { digKey = ''; return; }
+  if (v.quarry) { quarryUI(v); return; }
   oreRow(v);
   const key = `${v.id}:${v.taken}:${touchOn}:${tool}`;
   if (key !== digKey) {
@@ -539,6 +582,32 @@ function digUI() {
   }
 }
 
+// 채석 띠: 무슨 돌을 뜨는지, 지금 단계, 진행 막대
+function quarryUI(v) {
+  const q = v.face.q, S0 = STONES[v.stone];
+  const key = `q:${v.stone}:${q.phase}:${touchOn}:${tool}`;
+  if (key !== digKey) {
+    digKey = key;
+    $('digOre').innerHTML = ''; oreKey = '';
+    $('digName').innerHTML = `🪨 ${S0.name} ${BLOCKS[q.size].name} 뜨기 <small>(약 ${S.blockKg(v.stone, q.size)}kg)</small>`;
+    $('digHint').textContent = q.phase === 'cut' ? '⛏ 먹줄 바깥(위·양옆)에 홈을 판다 · 안쪽을 치면 덩어리가 깨진다 · 약하게 치면 좁게 파인다'
+      : q.phase === 'drill' ? '🔨 정을 먹줄 점에 대고 두드려 구멍을 뚫는다'
+      : '🔨 쐐기를 돌아가며 고르게 두드린다 · 다 박히면 돌이 떨어진다';
+  }
+  const g = $('gauge'), fill = $('gfill');
+  if (tool === 'pick' && q.phase === 'cut') {
+    const pw = hold && hold.kind === 'strike' ? powerNow() : 0;
+    $('glabel').textContent = '힘';
+    fill.style.width = `${pw * 100}%`;
+    g.className = pw > 0.6 ? 'hard' : '';
+    return;
+  }
+  const prog = q.phase === 'cut' ? S.channelProgress(v.face).min : q.phase === 'drill' ? q.holes.reduce((a, h) => a + h.d / QUARRY.holeDepth, 0) / q.holes.length : q.wedges.reduce((a, w) => a + w.k, 0) / q.wedges.length;
+  $('glabel').textContent = q.phase === 'cut' ? '홈' : q.phase === 'drill' ? '구멍' : '쐐기';
+  fill.style.width = `${Math.min(1, prog) * 100}%`;
+  g.className = 'vein';
+}
+
 // ---- 장소 ----
 function interact() {
   const st = S.nearStation(state);
@@ -560,8 +629,10 @@ function interact() {
   }
   sfx.ok();
   scene.interact();
+  if (st.type === 'bed') bedKey = st.key;
   openPanel(st.type);
 }
+let bedKey = null;
 
 // 원석 덩이 목록: 광석별로 묶어 순도 높은 것부터
 function lumpList(s, shop) {
@@ -613,6 +684,23 @@ function renderPanel() {
       ${S.restK(s) < 1 ? `<p style="color:#ff9070">배가 고프다 — 이대로 자면 기력이 ${Math.round(S.restK(s) * 100)}%만 찬다</p>` : ''}
       <p><small>숙련도 ${s.level}레벨 · 캔 덩이 ${s.stats.mined} · 연 상자 ${s.stats.chests} · 의뢰 ${s.stats.orders}</small></p>
       <div class="foot"><button class="big" id="sleep">자고 일어나기</button><button class="big" data-close>닫기</button></div>`;
+  } else if (panel === 'bed') {
+    const S0 = STONES[bedKey], cap = S.haulCap(s);
+    html = `<h2>${S0.name} 채석 면</h2><p>${S0.soft ? '무른 돌: ⛏ 곡괭이로 덩어리 위·양옆 먹줄 바깥에 홈을 파고, 바닥 쐐기를 🔨 망치로 고르게 박아 떼어 낸다.' : '단단한 돌: 🔨 정으로 먹줄을 따라 구멍을 뚫고, 구멍마다 쐐기를 고르게 박아 쪼갠다.'} 떼어 낸 돌은 썰매로 끌어 마을 석재 마당에 판다. kg당 💰${S0.value}</p>` +
+      (s.level < S0.need ? `<p style="color:#ff9070">숙련도 ${S0.need} 이상이라야 뜰 줄 안다</p>` : '') +
+      (s.sled ? '<p style="color:#ff9070">썰매에 이미 돌이 있다 — 먼저 석재 마당에 팔자</p>' : '') +
+      BLOCKS.map((B, i) => {
+        const kg = S.blockKg(bedKey, i), ok = kg <= cap && s.level >= S0.need && !s.sled;
+        return `<div class="row"><span class="grow"><b>${B.name}</b> ${Math.round(B.w * 100)}×${Math.round(B.h * 100)}×${Math.round(B.d * 100)}cm · 약 ${kg}kg<br><small>💰${Math.round(kg * S0.value)} · ${kg <= cap ? `썰매 빠르기 ${Math.round(Math.max(0.12, 0.75 * (1 - 0.85 * kg / cap)) / 0.75 * 100)}%` : `<span style="color:#ff9070">혼자 못 끈다 (지금 ${cap}kg까지)</span>`}</small></span><button data-quarry="${i}" ${ok ? '' : 'disabled'}>뜨기</button></div>`;
+      }).join('') +
+      `<div class="foot"><button class="big" data-close>닫기</button></div>`;
+  } else if (panel === 'mason') {
+    const sl = s.sled, st = s.stations.find((q) => q.type === 'mason');
+    const near = sl && Math.hypot(sl.x - st.x, sl.z - st.z) <= st.r + 2.7;
+    html = `<h2>석재 마당</h2><p>채석장(마을 동쪽 문 밖)에서 뜬 돌을 썰매째 끌고 오면 무게만큼 사 준다.</p>` +
+      (sl ? `<div class="row"><span class="grow">🛷 <b>${STONES[sl.stone].name}</b> ${sl.w}kg${near ? '' : ' <small style="color:#ff9070">(썰매가 마당에 없다 — 끌고 오자)</small>'}</span><button id="sellStone" ${near ? '' : 'disabled'}>팔기 💰${sl.value}</button></div>` : '<div class="row"><span class="grow">썰매가 비었다.</span></div>') +
+      Object.values(STONES).map((S0) => `<div class="row"><span class="grow">${S0.name} <small>kg당 💰${S0.value}${s.level < S0.need ? ` · 숙련도 ${S0.need}` : ''}</small></span></div>`).join('') +
+      `<div class="foot"><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'mine') {
     html = `<h2>광산 입구</h2><p>깊을수록 귀한 광물이 나온다. 5층마다 승강기로 바로 갈 수 있다. (최고 ${s.deepest}층)</p>` +
       S.checkpoints(s).map((f) => `<div class="row"><span class="grow">${f}층</span><button data-floor="${f}">내려가기</button></div>`).join('') +
@@ -655,6 +743,8 @@ function renderPanel() {
   on('upPick', () => { const r = S.upgradePick(state); r.ok ? (sfx.ok(), toast(`${S.pickOf(state).name}을(를) 만들었다!`)) : toast(r.reason); renderPanel(); });
   on('upBag', () => { const r = S.upgradeBag(state); r.ok ? (sfx.ok(), toast(`${S.bagOf(state).name}을(를) 샀다!`)) : toast(r.reason); renderPanel(); });
   on('reroll', () => { const r = S.rerollOrders(state); r.ok ? sfx.ok() : toast(r.reason); renderPanel(); });
+  p.querySelectorAll('[data-quarry]').forEach((b) => (b.onclick = () => { const k = bedKey, i = Number(b.dataset.quarry); closePanel(); startQuarry(k, i); }));
+  on('sellStone', () => { const r = S.sellStone(state); if (r.ok) { sfx.coin(); toast(`돌을 팔았다 💰${r.gain}`); save(); } renderPanel(); });
   on('eatHome', () => { const r = S.eatHome(state); if (r.ok) { sfx.ok(); toast(`배가 부르다 (${Math.round(r.full)})`); } renderPanel(); });
   on('buyRice', () => { const r = S.buyRice(state); if (r.ok) sfx.coin(); renderPanel(); });
   on('optMute', () => { setMuted(!isMuted()); renderPanel(); });
@@ -681,8 +771,9 @@ function eatRice() {
   else toast(r.why === 'full' ? '배가 부르다' : '주먹밥이 없다 — 상점에서 산다');
 }
 $('rice').onclick = () => { unlock(); eatRice(); };
+$('sled').onclick = () => { unlock(); sledToggle(); hudKey = ''; };
 // ---- HUD ----
-const STATION_VERB = { mine: '광산으로', home: '집에 들어가기', shop: '상점 열기', smith: '대장간 열기', board: '의뢰 보기', up: '마을로 올라가기', down: '아래층으로', chest: '보물상자 열기' };
+const STATION_VERB = { bed: '돌 뜨기', mason: '석재 마당', mine: '광산으로', home: '집에 들어가기', shop: '상점 열기', smith: '대장간 열기', board: '의뢰 보기', up: '마을로 올라가기', down: '아래층으로', chest: '보물상자 열기' };
 $('prompt').onclick = () => { unlock(); interact(); };
 // 나가기: 이 버튼 위에서 새로 누른 것만 받는다 (채굴을 시작한 손가락이 떼어지며 눌리는 것 막기)
 let stopArmed = false;
@@ -693,7 +784,7 @@ let hudKey = '';
 function hud() {
   const s = state;
   const near = panel || s.dig ? null : S.nearStation(s);
-  const key = JSON.stringify([s.money, Math.floor(s.stamina), Math.ceil(s.full), s.rice, s.level, s.xp, s.day, s.debt, s.ores.length, S.bagCount(s), s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, touchOn]);
+  const key = JSON.stringify([s.money, Math.floor(s.stamina), Math.ceil(s.full), s.rice, s.sled && [s.sled.held, s.sled.w], s.player.stuck, s.level, s.xp, s.day, s.debt, s.ores.length, S.bagCount(s), s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, touchOn]);
   if (key === hudKey) return;
   hudKey = key;
   $('place').textContent = s.where === 'village' ? '구름골 마을' : `광산 ${s.floor}층`;
@@ -704,6 +795,9 @@ function hud() {
   $('staminaText').textContent = Math.floor(s.stamina);
   $('full').style.width = `${s.full}%`;
   $('full').classList.toggle('low', s.full < HUNGER.weak);
+  const sl = s.sled;
+  $('sled').hidden = !sl || s.where !== 'village';
+  if (sl) $('sled').innerHTML = `🛷 ${STONES[sl.stone].name} ${sl.w}kg <small>${sl.held ? '놓기' : '잡기'}${touchOn ? '' : '(G)'}</small>`;
   $('rice').textContent = `🍙${s.rice}`;
   $('rice').disabled = !s.rice;
   $('level').textContent = `Lv ${s.level}`;
@@ -721,6 +815,8 @@ function hud() {
 function tipText(s) {
   const how = touchOn ? '광석을 누르거나 ⛏ 버튼으로 채굴 시작' : '광석을 클릭하거나 Space로 채굴 시작';
   if (s.where === 'village') {
+    if (s.sled && s.sled.held) return s.player.stuck ? '기력이 없어 썰매가 안 움직인다 — G로 놓고 쉬었다 오자' : '썰매를 끌고 마을 서남쪽 석재 마당으로 가자 (무거울수록 느리고 기력이 든다)';
+    if (s.sled) return '두고 온 썰매가 있다 — 가까이 가서 G(🛷)로 잡자';
     if (s.stamina < 30) return '기력이 모자라다. 집에서 자고 가자.';
     if (S.bagCount(s)) return '상점에서 팔거나 의뢰 게시판에 건네자. 대장간에서 곡괭이를 올리자.';
     return '북쪽 광산 입구로 가자.';
@@ -810,4 +906,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // 자동 확인용
-window.__game = { get state() { return state; }, S, scene, aim: (x, y) => { aimPt = { x, y }; }, press, release, setTool, openPanel };
+window.__game = { get state() { return state; }, S, scene, aim: (x, y) => { aimPt = { x, y }; }, press, release, setTool, openPanel, interact, closePanel };

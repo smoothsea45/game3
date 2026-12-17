@@ -331,7 +331,7 @@ test('1판 저장도 불러온다', () => {
   old.v = 1;
   for (const k of ['level', 'xp', 'orders']) delete old[k];
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 13);
+  assert.equal(t.v, 14);
   assert.equal(t.level, 1);
   assert.equal(t.orders.length, 3);
   assert.ok(t.stations.some((x) => x.type === 'board'));
@@ -343,7 +343,7 @@ test('2판 저장(몬스터 있던 때)은 전리품을 돈으로 바꿔 불러�
   Object.assign(old, { v: 2, money: 0, hp: 30, monsters: [{ id: 99 }], inv: { gel: 2, copper: 1 } });
   old.orders[0] = { item: 'wing', n: 2, reward: 40, xp: 4 };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 13);
+  assert.equal(t.v, 14);
   assert.equal(t.money, 16);
   assert.equal(t.inv, undefined);
   assert.deepEqual(t.ores.map((L) => [L.item, L.w, L.p]), [['copper', 1, 1]]);
@@ -367,7 +367,7 @@ test('옛 저장(5판)은 깎던 면을 버리고 새 판으로 불러온다', (
   old.nodes[0].face = { w: 8, h: 6, D: 3, cells: [], pieces: [], marks: {}, stab: 20 };
   old.stamina = 40;
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 13);
+  assert.equal(t.v, 14);
   assert.equal(t.nodes[0].face, undefined);
   assert.equal(t.stamina, S.maxStamina(t));
   assert.equal(t.dig, null);
@@ -380,7 +380,7 @@ test('원석 덩이 시절(6판) 저장은 깎던 면을 버린다', () => {
   old.v = 6;
   old.nodes[0].face = { t: [0.3], lumps: [{ x: 1, y: 1, r: 0.1 }] };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 13);
+  assert.equal(t.v, 14);
   assert.equal(t.nodes[0].face, undefined);
 });
 
@@ -597,4 +597,137 @@ test('일할수록 배가 꺼지고, 배고프면 연장 힘이 빠지며 자도
   assert.equal(S.eatRice(s).why, 'none');
   for (let k = 0; k < 10; k++) S.buyRice(s);
   assert.equal(s.rice, HUNGER.carry);
+});
+
+// ---- 채석장 ----
+function atBed(key, level = 1) {
+  const s = S.createState(3);
+  s.level = level;
+  const st = s.stations.find((q) => q.type === 'bed' && q.key === key);
+  s.player.x = st.x - st.r - 0.8; s.player.z = st.z;
+  return { s, st };
+}
+// 홈 따라 곡괭이, 구멍·쐐기는 정 (사람처럼)
+function cutBlock(s, power = 0.3) {
+  const q = S.digNode(s).face.q, pts = [], b = 0.04;
+  for (let x = q.x0 - b; x <= q.x1 + b; x += 0.05) pts.push([x, q.y0 - b]);
+  for (let y = q.y0; y <= q.y1; y += 0.05) { pts.push([q.x0 - b, y]); pts.push([q.x1 + b, y]); }
+  let last = null, picks = 0, taps = 0;
+  for (let k = 0; k < 5000 && s.dig; k++) {
+    S.tick(s, 1); s.stamina = Math.max(s.stamina, 50);
+    if (q.phase === 'cut') { const [x, y] = pts[k % pts.length]; last = S.digStrike(s, x, y, power); picks++; }
+    else if (q.phase === 'drill') { const h = q.holes.find((o) => o.d < D.QUARRY.holeDepth); last = S.digChisel(s, h.x, h.y); taps++; }
+    else { const w = q.wedges.reduce((a, o) => (o.k < a.k ? o : a)); last = S.digChisel(s, w.x, w.y); taps++; }
+  }
+  return { last, picks, taps };
+}
+
+test('마을 동쪽 문 밖에 채석장이 있고, 마을에서 걸어서 닿는다', () => {
+  const s = S.createState(1);
+  const beds = s.stations.filter((q) => q.type === 'bed');
+  assert.deepEqual(beds.map((b) => b.key).sort(), ['granite', 'limestone', 'marble']);
+  for (const b of beds) assert.ok(b.x > 30, '목책 밖');
+  assert.ok(s.stations.some((q) => q.type === 'mason'));
+  // 마을 광장에서 채석 면 앞까지 막힘 없이 걸어간다 (동쪽 문)
+  s.player.x = 12; s.player.z = 11;
+  for (let k = 0; k < 2000 && s.player.x < 40.2; k++) S.move(s, 1, (11 - s.player.z) * 0.5, 0.05);
+  assert.ok(s.player.x > 40, `x ${s.player.x}`);
+});
+
+test('무른 돌: 곡괭이로 위·양옆 홈을 파고 바닥 쐐기를 고르게 박으면 덩어리가 썰매에 실린다', () => {
+  const { s } = atBed('limestone');
+  assert.equal(S.beginQuarry(s, 'limestone', 1).type, 'start');
+  const q = S.digNode(s).face.q;
+  assert.equal(q.phase, 'cut');
+  // 정으로는 홈이 안 파인다
+  S.tick(s, 1);
+  assert.equal(S.digChisel(s, q.x0 - 0.04, q.y0).softHost, true);
+  const r = cutBlock(s);
+  assert.ok(r.picks >= 30, `곡괭이 ${r.picks}`);
+  assert.ok(r.last.split && r.last.done && !s.dig);
+  const full = S.blockKg('limestone', 1);
+  assert.ok(s.sled && s.sled.held && s.sled.w > full * 0.85 && s.sled.w <= full, `${s.sled.w}/${full}`);
+  assert.equal(s.sled.value, Math.round(s.sled.w * D.STONES.limestone.value));
+  // 썰매에 돌이 있으면 또 못 뜬다
+  assert.equal(S.beginQuarry(s, 'limestone', 0).type, 'sled');
+});
+
+test('덩어리 안쪽을 곡괭이로 치면 깨져 가벼워지고, 조준 고리가 미리 붉어진다', () => {
+  const { s } = atBed('limestone');
+  S.beginQuarry(s, 'limestone', 1);
+  const f = S.digNode(s).face, q = f.q, cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2;
+  assert.ok(S.chipRisk(f, cx, cy, 0.15) > 0.9);
+  assert.equal(S.chipRisk(f, q.x0 - 0.2, q.y0 - 0.2, 0.1), 0);
+  S.tick(s, 1);
+  const r = S.digStrike(s, cx, cy, 1);
+  assert.ok(r.chipped > 0 && q.chips > 0);
+});
+
+test('쐐기는 하나만 깊이 박을 수 없다: 고르게 돌아가며 두드려야 한다', () => {
+  const { s } = atBed('limestone');
+  S.beginQuarry(s, 'limestone', 0);
+  const q = S.digNode(s).face.q;
+  for (let k = 0; k < 3000 && q.phase === 'cut'; k++) { S.tick(s, 1); s.stamina = 500; const e = k % 3, t = (k * 0.37) % 1; S.digStrike(s, e === 0 ? q.x0 - 0.04 + t * (q.x1 - q.x0 + 0.08) : e === 1 ? q.x0 - 0.04 : q.x1 + 0.04, e === 0 ? q.y0 - 0.04 : q.y0 + t * (q.y1 - q.y0), 0.3); }
+  assert.equal(q.phase, 'wedge');
+  const w0 = q.wedges[0];
+  let tight = false;
+  for (let k = 0; k < 20; k++) { S.tick(s, 1); const r = S.digChisel(s, w0.x, w0.y); tight = tight || !!r.tight; }
+  assert.ok(tight && w0.k <= D.QUARRY.wedgeLead + 1e-6 && s.dig, `k ${w0.k}`);
+});
+
+test('화강암: 정으로 먹줄 점마다 구멍을 뚫고 쐐기를 박아 쪼갠다 (곡괭이는 홈을 못 낸다)', () => {
+  const { s } = atBed('granite');
+  assert.equal(S.beginQuarry(s, 'granite', 0).type, 'start');
+  const q = S.digNode(s).face.q;
+  assert.equal(q.phase, 'drill');
+  assert.ok(q.holes.length >= 8);
+  S.tick(s, 1);
+  assert.equal(S.digChisel(s, q.x0 + 0.1, q.y0 + 0.15).miss, true, '구멍 자리가 아니면 안 들어간다');
+  const r = cutBlock(s);
+  assert.ok(r.taps > 150 && r.picks === 0, `정 ${r.taps}`);
+  assert.ok(r.last.split && s.sled && s.sled.stone === 'granite');
+});
+
+test('뜰 수 있는 돌·크기: 대리석은 숙련도 5부터, 혼자 끌 수 없는 무게는 못 뜬다', () => {
+  assert.equal(S.beginQuarry(atBed('marble', 1).s, 'marble', 0).type, 'skill');
+  assert.equal(S.beginQuarry(atBed('marble', 5).s, 'marble', 0).type, 'start');
+  assert.equal(S.beginQuarry(atBed('limestone', 1).s, 'limestone', 2).type, 'heavy');
+  const t = atBed('limestone', 12).s;
+  assert.ok(S.blockKg('limestone', 2) <= S.haulCap(t));
+  assert.equal(S.beginQuarry(t, 'limestone', 2).type, 'start');
+});
+
+test('썰매: 무거울수록 느리고 걸은 만큼 기력이 든다, 기력이 없으면 안 움직이고 놓았다 다시 잡는다, 석재 마당에서 판다', () => {
+  const s = S.createState(1);
+  s.player.x = 30; s.player.z = 11;
+  s.sled = { stone: 'limestone', size: 1, w: 240, value: 384, x: 31.5, z: 11, held: true };
+  assert.ok(S.sledSpeedK(s) < 0.5);
+  const x0 = s.player.x, st0 = s.stamina;
+  for (let k = 0; k < 40; k++) S.move(s, -1, 0, 0.05);
+  const went = x0 - s.player.x;
+  assert.ok(went > 0.5 && went < 40 * 0.05 * D.SPEED * 0.5, `걸음 ${went}`);
+  assert.ok(Math.abs((st0 - s.stamina) - 240 * D.SLED.perKgM * went) < 0.5, '1m마다 기력');
+  assert.ok(Math.hypot(s.sled.x - s.player.x, s.sled.z - s.player.z) <= D.SLED.rope + 1e-3, '밧줄 길이만큼 뒤따른다');
+  // 기력이 없으면 꿈쩍 안 한다 → 놓고 맨몸으로 걷는다
+  s.stamina = 0.01;
+  assert.equal(S.move(s, -1, 0, 0.05), false);
+  assert.ok(S.grabSled(s).ok && !s.sled.held);
+  assert.equal(S.move(s, -1, 0, 0.05), true);
+  s.stamina = 1000;
+  assert.ok(S.grabSled(s).ok && s.sled.held);
+  // 석재 마당까지 끌고 가야 판다
+  assert.equal(S.sellStone(s).why, 'far');
+  const m = s.stations.find((q) => q.type === 'mason');
+  s.player.x = m.x + 2; s.player.z = m.z; s.sled.x = m.x + 3; s.sled.z = m.z;
+  const money = s.money;
+  const r = S.sellStone(s);
+  assert.ok(r.ok && s.money === money + 384 && !s.sled);
+});
+
+test('광산에 내려가면 썰매는 마을에 두고 간다', () => {
+  const s = S.createState(1);
+  s.sled = { stone: 'granite', size: 0, w: 95, value: 228, x: 20, z: 11, held: true };
+  S.enterMine(s, 1);
+  assert.equal(s.sled.held, false);
+  assert.equal(S.hauling(s), false);
 });

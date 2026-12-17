@@ -31,10 +31,16 @@ export function wallDir(map, n) {
 }
 
 // ---- 마을 ----
+// 목책 안(가로 VW칸)이 마을, 동쪽 문(z 10~12) 밖이 채석장. 채석장 동쪽 끝(x ≥ 43)은 바위 벼랑
+export const VW = 24;
 export const VILLAGE = (() => {
-  const w = 24, h = 20;
+  const w = 46, h = 20;
   let cells = '';
-  for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) cells += x === 0 || z === 0 || x === w - 1 || z === h - 1 ? '#' : '.';
+  for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
+    const edge = x === 0 || z === 0 || x === w - 1 || z === h - 1;
+    const fence = x === VW - 1 && !(z >= 10 && z <= 12);
+    cells += edge || fence || x >= 43 ? '#' : '.';
+  }
   return {
     map: { w, h, cells, kind: 'village' },
     stations: [
@@ -43,6 +49,10 @@ export const VILLAGE = (() => {
       { type: 'shop',  x: 12, z: 8.5, r: 1.3, name: '광물 상점' },
       { type: 'smith', x: 18.5, z: 8, r: 1.3, name: '대장간' },
       { type: 'board', x: 16.5, z: 13.5, r: 0.5, name: '의뢰 게시판' },
+      { type: 'mason', x: 4.5, z: 16, r: 1.2, name: '석재 마당' },
+      { type: 'bed', key: 'limestone', x: 41.8, z: 5.5, r: 0.8, name: '석회암 채석 면' },
+      { type: 'bed', key: 'granite',   x: 41.8, z: 11,  r: 0.8, name: '화강암 채석 면' },
+      { type: 'bed', key: 'marble',    x: 41.8, z: 16.2, r: 0.8, name: '대리석 채석 면' },
     ],
     spawn: { x: 12, z: 14 },
     mineFront: { x: 12, z: 4.2 },
