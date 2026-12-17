@@ -22,15 +22,18 @@ function save() {
 setInterval(save, 5000);
 addEventListener('beforeunload', save);
 addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+// 게임 초기화(설정 창): 확인 창(confirm)이 막힌 환경이 있어 두 번 눌러 확인한다
 let resetArmed = 0;
-$('newgame').onclick = () => {
-  // 확인 창(confirm)이 막힌 환경이 있어 두 번 눌러 확인한다
-  if (Date.now() - resetArmed > 3000) { resetArmed = Date.now(); toast('한 번 더 누르면 처음부터 시작'); return; }
+function resetGame() {
+  if (Date.now() - resetArmed > 4000) { resetArmed = Date.now(); renderPanel(); return; }
   resetArmed = 0;
+  if (state.dig) stopDig();
   state = S.createState((Math.random() * 1e9) >>> 0);
   closePanel();
   save();
-};
+  toast('처음부터 다시 시작한다');
+}
+$('settings').onclick = () => { unlock(); panel === 'settings' ? closePanel() : openPanel('settings'); };
 
 // ---- 알림 ----
 let toastTimer = 0;
@@ -151,7 +154,12 @@ canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   zoomBy(Math.exp(Math.max(-1, Math.min(1, e.deltaY / 300)) * 0.5));
 }, { passive: false });
-$('mute').onclick = () => { setMuted(!isMuted()); $('mute').textContent = isMuted() ? '🔇' : '🔊'; };
+// 곡괭이가 바위에 박히는 순간: 소리와 손 떨림(진동)을 화면과 맞춘다
+scene.digOnImpact((r) => {
+  sfx.strike(r.power, ORES[r.node.type].tier, r.veinHit);
+  if (r.veinHit && r.cracked) setTimeout(() => sfx.crack(), 40);
+  if (navigator.vibrate) try { navigator.vibrate(Math.round(20 + 50 * r.power)); } catch { /* 무시 */ }
+});
 
 // ---- 터치 조작판 ----
 let touchOn = false;
@@ -288,9 +296,7 @@ function strike(power) {
   const r = S.digStrike(state, x, y, power);
   if (r.type === 'cool') { setTimeout(() => { if (state.dig) strike(power); }, state.player.cool * 1000 + 20); return; }
   if (r.type === 'none' || refuse(r)) return;
-  scene.digHit(r);
-  const tier = ORES[r.node.type].tier;
-  setTimeout(() => { if (power > 0.5) sfx.hit(tier); else sfx.chisel(true); if (r.veinHit) sfx.crack(); }, 110);
+  scene.digHit(r);   // 소리·진동은 곡괭이가 박히는 순간(onImpact)에
   const o = ORES[r.node.type];
   if (r.shattered && r.shattered.length) {
     const lost = r.shattered.reduce((a, b) => a + b.lost, 0);
@@ -383,7 +389,9 @@ function showOre(r) {
   const it = ITEMS[r.item];
   sfx.break();
   setTimeout(() => sfx.gem(), 100);
-  digMsg(`${it.name} 원석 ${r.ore}kg · 💰${r.value}`, '#ffd890');
+  // 곡괭이로 떼어 낸 덩이엔 잡석이 붙어 나온다 (가방만 차지하고 값은 거의 없다)
+  const w = r.waste >= 0.3 ? ` · 잡석 ${r.waste}kg 섞임 — 둘레는 ② 정으로 다듬자` : r.waste ? ` · 잡석 ${r.waste}kg` : '';
+  digMsg(`${it.name} 원석 ${r.ore}kg · 💰${r.value}${w}`, r.waste >= 0.3 ? '#e8c890' : '#ffd890');
   if (r.lost) setTimeout(() => toast(`가방이 차서 ${r.lost}kg을 두고 왔다`), 600);
   onLevelUp(r.levelUp);
   save();
@@ -521,7 +529,7 @@ function renderPanel() {
     const items = Object.keys(s.inv);
     const total = Math.round(items.reduce((a, k) => a + ITEMS[k].value * s.inv[k], 0));
     html = `<h2>광물 상점</h2><p>캐 온 것을 사 준다. 곡괭이·의뢰에 쓸 것은 남겨 두자.</p>` +
-      (items.length ? items.map((k) => `<div class="row">${dot(k)}<span class="grow">${ITEMS[k].name} ${s.inv[k]}kg <small>(kg당 💰${ITEMS[k].value})</small></span>
+      (items.length ? items.map((k) => `<div class="row">${dot(k)}<span class="grow">${ITEMS[k].name} ${s.inv[k]}kg <small>(kg당 💰${ITEMS[k].value}${k === 'stone' ? ' · 쓸모없는 돌, 팔아 치우자' : ''})</small></span>
         <button data-sell="${k}" data-n="1">1kg</button><button data-sell="${k}">모두 💰${Math.round(ITEMS[k].value * s.inv[k])}</button></div>`).join('')
         : '<div class="row"><span class="grow">가방이 비었다.</span></div>') +
       `<div class="foot"><button class="big" id="sellAll" ${items.length ? '' : 'disabled'}>전부 팔기 💰${total}</button><button class="big" data-close>닫기</button></div>`;
@@ -542,6 +550,13 @@ function renderPanel() {
     html = `<h2>광산 입구</h2><p>깊을수록 귀한 광물이 나온다. 5층마다 승강기로 바로 갈 수 있다. (최고 ${s.deepest}층)</p>` +
       S.checkpoints(s).map((f) => `<div class="row"><span class="grow">${f}층</span><button data-floor="${f}">내려가기</button></div>`).join('') +
       `<div class="foot"><button class="big" data-close>닫기</button></div>`;
+  } else if (panel === 'settings') {
+    const armed = Date.now() - resetArmed < 4000;
+    html = `<h2>설정</h2>
+      <div class="row"><span class="grow">소리</span><button id="optMute">${isMuted() ? '🔇 꺼짐' : '🔊 켜짐'}</button></div>
+      <div class="row"><span class="grow">게임 초기화<br><small>돈·가방·곡괭이·숙련도·광산 기록이 모두 지워진다</small></span>
+        <button id="optReset" class="danger">${armed ? '정말? 한 번 더 누르기' : '처음부터 하기'}</button></div>
+      <div class="foot"><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'board') {
     html = `<h2>의뢰 게시판</h2><p>마을 사람들의 부탁. 상점보다 값을 더 쳐 주고 숙련도도 오른다.</p>` +
       s.orders.map((o, i) => {
@@ -568,6 +583,8 @@ function renderPanel() {
   on('upPick', () => { const r = S.upgradePick(state); r.ok ? (sfx.ok(), toast(`${S.pickOf(state).name}을(를) 만들었다!`)) : toast(r.reason); renderPanel(); });
   on('upBag', () => { const r = S.upgradeBag(state); r.ok ? (sfx.ok(), toast(`${S.bagOf(state).name}을(를) 샀다!`)) : toast(r.reason); renderPanel(); });
   on('reroll', () => { const r = S.rerollOrders(state); r.ok ? sfx.ok() : toast(r.reason); renderPanel(); });
+  on('optMute', () => { setMuted(!isMuted()); renderPanel(); });
+  on('optReset', resetGame);
   on('sleep', () => { S.rest(state); sfx.ok(); toast('푹 잤다. 기력이 가득 찼다'); save(); closePanel(); });
   p.querySelectorAll('[data-floor]').forEach((b) => (b.onclick = () => {
     S.enterMine(state, Number(b.dataset.floor));

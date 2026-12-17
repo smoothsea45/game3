@@ -243,7 +243,7 @@ export function previewFace(n) {
   f.n = kg1(sum);
   f.lumps = ws.map((w, i) => {
     const r = r4(r1kg * Math.cbrt(w)), x = 0.2 + ((i + 0.5 + (rr() - 0.5) * 0.5) / ws.length) * (FACE.w - 0.4);
-    return { x: r4(x), y: r4(veinCy(vein, x) + (rr() - 0.5) * vein.hw * 0.6), z: r4(r * 0.5 + rr() * Math.max(0, Math.min(f.vd, 0.09) - r * 1.1)), r, w, w0: w, t: 0 };
+    return { x: r4(x), y: r4(veinCy(vein, x) + (rr() - 0.5) * vein.hw * 0.6), z: r4(r * 0.5 + rr() * Math.max(0, Math.min(f.vd, 0.17) - r * 1.1)), r, w, w0: w, t: 0 };
   });
   return f;
 }
@@ -265,6 +265,7 @@ export function lumpExposure(f, L) {
 // 광맥이 단단한 정도: 귀한 광석일수록 가파르게 단단하다 (연장·숙련도가 같으면 다이아몬드는 구리보다 몇 배 더 든다)
 const veinHard = (o, f) => Math.pow(o.hard * (f.hm || 1), 1.6);
 const FREE_AT = 0.75;   // 이만큼 드러나면 덩이가 빠져나온다
+const PICK_DIG = 0.16;   // 곡괭이 한 번에 광맥이 파이는 깊이 계수 (금 간 자리 한가운데 1~3cm)
 // 다 드러난 덩이를 떼어 가방에 넣는다
 function freeLumps(s, n, res) {
   const f = n.face, o = ORES[n.type];
@@ -282,6 +283,25 @@ function freeLumps(s, n, res) {
   res.lost = kg1(w - added);
   res.value = Math.round(added * ITEMS[o.item].value);
   res.levelUp = gainXp(s, Math.ceil(o.xp * 0.45 * w));
+  // 덩이 둘레 마지막 켜를 곡괭이로 깼으면 잡석이 붙어 나온다 (정으로 다듬으면 거의 없다)
+  let waste = 0;
+  for (const i of freed) {
+    const L = f.lumps[i], pr = L.pr || 0, cr = L.cr || 0;
+    const share = pr + cr > 0 ? pr / (pr + cr) : 0.5;
+    waste += L.w * (WASTE[0] + WASTE[1] * share);
+  }
+  res.waste = waste >= 0.05 ? addItem(s, 'stone', kg1(waste)) : 0;
+}
+// 잡석 비율: 정으로만 다듬으면 5%, 곡괭이로만 떼면 원석 무게의 80%
+export const WASTE = [0.05, 0.75];
+// 덩이 둘레(겉 1cm 위 켜부터)를 어느 연장으로 깎았는지 쌓는다
+function trackShell(f, i, d0, d1, key) {
+  const x = gx(i), y = gy(i);
+  for (const L of f.lumps) {
+    if (L.t || Math.hypot(x - L.x, y - L.y) > L.r + 0.025) continue;
+    const top = L.z - L.r - 0.01, part = d1 - Math.max(d0, top);
+    if (part > 0) L[key] = r4((L[key] || 0) + part);
+  }
 }
 // 겉면 높이(기본 굴곡): 화면이 같은 값을 쓴다
 export function faceBase(f, x, y) {
@@ -324,16 +344,17 @@ export function digStrike(s, x, y, power) {
   s.player.cool = DIG.strikeCool;
   s.stamina -= cost;
   s.stats.swings += 1;
-  const R = 0.07 + 0.08 * power;
-  // 좋은 곡괭이일수록, 팔 힘(숙련도)이 셀수록 광맥에 금이 빨리 간다
+  const R = 0.09 + 0.1 * power;   // 곡괭이는 넓게 판다
+  // 좋은 곡괭이일수록, 팔 힘(숙련도)이 셀수록 광맥에 금이 빨리 가고 깊이 파인다
   const pk = pickOf(s), arm = levelBonus(s.level).arm, sw = 0.085 * (0.35 + power);
   const D0 = 0.85 * sw * Math.pow(pk.power, 0.9) * arm / veinHard(o, f);
+  const P0 = PICK_DIG * sw * Math.pow(pk.power, 0.7) * arm / Math.pow(o.hard * (f.hm || 1), 1.2);
   const DH = sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) / HOSTS[f.host].hard;
   let removed = 0, cracked = 0, veinHit = false;
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
     if (dd >= R) continue;
-    const k = (1 - (dd / R) ** 2) ** 2;
+    const k = (1 - (dd / R) ** 2) ** 1.5;
     const a = D0 * k;
     const m = veinAt(f, gx(i), gy(i));
     let rem;
@@ -343,7 +364,7 @@ export function digStrike(s, x, y, power) {
       const c0 = f.c[i];
       f.c[i] = r4(Math.min(1, f.c[i] + a * 7));
       if (f.c[i] > c0 + 0.02) cracked++;
-      rem = a * (o.glow ? 0.06 : 0.085) * (0.3 + 0.7 * c0) / Math.pow(o.hard * (f.hm || 1), 0.9);   // 단단한 광맥일수록 곡괭이가 튕겨 덜 떨어진다
+      rem = P0 * k * (0.55 + 0.45 * c0);   // 금 간 광맥은 덩어리째 떨어져 깊게 파인다 (단단할수록 덜)
     } else {
       // 모암: 무른 바위는 크게, 단단한 바위는 조금 파인다
       rem = DH * k;
@@ -351,7 +372,9 @@ export function digStrike(s, x, y, power) {
     }
     rem = Math.min(rem, FACE.maxDig - f.d[i]);
     if (rem <= 0) continue;
+    const d0 = f.d[i];
     f.d[i] = r4(f.d[i] + rem);
+    trackShell(f, i, d0, f.d[i], 'pr');
     removed += rem;
   }
   f.rem = veinLeft(f);
@@ -379,7 +402,7 @@ export function digChisel(s, x, y) {
   const R = 0.07;
   // 정 한 번에 몇 mm씩: 금 간 자리라야 깎인다
   // 정은 날 끝에 힘이 모여 단단한 광맥일수록 곡괭이보다 낫다 (단단함에 덜 휘둘림)
-  const C1 = 0.0057 * levelBonus(s.level).chisel, C0 = C1 / Math.pow(o.hard * (f.hm || 1), 0.9), host = HOSTS[f.host];
+  const C1 = 0.0075 * levelBonus(s.level).chisel, C0 = C1 / Math.pow(o.hard * (f.hm || 1), 0.9), host = HOSTS[f.host];
   let removed = 0, veinHit = false, cmax = 0, softHost = false;
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
@@ -391,7 +414,7 @@ export function digChisel(s, x, y) {
     if (m > 0.05 && f.d[i] < f.vd) {
       veinHit = true;
       if (k > 0.5) cmax = Math.max(cmax, f.c[i]);
-      rem = Math.min(a * (0.05 + 0.95 * f.c[i]), f.vd - f.d[i]);
+      rem = Math.min(a * (0.4 + 0.6 * f.c[i]), f.vd - f.d[i]);
       f.c[i] = r4(Math.max(0, f.c[i] - rem * 12));   // 금 간 켜를 깎아내면 다시 단단한 속이 나온다
     } else if (!host.chisel) {
       rem = 0;   // 무른 바위를 정으로 잘게 쪼아봐야 소용없다 → 곡괭이로
@@ -400,7 +423,9 @@ export function digChisel(s, x, y) {
       rem = Math.min(C1 / host.hard * k * 0.6 * (0.3 + 0.7 * f.c[i]), FACE.maxDig - f.d[i]);
     }
     if (rem <= 0) continue;
+    const d0 = f.d[i];
     f.d[i] = r4(f.d[i] + rem);
+    trackShell(f, i, d0, f.d[i], 'cr');
     removed += rem;
   }
   f.rem = veinLeft(f);

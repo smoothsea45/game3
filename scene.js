@@ -1316,7 +1316,7 @@ export function createScene(canvas) {
   function keepModelGeometry() { for (const m of Object.values(MD)) m.traverse((o) => { if (o.isMesh) o.geometry.userData.keep = true; }); }
 
   // ---- 매 프레임 ----
-  let time = 0, sparkClock = 0, digFace = null;
+  let time = 0, sparkClock = 0, digFace = null, digImpactFn = null;
   const tv = new THREE.Vector3();
   function render(s, dt, ui = {}) {
     time += dt;
@@ -1324,6 +1324,7 @@ export function createScene(canvas) {
     if (!minerBuilt) {
       keepModelGeometry(); buildMiner();
       digFace = createDigFace({ renderer, T, W, B, glowSprite, GradeShader, MOBILE, getEnv: () => envMine, lumpy, TP: (set, color, scale, o = {}, ns = 1) => triplanar(new THREE.MeshStandardMaterial({ color, roughness: 1, ...o }), T[set], scale, ns) });
+      digFace.setOnImpact(digImpactFn);
       digFace.resize(canvas.clientWidth, canvas.clientHeight);
     }
     // 채굴 근접 화면
@@ -1531,6 +1532,7 @@ export function createScene(canvas) {
     },
     interact: () => { anim.reach = 0; },
     digHit: (r) => { if (digFace) digFace.onHit(r); },
+    digOnImpact: (fn) => { digImpactFn = fn; if (digFace) digFace.setOnImpact(fn); },
     digAt: (x, y) => (digFace && digFace.active ? digFace.faceAt(x, y, canvas.getBoundingClientRect()) : null),
     digAim: (a) => { if (digFace) digFace.setAim(a); },
     digTool: (t) => { if (digFace) digFace.setTool(t); },

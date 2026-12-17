@@ -90,6 +90,13 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   rim.position.set(3, 4, 1.5);
   scene.add(hemi, lamp, head, head.target, rim);
   const lampGlow = glowSprite(0xffa050, 0.45, 0.6);
+  // 곡괭이가 박히는 순간의 번쩍임
+  const flashL = new THREE.PointLight(0xffd8a8, 0, 1.6, 2);
+  scene.add(flashL);
+  const flashSp = glowSprite(0xfff0d8, 0.3, 0);
+  flashSp.renderOrder = 11;
+  scene.add(flashSp);
+  let onImpact = null;
   scene.add(lampGlow);
 
   const root = new THREE.Group();
@@ -103,6 +110,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   let manual = false;
   let active = false, ending = 0, time = 0, shake = 0, dirtyAt = -1, tool = 'pick';
   let aim = null;   // { x, y, power, held, shake }
+  let stopT = 0, punch = 0;   // 곡괭이가 박히는 순간 잠깐 멈춤(hit-stop)·화면이 앞으로 쿵
   const X = (x) => x - Wd / 2, Y = (y) => Hd / 2 - y;   // 면 좌표(m) → 장면 좌표
   const floorY = -1.2;
 
@@ -404,7 +412,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       // 면 밖(벽으로 이어지는 둘레)에는 광맥을 그리지 않는다: 보이는 광맥은 모두 닿는 곳
       aVein.setX(i, (d < face.vd - 0.005 ? 1 : Math.max(0, 1 - (d - face.vd + 0.005) / 0.01)) * (inside ? 1 : 0));
       // 그늘: 깊이 판 곳·절리 틈·화면 밖 벽
-      const sh = (1 - Math.min(0.55, d * 4.2)) * Math.max(0.55, 1 - g.userData.edge[i] * 0.3) * (d > 0.01 ? 1 : g.userData.ao[i]);
+      const sh = (1 - Math.min(0.72, d * 2.6)) * Math.max(0.55, 1 - g.userData.edge[i] * 0.3) * (d > 0.01 ? 1 : g.userData.ao[i]);
       col.setXYZ(i, sh, sh, sh);
     }
     for (const a of [pos, col, aCut, aCrack, aVein]) a.needsUpdate = true;
@@ -435,7 +443,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     if (showAim) {
       const z = surfaceZ(aim.x, aim.y) + 0.015;
       ring.position.set(X(aim.x), Y(aim.y), z);
-      ring.scale.setScalar(tool === 'pick' ? 0.07 + 0.08 * aim.power : 0.07);
+      ring.scale.setScalar(tool === 'pick' ? 0.09 + 0.1 * aim.power : 0.07);
       dotM.position.set(X(aim.x), Y(aim.y), z + 0.001);
       ringMat.color.set(tool === 'chisel' ? (aim.held ? 0xa0e0ff : 0xd0e8ff) : aim.held ? 0xffb060 : 0xffe8c0);
       ringMat.opacity = aim.held ? 0.85 : 0.5;
@@ -446,7 +454,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     const usePick = tool === 'pick' || swing;
     const held = aim && aim.held && tool === 'pick';
     if (swing) {
-      swing.t += dt;
+      if (stopT > 0) stopT -= dt; else swing.t += dt;
       const u = swing.t, T1 = 0.11;
       if (u < T1) theta = swing.th0 + (HIT - swing.th0) * (u / T1) ** 2;
       else {
@@ -510,8 +518,12 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       camC.y += (Math.max(-Hd / 2 * span, Math.min(Hd / 2 * span, ay * span)) - camC.y) * fk;
     }
     shake = Math.max(0, shake - dt * 3);
-    const sh = shake * 0.03;
-    camera.position.set(camC.x + Math.sin(time * 0.4) * 0.03 + (Math.random() - 0.5) * sh, camC.y + 0.1 + Math.sin(time * 0.3) * 0.02 + (Math.random() - 0.5) * sh, 0.3 + dist / zoom);
+    punch = Math.max(0, punch - dt * 7);
+    flashL.intensity *= Math.max(0, 1 - dt * 14);
+    flashSp.material.opacity *= Math.max(0, 1 - dt * 12);
+    flashSp.visible = flashSp.material.opacity > 0.02;
+    const sh = shake * 0.035, pk = punch * punch;
+    camera.position.set(camC.x + Math.sin(time * 0.4) * 0.03 + (Math.random() - 0.5) * sh, camC.y + 0.1 + Math.sin(time * 0.3) * 0.02 + (Math.random() - 0.5) * sh - pk * 0.03, 0.3 + dist / zoom - pk * 0.12);
     camera.lookAt(camC.x, camC.y - 0.02, 0.2);
     head.position.set(camera.position.x + 0.55, camera.position.y + 0.75, camera.position.z - 0.3);
     head.target.position.set(aim ? X(aim.x) : 0, aim ? Y(aim.y) : 0, 0.2);
@@ -524,12 +536,23 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     const o = ORES[oreType];
     dirtyAt = time;
     if (r.tool === 'pick') {
-      const n = Math.min(50, Math.round(5 + r.removed * 9));
-      burstChips(p.x, p.y, p.z, HOSTS[face.host].color, n, 0.5 + r.power * 0.7, 1.2);
-      if (r.veinHit) burstChips(p.x, p.y, p.z, o.band, Math.round(n / 3), 0.6, 1);
-      puff(p.x, p.y, p.z, 1 + Math.round(r.power * 3), 0.25 + r.power * 0.4);
-      spark(p.x, p.y, p.z, 0xffc070, o.hard > 1.5 ? 5 : 2);
-      shake = Math.max(shake, 0.15 + r.power * 0.6);
+      // 타격감: 잠깐 멈춤 → 화면이 앞으로 쿵 → 흔들림, 번쩍임, 큰 돌덩이와 부스러기, 흙먼지
+      const n = Math.min(60, Math.round(8 + Math.sqrt(r.removed) * 9));
+      const host = HOSTS[face.host].color;
+      burstChips(p.x, p.y, p.z, host, n, 0.6 + r.power * 0.8, 1.2);
+      burstChips(p.x, p.y, p.z, host, Math.round(2 + r.power * 6), 0.45 + r.power * 0.4, 2.6);   // 큰 덩이
+      if (r.veinHit) burstChips(p.x, p.y, p.z, o.band, Math.round(n / 3), 0.7, 1.3);
+      puff(p.x, p.y, p.z, 3 + Math.round(r.power * 5), 0.4 + r.power * 0.7);
+      spark(p.x, p.y, p.z, 0xffc070, (o.hard > 1.5 ? 6 : 3) + Math.round(r.power * 4));
+      stopT = 0.05 + r.power * 0.07;
+      punch = 0.5 + r.power * 0.5;
+      shake = Math.max(shake, 0.3 + r.power * 1.0);
+      flashL.position.set(p.x, p.y, p.z + 0.15);
+      flashL.intensity = 4 + r.power * 8;
+      flashSp.position.set(p.x, p.y, p.z + 0.03);
+      flashSp.scale.setScalar(0.12 + r.power * 0.25);
+      flashSp.material.opacity = 0.5 + r.power * 0.4;
+      if (onImpact) onImpact(r);
     } else {
       burstChips(p.x, p.y, p.z, r.veinHit ? o.band : HOSTS[face.host].color, Math.min(14, 2 + Math.round(r.removed * 12)), 0.4, 0.7);
       spark(p.x, p.y, p.z, 0xffe0b0, 2);
@@ -602,6 +625,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   return {
     render,
     onHit,
+    setOnImpact(fn) { onImpact = fn; },
     resize(w, h) {
       composer.setSize(w, h);
       camera.fov = w < h ? 52 : 40;

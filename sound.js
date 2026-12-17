@@ -43,6 +43,16 @@ function noise(dur, vol = 0.3, cutoff = 2000, delay = 0) {
 
 export const sfx = {
   hit(tier = 1) { noise(0.12, 0.35, 2500, 0.15); tone(900 + tier * 250, 0.12, 'triangle', 0.12, 0.8, 0.15); },
+  // 곡괭이 내려치기: 묵직한 쿵 + 바위 부서지는 소리 + 쇳소리 + 돌 부스러기 (세게 칠수록 크다)
+  strike(p = 1, tier = 1, vein = false) {
+    const k = 0.4 + 0.6 * p;
+    tone(95 - p * 30, 0.22, 'sine', 0.45 * k, 0.45);
+    noise(0.09, 0.55 * k, 5000);
+    noise(0.28, 0.4 * k, 1100, 0.01);
+    tone(900 + tier * 250, 0.1, 'triangle', 0.09 * k, 0.8, 0.005);
+    if (vein) tone(1500 + tier * 200, 0.16, 'sine', 0.04, 0.9, 0.01);
+    noise(0.4, 0.1 * k, 700, 0.12);
+  },
   break() { noise(0.3, 0.45, 1200, 0.15); tone(220, 0.25, 'sine', 0.2, 0.5, 0.15); },
   gem() { [0, 0.07, 0.14].forEach((d, i) => tone(1200 + i * 400, 0.25, 'sine', 0.12, 1, 0.3 + d)); },
   weak() { tone(1800, 0.08, 'square', 0.05, 0.9, 0.15); noise(0.05, 0.2, 4000, 0.15); },
