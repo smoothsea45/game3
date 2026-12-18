@@ -204,7 +204,7 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
     const s = get();
     if (r.skillUp) toast(`목수 ${s.skills.carp.lv}레벨 — 손이 빨라졌다`, 2200);
     onLevelUp(r.levelUp);
-    if (r.houseDone) { sfx.gem(); toast('집이 다 지어졌다! 이제 방세가 없고, 부엌에서 싸게 밥을 지어 먹고, 광에 원석을 둔다', 5000); beat = null; save(); }
+    if (r.houseDone) { sfx.gem(); toast('집이 다 지어졌다!', 3600); beat = null; save(); }
     else if (r.stageDone) { sfx.ok(); toast(`${HOUSE.stages.find((q) => q.key === r.stageDone).name} 끝 → 다음: ${S.houseStage(s).name}`, 3200); beat = null; save(); }
     else if (r.spotDone) sfx.ok();
   }
