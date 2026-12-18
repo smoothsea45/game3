@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
+import * as F from '../frag.mjs';
 import { genFloor, isWall, oreTable } from '../world.mjs';
 import { ITEMS, ORES, HOSTS, PICKS, FACE, DIG, STAMINA_MAX, xpNeed } from '../data.mjs';
 import * as D from '../data.mjs';
@@ -113,7 +114,7 @@ test('곡괭이로 광맥을 치면 금이 가고 넓고 깊게 파인다', () =
     assert.equal(r.veinHit, true);
     if (k === 0) assert.equal(S.bagCount(s), 0, '한 번 쳐서는 원석이 안 나온다');
   }
-  assert.ok(f.c[i] > 0.6, '광맥에 금이 갔다');
+  assert.ok(f.d[i] > 0.02, `광맥이 조각째 떨어져 패였다 ${f.d[i]}`);
   // 암반: 처음엔 금만 가고 겉이 조금 부스러지다가, 금이 차면 덩어리째 떨어져 움푹 파인다
   const j = S.cellAt(1.4, y + 0.6);
   const first = strike(s, 1.4, y + 0.6, 1);
@@ -121,6 +122,29 @@ test('곡괭이로 광맥을 치면 금이 가고 넓고 깊게 파인다', () =
   let chunks = 0;
   for (let k = 0; k < 8; k++) { chunks += strike(s, 1.4, y + 0.6, 1).chunks.length; s.stamina = 1000; }
   assert.ok(chunks > 0 && f.d[j] > 0.04, `덩어리 ${chunks} · 깊이 ${f.d[j]}`);
+});
+
+test('금 간 선이 곧 떨어지는 조각 경계다: 떨어진 조각 모양 그대로 켜 두께만큼 패인다', () => {
+  const { s, f } = startOn(3);
+  const x = 1.3, y = 1.5;
+  let c = null;
+  for (let k = 0; k < 30 && !c; k++) { const r = strike(s, x, y, 0.6); s.stamina = 1000; c = r.chunks[0] || null; }
+  assert.ok(c, '조각이 떨어졌다');
+  assert.ok(c.poly.length >= 3);
+  // 조각 안쪽은 그 켜 밑까지 패이고, 조각 경계 바로 밖 다른 조각은 (안 떨어졌다면) 그대로
+  assert.ok(F.fragDepth(f, c.x, c.y) >= F.LZ[c.k + 1] - 1e-9, '조각 자리가 켜 두께만큼 패였다');
+  // 금 그림: 아직 안 떨어진 금 간 조각의 경계에서만 금이 보인다
+  const fr = f.fr;
+  const keys = Object.keys(fr.dmg).map(Number).filter((k) => fr.dmg[k] > 0.5);
+  assert.ok(keys.length > 0, '둘레 조각에 금이 갔다');
+  let onEdge = 0, inside = 0;
+  for (let yy = y - 0.15; yy < y + 0.15; yy += 0.003) for (let xx = x - 0.15; xx < x + 0.15; xx += 0.003) {
+    const cr = F.crackAt(f, xx, yy);
+    if (cr <= 0) continue;
+    const k = F.layerAt(f, xx, yy), q = F.cellOf(fr.s, xx, yy, k);
+    if (q.e < 0.0065) onEdge++; else inside++;
+  }
+  assert.ok(onEdge > 20 && inside === 0, `경계 ${onEdge} · 안쪽 ${inside}`);
 });
 
 test('광석 덩이 위 암반은 금이 번질수록 작은 조각에서 큰 덩어리로 떨어지고, 드러나면 깨지며 덩이가 튀어나온다', () => {
@@ -466,6 +490,7 @@ test('보석 결정은 곡괭이에 깨지고, 금속 광석은 곡괭이로 쳐
   const hitLump = (type) => {
     const { s, n, f } = startOn(1);
     n.type = type;
+    if (type === 'ruby') delete f.fr;   // 보석 막장은 조각 없이 깎인다
     const L = f.lumps[0];
     for (let i = 0; i < f.d.length; i++) if (Math.hypot(S.cellAt(L.x, L.y) % FACE.gw - i % FACE.gw, ((S.cellAt(L.x, L.y) / FACE.gw) | 0) - ((i / FACE.gw) | 0)) < 3) f.d[i] = L.z - L.r * 0.5;   // 반쯤 드러냄
     const w0 = L.w;
@@ -583,7 +608,7 @@ test('일할수록 배가 꺼지고, 배고프면 연장 힘이 빠지며 자도
   strike(s, 0.5, f.vein.y0, 1); s.player.cool = 0;
   assert.ok(s.full < f0, '곡괭이질에 배가 꺼진다');
   // 배고프면 같은 곡괭이질에 덜 파인다
-  const dig = (full) => { const t = startOn(2); t.s.full = full; const i = S.cellAt(1, t.f.vein.y0); strike(t.s, 1, t.f.vein.y0, 1); return t.f.d[i]; };
+  const dig = (full) => { const t = startOn(2); t.s.full = full; const i = S.cellAt(1, t.f.vein.y0); strike(t.s, 1, t.f.vein.y0, 1); return t.f.c[i]; };   // 한 번에 간 금
   assert.ok(dig(0) < dig(80) * 0.85, `${dig(0)} < ${dig(80)}`);
   // 자기 전 배가 고프면 기력이 덜 찬다, 밤새 배가 꺼진다
   s.full = 0; s.stamina = 0; s.money = 1000;

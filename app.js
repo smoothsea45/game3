@@ -161,7 +161,7 @@ canvas.addEventListener('wheel', (e) => {
 scene.digOnImpact((r) => {
   sfx.strike(r.power, r.quarry ? (STONES[r.node.stone] && !STONES[r.node.stone].soft ? 3 : 1) : ORES[r.node.type].tier, r.veinHit);
   if (r.veinHit && r.cracked) setTimeout(() => sfx.crack(), 40);
-  for (const c of r.chunks || []) sfx.slab(c.r);
+  if (r.chunks && r.chunks.length) sfx.slab(Math.max(...r.chunks.map((c) => c.r)) + Math.min(0.03, r.chunks.length * 0.004));
   if (r.lumps && r.lumps.length && !r.quarry) sfx.pop();
   if (navigator.vibrate) try { navigator.vibrate(Math.round(20 + 50 * r.power)); } catch { /* 무시 */ }
 });

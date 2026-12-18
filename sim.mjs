@@ -4,6 +4,7 @@ import {
   xpNeed, levelBonus, depthScale,
 } from './data.mjs';
 import { VILLAGE, genFloor, hash, isWall, rng, oreTable } from './world.mjs';
+import { LZ, NL, layerT, layerG, fragKey, cellOf, fragState, layerAt, fragDepth, fragPoly, fragTough } from './frag.mjs';
 
 export function createState(seed = 1) {
   const s = {
@@ -317,6 +318,15 @@ const veinCy = (v, x) => v.y0 + v.slope * (x - FACE.w / 2) + v.amp * Math.sin(v.
 export function lumpExposure(f, L) {
   const R = L.r + 0.025, top = L.z - L.r;
   let sum = 0, cnt = 0;
+  if (f.fr) {
+    // 조각 막장: 켜가 떨어진 깊이를 촘촘히 본다
+    for (let yy = L.y - R; yy <= L.y + R; yy += 0.01) for (let xx = L.x - R; xx <= L.x + R; xx += 0.01) {
+      if (Math.hypot(xx - L.x, yy - L.y) > R) continue;
+      sum += Math.max(0, Math.min(1, (fragDepth(f, xx, yy) - top) / L.r));
+      cnt++;
+    }
+    return cnt ? sum / cnt : 0;
+  }
   const i0 = Math.max(0, Math.floor((L.x - R) / CW)), i1 = Math.min(FACE.gw - 1, Math.floor((L.x + R) / CW));
   const j0 = Math.max(0, Math.floor((L.y - R) / CHh)), j1 = Math.min(FACE.gh - 1, Math.floor((L.y + R) / CHh));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -327,13 +337,6 @@ export function lumpExposure(f, L) {
   }
   return cnt ? sum / cnt : 0;
 }
-// 덩이 둘레 바위가 금 간 정도(0~1)
-function lumpCrack(f, L) {
-  const R = L.r + 0.03;
-  let sum = 0, cnt = 0;
-  for (let i = 0; i < f.c.length; i++) if (Math.hypot(gx(i) - L.x, gy(i) - L.y) < R) { sum += f.c[i]; cnt++; }
-  return cnt ? sum / cnt : 0;
-}
 // 광맥이 단단한 정도: 귀한 광석일수록 가파르게 단단하다 (연장·숙련도가 같으면 다이아몬드는 구리보다 몇 배 더 든다)
 const veinHard = (o, f) => Math.pow(o.hard * (f.hm || 1), 1.6);
 const FREE_AT = 0.75;   // 이만큼 드러나면 덩이가 빠져나온다
@@ -342,52 +345,80 @@ const POP_AT = 0.4;      // 광석 덩이: 이만큼 드러나면 남은 켜가 
 // 곡괭이 한 번: 둘레에 금이 쌓이고(금은 맞은 자리보다 넓게 번진다), 금 간 만큼 부스러기가 떨어진다.
 // 금이 다 찬 자리들은 한 덩어리로 떨어져 나간다: 처음엔 작은 조각, 둘레에 금이 번져 갈수록 큰 덩어리.
 // (현실: 되풀이 타격에 미세 균열이 자라고 이어져(coalescence) 큰 균열이 되며 조각이 떨어진다)
-const CRACK = 2.4, FLAKE = 0.5;
-const cellNoise = (f, i) => 0.7 + 0.6 * ((((Math.sin(i * 12.9898 + f.vein.ph * 78.233) * 43758.5453) % 1) + 1) % 1);
+const FRAG = 4.5;   // 곡괭이 한 번에 조각에 가는 금 계수
+// 곡괭이 한 번(광석 막장): 맞은 자리 둘레 드러난 조각마다 금이 가고(가까울수록 많이), 금이 다 찬 조각은 통째로 떨어진다.
+// 떨어진 조각 자리는 켜 두께만큼 패이고, 그 밑 켜 조각에도 금이 미리 번져 있다.
 function oreBlow(f, o, x, y, power, R, sw, pk, arm, chunks) {
-  const Rc = R * 1.5, hv = Math.pow(o.hard * (f.hm || 1), 1.1), hh = HOSTS[f.host].hard;
-  const kC = CRACK * sw * Math.pow(pk.power, 0.7) * arm, kF = FLAKE * sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) * 0.1;
-  let removed = 0, cracked = 0, veinHit = false;
-  // 둘레가 이미 얼마나 금 갔나(치기 전): 많이 금 갔을수록 한 번에 떨어지는 덩어리가 크다
-  let m = 0, mc = 0;
-  for (let i = 0; i < f.d.length; i++) if (Math.hypot(gx(i) - x, gy(i) - y) < Rc) { m += f.c[i]; mc++; }
-  m = mc ? m / mc : 0;
-  const rho = R * (0.2 + 1.4 * m * m);
-  const near = [];
-  for (let i = 0; i < f.d.length; i++) {
-    const dd = Math.hypot(gx(i) - x, gy(i) - y);
-    if (dd >= Rc) continue;
-    const vein = veinAt(f, gx(i), gy(i)) > 0.05 && f.d[i] < f.vd;
-    if (vein && dd < R) veinHit = true;
-    const h = vein ? hv : hh, kc = (1 - (dd / Rc) ** 2) ** 1.5;
-    const c0 = f.c[i];
-    f.c[i] = r4(Math.min(1, c0 + kC * kc * cellNoise(f, i) / h));
-    if (f.c[i] > c0 + 0.02) cracked++;
-    if (dd < R) {
-      // 부스러기: 금이 덜 간 바위는 겉만 조금, 금 간 바위일수록 크게 떨어진다
-      const k = (1 - (dd / R) ** 2) ** 1.5;
-      const rem = Math.min(kF * k * (0.15 + 2.2 * f.c[i] * f.c[i]) / h, FACE.maxDig - f.d[i]);
-      if (rem > 0) { f.d[i] = r4(f.d[i] + rem); removed += rem; }
-    }
-    if (f.c[i] >= 1) near.push([i, dd]);
+  const fr = fragState(f);
+  const hv = Math.pow(o.hard * (f.hm || 1), 1.1), hh = HOSTS[f.host].hard;
+  const kD = FRAG * sw * Math.pow(pk.power, 0.7) * arm;
+  let cracked = 0, veinHit = false, removed = 0;
+  // 맞은 둘레에서 드러난 조각들과 맞은 곳까지 가장 가까운 거리
+  const hit = new Map(), st = 0.006;
+  for (let yy = y - R; yy <= y + R; yy += st) for (let xx = x - R; xx <= x + R; xx += st) {
+    if (xx < 0 || yy < 0 || xx > FACE.w || yy > FACE.h) continue;
+    const dd = Math.hypot(xx - x, yy - y);
+    if (dd > R) continue;
+    const k = layerAt(f, xx, yy);
+    if (k >= NL) continue;
+    const c = cellOf(fr.s, xx, yy, k), key = fragKey(k, c.i, c.j);
+    const h = hit.get(key);
+    if (!h) hit.set(key, { k, i: c.i, j: c.j, dd });
+    else if (dd < h.dd) h.dd = dd;
   }
-  // 금이 다 찬 자리 → 한 덩어리로 떨어진다. 크기는 둘레가 금 간 만큼(rho), 넓을수록 두껍게
-  near.sort((a, b) => a[1] - b[1]);
-  const pick = near.filter(([, dd], k) => dd < rho || k === 0).map(([i]) => i);
-  if (pick.length && near[0][1] < R * 0.7) {
-    const rr = Math.max(0.015, Math.min(rho, Math.sqrt(pick.length * CA / Math.PI))), t = Math.max(0.006, Math.min(0.07, 0.4 * rr));
-    near.length = 0; near.push(...pick);
-    let cx = 0, cy = 0, vein = 0;
-    for (const i of near) {
-      const v = veinAt(f, gx(i), gy(i)) > 0.05 && f.d[i] < f.vd;
-      const rem = Math.min(t * (0.75 + 0.5 * cellNoise(f, i + 7)), FACE.maxDig - f.d[i]);
-      if (rem > 0) { f.d[i] = r4(f.d[i] + rem); removed += rem; }
-      f.c[i] = r4(0.45 + 0.25 * cellNoise(f, i + 3));   // 떨어진 자리 밑도 이미 금이 번져 있다
-      cx += gx(i); cy += gy(i); vein += v ? 1 : 0;
+  const fall = [];
+  for (const [key, h] of hit) {
+    const { cx, cy } = fragPoly(fr.s, h.k, h.i, h.j);
+    const vein = veinAt(f, cx, cy) > 0.05 && LZ[h.k] < f.vd;
+    if (vein && h.dd < R * 0.6) veinHit = true;
+    const kk = (1 - (h.dd / R) ** 2) ** 1.5, size = Math.pow(layerG(h.k) / layerG(0), 0.8);
+    const d0 = fr.dmg[key] || 0;
+    const d1 = Math.min(1, d0 + kD * kk / (vein ? hv : hh) / size / fragTough(fr.s, h.k, h.i, h.j));
+    fr.dmg[key] = r4(d1);
+    if (d1 > d0 + 0.02) cracked++;
+    if (d1 >= 1) fall.push({ ...h, key, cx, cy, vein });
+  }
+  // 다 갈라진 조각이 떨어진다: 그 위에 남은 얇은 켜 조각도 같이, 밑 켜 조각엔 금이 번진다
+  let box = null;
+  for (const c of fall) {
+    if (fr.gone[c.key]) continue;
+    fr.gone[c.key] = 1;
+    delete fr.dmg[c.key];
+    const P = fragPoly(fr.s, c.k, c.i, c.j);
+    const xs = P.poly.map((p) => p[0]), ys = P.poly.map((p) => p[1]);
+    const b = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    box = box ? [Math.min(box[0], b[0]), Math.max(box[1], b[1]), Math.min(box[2], b[2]), Math.max(box[3], b[3])] : b;
+    let area = 0;
+    for (let yy = b[2]; yy <= b[3]; yy += st) for (let xx = b[0]; xx <= b[1]; xx += st) {
+      const q = cellOf(fr.s, xx, yy, c.k);
+      if (q.i !== c.i || q.j !== c.j) continue;
+      area++;
+      for (let j = 0; j < c.k; j++) { const u = cellOf(fr.s, xx, yy, j); fr.gone[fragKey(j, u.i, u.j)] = 1; }
+      if (c.k + 1 < NL) { const u = cellOf(fr.s, xx, yy, c.k + 1), kb = fragKey(c.k + 1, u.i, u.j); fr.dmg[kb] = Math.max(fr.dmg[kb] || 0, 0.3); }
     }
-    chunks.push({ x: r4(cx / near.length), y: r4(cy / near.length), r: r4(rr), t: r4(t), vein: vein / near.length > 0.4 });
+    removed += area * st * st * layerT(c.k);
+    chunks.push({ k: c.k, i: c.i, j: c.j, x: r4(P.cx), y: r4(P.cy), poly: P.poly.map((p) => [r4(p[0]), r4(p[1])]), r: r4(Math.sqrt(area * st * st / Math.PI)), t: layerT(c.k), vein: c.vein });
+  }
+  // 상태 점(d·c)도 맞춘다: 덩이 드러남·남은 광맥·화면 둘레가 쓴다
+  const b = box || [x - R, x + R, y - R, y + R];
+  for (let i = 0; i < f.d.length; i++) {
+    const px = gx(i), py = gy(i);
+    if (px < Math.min(b[0], x - R) - CW || px > Math.max(b[1], x + R) + CW || py < Math.min(b[2], y - R) - CHh || py > Math.max(b[3], y + R) + CHh) continue;
+    f.d[i] = r4(fragDepth(f, px, py));
+    const k = layerAt(f, px, py), c = k < NL ? cellOf(fr.s, px, py, k) : null;
+    f.c[i] = c ? fr.dmg[fragKey(k, c.i, c.j)] || 0 : 0;
   }
   return { removed, cracked, veinHit };
+}
+// 예전 저장(조각이 없던 광석 막장): 판 깊이만큼 위 켜 조각은 떨어진 것으로 본다
+function fragFromDepth(f) {
+  if (f.fr) return;
+  const fr = fragState(f);
+  if (!f.d.some((v) => v > 0)) return;
+  for (let yy = 0.005; yy < FACE.h; yy += 0.01) for (let xx = 0.005; xx < FACE.w; xx += 0.01) {
+    const d = f.d[cellAt(xx, yy)];
+    for (let k = 0; k < NL && LZ[k + 1] <= d + 0.003; k++) { const c = cellOf(fr.s, xx, yy, k); fr.gone[fragKey(k, c.i, c.j)] = 1; }
+  }
 }
 // 다 드러난 덩이(또는 곡괭이로 떼어낸 덩이 pried)를 가방에 넣는다
 function freeLumps(s, n, res, pried = []) {
@@ -458,6 +489,7 @@ export function beginDig(s, id = null) {
   const why = canMine(s, n);
   if (why) return { type: why, node: n };
   if (!n.face || !n.face.lumps || n.face.lumps.some((L) => L.w == null)) n.face = previewFace(n);
+  if (!ORES[n.type].glow) fragFromDepth(n.face);   // 광석 막장은 켜·조각으로 깨진다
   s.dig = { id: n.id };
   return { type: 'start', node: n };
 }
@@ -534,9 +566,11 @@ export function digStrike(s, x, y, power) {
     const under = chunks.some((c) => Math.hypot(c.x - L.x, c.y - L.y) < c.r + L.r);
     const hit = Math.hypot(L.x - x, L.y - y) < L.r + R * 0.6;
     if (!under && !hit) return;
+    // 덩이를 붙든 바위에도 금이 쌓인다: 다 차야 깨진다 (겉에 비어져 나온 덩이도 몇 번은 쳐야)
+    const dd = Math.hypot(L.x - x, L.y - y), kk = Math.max(under ? 0.5 : 0, 1 - dd / (L.r + R));
+    L.dmg = r4(Math.min(1, (L.dmg || 0) + FRAG * 0.085 * (0.35 + power) * Math.pow(pk.power, 0.7) * arm * kk / Math.pow(o.hard * (f.hm || 1), 1.1)));
     const ex = lumpExposure(f, L);
-    // 둘레 바위에 금이 충분히 차야 깨진다 (겉에 비어져 나온 덩이도 몇 번은 쳐야)
-    if (lumpCrack(f, L) >= 0.75 && (ex >= POP_AT || (ex >= POP_AT * 0.55 && under))) pried.push(i);
+    if (L.dmg >= 1 && (ex >= POP_AT || (ex >= POP_AT * 0.55 && under))) pried.push(i);
   });
   freeLumps(s, n, res, pried);
   return finishIfDone(s, n, res);

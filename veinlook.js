@@ -28,11 +28,18 @@ export const VEIN_NOISE = `
 // ---- 광맥이 드러난 통바위 면 재질 (채굴 화면과 광산 벽 광맥이 같이 쓴다) ----
 // 꼭짓점 속성: aFp(면 좌표 m) · aCut(깎인 정도) · aCrack(금) · aVein(광맥 남음)
 const HOSTLOOK = { bed: 0, grain: 1, marble: 2, breccia: 3 };
+let blank = null;
+const blankTex = (THREE) => {
+  if (!blank) { blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true; }
+  return blank;
+};
 export function faceUniforms(THREE) {
   return {
     uV1: { value: new THREE.Vector4() }, uV2: { value: new THREE.Vector4() }, uV3: { value: new THREE.Vector2() },
     uBand: { value: new THREE.Color() }, uBand2: { value: new THREE.Color() }, uSpeck: { value: new THREE.Color() }, uMetal: { value: 1 }, uGlow: { value: 0 },
     uHost: { value: new THREE.Color() }, uHostLook: { value: 0 }, uFW: { value: 2.8 }, uFH: { value: 2.1 }, uTint: { value: new THREE.Color(0xffffff) }, uHostMix: { value: 0.8 },
+    // 조각 막장(광석): 금은 sim의 조각 경계를 그린 그림에서 읽는다
+    uCrackOn: { value: 0 }, uCrackTex: { value: blankTex(THREE) },
   };
 }
 export function setFace(u, face, ore, hosts, fw) {
@@ -57,7 +64,7 @@ export function faceShader(m, u, key = 'tpface') {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform vec4 uV1; uniform vec4 uV2; uniform vec2 uV3; uniform vec3 uBand; uniform vec3 uBand2; uniform vec3 uSpeck; uniform float uMetal; uniform float uGlow;
-        uniform vec3 uHost; uniform float uHostLook; uniform float uFW; uniform float uFH; uniform vec3 uTint; uniform float uHostMix;
+        uniform vec3 uHost; uniform float uHostLook; uniform float uFW; uniform float uFH; uniform vec3 uTint; uniform float uHostMix; uniform float uCrackOn; uniform sampler2D uCrackTex;
         varying vec2 vFp; varying float vCut; varying float vCrack; varying float vVein;
         ` + VEIN_NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -103,6 +110,11 @@ export function faceShader(m, u, key = 'tpface') {
         // 금: 곡괭이로 친 자리에 갈라진 선
         float cr = (1.0 - smoothstep(0.0, 0.045, edgeDist(fp * 7.0 + 5.0))) * smoothstep(0.08, 0.55, vCrack);
         cr = max(cr, (1.0 - smoothstep(0.0, 0.035, edgeDist(fp * 15.0))) * smoothstep(0.45, 1.0, vCrack) * 0.7);
+        if (uCrackOn > 0.5) {
+          vec2 tc = fp / vec2(uFW, uFH);
+          cr = texture2D(uCrackTex, tc).r * step(0.0, tc.x) * step(tc.x, 1.0) * step(0.0, tc.y) * step(tc.y, 1.0);
+          cr = min(1.0, cr * 1.3);
+        }
         diffuseColor.rgb *= (1.0 - cr * 0.75) * ao;
         float specM = sp * vm;`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
