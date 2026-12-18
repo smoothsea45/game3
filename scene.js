@@ -10,10 +10,11 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ITEMS, ORES, HOSTS, FACE, STONES, BLOCKS } from './data.mjs';
+import { ITEMS, ORES, HOSTS, FACE, STONES, BLOCKS, HOUSE } from './data.mjs';
+import { createHomeScene } from './home-scene.js';
 import { createDigFace } from './digface.js';
 import { faceUniforms, setFace, faceShader } from './veinlook.js';
-import { rng, hash, isWall, wallDir, VW } from './world.mjs';
+import { rng, hash, isWall, wallDir, VW, VH } from './world.mjs';
 import { previewFace, faceBase, cellAt as faceCell } from './sim.mjs';
 
 const MOBILE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -21,6 +22,7 @@ const MOBILE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse
 const TEX_SETS = {
   rock: 'rock_face_03', trail: 'rocky_trail', forest: 'forrest_ground_01', mud: 'brown_mud_leaves_01',
   planks: 'weathered_brown_planks', bark: 'pine_bark', leather: 'brown_leather', fabric: 'denim_fabric', metal: 'rusty_metal_02',
+  oak: 'jolcham_oak_bark_01', cutwood: 'rough_wood', thatch: 'thatch_roof_angled', clay: 'clay_plaster', stonewall: 'stacked_stone_wall',
 };
 const MODELS = {
   crate: 'wooden_crate_01', barrel: 'wine_barrel_01', lantern: 'wooden_lantern_01', firepit: 'stone_fire_pit',
@@ -539,6 +541,30 @@ export function createScene(canvas) {
       arm.rotation.x = s * (Math.PI / 2 - 0.22);
       head2.add(arm);
     }
+    J.pick = pick;
+    // 도끼: 자루 끝에 쐐기 날
+    const axe = J.axe = new THREE.Group();
+    J.handR.add(axe);
+    axe.add(mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.78, 10), U('planks', 0x9a7048), 0, -0.28, 0));
+    const axeHead = mesh(new THREE.BoxGeometry(0.05, 0.1, 0.2), track(new THREE.MeshStandardMaterial({ color: 0x8a8a86, metalness: 0.9, roughness: 0.35, normalMap: T.metal.nor }), 1.2), 0, -0.62, 0.07);
+    axe.add(axeHead);
+    axe.add(mesh(new THREE.BoxGeometry(0.012, 0.16, 0.06), B(0xd8d8d0, { metalness: 0.95, roughness: 0.2 }), 0, -0.62, 0.18));
+    // 톱: 긴 날 + 손잡이
+    const saw = J.saw = new THREE.Group();
+    J.handR.add(saw);
+    saw.add(mesh(new THREE.BoxGeometry(0.04, 0.12, 0.05), U('planks', 0x9a7048), 0, -0.04, 0));
+    saw.add(mesh(new THREE.BoxGeometry(0.006, 0.11, 0.7), B(0xb8b8b0, { metalness: 0.9, roughness: 0.3 }), 0, -0.07, 0.4));
+    // 자귀: 짧은 자루에 가로 날
+    const adze = J.adze = new THREE.Group();
+    J.handR.add(adze);
+    adze.add(mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.5, 8), U('planks', 0x9a7048), 0, -0.18, 0));
+    adze.add(mesh(new THREE.BoxGeometry(0.14, 0.03, 0.13), B(0x8a8a86, { metalness: 0.9, roughness: 0.35 }), 0, -0.42, 0.05));
+    // 달굿대: 굵은 나무 메
+    const tamp = J.tamp = new THREE.Group();
+    J.handR.add(tamp);
+    tamp.add(mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.7, 8), U('planks', 0x9a7048), 0, -0.25, 0));
+    tamp.add(mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.28, 12), bark(0x8a7058), 0, -0.62, 0));
+    for (const k of ['axe', 'saw', 'adze', 'tamp']) J[k].visible = false;
     // 허리 등불
     const lamp = new THREE.Group();
     lamp.position.set(-0.19, 0.0, 0.06);
@@ -567,7 +593,7 @@ export function createScene(canvas) {
   const cur = Object.fromEntries(POSE_KEYS.map((k) => [k, 0]));
   const lerp = (a, b, t) => a + (b - a) * t;
   const ease = (t) => t * t * (3 - 2 * t);
-  function animate(dt, moving, dig) {
+  function animate(dt, moving, dig, act = null) {
     anim.moving += ((moving ? 1 : 0) - anim.moving) * Math.min(1, dt * 10);
     const mv = anim.moving;
     anim.run += dt * 10.5 * (0.3 + mv);
@@ -618,6 +644,26 @@ export function createScene(canvas) {
       bob -= 0.08 * f;
     } else if (dig && dig.stage === 'strike' && anim.swing >= SW) {
       // 내려칠 준비: 곡괭이를 어깨에 걸고 결을 노린다
+      P.armR = -1.9; P.foreR = -0.9; P.handR = -0.2; P.armL = -1.5; P.foreL = -0.9; P.spine = 0.1; P.head = 0.1;
+      P.legL = -0.3; P.legR = 0.25; P.kneeL = 0.2; P.kneeR = 0.3;
+    }
+    if (act && act.kind === 'saw' && anim.swing >= SW) {
+      // 톱질: 몸을 숙여 앞뒤로 민다 (켤 때마다 한 번)
+      const u = act.u != null ? act.u : 1, w = Math.sin(Math.PI * u);
+      P.armR = -0.9 - 0.25 * w; P.foreR = -0.9 + 0.6 * w; P.handR = 0.6;
+      P.armL = -0.6; P.foreL = -0.5; P.spine = 0.55 + 0.1 * w; P.head = -0.3;
+      P.legL = -0.5; P.legR = 0.4; P.kneeL = 0.7; P.kneeR = 0.4;
+      bob -= 0.18;
+    } else if (act && act.kind === 'heave' && anim.swing >= SW) {
+      // 들어 올리기: 무릎을 굽혔다가 힘줄수록 펴며 두 팔로 받친다 (버티면 부들부들)
+      const f = act.hold ? 0.3 + act.p * 0.7 : 0;
+      const tr = act.hold ? Math.sin(time * 55) * 0.05 * act.strain : 0;
+      P.armR = -1.3 - 0.9 * f + tr; P.foreR = -0.6; P.handR = 0.3;
+      P.armL = -1.3 - 0.9 * f - tr; P.foreL = -0.6;
+      P.spine = 0.55 - 0.45 * f; P.head = -0.2 + 0.2 * f;
+      P.legL = -0.9 + 0.7 * f; P.legR = -0.9 + 0.7 * f; P.kneeL = 1.4 - 1.1 * f; P.kneeR = 1.4 - 1.1 * f;
+      bob -= 0.32 * (1 - f);
+    } else if (act && act.kind === 'ready' && anim.swing >= SW) {
       P.armR = -1.9; P.foreR = -0.9; P.handR = -0.2; P.armL = -1.5; P.foreL = -0.9; P.spine = 0.1; P.head = 0.1;
       P.legL = -0.3; P.legR = 0.25; P.kneeL = 0.2; P.kneeR = 0.3;
     }
@@ -746,6 +792,19 @@ export function createScene(canvas) {
   const bark = (c = 0xa09080) => W('bark', c, 0.8);
   const ironM = () => W('metal', 0x6a6460, 1.2, { metalness: 0.75 });
   const stone = (c = 0xb0a898) => W('rock', c, 0.45, {}, 1.4);
+  // 숲·통나무·집 짓기
+  const home = createHomeScene({ THREE, mesh, W, B, lumpy, sign: (t) => sign(t), onTreeDown: (t) => treeDown(t) });
+  home.root.visible = false;
+  scene.add(home.root);
+  // 나무가 땅에 닿는다: 흙먼지·땅울림
+  function treeDown(t) {
+    const L = t.h * 0.75;
+    for (let k = 0.3; k <= 1; k += 0.14) {
+      const x = t.x + Math.cos(t.dir) * L * k, z = t.z + Math.sin(t.dir) * L * k;
+      burst(x, 0.2, z, k > 0.6 ? 0x3a4a2a : 0x7a6a50, 6, 0.7);
+    }
+    view.shake = 1.4;
+  }
   function torchPost(h = 1.7) {
     const g = new THREE.Group();
     g.add(mesh(new THREE.CylinderGeometry(0.05, 0.07, h, 8), bark(), 0, h / 2, 0));
@@ -862,7 +921,7 @@ export function createScene(canvas) {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const splat = new Float32Array(pos.count);
-    const onPath = (x, z) => (Math.abs(x - 12) < 1.0 && z > 3.2 && z < 15.5) || (Math.abs(z - 11) < 0.85 && x > 4 && x < 41) || Math.hypot(x - 8.5, z - 13.5) < 1.9 || (x > 33 && x < 46 && z > 0.5 && z < 19.5) || (Math.abs(x - 4.5) < 1.2 && z > 11 && z < 17.5);
+    const onPath = (x, z) => (Math.abs(x - 12) < 1.0 && z > 3.2 && z < 27) || (Math.abs(z - 11) < 0.85 && x > 4 && x < 41) || Math.hypot(x - 8.5, z - 13.5) < 1.9 || (x > 33 && x < 46 && z > 0.5 && z < 19.5) || (Math.abs(x - 4.5) < 1.2 && z > 11 && z < 17.5);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) + cx, z = pos.getZ(i) + cz;
       pos.setY(i, hillAt(x, z, w, h) + (noise2(x * 0.7, z * 0.7, 9) - 0.5) * 0.08);
@@ -900,7 +959,8 @@ export function createScene(canvas) {
     // 이끼 바위
     for (let i = 0; i < 14; i++) {
       const x = 1 + r() * (w - 2), z = 1 + r() * (h - 2);
-      if (onPath(x, z) || s.stations.some((st) => Math.hypot(st.x - x, st.z - z) < 2.5)) continue;
+      if (onPath(x, z) || s.stations.some((st) => Math.hypot(st.x - x, st.z - z) < 2.5) || (Math.abs(x - HOUSE.x) < 4.5 && Math.abs(z - HOUSE.z) < 4)) continue;
+      if (z > VH - 1 && (s.trees || []).some((t) => Math.hypot(t.x - x, t.z - z) < 1.2)) continue;
       const b = boulder(Math.floor(r() * 6), 0.12 + r() * 0.18);
       b.position.set(x, 0, z);
       b.rotation.y = r() * 6;
@@ -923,9 +983,10 @@ export function createScene(canvas) {
     const stakeMat = bark(0x9a8a78);
     const stakes = [];
     // 목책은 마을(가로 VW)만 두른다. 동쪽 문(z 10~13) 밖이 채석장
-    for (let x = 0.2; x < VW; x += 0.4) { stakes.push([x, 0.15]); stakes.push([x, h - 0.15]); }
-    for (let z = 0.6; z < h - 0.3; z += 0.4) { stakes.push([0.15, z]); stakes.push([VW - 0.15, z]); }
-    const usable = stakes.filter(([x, z]) => !(z < 1 && Math.abs(x - 12) < 3.4) && !(z > h - 1 && Math.abs(x - 12) < 1.4) && !(x > VW - 1 && z > 9.8 && z < 13.2));
+    // 목책은 마을(VW × VH)만 두른다. 동문(z 10~13) 밖이 채석장, 남문(x 11~13) 밖이 숲
+    for (let x = 0.2; x < VW; x += 0.4) { stakes.push([x, 0.15]); stakes.push([x, VH - 0.85]); }
+    for (let z = 0.6; z < VH - 0.9; z += 0.4) { stakes.push([0.15, z]); stakes.push([VW - 0.15, z]); }
+    const usable = stakes.filter(([x, z]) => !(z < 1 && Math.abs(x - 12) < 3.4) && !(z > VH - 1.5 && x > 10.8 && x < 14.2) && !(x > VW - 1 && z > 9.8 && z < 13.2));
     const st1 = new THREE.InstancedMesh(stakeGeo, stakeMat, usable.length), st2 = new THREE.InstancedMesh(tipGeo, stakeMat, usable.length);
     usable.forEach(([x, z], i) => {
       const hh = 0.85 + r() * 0.3, lean = (r() - 0.5) * 0.12;
@@ -973,7 +1034,16 @@ export function createScene(canvas) {
       b.rotation.y = r() * 3;
       g.add(b);
     }
-    for (const [x, z] of [[33.5, 9.6], [33.5, 12.4]]) { const t = torchPost(); t.position.set(x, 0, z); g.add(t); }
+    for (const [x, z] of [[33.5, 9.6], [33.5, 12.4], [10.6, VH - 0.6], [14.4, VH - 0.6]]) { const t = torchPost(); t.position.set(x, 0, z); g.add(t); }
+    { const sg = sign('남문 밖 · 숲'); sg.position.set(12.5, 2.4, VH - 0.6); g.add(sg); }
+    // 숲 바닥: 낙엽·그늘 (숲 둘레는 큰 나무들이 이미 두른다)
+    const ferns = [];
+    for (let i = 0; i < 90; i++) {
+      const x = 1 + r() * (VW - 2), z = VH + 0.5 + r() * 15;
+      if (Math.abs(x - 12) < 1.2 && z < 27) continue;
+      ferns.push({ x, z, s: 0.5 + r() * 0.5 });
+    }
+    g.add(home.undergrowth(ferns));
     for (const st of s.stations) g.add(makeStation(st));
     sledG = makeSled();
     g.add(sledG);
@@ -1006,13 +1076,18 @@ export function createScene(canvas) {
     sledG.visible = !!sl && s.where === 'village';
     const u = sledG.userData;
     if (!sledG.visible) { if (u.rope.parent) u.rope.parent.remove(u.rope); return; }
-    const key = `${sl.stone}:${sl.size}:${sl.w}`;
+    const key = sl.kind === 'logs' ? `logs:${sl.logs.length}` : `${sl.stone}:${sl.size}:${sl.w}`;
     if (key !== u.key) {
       u.key = key;
-      const B = BLOCKS[sl.size] || BLOCKS[0], k = Math.cbrt(sl.w / (STONES[sl.stone].density * B.w * B.h * B.d));
-      u.block.scale.set(B.w * k, B.h * k, B.d * k * 1.4);
-      u.block.position.y = 0.13 + (B.h * k) / 2;
-      u.block.material = stone(HOSTS[STONES[sl.stone].host].color);
+      if (u.cargo) { sledG.remove(u.cargo); u.cargo = null; }
+      u.block.visible = sl.kind !== 'logs';
+      if (sl.kind === 'logs') { u.cargo = home.sledLogs(sl); sledG.add(u.cargo); }
+      else {
+        const B = BLOCKS[sl.size] || BLOCKS[0], k = Math.cbrt(sl.w / (STONES[sl.stone].density * B.w * B.h * B.d));
+        u.block.scale.set(B.w * k, B.h * k, B.d * k * 1.4);
+        u.block.position.y = 0.13 + (B.h * k) / 2;
+        u.block.material = stone(HOSTS[STONES[sl.stone].host].color);
+      }
     }
     const p = s.player;
     sledG.position.set(sl.x, 0, sl.z);
@@ -1394,6 +1469,8 @@ export function createScene(canvas) {
     for (const e of EM) e.life = 0;
     if (sledG && sledG.userData.rope.parent) sledG.userData.rope.parent.remove(sledG.userData.rope);
     wallMesh = null; sledG = null; wallItems = []; fires = []; pendingFires = []; lids = []; spinners = []; pulses = [];
+    home.reset();
+    home.root.visible = s.where === 'village';
     world = s.where === 'village' ? buildVillage(s) : buildMine(s);
     scene.add(world);
     settleFires();
@@ -1472,14 +1549,20 @@ export function createScene(canvas) {
       for (const g of spinners) { const a = g.userData.sparkAt; if (a && (a.x - p.x) ** 2 + (a.z - p.z) ** 2 < 200) sparkle(a.x, a.y, a.z, 0xffa040, 12, 0.7); }
     }
 
-    if (mode === 'village') updateSled(s);
+    if (mode === 'village') {
+      updateSled(s);
+      home.sync(s, dt, camera.position, ui.spot || null);
+    }
     // 광부
     miner.position.set(p.x, 0, p.z);
     let df = p.face - miner.rotation.y;
     df = Math.atan2(Math.sin(df), Math.cos(df));
     miner.rotation.y += df * Math.min(1, dt * 14);
-    animate(dt, ui.moving, null);
+    animate(dt, ui.moving, null, ui.act || null);
     pickHead.color.set(PICK_COLORS[(ui.pick || 1) - 1]);
+    // 손에 든 연장
+    const held = (ui.act && ui.act.tool) || 'pick';
+    for (const k of ['pick', 'axe', 'saw', 'adze', 'tamp']) J[k].visible = held === k;
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
     aura.position.set(p.x + tv.x * 1.1, 3.4, p.z + tv.z * 1.1);
 
@@ -1619,6 +1702,13 @@ export function createScene(canvas) {
       for (let i = 0; i < 3; i++) setTimeout(() => sparkle(x, 0.3, z, [0xffd040, 0xfff0c0, 0xd8a040][i], 30, 1.3), i * 120);
     },
     interact: () => { anim.reach = 0; },
+    // 도끼·자귀·달구질: 휘두르기 자세, 맞는 때에 파편
+    chop: (pt, color = 0xe8d0a0, n = 8) => {
+      anim.swing = 0;
+      setTimeout(() => { if (pt) { burst(pt.x, pt.y, pt.z, color, n, 0.55); } view.shake = Math.max(view.shake, 0.35); }, 250);
+    },
+    dust: (x, z, color = 0x8a7a60, n = 6) => burst(x, 0.1, z, color, n, 0.5),
+    cutPoint: (t, i) => home.cutPoint(t, i),
     digHit: (r) => { if (digFace) digFace.onHit(r); },
     digOnImpact: (fn) => { digImpactFn = fn; if (digFace) digFace.setOnImpact(fn); },
     digAt: (x, y) => (digFace && digFace.active ? digFace.faceAt(x, y, canvas.getBoundingClientRect()) : null),

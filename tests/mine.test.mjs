@@ -374,7 +374,7 @@ test('1판 저장도 불러온다', () => {
   old.v = 1;
   for (const k of ['level', 'xp', 'orders']) delete old[k];
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 14);
+  assert.equal(t.v, 15);
   assert.equal(t.level, 1);
   assert.equal(t.orders.length, 3);
   assert.ok(t.stations.some((x) => x.type === 'board'));
@@ -386,7 +386,7 @@ test('2판 저장(몬스터 있던 때)은 전리품을 돈으로 바꿔 불러�
   Object.assign(old, { v: 2, money: 0, hp: 30, monsters: [{ id: 99 }], inv: { gel: 2, copper: 1 } });
   old.orders[0] = { item: 'wing', n: 2, reward: 40, xp: 4 };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 14);
+  assert.equal(t.v, 15);
   assert.equal(t.money, 16);
   assert.equal(t.inv, undefined);
   assert.deepEqual(t.ores.map((L) => [L.item, L.w, L.p]), [['copper', 1, 1]]);
@@ -410,7 +410,7 @@ test('옛 저장(5판)은 깎던 면을 버리고 새 판으로 불러온다', (
   old.nodes[0].face = { w: 8, h: 6, D: 3, cells: [], pieces: [], marks: {}, stab: 20 };
   old.stamina = 40;
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 14);
+  assert.equal(t.v, 15);
   assert.equal(t.nodes[0].face, undefined);
   assert.equal(t.stamina, S.maxStamina(t));
   assert.equal(t.dig, null);
@@ -423,7 +423,7 @@ test('원석 덩이 시절(6판) 저장은 깎던 면을 버린다', () => {
   old.v = 6;
   old.nodes[0].face = { t: [0.3], lumps: [{ x: 1, y: 1, r: 0.1 }] };
   const t = S.deserialize(JSON.stringify(old));
-  assert.equal(t.v, 14);
+  assert.equal(t.v, 15);
   assert.equal(t.nodes[0].face, undefined);
 });
 

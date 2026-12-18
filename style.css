@@ -153,3 +153,19 @@ body.touch #dig #tools, body.touch #dig #digHint { display: none; }
 #digOre .empty { font-size: 12px; color: #8a7a64; align-self: center; }
 #digOre .more { font-size: 13px; color: #e8dcc0; align-self: center; margin-left: 4px; }
 @keyframes orePop { 0% { transform: translateY(-40px) scale(.4); opacity: 0; } 60% { transform: translateY(2px) scale(1.12); opacity: 1; } 100% { transform: none; } }
+
+/* 몸일 막대 (도끼·톱·집 짓기) */
+#work { position: fixed; left: 50%; bottom: 168px; transform: translateX(-50%); width: min(340px, 80vw); padding: 6px 10px 8px; background: var(--panel); border: 1px solid var(--edge2); box-shadow: 0 0 0 1px #000, 0 6px 18px rgba(0,0,0,.6); pointer-events: none; z-index: 11; }
+#work .wtop { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--gold2); font-family: var(--serif); margin-bottom: 4px; }
+#wsub { color: #e8a070; }
+#wbar { position: relative; height: 14px; background: #0a0806; border: 1px solid var(--edge); overflow: hidden; }
+#wbar i { position: absolute; top: 0; bottom: 0; display: block; }
+#wzone { background: rgba(240, 210, 120, .35); border-left: 1px solid #f0d890; border-right: 1px solid #f0d890; }
+#wfill { left: 0; width: 0; background: linear-gradient(90deg, #6a4a20, #e0a040); opacity: .85; }
+#wneedle { width: 4px; margin-left: -2px; background: #fff0c8; box-shadow: 0 0 6px #ffd880; }
+#wstrainbar { height: 4px; margin-top: 3px; background: #0a0806; }
+#wstrain { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #a04020, #ff4020); }
+#prompt.work { border-color: var(--edge2); opacity: .9; font-size: 15px; }
+body.touch #work { bottom: 240px; }
+body.working #toast { bottom: 242px; }
+body.touch.working #toast { bottom: 300px; }

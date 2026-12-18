@@ -1,14 +1,16 @@
 // 의식주 — 광산 규칙 (순수: DOM·Three.js 없음)
 import {
   ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT, LIVING, FOOD, HUNGER, DEBT_RATE, START_MONEY, STONES, BLOCKS, QUARRY, SLED,
-  xpNeed, levelBonus, depthScale,
+  xpNeed, levelBonus, depthScale, TREES, FOREST, AXES, TOOLS, SKILLS, skillNeed, skillBonus, HOUSE, SUPPLY,
 } from './data.mjs';
 import { VILLAGE, genFloor, hash, isWall, rng, oreTable } from './world.mjs';
+import * as FO from './forest.mjs';
+import * as HO from './house.mjs';
 import { LZ, NL, layerT, layerG, fragKey, cellOf, fragState, layerAt, fragDepth, fragPoly, fragTough } from './frag.mjs';
 
 export function createState(seed = 1) {
   const s = {
-    v: 14,
+    v: 15,
     dig: null,
     seed: seed >>> 0,
     roll: 0,
@@ -18,7 +20,13 @@ export function createState(seed = 1) {
     full: HUNGER.start,   // 배 부른 정도 0~100
     rice: 0,              // 들고 다니는 주먹밥
     beds: {},             // 채석 면마다 지금 뜨고 있는 자리 (석재 종류 → 면)
-    sled: null,           // 썰매에 실은 돌 { stone, w, value, x, z, held }
+    sled: null,           // 썰매 짐: 돌 { kind:'stone', stone, size, w, value, x, z, held } | 통나무 { kind:'logs', logs, w, value, x, z, held }
+    trees: FO.genForest(seed),   // 숲 나무 (마을 남문 밖)
+    logs: [],             // 땅에 놓인 통나무 토막 { id, sp, len, dia, kg, split, x, z, rot }
+    house: null,          // 내 집터·집 { stage, started, prog[], mats: { stone, logs[], thatch, clay }, done }
+    store: [],            // 집 광(창고)에 둔 원석 덩이
+    tools: { axe: 0, saw: false, adze: false },   // axe = AXES 몇 번째(0 = 없음)
+    skills: { fell: { lv: 1, xp: 0 }, carp: { lv: 1, xp: 0 } },
     ores: [],   // 가방 속 원석 덩이: { id, item, w(덩이 전체 kg), p(순도: 광물 비율, 나머지는 잡석) }
     pick: 1,
     bag: 1,
@@ -148,11 +156,20 @@ function hitsWall(map, x, z, rad) {
 function solids(s) {
   const out = s.nodes.map((n) => ({ x: n.x, z: n.z, r: NODE_RADIUS }));
   for (const st of s.stations) if (st.r) out.push(st);
+  if (s.where === 'village') {
+    for (const t of s.trees || []) if (t.st === 'up' || t.st === 'fall') out.push({ x: t.x, z: t.z, r: t.dia / 2 + 0.08 });
+    // 세운 기둥
+    if (s.house && s.house.stage >= 4) for (const p of HO.postSpots()) out.push({ x: p.x, z: p.z, r: 0.14 });
+  }
   return out;
 }
+// 다 지은 집: 벽 안으로는 못 들어간다
+const inHouse = (s, x, z, rad) => s.where === 'village' && s.house && s.house.done &&
+  Math.abs(x - HOUSE.x) < HOUSE.w / 2 + rad && Math.abs(z - HOUSE.z) < HOUSE.d / 2 + rad;
 
 function blockedFor(s, x, z, rad) {
   if (hitsWall(s.map, x, z, rad)) return true;
+  if (inHouse(s, x, z, rad)) return true;
   return solids(s).some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + rad) ** 2);
 }
 
@@ -206,14 +223,15 @@ export function grabSled(s) {
   sl.held = true;
   return { ok: true, held: true };
 }
-// 석재 마당에 썰매째 끌고 와서 판다
+// 석재·목재 마당에 썰매째 끌고 와서 판다 (돌·통나무)
 export function sellStone(s) {
   const sl = s.sled, st = s.stations.find((q) => q.type === 'mason');
   if (!sl || !st) return { ok: false, why: 'none' };
   if (Math.hypot(sl.x - st.x, sl.z - st.z) > st.r + SLED.rope + 1.2) return { ok: false, why: 'far' };
   s.money += sl.value;
   s.stats.earned += sl.value;
-  s.stats.stones = (s.stats.stones || 0) + 1;
+  if (sl.kind === 'logs') s.stats.logs = (s.stats.logs || 0) + sl.logs.length;
+  else s.stats.stones = (s.stats.stones || 0) + 1;
   s.sled = null;
   return { ok: true, gain: sl.value };
 }
@@ -789,7 +807,7 @@ function splitBlock(s, n, res) {
   const w = Math.max(1, Math.round(blockKg(q.stone, q.size) - q.chips));
   const value = Math.round(w * S0.value);
   const st = s.stations.find((o) => o.type === 'bed' && o.key === q.stone);
-  s.sled = { stone: q.stone, size: q.size, w, value, x: r4(s.player.x - 0.6), z: r4(s.player.z + 0.6), held: true };
+  s.sled = { kind: 'stone', stone: q.stone, size: q.size, w, value, x: r4(s.player.x - 0.6), z: r4(s.player.z + 0.6), held: true };
   if (st) { s.sled.x = r4(st.x - st.r - 1.6); s.sled.z = st.z; }
   res.split = { w, value, stone: q.stone, chips: Math.round(q.chips) };
   res.levelUp = gainXp(s, Math.ceil(w * S0.xp));
@@ -812,7 +830,26 @@ export function digView(s) {
 export function tick(s, dt) {
   s.player.cool = Math.max(0, s.player.cool - dt);
   if (s.dig && !digNode(s)) s.dig = null;
-  return [];
+  const ev = [];
+  // 넘어가는 나무: 땅에 닿는 순간 그 길에 서 있으면 맞는다
+  for (const t of s.trees || []) {
+    if (t.st !== 'fall') continue;
+    t.ft = r4(t.ft + dt);
+    if (t.ft < FOREST.fallT) continue;
+    t.st = 'down';
+    delete t.ft;
+    t.next = 0; t.prog = 0;
+    const hit = s.where === 'village' && FO.inFallPath(t, s.player.x, s.player.z);
+    if (hit) {
+      s.stamina = Math.max(0, s.stamina - FOREST.hit);
+      // 옆으로 밀려 넘어진다
+      const ux = Math.cos(t.dir), uz = Math.sin(t.dir), vx = s.player.x - t.x, vz = s.player.z - t.z;
+      const side = Math.sign(vx * uz - vz * ux) || 1;
+      slide(s, s.player, uz * side * 0.9, -ux * side * 0.9, RADIUS);
+    }
+    ev.push({ type: 'treeDown', id: t.id, hit, clean: t.clean });
+  }
+  return ev;
 }
 
 // ---- 장소에서 하는 일 ----
@@ -827,7 +864,7 @@ export function nearStation(s) {
 }
 
 // 오늘 밤 낼 살림값
-export const livingCost = () => LIVING.rent + LIVING.oil;
+export const livingCost = (s) => (s && s.house && s.house.done ? 0 : LIVING.rent) + LIVING.oil;
 // ---- 배 ----
 // 기력을 쓴 만큼 배가 꺼진다
 function spend(s, n) {
@@ -839,8 +876,9 @@ export const hungerK = (s) => (s.full >= HUNGER.weak ? 1 : HUNGER.weakMin + (1 -
 // 잘 때 배가 고프면 기력이 덜 찬다
 export const restK = (s) => HUNGER.restMin + (1 - HUNGER.restMin) * Math.min(1, s.full / HUNGER.restFull);
 // 집밥: 집에서 돈 내고 먹는다
+export const homeMeal = (s) => (s.house && s.house.done ? FOOD.own : FOOD.home);
 export function eatHome(s) {
-  const F = FOOD.home;
+  const F = homeMeal(s);
   if (s.full >= 100) return { ok: false, why: 'full' };
   if (s.money < F.price) return { ok: false, why: 'money' };
   s.money -= F.price;
@@ -869,7 +907,8 @@ export function rest(s) {
   // 배가 고픈 채 자면 기력이 덜 차고, 밤새 배가 더 꺼진다
   r.rest = restK(s);
   r.hungry = r.rest < 1;
-  for (const k of ['rent', 'oil']) {
+  // 내 집이 있으면 방세가 없다
+  for (const k of s.house && s.house.done ? ['oil'] : ['rent', 'oil']) {
     const pay = Math.min(s.money, LIVING[k]);
     s.money -= pay; r.paid += pay;
     r.unpaid += LIVING[k] - pay;
@@ -881,6 +920,8 @@ export function rest(s) {
   r.debt = s.debt;
   s.day += 1;
   s.stamina = Math.round(maxStamina(s) * r.rest);
+  // 그루터기 자리에 새 나무가 선다 (게임 편의). 숲에 흩어진 지 오래된 토막은 그대로 둔다
+  s.trees = s.trees.map((t) => (t.st === 'stump' && s.day - t.day >= FOREST.regrow ? FO.makeTree(t.id, t.x, t.z, hash(s.seed, t.id, s.day)) : t));
   s.full = r4(Math.max(0, s.full - HUNGER.night));
   r.full = s.full;
   return r;
@@ -992,11 +1033,258 @@ export function upgradeBag(s) {
   return { ok: true };
 }
 
+// ---- 생활 숙련 (벌목·목수) ----
+export function gainSkill(s, key, n) {
+  const k = s.skills[key];
+  k.xp = r4(k.xp + n);
+  let ups = 0;
+  while (k.xp >= skillNeed(k.lv)) { k.xp = r4(k.xp - skillNeed(k.lv)); k.lv += 1; ups += 1; }
+  return ups;
+}
+export const skillOf = (s, key) => skillBonus(s.skills[key].lv);
+
+// ---- 연장 (도끼·톱·자귀) ----
+export const axeOf = (s) => (s.tools.axe ? AXES[s.tools.axe - 1] : null);
+export const nextAxe = (s) => AXES[s.tools.axe] || null;
+export function buyAxe(s) {
+  const nx = nextAxe(s);
+  if (!nx) return { ok: false, reason: '최고 도끼' };
+  if (s.level < nx.need) return { ok: false, reason: `힘이 모자람 (숙련도 ${nx.need} 필요)` };
+  if (!afford(s, nx.cost)) return { ok: false, reason: '재료나 돈이 모자람' };
+  pay(s, nx.cost);
+  s.tools.axe += 1;
+  return { ok: true };
+}
+export function buyTool(s, key) {
+  const T = TOOLS[key];
+  if (!T || s.tools[key]) return { ok: false, reason: '이미 있다' };
+  if (!afford(s, T.cost)) return { ok: false, reason: '돈이 모자람' };
+  pay(s, T.cost);
+  s.tools[key] = true;
+  return { ok: true };
+}
+
+// ---- 벌목 ----
+export const treeById = (s, id) => (s.trees || []).find((t) => t.id === id) || null;
+const treeReach = (s, t) => Math.hypot(t.x - s.player.x, t.z - s.player.z) <= t.dia / 2 + 1.25;
+// 손 닿는 선 나무 (가장 가까운 것)
+export function nearTree(s, st = 'up') {
+  if (s.where !== 'village') return null;
+  let best = null, bd = Infinity;
+  for (const t of s.trees) {
+    if (t.st !== st) continue;
+    const d = Math.hypot(t.x - s.player.x, t.z - s.player.z) - t.dia / 2;
+    if (d < 1.25 && d < bd) { best = t; bd = d; }
+  }
+  return best;
+}
+// 도끼질: 선 쪽 줄기가 파인다. 힘은 0~1 (치켜든 만큼)
+export function fellSwing(s, id, power) {
+  const t = treeById(s, id);
+  if (!t || t.st !== 'up' || s.where !== 'village') return { ok: false, why: 'none' };
+  const ax = axeOf(s);
+  if (!ax) return { ok: false, why: 'noaxe' };
+  if (!treeReach(s, t)) return { ok: false, why: 'far' };
+  if (s.player.cool > 0) return { ok: false, why: 'cool' };
+  const cost = FOREST.swingCost[0] + (FOREST.swingCost[1] - FOREST.swingCost[0]) * power;
+  if (s.stamina < cost) return { ok: false, why: 'tired' };
+  spend(s, cost);
+  s.player.cool = FOREST.cool;
+  s.player.face = Math.atan2(t.x - s.player.x, t.z - s.player.z);
+  const i = FO.sectorOf(t, s.player.x, s.player.z);
+  const depth = FOREST.cutK * Math.pow(Math.max(0.05, power), 0.8) * ax.power * skillOf(s, 'fell').power * hungerK(s) / TREES[t.sp].hard;
+  FO.cutSwing(t, i, depth);
+  const res = { ok: true, tree: t, sector: i, depth: r4(depth), notch: i === t.notch };
+  const ups = gainSkill(s, 'fell', 0.25 * power);
+  const f = FO.fallCheck(t);
+  if (f) {
+    t.st = 'fall'; t.ft = 0; t.dir = r4(f.dir); t.clean = f.clean;
+    res.fall = { dir: t.dir, clean: f.clean, toward: FO.inFallPath(t, s.player.x, s.player.z) };
+    s.stats.trees = (s.stats.trees || 0) + 1;
+    res.levelUp = gainXp(s, Math.round(t.dia * 20));
+  }
+  res.skillUp = ups;
+  return res;
+}
+// 누운 나무에서 다음에 톱질할 자리
+export function sawSpot(s, t) {
+  if (!t || t.st !== 'down') return null;
+  const logs = FO.logsOf(t);
+  if (t.next >= logs.length) return null;
+  return { k: t.next, n: logs.length, ...FO.cutPoint(t, t.next), need: FO.strokesFor(t, t.next), prog: t.prog };
+}
+// 톱질 자리 가까이 있는 누운 나무
+export function nearFallen(s) {
+  if (s.where !== 'village') return null;
+  let best = null, bd = 1.4;
+  for (const t of s.trees) {
+    const sp = sawSpot(s, t);
+    if (!sp) continue;
+    const d = Math.hypot(sp.x - s.player.x, sp.z - s.player.z);
+    if (d < bd) { best = t; bd = d; }
+  }
+  return best;
+}
+// 톱질 한 번: q = 박자를 맞춘 정도(0~1). 다 켜면 토막이 떨어져 땅에 놓인다
+export function sawStroke(s, id, q) {
+  const t = treeById(s, id), sp = sawSpot(s, t);
+  if (!sp) return { ok: false, why: 'none' };
+  if (!s.tools.saw) return { ok: false, why: 'nosaw' };
+  if (Math.hypot(sp.x - s.player.x, sp.z - s.player.z) > 1.4) return { ok: false, why: 'far' };
+  if (s.stamina < FOREST.sawCost) return { ok: false, why: 'tired' };
+  spend(s, FOREST.sawCost);
+  t.prog = r4(t.prog + Math.max(0, Math.min(1, q)) * skillOf(s, 'fell').saw * hungerK(s));
+  const res = { ok: true, tree: t, prog: t.prog, need: sp.need, skillUp: gainSkill(s, 'fell', 0.06 * q) };
+  if (t.prog >= sp.need) {
+    const L = FO.logsOf(t)[t.next], at = FO.logPoint(t, t.next);
+    const log = { id: s.nextId++, ...L, x: r4(at.x), z: r4(at.z), rot: t.dir };
+    s.logs.push(log);
+    res.log = log;
+    res.levelUp = gainXp(s, Math.max(1, Math.round(L.kg * TREES[L.sp].xp)));
+    res.skillUp += gainSkill(s, 'fell', L.kg * TREES[L.sp].xp);
+    t.next += 1; t.prog = 0;
+    if (t.next >= FO.logsOf(t).length) { t.st = 'stump'; t.day = s.day; res.done = true; }
+  }
+  return res;
+}
+// 손 닿는 통나무 토막
+export function nearLog(s) {
+  if (s.where !== 'village') return null;
+  let best = null, bd = 1.5;
+  for (const L of s.logs) { const d = Math.hypot(L.x - s.player.x, L.z - s.player.z); if (d < bd) { best = L; bd = d; } }
+  return best;
+}
+// 통나무를 썰매에 싣는다 (썰매가 없으면 그 자리에 썰매를 댄다. 있으면 썰매를 끌고 와야 한다)
+export function loadLog(s, id) {
+  const L = s.logs.find((q) => q.id === id);
+  if (!L) return { ok: false, why: 'none' };
+  const sl = s.sled;
+  if (sl && sl.kind !== 'logs') return { ok: false, why: 'stone' };
+  if (sl && Math.hypot(sl.x - L.x, sl.z - L.z) > 3.2) return { ok: false, why: 'sledfar' };
+  if ((sl ? sl.w : 0) + L.kg > haulCap(s)) return { ok: false, why: 'heavy' };
+  if (Math.hypot(L.x - s.player.x, L.z - s.player.z) > 1.6) return { ok: false, why: 'far' };
+  s.logs = s.logs.filter((q) => q !== L);
+  const { id: _i, x, z, rot, ...log } = L;
+  if (!sl) s.sled = { kind: 'logs', logs: [log], w: log.kg, value: FO.logValue(log), x: L.x, z: L.z, held: false };
+  else { sl.logs.push(log); sl.w += log.kg; sl.value += FO.logValue(log); }
+  return { ok: true, sled: s.sled };
+}
+// 썰매 짐을 지금 자리에 내려놓는다 (통나무만)
+export function dropLogs(s) {
+  const sl = s.sled;
+  if (!sl || sl.kind !== 'logs') return { ok: false };
+  sl.logs.forEach((L, i) => s.logs.push({ id: s.nextId++, ...L, x: r4(sl.x + (i - (sl.logs.length - 1) / 2) * 0.45), z: sl.z, rot: 0 }));
+  s.sled = null;
+  return { ok: true };
+}
+
+// ---- 집터·집 짓기 ----
+export function buyPlot(s) {
+  if (s.house) return { ok: false, reason: '이미 내 땅' };
+  if (s.money < HOUSE.price) return { ok: false, reason: '돈이 모자람' };
+  s.money -= HOUSE.price;
+  s.house = { stage: 0, started: false, prog: [], mats: { stone: 0, logs: [], thatch: 0, clay: 0 }, done: false };
+  return { ok: true };
+}
+// 썰매가 집터에 와 있나
+export const sledAtPlot = (s) => !!(s.sled && s.house && Math.hypot(s.sled.x - HOUSE.x, s.sled.z - HOUSE.z) < 4.6);
+// 썰매 짐을 집터에 부린다 (돌은 kg, 통나무는 그대로)
+export function deliverToPlot(s) {
+  if (!s.house) return { ok: false, why: 'noplot' };
+  if (!sledAtPlot(s)) return { ok: false, why: 'far' };
+  const sl = s.sled;
+  if (sl.kind === 'logs') s.house.mats.logs.push(...sl.logs);
+  else s.house.mats.stone = kg1(s.house.mats.stone + sl.w);
+  s.sled = null;
+  return { ok: true, kind: sl.kind || 'stone', w: sl.w };
+}
+// 상점에서 볏짚·진흙을 사서 집터로 날라 받는다
+export function buySupply(s, key) {
+  const S0 = SUPPLY[key];
+  if (!S0 || !s.house) return { ok: false, reason: '집터가 없다' };
+  const cost = S0.price * S0.pack;
+  if (s.money < cost) return { ok: false, reason: '돈이 모자람' };
+  s.money -= cost;
+  s.house.mats[key] = (s.house.mats[key] || 0) + S0.pack;
+  return { ok: true };
+}
+export const houseStage = (s) => HO.stageOf(s.house);
+export function houseSpots(s) {
+  const st = houseStage(s);
+  if (!st) return [];
+  return HO.spotsOf(st.key).map((p, i) => ({ ...p, i, done: (s.house.prog[i] || 0) >= st.work, prog: s.house.prog[i] || 0 }));
+}
+// 지금 선 자리에서 할 수 있는 집 짓는 일 자리
+export function nearSpot(s) {
+  if (s.where !== 'village' || !s.house || s.house.done) return null;
+  let best = null, bd = 1.1;
+  for (const p of houseSpots(s)) {
+    if (p.done) continue;
+    const d = Math.hypot(p.x - s.player.x, p.z - s.player.z);
+    if (d < bd) { best = p; bd = d; }
+  }
+  return best;
+}
+// 집 짓는 일 한 번: q = 잘한 정도(0~1). 기력은 잘하든 못하든 든다
+export function buildWork(s, i, q) {
+  const h = s.house, st = houseStage(s);
+  if (!st || h.done) return { ok: false, why: 'none' };
+  const sp = HO.spotsOf(st.key)[i];
+  if (!sp || Math.hypot(sp.x - s.player.x, sp.z - s.player.z) > 1.2) return { ok: false, why: 'far' };
+  if (st.tool && !s.tools[st.tool]) return { ok: false, why: 'tool', tool: st.tool };
+  if (!h.started) {
+    const miss = HO.missing(h, st);
+    if (Object.keys(miss).length) return { ok: false, why: 'mats', miss };
+    HO.consume(h, st);
+    h.started = true;
+    h.prog = HO.spotsOf(st.key).map(() => 0);
+  }
+  if ((h.prog[i] || 0) >= st.work) return { ok: false, why: 'done' };
+  const cost = HOUSE.cost[st.how];
+  if (s.stamina < cost) return { ok: false, why: 'tired' };
+  spend(s, cost);
+  const gain = Math.max(0, Math.min(1, q)) * skillOf(s, 'carp').work * hungerK(s);
+  h.prog[i] = r4(Math.min(st.work, (h.prog[i] || 0) + gain));
+  const res = { ok: true, gain: r4(gain), prog: h.prog[i], work: st.work, skillUp: gainSkill(s, 'carp', 0.3 * q) };
+  if (h.prog[i] >= st.work) {
+    res.spotDone = true;
+    if (h.prog.every((v) => v >= st.work)) {
+      res.stageDone = st.key;
+      res.levelUp = gainXp(s, 15 + h.stage * 8);
+      h.stage += 1; h.started = false; h.prog = [];
+      if (h.stage >= HOUSE.stages.length) { h.done = true; res.houseDone = true; }
+    }
+  }
+  return res;
+}
+// 들어 올리다 미끄러졌다: 해 놓은 일이 조금 무너진다
+export function buildSlip(s, i) {
+  const h = s.house, st = houseStage(s);
+  if (!st || !h.started || h.prog[i] == null || h.prog[i] >= st.work) return { ok: false };
+  h.prog[i] = r4(Math.max(0, h.prog[i] - 1.5));
+  return { ok: true, prog: h.prog[i] };
+}
+// 집 광: 가방 원석을 넣고 뺀다
+export function storeAll(s) {
+  if (!s.house || !s.house.done) return { ok: false };
+  const n = s.ores.length;
+  s.store.push(...s.ores);
+  s.ores = [];
+  return { ok: n > 0, n };
+}
+export function takeStore(s, id) {
+  const i = s.store.findIndex((L) => L.id === id);
+  if (i < 0) return { ok: false };
+  if (bagSpace(s) < s.store[i].w) return { ok: false, reason: '가방이 찼다' };
+  s.ores.push(s.store.splice(i, 1)[0]);
+  return { ok: true };
+}
+
 // ---- 저장 ----
 export const serialize = (s) => JSON.stringify(s);
 export function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].includes(s.v)) throw new Error('지원하지 않는 저장');
+  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].includes(s.v)) throw new Error('지원하지 않는 저장');
   if (s.v < 11 && !s.inv) s.inv = {};
   if (s.v === 1) {
     // 1판: 레벨·의뢰가 없다
@@ -1074,6 +1362,12 @@ export function deserialize(text) {
     // 14판: 채석장(마을 동쪽 밖)·썰매
     s.beds = {}; s.sled = null;
     s.v = 14;
+  }
+  if (s.v === 14) {
+    // 15판: 숲(벌목)·집 짓기·연장·생활 숙련. 실려 있던 돌 썰매는 돌 짐
+    if (s.sled) s.sled.kind = 'stone';
+    Object.assign(s, { trees: FO.genForest(s.seed), logs: [], house: null, store: [], tools: { axe: 0, saw: false, adze: false }, skills: { fell: { lv: 1, xp: 0 }, carp: { lv: 1, xp: 0 } } });
+    s.v = 15;
   }
   // 마을 지도는 저장하지 않은 최신 것으로 (채석장이 붙었다)
   if (s.where === 'village') { s.map = VILLAGE.map; s.stations = VILLAGE.stations.map((x) => ({ ...x })); }

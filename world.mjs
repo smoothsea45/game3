@@ -31,15 +31,18 @@ export function wallDir(map, n) {
 }
 
 // ---- 마을 ----
-// 목책 안(가로 VW칸)이 마을, 동쪽 문(z 10~12) 밖이 채석장. 채석장 동쪽 끝(x ≥ 43)은 바위 벼랑
+// 목책 안(가로 VW칸 × 세로 VH칸)이 마을, 동쪽 문(z 10~12) 밖이 채석장(동쪽 끝 x ≥ 43은 바위 벼랑), 남문(x 11~13) 밖이 숲
 export const VW = 24;
+export const VH = 20;   // 마을 목책 안 세로. 그 남쪽(z 20~35)은 숲
 export const VILLAGE = (() => {
-  const w = 46, h = 20;
+  const w = 46, h = 36;
   let cells = '';
   for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
     const edge = x === 0 || z === 0 || x === w - 1 || z === h - 1;
-    const fence = x === VW - 1 && !(z >= 10 && z <= 12);
-    cells += edge || fence || x >= 43 ? '#' : '.';
+    const fence = x === VW - 1 && z < VH && !(z >= 10 && z <= 12);
+    // 남쪽 목책(z 19)에 남문(x 11~13), 그 밖은 숲 (채석장 남쪽은 막힘)
+    const south = z === VH - 1 && x < VW && !(x >= 11 && x <= 13);
+    cells += edge || fence || south || (z >= VH - 1 && x >= VW - 1) || x >= 43 ? '#' : '.';
   }
   return {
     map: { w, h, cells, kind: 'village' },
@@ -48,8 +51,9 @@ export const VILLAGE = (() => {
       { type: 'home',  x: 5.5, z: 8,  r: 1.3, name: '우리 집' },
       { type: 'shop',  x: 12, z: 8.5, r: 1.3, name: '광물 상점' },
       { type: 'smith', x: 18.5, z: 8, r: 1.3, name: '대장간' },
-      { type: 'board', x: 16.5, z: 13.5, r: 0.5, name: '의뢰 게시판' },
-      { type: 'mason', x: 4.5, z: 16, r: 1.2, name: '석재 마당' },
+      { type: 'board', x: 14.6, z: 14.6, r: 0.5, name: '의뢰 게시판' },
+      { type: 'mason', x: 4.5, z: 16, r: 1.2, name: '석재·목재 마당' },
+      { type: 'plot',  x: 19.6, z: 17.3, r: 0, name: '집터' },
       { type: 'bed', key: 'limestone', x: 41.8, z: 5.5, r: 0.8, name: '석회암 채석 면' },
       { type: 'bed', key: 'granite',   x: 41.8, z: 11,  r: 0.8, name: '화강암 채석 면' },
       { type: 'bed', key: 'marble',    x: 41.8, z: 16.2, r: 0.8, name: '대리석 채석 면' },

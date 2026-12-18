@@ -83,6 +83,7 @@ export const LIVING = { rent: 80, oil: 30 };
 export const FOOD = {
   home: { name: '집밥', price: 60, full: 50 },
   rice: { name: '주먹밥', price: 18, full: 15 },
+  own:  { name: '내 집 부엌 밥', price: 35, full: 50 },   // 내 집에서 지어 먹으면 싸다
 };
 export const HUNGER = {
   start: 80, perStamina: 0.05, night: 15,
@@ -139,3 +140,74 @@ export const levelBonus = (level) => ({
   scatter: Math.max(0.004, 0.045 - (level - 1) * 0.0035), // 내려친 곳이 겨눈 곳에서 빗나가는 정도(m)
   ctrl: Math.min(1, (level - 1) / 14),                    // 손놀림(0~1): 연장을 겨눈 곳으로 옮기는 빠르기·정확함
 });
+
+// ---- 숲 (마을 남문 밖) · 벌목 ----
+// 나무: dens = 갓 벤 생나무 kg/m³ (확실하지 않음: 소나무 생재 800 안팎, 참나무 생재 1000 안팎 — 물기에 따라 크게 다름)
+// hard = 도끼·톱이 더디게 먹히는 정도, value = 통나무 kg당 값, xp = 벌목 숙련 경험치(kg당)
+export const TREES = {
+  pine: { name: '소나무', dens: 820, hard: 1, value: 0.9, xp: 0.03 },
+  oak:  { name: '참나무', dens: 1000, hard: 1.6, value: 1.5, xp: 0.045 },
+};
+// 도끼질: 줄기 둘레를 sectors칸으로 나눠 선 쪽 칸이 파인다(옆 칸은 반만).
+// 넘어갈 쪽에 먼저 홈(수구)을 지름 notchMin 이상 파고 반대쪽을 베어 들어가면(추구) 홈 쪽으로 넘어간다.
+// 홈 없이 베면 아무 쪽(대개 덜 붙은 쪽)으로 갑자기 넘어가고 밑동이 쪼개진다(현실: 바버체어).
+export const FOREST = {
+  sectors: 12,
+  cutK: 0.026,       // 도끼 한 번에 파이는 깊이(m) 계수 = cutK × 힘^0.8 × 도끼 × 숙련 ÷ 단단함
+  notchMin: 0.25,    // 홈 깊이(지름 비율)
+  hinge: 0.14,       // 남은 단면이 이 비율 아래면 넘어간다
+  fallT: 2.4,        // 넘어가기 시작해서 땅에 닿기까지(초)
+  hit: 300,          // 넘어가는 나무에 맞으면 잃는 기력
+  logLen: 2.4,       // 토막 길이(m): 한 칸 기둥감 (확실하지 않음: 조선 민가 기둥 2.1~2.7m)
+  poleDia: 0.2,      // 이보다 가는 토막은 서까래감
+  sawK: 50,          // 톱질 횟수 = 지름(m) × sawK × 단단함 ÷ 톱 솜씨
+  bole: 0.82,        // 나무 높이 중 토막을 낼 수 있는 줄기 비율
+  regrow: 5,         // 그루터기 자리에 새 나무가 서기까지(일) — 게임 편의(현실은 수십 년)
+  swingCost: [2, 5], // 도끼 기력: 힘 0 ~ 1
+  sawCost: 1.4,      // 톱질 한 번 기력
+  cool: 1.0,         // 도끼를 다시 치켜들기까지(초)
+};
+export const AXES = [
+  { name: '도끼',      power: 1,   need: 1, cost: { money: 120 } },
+  { name: '쇠도끼',    power: 1.6, need: 4, cost: { money: 900, iron: 3 } },
+  { name: '강철 도끼', power: 2.4, need: 9, cost: { money: 3800, iron: 8 } },
+];
+export const TOOLS = {
+  saw:  { name: '톱',   cost: { money: 180 } },
+  adze: { name: '자귀', cost: { money: 150 } },   // 통나무를 깎아 기둥을 다듬는 연장
+};
+// 생활 숙련(마비노기·킹덤컴처럼 하는 만큼 오른다): 벌목·목수
+export const SKILLS = { fell: '벌목', carp: '목수' };
+export const skillNeed = (lv) => 8 + lv * lv * 5;
+export const skillBonus = (lv) => ({
+  power: Math.min(1.6, 0.6 + (lv - 1) * 0.07),   // 도끼·자귀가 먹히는 힘
+  saw: Math.min(1.8, 0.8 + (lv - 1) * 0.08),     // 톱질 한 번에 켜는 양
+  zone: Math.min(0.34, 0.16 + (lv - 1) * 0.015), // 박자를 맞출 너그러움(초)
+  work: Math.min(1.8, 0.8 + (lv - 1) * 0.08),    // 집 짓는 일 한 번의 양
+});
+
+// ---- 집 짓기 (마을 동남쪽 집터) ----
+// 초가 두 칸 집: 정면 2칸(한 칸 2.1m) × 측면 1칸. 주춧돌 위에 기둥 6개, 보·도리, 서까래, 볏짚 이엉, 흙벽
+// (현실: 민가는 터 닦기 → 기단·주춧돌 → 치목 → 기둥 세우기·보 얹기(상량) → 서까래·지붕 → 벽 순. 이웃이 품앗이로 몇 주.
+//  혼자 짓는 것·재료 양은 게임 편의)
+// how: rhythm = 박자 맞춰 누르기, swing = 누르고 있다 알맞은 힘에서 놓기, heave = 누르고 버티기(너무 오래 버티면 미끄러짐)
+// work = 자리마다 해야 할 일의 양, need = 그 단계를 시작할 때 쓰는 재료
+export const HOUSE = {
+  price: 1500,
+  x: 19.6, z: 14.6, w: 4.2, d: 2.8,   // 마을 동남쪽 빈 땅, 남향(문이 +z)
+  stages: [
+    { key: 'level', name: '터 다지기',        how: 'rhythm', work: 10, need: {},                       verb: '달구질' },
+    { key: 'base',  name: '기단·주춧돌 놓기', how: 'heave',  work: 6,  need: { stone: 900 },           verb: '돌 들어 놓기' },
+    { key: 'hew',   name: '기둥 다듬기',      how: 'swing',  work: 7,  need: { post: 6 }, tool: 'adze', verb: '자귀질' },
+    { key: 'frame', name: '기둥·보 세우기',   how: 'heave',  work: 8,  need: { beam: 3 },              verb: '들어 세우기' },
+    { key: 'roof',  name: '서까래·이엉 얹기', how: 'rhythm', work: 10, need: { pole: 8, thatch: 40 },  verb: '이엉 잇기' },
+    { key: 'wall',  name: '흙벽 바르기',      how: 'rhythm', work: 10, need: { clay: 30 },             verb: '흙 바르기' },
+  ],
+  cost: { rhythm: 1.6, swing: 3.5, heave: 5 },   // 일 한 번(양 1)에 드는 기력
+  post: 0.2, beam: 0.24,                          // 기둥감·보감 통나무 지름(m) 이상
+};
+// 상점에서 집터로 날라다 주는 재료 (나중엔 직접: 볏짚 = 농사, 흙 = 흙 구덩이)
+export const SUPPLY = {
+  thatch: { name: '볏짚 단', price: 6, pack: 10 },
+  clay:   { name: '진흙 한 짐', price: 5, pack: 10 },
+};
