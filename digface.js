@@ -134,7 +134,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   for (let i = 0; i < MAXC; i++) chips.setColorAt(i, tmpC.set(0xffffff));
   scene.add(chips);
   const GLOWMAP = glowSprite(0xffffff, 1).material.map;
-  const CH = [], dusts = [], sparks = [], nuggets = [];
+  const CH = [], dusts = [], sparks = [], nuggets = [], slabs = [];
   function burstChips(x, y, z, color, n, power = 1, size = 1) {
     for (let i = 0; i < n; i++) {
       if (CH.length >= MAXC) CH.shift();
@@ -226,7 +226,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
           sp.position.set(X(x), Y(y), surfaceZ(x, y) + 0.006);
           sp.renderOrder = 5;
           scene.add(sp);
-          glints.push({ sp, t: 0, max: 0.35 + Math.random() * 0.3, size: (0.035 + Math.random() * 0.03) * (o.glow ? 1.25 : 1), rot: (Math.random() - 0.5) * 2 });
+          glints.push({ sp, t: 0, max: 0.35 + Math.random() * 0.3, size: (0.035 + Math.random() * 0.03) * (o.glow ? 1.25 : 1) * (1.1 + 0.4 / Math.max(1, zoom)), rot: (Math.random() - 0.5) * 2 });
         }
       }
     }
@@ -264,6 +264,46 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     }
     flintMesh.instanceMatrix.needsUpdate = true;
     flintMesh.instanceColor.needsUpdate = true;
+  }
+  // 금이 차서 떨어져 나가는 바위 덩어리: 면에서 툭 떨어져 바닥에 구르고 잠시 뒤 사라진다
+  const slabGeo = new THREE.DodecahedronGeometry(1, 1);
+  slabGeo.userData.keep = true;
+  let slabMats = null;
+  function dropChunk(c) {
+    if (!slabMats) slabMats = {};
+    const col = c.vein ? curO.band : HOSTS[face.host].color, key = col;
+    if (!slabMats[key]) slabMats[key] = new THREE.MeshStandardMaterial({ color: tmpC.set(col).multiplyScalar(c.vein ? 0.85 : 0.7).getHex(), roughness: 0.92, flatShading: true, normalMap: T.rock.nor });
+    const m = new THREE.Mesh(slabGeo, slabMats[key]);
+    const w = c.r * (0.9 + Math.random() * 0.25);
+    m.scale.set(w * (1 + Math.random() * 0.3), w * (0.8 + Math.random() * 0.3), Math.max(0.006, c.t * 0.6));
+    m.rotation.set((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, Math.random() * 6.28);
+    m.position.set(X(c.x), Y(c.y), surfaceZ(c.x, c.y) + c.t * 0.3);
+    m.castShadow = true;
+    scene.add(m);
+    slabs.push({ m, vx: (Math.random() - 0.5) * 0.4, vy: 0.15 + Math.random() * 0.25, vz: 0.5 + Math.random() * 0.4, wx: (Math.random() - 0.5) * 7, wz: (Math.random() - 0.5) * 5, t: 0, h: m.scale.y, wait: 0.06 });
+    // 떨어지는 자리: 부스러기·먼지, 크면 크게 흔들린다
+    burstChips(X(c.x), Y(c.y), surfaceZ(c.x, c.y), col, Math.round(4 + c.r * 120), 0.5, 0.9);
+    puff(X(c.x), Y(c.y), surfaceZ(c.x, c.y), 2 + Math.round(c.r * 40), 0.3 + c.r * 5);
+    shake = Math.max(shake, 0.3 + c.r * 9);
+  }
+  function stepSlabs(dt) {
+    for (let i = slabs.length - 1; i >= 0; i--) {
+      const s = slabs[i];
+      s.t += dt;
+      if (s.wait > 0) { s.wait -= dt; s.m.position.z += dt * 0.05; continue; }   // 갈라진 덩어리가 잠깐 들렸다가
+      if (!s.rest) {
+        s.vy -= 6.5 * dt;
+        s.m.position.x += s.vx * dt; s.m.position.y += s.vy * dt; s.m.position.z += s.vz * dt;
+        s.m.rotation.x += s.wx * dt; s.m.rotation.z += s.wz * dt;
+        if (s.m.position.y < floorY + s.h * 0.6) {
+          s.m.position.y = floorY + s.h * 0.6;
+          if (Math.abs(s.vy) < 0.6) s.rest = true;
+          s.vy *= -0.25; s.vx *= 0.4; s.vz *= 0.4; s.wx *= 0.3; s.wz *= 0.3;
+        }
+      }
+      if (s.t > 5) { const k = Math.max(0.01, 1 - (s.t - 5)); s.m.scale.multiplyScalar(k > 0.02 ? 0.97 : 0); }
+      if (s.t > 6.2) { scene.remove(s.m); slabs.splice(i, 1); }
+    }
   }
   function stepFx(dt) {
     for (const p of CH) {
@@ -503,6 +543,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       const c = root.children.pop();
       c.traverse((o) => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); });
     }
+    for (const s of slabs) scene.remove(s.m);
+    slabs.length = 0;
     d0 = face.d.slice();
     noiseFn = noise2(hash(nodeId, 377));
     facetFn = facets(hash(nodeId, 515));
@@ -584,7 +626,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     const r = rng(hash(nodeId, 811, i)), out = [];
     for (let k = 0, n = 1 + (r() < 0.6 ? 1 : 0); k < n; k++) {
       const a = r() * Math.PI * 2, rr = L.r * (0.15 + r() * 0.6);
-      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.006 + r() * 0.004, 0), grainMat);
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.0075 + r() * 0.005, 0), grainMat);
       m.rotation.set(r() * 3, r() * 3, r() * 3);
       m.userData.at = [L.x + Math.cos(a) * rr, L.y + Math.sin(a) * rr];
       root.add(m);
@@ -688,6 +730,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     stepFlint(dt);
     stepGlint(dt);
     stepSlab(dt);
+    stepSlabs(dt);
     if (ending > 0) ending -= dt;
 
     // 조준 고리: 곡괭이는 힘만큼 넓게, 정은 좁게
@@ -829,7 +872,9 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       g.rotation.x += (Math.random() - 0.5) * 0.15; g.rotation.y += (Math.random() - 0.5) * 0.15;
       burstChips(g.position.x, g.position.y, g.position.z + 0.02, HOSTS[face.host].color, 6, 0.6, 0.9);
     }
-    // 다 드러난 원석 덩이가 바위에서 빠져나온다
+    // 금이 다 찬 바위가 덩어리째 떨어진다 (작은 조각 → 점점 큰 덩어리)
+    for (const c of r.chunks || []) dropChunk(c);
+    // 다 드러난 원석 덩이가 바위에서 빠져나온다. 광석은 마지막 켜가 깨지며 튀어나온다
     for (const i of r.freed || []) {
       const g = lumpMeshes[i];
       dropGrains(i);
@@ -837,10 +882,19 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       lumpMeshes[i] = null;
       root.remove(g);
       scene.add(g);
-      g.userData = { t: 0, v: new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.7, 1.0) };
+      const burst = !o.glow;
+      g.userData = { t: 0, v: new THREE.Vector3((Math.random() - 0.5) * 0.6, burst ? 1.1 : 0.7, burst ? 1.6 : 1.0) };
       nuggets.push(g);
       burstChips(g.position.x, g.position.y, g.position.z + 0.02, o.band, 8, 0.5, 0.8);
-      spark(g.position.x, g.position.y, g.position.z + 0.03, o.speck, 6);
+      if (burst) {
+        const host = HOSTS[face.host].color;
+        burstChips(g.position.x, g.position.y, g.position.z + 0.03, host, 22, 1.1, 1.3);
+        burstChips(g.position.x, g.position.y, g.position.z + 0.03, host, 5, 0.8, 2.6);
+        puff(g.position.x, g.position.y, g.position.z, 4, 0.5);
+        stopT = Math.max(stopT, 0.09);
+        shake = Math.max(shake, 0.9);
+      }
+      spark(g.position.x, g.position.y, g.position.z + 0.03, o.speck, burst ? 10 : 6);
     }
   }
   function dropNugget(p) {

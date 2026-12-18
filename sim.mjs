@@ -327,12 +327,68 @@ export function lumpExposure(f, L) {
   }
   return cnt ? sum / cnt : 0;
 }
+// 덩이 둘레 바위가 금 간 정도(0~1)
+function lumpCrack(f, L) {
+  const R = L.r + 0.03;
+  let sum = 0, cnt = 0;
+  for (let i = 0; i < f.c.length; i++) if (Math.hypot(gx(i) - L.x, gy(i) - L.y) < R) { sum += f.c[i]; cnt++; }
+  return cnt ? sum / cnt : 0;
+}
 // 광맥이 단단한 정도: 귀한 광석일수록 가파르게 단단하다 (연장·숙련도가 같으면 다이아몬드는 구리보다 몇 배 더 든다)
 const veinHard = (o, f) => Math.pow(o.hard * (f.hm || 1), 1.6);
 const FREE_AT = 0.75;   // 이만큼 드러나면 덩이가 빠져나온다
-const PRY_AT = 0.35;    // 이만큼 드러난 덩이는 곡괭이로 쳐서 통째로 떼어낼 수 있다 (덜 드러난 만큼 바위가 붙어 나옴)
 const PICK_DIG = 0.16;   // 곡괭이 한 번에 광맥이 파이는 깊이 계수 (금 간 자리 한가운데 1~3cm)
-const PRY = 1.5;         // 곡괭이로 덩이를 떼어내는 힘 계수 (1이 쌓이면 떨어진다)
+const POP_AT = 0.4;      // 광석 덩이: 이만큼 드러나면 남은 켜가 깨지며 튀어나온다 (덩어리가 덩이 위로 떨어지거나 덩이를 치면 그 반쯤에서)
+// 곡괭이 한 번: 둘레에 금이 쌓이고(금은 맞은 자리보다 넓게 번진다), 금 간 만큼 부스러기가 떨어진다.
+// 금이 다 찬 자리들은 한 덩어리로 떨어져 나간다: 처음엔 작은 조각, 둘레에 금이 번져 갈수록 큰 덩어리.
+// (현실: 되풀이 타격에 미세 균열이 자라고 이어져(coalescence) 큰 균열이 되며 조각이 떨어진다)
+const CRACK = 2.4, FLAKE = 0.5;
+const cellNoise = (f, i) => 0.7 + 0.6 * ((((Math.sin(i * 12.9898 + f.vein.ph * 78.233) * 43758.5453) % 1) + 1) % 1);
+function oreBlow(f, o, x, y, power, R, sw, pk, arm, chunks) {
+  const Rc = R * 1.5, hv = Math.pow(o.hard * (f.hm || 1), 1.1), hh = HOSTS[f.host].hard;
+  const kC = CRACK * sw * Math.pow(pk.power, 0.7) * arm, kF = FLAKE * sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) * 0.1;
+  let removed = 0, cracked = 0, veinHit = false;
+  // 둘레가 이미 얼마나 금 갔나(치기 전): 많이 금 갔을수록 한 번에 떨어지는 덩어리가 크다
+  let m = 0, mc = 0;
+  for (let i = 0; i < f.d.length; i++) if (Math.hypot(gx(i) - x, gy(i) - y) < Rc) { m += f.c[i]; mc++; }
+  m = mc ? m / mc : 0;
+  const rho = R * (0.2 + 1.4 * m * m);
+  const near = [];
+  for (let i = 0; i < f.d.length; i++) {
+    const dd = Math.hypot(gx(i) - x, gy(i) - y);
+    if (dd >= Rc) continue;
+    const vein = veinAt(f, gx(i), gy(i)) > 0.05 && f.d[i] < f.vd;
+    if (vein && dd < R) veinHit = true;
+    const h = vein ? hv : hh, kc = (1 - (dd / Rc) ** 2) ** 1.5;
+    const c0 = f.c[i];
+    f.c[i] = r4(Math.min(1, c0 + kC * kc * cellNoise(f, i) / h));
+    if (f.c[i] > c0 + 0.02) cracked++;
+    if (dd < R) {
+      // 부스러기: 금이 덜 간 바위는 겉만 조금, 금 간 바위일수록 크게 떨어진다
+      const k = (1 - (dd / R) ** 2) ** 1.5;
+      const rem = Math.min(kF * k * (0.15 + 2.2 * f.c[i] * f.c[i]) / h, FACE.maxDig - f.d[i]);
+      if (rem > 0) { f.d[i] = r4(f.d[i] + rem); removed += rem; }
+    }
+    if (f.c[i] >= 1) near.push([i, dd]);
+  }
+  // 금이 다 찬 자리 → 한 덩어리로 떨어진다. 크기는 둘레가 금 간 만큼(rho), 넓을수록 두껍게
+  near.sort((a, b) => a[1] - b[1]);
+  const pick = near.filter(([, dd], k) => dd < rho || k === 0).map(([i]) => i);
+  if (pick.length && near[0][1] < R * 0.7) {
+    const rr = Math.max(0.015, Math.min(rho, Math.sqrt(pick.length * CA / Math.PI))), t = Math.max(0.006, Math.min(0.07, 0.4 * rr));
+    near.length = 0; near.push(...pick);
+    let cx = 0, cy = 0, vein = 0;
+    for (const i of near) {
+      const v = veinAt(f, gx(i), gy(i)) > 0.05 && f.d[i] < f.vd;
+      const rem = Math.min(t * (0.75 + 0.5 * cellNoise(f, i + 7)), FACE.maxDig - f.d[i]);
+      if (rem > 0) { f.d[i] = r4(f.d[i] + rem); removed += rem; }
+      f.c[i] = r4(0.45 + 0.25 * cellNoise(f, i + 3));   // 떨어진 자리 밑도 이미 금이 번져 있다
+      cx += gx(i); cy += gy(i); vein += v ? 1 : 0;
+    }
+    chunks.push({ x: r4(cx / near.length), y: r4(cy / near.length), r: r4(rr), t: r4(t), vein: vein / near.length > 0.4 });
+  }
+  return { removed, cracked, veinHit };
+}
 // 다 드러난 덩이(또는 곡괭이로 떼어낸 덩이 pried)를 가방에 넣는다
 function freeLumps(s, n, res, pried = []) {
   const f = n.face, o = ORES[n.type];
@@ -435,7 +491,9 @@ export function digStrike(s, x, y, power) {
   const P0 = PICK_DIG * sw * Math.pow(pk.power, 0.7) * arm / Math.pow(o.hard * (f.hm || 1), 1.2);
   const DH = sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) / HOSTS[f.host].hard;
   let removed = 0, cracked = 0, veinHit = false;
-  for (let i = 0; i < f.d.length; i++) {
+  const chunks = [];
+  if (!o.glow) ({ removed, cracked, veinHit } = oreBlow(f, o, x, y, power, R, sw, pk, arm, chunks));
+  else for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
     if (dd >= R) continue;
     const k = (1 - (dd / R) ** 2) ** 1.5;
@@ -460,7 +518,7 @@ export function digStrike(s, x, y, power) {
     removed += rem;
   }
   f.rem = veinLeft(f);
-  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, removed: removed * CA / 0.0025, veinHit, cracked, shattered: [], pry: [] };
+  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, removed: removed * CA / 0.0025, veinHit, cracked, chunks, shattered: [], pry: [] };
   // 보석·석영 결정: 드러난 결정을 곡괭이로 치면 깨져 일부가 가루가 된다 (금속 광석은 깨져도 그만)
   if (o.glow) f.lumps.forEach((L, i) => {
     if (L.t || Math.hypot(L.x - x, L.y - y) > R + L.r || lumpExposure(f, L) < 0.05) return;
@@ -469,18 +527,16 @@ export function digStrike(s, x, y, power) {
     if (L.w < 0.1) { L.w = 0; L.t = 2; }
     res.shattered.push({ i, lost: kg1(lost + Math.min(0, L.w)), gone: L.t === 2 });
   });
-  // 반쯤 드러난 광석 덩이를 곡괭이로 치면 들썩이다가 통째로 떨어져 나온다 (보석 결정은 떼지 못하고 깨진다)
+  // 광석 덩이: 덮은 암반이 덩어리째 떨어져 덩이가 드러나면, 남은 켜가 깨지며 덩이가 튀어나온다
   const pried = [];
   if (!o.glow) f.lumps.forEach((L, i) => {
     if (L.t) return;
-    const dd = Math.hypot(L.x - x, L.y - y);
-    if (dd > L.r + R * 0.6) return;
+    const under = chunks.some((c) => Math.hypot(c.x - L.x, c.y - L.y) < c.r + L.r);
+    const hit = Math.hypot(L.x - x, L.y - y) < L.r + R * 0.6;
+    if (!under && !hit) return;
     const ex = lumpExposure(f, L);
-    if (ex < PRY_AT) return;
-    const hitK = 1 - dd / (L.r + R * 0.6);
-    L.pry = r4((L.pry || 0) + PRY * (0.3 + power) * Math.pow(pk.power, 0.6) * arm * hitK * (0.4 + ex) / Math.pow(o.hard * (f.hm || 1), 0.8));
-    res.pry.push({ i, k: Math.min(1, L.pry) });
-    if (L.pry >= 1) pried.push(i);
+    // 둘레 바위에 금이 충분히 차야 깨진다 (겉에 비어져 나온 덩이도 몇 번은 쳐야)
+    if (lumpCrack(f, L) >= 0.75 && (ex >= POP_AT || (ex >= POP_AT * 0.55 && under))) pried.push(i);
   });
   freeLumps(s, n, res, pried);
   return finishIfDone(s, n, res);
