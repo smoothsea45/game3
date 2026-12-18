@@ -1,12 +1,12 @@
 // 의식주 — 숲·통나무·집 짓기 3D (그리기만: 상태를 읽어 맞춘다)
 // scene.js가 재질·도형 도우미를 넘겨준다
-import { TREES, FOREST, HOUSE } from './data.mjs';
+import { TREES, FOREST, HOUSE, SMITHY, KILN, METALS, heatColor } from './data.mjs';
 import * as FO from './forest.mjs';
 import * as HO from './house.mjs';
 import { rng, hash } from './world.mjs';
 
 export function createHomeScene(C) {
-  const { THREE, mesh, W, B, lumpy } = C;
+  const { THREE, mesh, W, B, U, lumpy } = C;
   const root = new THREE.Group();
   const N = FOREST.sectors;
   const CUT_Y = 0.42;   // 도끼질 높이(땅에서 m)
@@ -534,12 +534,147 @@ export function createHomeScene(C) {
     geo.setIndex(I);
     return mesh(geo, new THREE.MeshStandardMaterial({ map: fernTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 }), 0, 0, 0, false);
   }
+  // ---- 대장간 마당(쇠부리 가마·화덕·모루)·숯가마 ----
+  // 빛깔이 열: 가마 불구멍·화덕 숯불·달군 쇠는 s.work.T 를 heatColor 로
+  const sm = {};
+  const glowM = () => new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false });
+  const earth = () => W('clay', 0x8a6a4a, 1);
+  const stoneM = () => W('stonewall', 0x9a9284, 1);
+  function bellowsMesh() {
+    const g = new THREE.Group();
+    const bag = mesh(new THREE.BoxGeometry(0.5, 0.22, 0.38), U('leather', 0x5a3a24), 0, 0.2, 0);
+    g.add(mesh(new THREE.BoxGeometry(0.56, 0.05, 0.42), W('planks', 0x7a5a40, 1), 0, 0.06, 0), bag);
+    const lid = mesh(new THREE.BoxGeometry(0.56, 0.04, 0.42), W('planks', 0x7a5a40, 1), 0, 0.33, 0);
+    g.add(lid);
+    g.add(mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.5, 6), W('metal', 0x5a5650, 1), 0.4, 0.18, 0).rotateZ(Math.PI / 2));
+    g.userData = { bag, lid };
+    return g;
+  }
+  function station(st) {
+    if (!['furnace', 'hearth', 'anvil', 'kiln'].includes(st.type)) return null;
+    const g = new THREE.Group();
+    g.position.set(st.x, 0, st.z);
+    if (st.type === 'furnace') {
+      // 쇠부리 가마: 흙으로 쌓은 둥근 굴뚝(1.4m). 아래 앞 불구멍에서 쇠똥(슬래그)을 빼고, 옆 풀무로 바람을 넣는다
+      const shaft = mesh(new THREE.CylinderGeometry(0.3, 0.46, 1.4, 18, 4), earth(), 0, 0.7, 0);
+      const p = shaft.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) { const k = 1 + Math.sin(p.getY(i) * 9 + Math.atan2(p.getZ(i), p.getX(i)) * 3) * 0.03; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+      shaft.geometry.computeVertexNormals();
+      g.add(shaft);
+      sm.fTop = mesh(new THREE.CircleGeometry(0.2, 16), glowM(), 0, 1.405, 0, false);
+      sm.fTop.rotation.x = -Math.PI / 2;
+      sm.fMouth = mesh(new THREE.CircleGeometry(0.12, 12), glowM(), 0, 0.22, 0.44, false);
+      sm.fMouth.rotation.x = -0.25;
+      g.add(sm.fTop, sm.fMouth);
+      sm.fGlow = C.glow(0xff7a30, 1.6, 0);
+      sm.fGlow.position.set(0, 1.5, 0);
+      g.add(sm.fGlow);
+      sm.fBel = bellowsMesh();
+      sm.fBel.position.set(-0.85, 0, 0.1);
+      g.add(sm.fBel);
+      // 쇠똥 더미
+      for (let i = 0; i < 4; i++) g.add(mesh(lumpy(0.12 + i * 0.03, 1, 600 + i, 0.4), B(0x2a2420, { roughness: 0.6, metalness: 0.3 }), 0.55 + i * 0.12, 0.05, 0.35 - i * 0.15));
+    } else if (st.type === 'hearth') {
+      // 화덕: 돌로 쌓은 허리 높이 단, 위에 숯불. 뒤로 풀무
+      g.add(mesh(new THREE.BoxGeometry(0.95, 0.7, 0.75), stoneM(), 0, 0.35, 0));
+      sm.hCoal = mesh(new THREE.BoxGeometry(0.55, 0.06, 0.45), glowM(), 0, 0.72, 0, false);
+      g.add(sm.hCoal);
+      for (let i = 0; i < 9; i++) g.add(mesh(lumpy(0.05, 0, 700 + i, 0.4), B(0x1a1614, { roughness: 0.9 }), -0.2 + (i % 3) * 0.2, 0.76, -0.15 + Math.floor(i / 3) * 0.15, false));
+      sm.hGlow = C.glow(0xff6a20, 1.2, 0);
+      sm.hGlow.position.set(0, 0.95, 0);
+      g.add(sm.hGlow);
+      sm.hBel = bellowsMesh();
+      sm.hBel.position.set(0, 0, -0.75);
+      sm.hBel.rotation.y = Math.PI / 2;
+      g.add(sm.hBel);
+      sm.pieceFire = mesh(new THREE.BoxGeometry(0.3, 0.035, 0.06), new THREE.MeshStandardMaterial({ color: 0x2a2624, metalness: 0.7, roughness: 0.5, emissive: 0x000000 }), 0.05, 0.78, 0.05);
+      g.add(sm.pieceFire);
+      const tub = mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.35, 14), W('planks', 0x6a5040, 1), 0.75, 0.18, 0.2);
+      g.add(tub);
+      g.add(mesh(new THREE.CircleGeometry(0.2, 14), B(0x1a2a30, { roughness: 0.1, metalness: 0.2 }), 0.75, 0.34, 0.2, false).rotateX(-Math.PI / 2));
+    } else if (st.type === 'anvil') {
+      // 모루: 통나무 받침 위 쇳덩이와 뿔
+      g.add(mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.5, 14), W('bark', 0x8a6a50, 1), 0, 0.25, 0));
+      const iron = W('metal', 0x4a4844, 1.5, { metalness: 0.85 });
+      g.add(mesh(new THREE.BoxGeometry(0.42, 0.2, 0.2), iron, 0, 0.6, 0));
+      const horn = mesh(new THREE.ConeGeometry(0.075, 0.24, 10), iron, 0.32, 0.64, 0);
+      horn.rotation.z = -Math.PI / 2;
+      g.add(horn);
+      sm.pieceAnvil = mesh(new THREE.BoxGeometry(0.3, 0.035, 0.06), new THREE.MeshStandardMaterial({ color: 0x2a2624, metalness: 0.7, roughness: 0.5, emissive: 0x000000 }), -0.02, 0.72, 0);
+      g.add(sm.pieceAnvil);
+    } else if (st.type === 'kiln') {
+      // 숯가마: 흙을 덮은 둥근 움(지름 2m). 앞 아궁이, 뒤 연기 구멍. 나무를 쌓아 넣고 불을 지핀다
+      const dome = mesh(new THREE.SphereGeometry(1.0, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), earth(), 0, 0, 0);
+      dome.scale.y = 0.75;
+      g.add(dome);
+      sm.kDoor = mesh(new THREE.CircleGeometry(0.22, 12), glowM(), 0, 0.2, 0.98, false);
+      g.add(sm.kDoor);
+      sm.kSmoke = [];
+      for (let i = 0; i < 6; i++) {
+        const p = mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshStandardMaterial({ color: 0x8a8680, transparent: true, opacity: 0, depthWrite: false, roughness: 1 }), 0, 0.9, -0.3, false);
+        p.userData.ph = i / 6;
+        sm.kSmoke.push(p); g.add(p);
+      }
+      sm.kPile = new THREE.Group();
+      for (let i = 0; i < 6; i++) sm.kPile.add(mesh(new THREE.CylinderGeometry(0.11, 0.12, 1.2, 10), W('bark', 0xb8907a, 1), -0.5 + (i % 3) * 0.25, 0.12 + Math.floor(i / 3) * 0.22, 1.35).rotateZ(Math.PI / 2).rotateX(0.2));
+      g.add(sm.kPile);
+      sm.kChar = new THREE.Group();
+      for (let i = 0; i < 8; i++) sm.kChar.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 6), B(0x161414, { roughness: 0.7, metalness: 0.2 }), -0.35 + (i % 4) * 0.2, 0.05 + Math.floor(i / 4) * 0.09, 1.4).rotateZ(Math.PI / 2));
+      g.add(sm.kChar);
+    }
+    return g;
+  }
+  let smT = 0;
+  function setHeat(m, T, k = 1) {
+    const c = heatColor(T), on = T > 0.3;
+    if (m.material.isMeshBasicMaterial) m.material.color.setHex(on ? c : 0x1a1210).multiplyScalar(on ? 1 + 1.5 * k * Math.max(0, T - 0.3) : 1);
+    else { m.material.emissive.setHex(on ? c : 0); m.material.emissiveIntensity = on ? 1.5 * Math.max(0, T - 0.25) * 2 : 0; }
+  }
+  function syncSmithy(s, dt) {
+    smT += dt;
+    const w = s.work;
+    if (sm.fTop) {
+      const T = w && w.kind === 'smelt' ? w.T : 0;
+      setHeat(sm.fTop, T * (0.95 + Math.sin(smT * 7) * 0.05), 1.5);
+      setHeat(sm.fMouth, T * 0.9, 1.5);
+      sm.fGlow.material.opacity = Math.max(0, T - 0.3) * 0.8;
+      sm.fGlow.material.color.setHex(heatColor(T));
+    }
+    if (sm.hCoal) {
+      const T = w && w.kind === 'forge' ? w.T : 0.25;
+      setHeat(sm.hCoal, Math.max(0.45, T) * (0.95 + Math.sin(smT * 5) * 0.05), 1);
+      sm.hGlow.material.opacity = 0.2 + Math.max(0, T - 0.4) * 0.6;
+      // 달군 쇠: 화덕 곁에 서 있으면 불 속, 아니면 모루 위 (집게로 들고 다닌다)
+      const forge = w && w.kind === 'forge';
+      const inFire = forge && Math.hypot(SMITHY.hearth.x - s.player.x, SMITHY.hearth.z - s.player.z) <= 1.45 &&
+        Math.hypot(SMITHY.hearth.x - s.player.x, SMITHY.hearth.z - s.player.z) < Math.hypot(SMITHY.anvil.x - s.player.x, SMITHY.anvil.z - s.player.z);
+      sm.pieceFire.visible = !!(forge && inFire);
+      if (sm.pieceAnvil) sm.pieceAnvil.visible = !!(forge && !inFire);
+      if (forge) { setHeat(sm.pieceFire, w.T); if (sm.pieceAnvil) setHeat(sm.pieceAnvil, w.T); if (sm.pieceAnvil) sm.pieceAnvil.scale.x = 1 + 0.6 * (w.prog / w.work); }
+    }
+    // 풀무: 바람을 밀 때 뚜껑이 내려간다 (불이 셀수록 자주 움직인 것처럼)
+    for (const b of [sm.fBel, sm.hBel]) if (b) { const u = b.userData; const k = w ? 0.5 + 0.5 * Math.sin(smT * 6) : 1; u.lid.position.y = 0.2 + 0.13 * k; u.bag.scale.y = 0.4 + 0.6 * k; }
+    if (sm.kDoor) {
+      const k = s.kiln, lit = k && k.lit != null, ready = lit && s.day > k.lit;
+      setHeat(sm.kDoor, lit && !ready ? 0.75 + Math.sin(smT * 3) * 0.08 : 0, 1);
+      sm.kPile.visible = !!(k && !lit && k.kg > 0);
+      sm.kChar.visible = !!ready;
+      for (const p of sm.kSmoke) {
+        const u = (smT * 0.25 + p.userData.ph) % 1;
+        p.visible = !!(lit && !ready);
+        p.position.set(Math.sin(u * 5 + p.userData.ph * 9) * 0.2 * u, 0.85 + u * 2.6, -0.3 + u * 0.4);
+        p.scale.setScalar(0.6 + u * 2.2);
+        p.material.opacity = 0.4 * (1 - u);
+      }
+    }
+  }
   return {
-    root, reset, sledLogs, cutPoint, undergrowth,
+    root, reset, sledLogs, cutPoint, undergrowth, station,
     sync(s, dt, cam, near) {
       syncTrees(s, dt, cam, s.player);
       syncLogs(s);
       syncHouse(s, near);
+      syncSmithy(s, dt);
     },
   };
 }

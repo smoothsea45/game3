@@ -169,3 +169,7 @@ body.touch #dig #tools, body.touch #dig #digHint { display: none; }
 body.touch #work { bottom: 240px; }
 body.working #toast { bottom: 242px; }
 body.touch.working #toast { bottom: 300px; }
+#wheatbar { position: relative; height: 9px; margin-top: 4px; background: #0a0806; border: 1px solid var(--edge); }
+#wheatbar i { position: absolute; top: 0; bottom: 0; display: block; }
+#wband { border-left: 1px solid #f0d890; border-right: 1px solid #f0d890; background: rgba(240, 210, 120, .15); }
+#wheat { left: 0; width: 0; box-shadow: 0 0 8px rgba(255, 140, 40, .6); }

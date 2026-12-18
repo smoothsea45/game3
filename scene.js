@@ -564,7 +564,12 @@ export function createScene(canvas) {
     J.handR.add(tamp);
     tamp.add(mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.7, 8), U('planks', 0x9a7048), 0, -0.25, 0));
     tamp.add(mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.28, 12), bark(0x8a7058), 0, -0.62, 0));
-    for (const k of ['axe', 'saw', 'adze', 'tamp']) J[k].visible = false;
+    // 대장 망치: 짧은 자루에 쇠 머리
+    const hammer = J.hammer = new THREE.Group();
+    J.handR.add(hammer);
+    hammer.add(mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.42, 8), U('planks', 0x9a7048), 0, -0.14, 0));
+    hammer.add(mesh(new THREE.BoxGeometry(0.06, 0.06, 0.17), B(0x5a5854, { metalness: 0.9, roughness: 0.4 }), 0, -0.36, 0.02));
+    for (const k of ['axe', 'saw', 'adze', 'tamp', 'hammer']) J[k].visible = false;
     // 허리 등불
     const lamp = new THREE.Group();
     lamp.position.set(-0.19, 0.0, 0.06);
@@ -793,7 +798,7 @@ export function createScene(canvas) {
   const ironM = () => W('metal', 0x6a6460, 1.2, { metalness: 0.75 });
   const stone = (c = 0xb0a898) => W('rock', c, 0.45, {}, 1.4);
   // 숲·통나무·집 짓기
-  const home = createHomeScene({ THREE, mesh, W, B, lumpy, sign: (t) => sign(t), onTreeDown: (t) => treeDown(t) });
+  const home = createHomeScene({ THREE, mesh, W, B, U, lumpy, glow: glowSprite, sign: (t) => sign(t), onTreeDown: (t) => treeDown(t) });
   home.root.visible = false;
   scene.add(home.root);
   // 나무가 땅에 닿는다: 흙먼지·땅울림
@@ -1103,6 +1108,11 @@ export function createScene(canvas) {
   }
 
   function makeStation(st) {
+    const hs = home.station(st);
+    if (hs) {
+      if (st.type !== 'anvil') { const lb = sign(st.name); lb.position.y = st.type === 'kiln' ? 2.4 : 2.1; hs.add(lb); }
+      return hs;
+    }
     const g = new THREE.Group();
     g.position.set(st.x, 0, st.z);
     if (st.type === 'home') g.add(shack());
@@ -1138,12 +1148,6 @@ export function createScene(canvas) {
       const f = makeFire(1.1);
       f.position.set(-0.5, 0.82, -0.4);
       g.add(f);
-      g.add(mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.45, 12), bark(), 0.6, 0.22, 0.5));
-      const anvil = W('metal', 0x5a5650, 1.5, { metalness: 0.85 });
-      g.add(mesh(new THREE.BoxGeometry(0.5, 0.18, 0.22), anvil, 0.6, 0.54, 0.5));
-      const horn = mesh(new THREE.ConeGeometry(0.08, 0.25, 10), anvil, 0.95, 0.56, 0.5);
-      horn.rotation.z = -Math.PI / 2;
-      g.add(horn);
       const bk = model('bucket', 0.9); bk.position.set(1.0, 0, -0.3); g.add(bk);
       g.userData.sparkAt = { x: st.x + 0.6, y: 0.7, z: st.z + 0.5 };
       spinners.push(g);
@@ -1562,7 +1566,7 @@ export function createScene(canvas) {
     pickHead.color.set(PICK_COLORS[(ui.pick || 1) - 1]);
     // 손에 든 연장
     const held = (ui.act && ui.act.tool) || 'pick';
-    for (const k of ['pick', 'axe', 'saw', 'adze', 'tamp']) J[k].visible = held === k;
+    for (const k of ['pick', 'axe', 'saw', 'adze', 'tamp', 'hammer']) J[k].visible = held === k;
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
     aura.position.set(p.x + tv.x * 1.1, 3.4, p.z + tv.z * 1.1);
 

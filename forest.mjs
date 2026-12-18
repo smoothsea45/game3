@@ -1,6 +1,6 @@
 // 의식주 — 숲·벌목 규칙 (순수: 상태 한 그루씩 다룬다. 기력·숙련·돈은 sim.mjs가 맡는다)
 // 좌표: 마을 칸 좌표(x 동쪽, z 남쪽). 줄기 둘레 칸 i의 방향 = (cos, sin)(i·2π/N) — 나무에서 그 칸 쪽으로
-import { TREES, FOREST } from './data.mjs';
+import { TREES, FOREST, KILN } from './data.mjs';
 import { rng, hash } from './world.mjs';
 
 const N = FOREST.sectors;
@@ -22,12 +22,15 @@ export function makeTree(id, x, z, seed) {
     cuts: new Array(N).fill(0), notch: -1, st: 'up',
   };
 }
+// 숯가마 둘레는 비운다 (가마·썰매 댈 자리)
+export const nearKiln = (x, z) => Math.hypot(x - KILN.x, z - KILN.z) < 3.2;
 export function genForest(seed, count = 30) {
   const r = rng(hash(seed, 0xf0e57));
   const A = FOREST_AREA, out = [];
   for (let tries = 0; out.length < count && tries < 3000; tries++) {
     const x = A.x0 + r() * (A.x1 - A.x0), z = A.z0 + r() * (A.z1 - A.z0);
     if (Math.abs(x - 12) < 1.5 && z < 27) continue;   // 남문에서 들어오는 길
+    if (nearKiln(x, z)) continue;                       // 숯가마 자리
     if (out.some((t) => Math.hypot(t.x - x, t.z - z) < 2.3)) continue;
     out.push(makeTree(out.length + 1, x, z, hash(seed, 0x7ee, out.length)));
   }

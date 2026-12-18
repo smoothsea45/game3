@@ -1,5 +1,5 @@
 // 의식주 — 지도 만들기 (순수). 칸 (cx, cz)는 [cx, cx+1) × [cz, cz+1) 영역, 중심은 +0.5.
-import { ORES, VEIN_CHANCE, CHEST_CHANCE } from './data.mjs';
+import { ORES, VEIN_CHANCE, CHEST_CHANCE, SMITHY, KILN } from './data.mjs';
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -54,6 +54,10 @@ export const VILLAGE = (() => {
       { type: 'board', x: 14.6, z: 14.6, r: 0.5, name: '의뢰 게시판' },
       { type: 'mason', x: 4.5, z: 16, r: 1.2, name: '석재·목재 마당' },
       { type: 'plot',  x: 19.6, z: 17.3, r: 0, name: '집터' },
+      { type: 'furnace', ...SMITHY.furnace, r: 0.45, name: '쇠부리 가마' },
+      { type: 'hearth',  ...SMITHY.hearth,  r: 0.5,  name: '화덕' },
+      { type: 'anvil',   ...SMITHY.anvil,   r: 0.25, name: '모루' },
+      { type: 'kiln',    x: KILN.x, z: KILN.z, r: 0.9,  name: '숯가마' },
       { type: 'bed', key: 'limestone', x: 41.8, z: 5.5, r: 0.8, name: '석회암 채석 면' },
       { type: 'bed', key: 'granite',   x: 41.8, z: 11,  r: 0.8, name: '화강암 채석 면' },
       { type: 'bed', key: 'marble',    x: 41.8, z: 16.2, r: 0.8, name: '대리석 채석 면' },
