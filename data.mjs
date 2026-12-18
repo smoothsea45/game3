@@ -54,6 +54,7 @@ export const FACE = { w: 2.8, h: 2.1, gw: 56, gh: 42, rock: 0.34, maxDig: 0.45 }
 export const DIG = {
   strikeCool: 1.0,    // 곡괭이: 내려친 뒤 다시 치켜들 수 있을 때까지(초)
   strikeCost: [1, 3], // 곡괭이 기력: 힘 0일 때 ~ 힘 1일 때
+  sweet: [0.5, 0.8],  // 곡괭이가 제일 잘 먹히는 힘 구간: 고르게 다스린 휘두름. 끝까지 치켜들면 빗맞고 힘이 샌다
   chiselCool: 0.7,    // 정: 망치질 간격(초)
   chiselCost: 1,
 };

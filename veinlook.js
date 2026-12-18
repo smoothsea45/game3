@@ -32,7 +32,7 @@ export const VEIN_NOISE = `
     float h2 = h21(floor(wq * sc + X.zw) + 9.1);
     // 맥석: 젖빛 석영 / 유리질 회색 석영 / 방해석 크림이 켜켜이, 결정마다 밝기가 조금씩 다르다
     float lay = fbm(q * vec2(5.0, 9.0) + fbm(q * 3.0) * 0.8 + 2.0);
-    vec3 milky = vec3(0.4, 0.395, 0.375), glassy = vec3(0.19, 0.2, 0.21), cream = vec3(0.37, 0.33, 0.26);
+    vec3 milky = vec3(0.56, 0.57, 0.57), glassy = vec3(0.26, 0.28, 0.3), cream = vec3(0.5, 0.46, 0.38);
     vec3 g = mix(milky, glassy, smoothstep(0.38, 0.72, lay) * 0.85);
     g = mix(g, cream, smoothstep(0.6, 0.78, vn(cq * 6.0 + 5.0)) * 0.4);
     g *= mix(1.0, 0.92 + 0.14 * cid, det);
@@ -40,7 +40,7 @@ export const VEIN_NOISE = `
     g *= 1.0 - bd * 0.1;
     g *= 0.82 + 0.36 * texL;
     // 벽 접촉면: 어두운 얇은 줄(selvage)
-    g = mix(g, vec3(0.1, 0.09, 0.08), smoothstep(0.88, 0.98, a) * 0.7);
+    g = mix(g, vec3(0.06, 0.055, 0.05), smoothstep(0.74, 0.95, a) * 0.9);
     // 황화물: 결정 단위 덩이(가장자리가 결정면을 따라 모나다) + 따로 박힌 낱 결정. 가운데로 갈수록 많다
     float bn = fbm(cq * 12.0 + 13.0) + (cid - 0.5) * 0.18;
     float th = 0.64 + 0.1 * a;
@@ -150,7 +150,7 @@ export function faceShader(m, u, key = 'tpface') {
         float fresh = clamp(vCut * 2.5, 0.0, 1.0), oxk = uMetal * (1.0 - uGlow);
         // 맥 둘레 모암: 열수에 바랜 띠, 겉에는 녹 얼룩이 맥에서 번져 나온다
         float halo = (1.0 - smoothstep(hw, hw * 1.9, dd)) * (1.0 - vm) * vVein;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * 1.12, halo * 0.12);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * 1.02, halo * 0.12);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.18, 0.1) * (0.7 + 0.5 * texL), halo * oxk * (1.0 - fresh) * smoothstep(0.55, 0.75, fbm(fp * 6.0 + 4.0)) * 0.4);
         float sp, vh;
         vec3 vc = veinCol(fp, (fp.y - cy) / hw, vm, texL, uBand, uBand2, uSpeck, 1.0, fresh, oxk, sp, vh);
@@ -177,7 +177,7 @@ export function faceShader(m, u, key = 'tpface') {
       .replace('#include <emissivemap_fragment>', `
         // 광맥 안: 바위 결(법선 그림)을 줄이고 석영의 둥근 굴곡으로 빛을 받는다
         {
-          vec3 bN = normalize(mix(normal, nonPerturbedNormal, vm * 0.8));
+          vec3 bN = normalize(mix(normal, nonPerturbedNormal, vm * 0.3));   // 광맥도 바위라 결이 이어진다(매끈한 띠로 보이지 않게)
           vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition);
           vec3 R1 = cross(sY, bN), R2 = cross(bN, sX); float bdet = dot(sX, R1);
           vec3 grad = sign(bdet) * (dFdx(vH) * R1 + dFdy(vH) * R2);

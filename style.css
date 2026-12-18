@@ -128,6 +128,10 @@ body.touch #toast { bottom: 220px; }
 #gauge { position: relative; flex: 1; height: 12px; background: #0a0806; border: 1px solid var(--edge); overflow: hidden; }
 #gfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #b89a60; }
 #gauge.hard #gfill { background: #e08a40; }
+#gzone { position: absolute; top: 0; bottom: 0; left: 50%; width: 30%; border-left: 1px solid #f0d890; border-right: 1px solid #f0d890; background: rgba(240, 210, 120, .14); display: none; }
+#gauge.pick #gzone { display: block; }
+#gauge.sweet #gfill { background: linear-gradient(90deg, #8a7a30, #f0d070); box-shadow: 0 0 8px rgba(255, 220, 120, .8); }
+#gauge.over #gfill { background: #b04028; }
 #tools { display: flex; gap: 8px; margin-top: 8px; }
 #tools button { flex: 1; padding: 9px 4px; font-size: 15px; opacity: .7; }
 #tools button b { font-size: 11px; color: #a08860; margin-right: 3px; }

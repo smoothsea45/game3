@@ -557,7 +557,7 @@ function oreRow(v) {
       const sz = Math.round(30 * Math.cbrt(Math.max(0.1, L.w)));
       return `<img src="${lumpImg(v.type, v.id * 7 + i, L.p == null ? 1 : L.p)}" alt="" title="${L.w}kg${L.p ? ` · 순도 ${Math.round(L.p * 100)}%` : ''}" style="width:${sz}px;height:${Math.round(sz * 0.88)}px" class="${grew && k === shown.length - 1 ? 'new' : ''}">`;
     }).join('')
-    : '<span class="empty">캔 원석이 여기 쌓인다</span>';
+    : '';
 }
 
 // ---- 채굴 화면 띠 ----
@@ -577,7 +577,7 @@ function digUI() {
     const it = ITEMS[ORES[v.type].item];
     $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 <small>(${HOSTS[v.face.host].name})</small> · 원석 ${v.taken}/${v.total}kg`;
     $('digHint').textContent = tool === 'pick'
-      ? (touchOn ? '곡괭이: 누르고 있다가 떼면 내려친다 · 광맥을 깨 금을 내자' : '곡괭이: 누르고 있다가 놓으면 내려친다(클릭·Space) · 1·2 연장 · 휠 확대 · Esc 나가기')
+      ? (touchOn ? '' : '⛏ 눌렀다 놓기 · 힘이 밝은 띠에 있을 때 놓으면 제일 잘 깨진다 · 1·2 연장 · Esc 나가기')
       : (touchOn ? '정: 누르고 있으면 망치로 두드린다 · 원석 덩이 둘레를 깎아 드러내자' : '정: 누르고 있으면 망치로 두드린다 · 원석 덩이 둘레를 깎아 드러내자 · 1·2 연장 · 휠 확대');
   }
   const g = $('gauge'), fill = $('gfill');
@@ -585,7 +585,7 @@ function digUI() {
     $('glabel').textContent = '힘';
     const pw = hold && hold.kind === 'strike' ? powerNow() : 0;
     fill.style.width = `${pw * 100}%`;
-    g.className = pw > 0.6 ? 'hard' : '';
+    g.className = `pick ${S.inSweet(pw) ? 'sweet' : pw > DIG.sweet[1] ? 'over' : ''}`;
   } else {
     // 겨눈 곳 가까이 박힌 원석 덩이가 얼마나 드러났나
     let ex = 0;
@@ -613,7 +613,7 @@ function quarryUI(v) {
     const pw = hold && hold.kind === 'strike' ? powerNow() : 0;
     $('glabel').textContent = '힘';
     fill.style.width = `${pw * 100}%`;
-    g.className = pw > 0.6 ? 'hard' : '';
+    g.className = `pick ${S.inSweet(pw) ? 'sweet' : pw > DIG.sweet[1] ? 'over' : ''}`;
     return;
   }
   const prog = q.phase === 'cut' ? S.channelProgress(v.face).min : q.phase === 'drill' ? q.holes.reduce((a, h) => a + h.d / QUARRY.holeDepth, 0) / q.holes.length : q.wedges.reduce((a, w) => a + w.k, 0) / q.wedges.length;

@@ -109,7 +109,7 @@ test('곡괭이로 광맥을 치면 금이 가고 넓고 깊게 파인다', () =
   const x = 1.4, y = veinY(f, x);
   const i = S.cellAt(x, y);
   for (let k = 0; k < 6; k++) {
-    const r = strike(s, x, y, 1);
+    const r = strike(s, x, y, 0.8);
     assert.equal(r.type, 'hit');
     assert.equal(r.veinHit, true);
     if (k === 0) assert.equal(S.bagCount(s), 0, '한 번 쳐서는 원석이 안 나온다');
@@ -117,10 +117,10 @@ test('곡괭이로 광맥을 치면 금이 가고 넓고 깊게 파인다', () =
   assert.ok(f.d[i] > 0.02, `광맥이 조각째 떨어져 패였다 ${f.d[i]}`);
   // 암반: 처음엔 금만 가고 겉이 조금 부스러지다가, 금이 차면 덩어리째 떨어져 움푹 파인다
   const j = S.cellAt(1.4, y + 0.6);
-  const first = strike(s, 1.4, y + 0.6, 1);
+  const first = strike(s, 1.4, y + 0.6, 0.8);
   assert.ok(f.d[j] < 0.01 && first.chunks.length === 0 && f.c[j] > 0.1, `첫 타 ${f.d[j]}`);
   let chunks = 0;
-  for (let k = 0; k < 8; k++) { chunks += strike(s, 1.4, y + 0.6, 1).chunks.length; s.stamina = 1000; }
+  for (let k = 0; k < 8; k++) { chunks += strike(s, 1.4, y + 0.6, 0.8).chunks.length; s.stamina = 1000; }
   assert.ok(chunks > 0 && f.d[j] > 0.04, `덩어리 ${chunks} · 깊이 ${f.d[j]}`);
 });
 
@@ -234,7 +234,7 @@ test('기력은 넉넉하다: 1000으로 광맥 여럿을 캐고, 세게 칠수�
 test('자리를 떠도 깎은 자리는 남는다', () => {
   const { s, n } = startOn();
   const y = veinY(n.face, 1) + 0.6;
-  for (let k = 0; k < 6; k++) { strike(s, 1, y, 1); s.stamina = 1000; }
+  for (let k = 0; k < 6; k++) { strike(s, 1, y, 0.8); s.stamina = 1000; }
   const d = n.face.d.slice();
   S.cancelDig(s);
   assert.equal(s.dig, null);
@@ -432,7 +432,7 @@ test('모암에 맞는 연장: 무른 석회암은 곡괭이로 크게 파이고
     const { s, f } = startGem(1);
     f.host = host;
     const x = 1.4, y = Math.min(FACE.h - 0.1, veinY(f, x) + 0.6);
-    const a = strike(s, x, y, 1);
+    const a = strike(s, x, y, 0.8);
     const b = chisel(s, x + 0.3, y);
     return { pick: a.removed, chisel: b.removed, soft: b.softHost };
   };
@@ -494,7 +494,7 @@ test('보석 결정은 곡괭이에 깨지고, 금속 광석은 곡괭이로 쳐
     const L = f.lumps[0];
     for (let i = 0; i < f.d.length; i++) if (Math.hypot(S.cellAt(L.x, L.y) % FACE.gw - i % FACE.gw, ((S.cellAt(L.x, L.y) / FACE.gw) | 0) - ((i / FACE.gw) | 0)) < 3) f.d[i] = L.z - L.r * 0.5;   // 반쯤 드러냄
     const w0 = L.w;
-    const r = strike(s, L.x, L.y, 1);
+    const r = strike(s, L.x, L.y, 0.8);
     return { w0, w: L.w, r };
   };
   const gem = hitLump('ruby');
@@ -571,7 +571,7 @@ test('보석 결정은 곡괭이에 닿으면 깨진다: 고리가 결정 3cm �
   if (M) {
     for (let k = 0; k < 3000 && !M.t; k++) {
       const a = k * 2.4, rr = M.r * (0.2 + 0.8 * ((k * 0.37) % 1)), px = M.x + Math.cos(a) * rr, py = M.y + Math.sin(a) * rr;
-      if (S.veinAt(f, px, py) > 0.05 && f.c[S.cellAt(px, py)] < 0.25 && S.pickRisk(f, px, py, 0.1, true) < 0.2) strike(s, px, py, 0.2); else chisel(s, px, py);
+      if (S.veinAt(f, px, py) > 0.05 && f.c[S.cellAt(px, py)] < 0.25 && S.pickRisk(f, px, py, 0.1, true) < 0.1) strike(s, px, py, 0.2); else chisel(s, px, py);
       s.stamina = 1000;
     }
     assert.equal(M.t, 1);
@@ -761,4 +761,19 @@ test('광산에 내려가면 썰매는 마을에 두고 간다', () => {
   S.enterMine(s, 1);
   assert.equal(s.sled.held, false);
   assert.equal(S.hauling(s), false);
+});
+
+test('곡괭이는 힘 50~80%에서 가장 잘 먹힌다: 끝까지 치켜들면 오히려 덜 파인다', () => {
+  const { DIG } = D;
+  // 한 번 치는 데 드는 시간 = 치켜드는 시간(힘 0.08→1에 0.85초) + 다시 추스르는 시간
+  const perSec = (p) => S.pickWork(p) / (Math.max(0, (p - 0.08) * 0.85) + DIG.strikeCool);
+  const perSta = (p) => S.pickWork(p) / (DIG.strikeCost[0] + (DIG.strikeCost[1] - DIG.strikeCost[0]) * p);
+  const ps = Array.from({ length: 21 }, (_, i) => i / 20);
+  const best = (f) => ps.reduce((a, p) => (f(p) > f(a) ? p : a), 0);
+  for (const f of [perSec, perSta]) { const b = best(f); assert.ok(b >= 0.5 && b <= 0.8, `최고 ${b}`); }
+  assert.ok(perSec(0.65) > perSec(1) * 1.5 && perSec(0.65) > perSec(0.3) * 1.4);
+  // 실제 막장: 같은 횟수면 65%가 100%보다 더 판다
+  const dig = (p) => { const { s, n } = startOn(); const y = veinY(n.face, 1) + 0.6; let rm = 0; for (let k = 0; k < 6; k++) { rm += strike(s, 1, y, p).removed; s.stamina = 1000; } return rm; };
+  assert.ok(dig(0.65) > dig(1), `${dig(0.65)} > ${dig(1)}`);
+  assert.equal(S.inSweet(0.65), true); assert.equal(S.inSweet(0.95), false);
 });
