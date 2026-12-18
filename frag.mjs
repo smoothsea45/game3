@@ -76,23 +76,31 @@ export function fragPoly(s, k, i, j) {
   }
   return { cx, cy, poly };
 }
-// 그려지는 금(0~1): 드러난 켜의 조각 경계에서, 양쪽 조각 중 금이 더 간 만큼 경계를 따라 이어진다
-export function crackAt(f, x, y) {
+// 금 그림 한 점: 조각 경계까지 거리 e(m)와 그 경계 금의 세기 s(0~1). 화면은 거리로 선을 그려 확대해도 또렷하다.
+// 금은 드러난 켜의 조각 경계에만 있고(떨어질 조각 = 보이는 금), 금 간 만큼 경계를 따라 마디마디 이어진다.
+// 떨어져 나간 조각 자리의 가장자리(턱)도 깨진 경계로 그린다.
+export const CRACK_E = 0.008;   // 이 거리 밖은 금 없음
+const cf = { e: 1, s: 0 };
+export function crackField(f, x, y) {
   const fr = f.fr;
+  cf.e = 1; cf.s = 0;
   const k = layerAt(f, x, y);
-  if (k >= NL) return 0;
+  if (k >= NL) return cf;
   const c = cellOf(fr.s, x, y, k);
-  const w = 0.0026 + 0.0004 * k;
-  if (c.e > w * 2.2) return 0;
-  // 떨어져 나간 조각 자리의 가장자리(턱): 깨진 경계가 또렷하다
-  if (fr.gone[fragKey(k, c.i2, c.j2)]) return Math.max(0, 1 - c.e / (w * 2)) * 0.9;
+  if (c.e > CRACK_E) return cf;
+  cf.e = c.e;
+  if (fr.gone[fragKey(k, c.i2, c.j2)]) { cf.s = 0.85; return cf; }
   const dm = Math.max(fr.dmg[fragKey(k, c.i, c.j)] || 0, fr.dmg[fragKey(k, c.i2, c.j2)] || 0);
-  if (dm <= 0.05) return 0;
-  // 금이 자랄수록 경계 둘레가 마디마디 이어진다 (부드러운 잡음 < 금이면 보인다)
+  if (dm <= 0.05) return cf;
   const n = 0.5 + 0.5 * Math.sin(x * 157.3 + Math.sin(y * 91.7) * 2.3) * Math.cos(y * 133.1 + Math.sin(x * 71.9) * 2.1);
-  const on = Math.max(0, Math.min(1, (dm * 1.35 - n) / 0.12));
-  const wi = w * (0.6 + 0.6 * dm);
-  return on * Math.max(0, 1 - c.e / wi) * (0.55 + 0.45 * dm);
+  cf.s = Math.max(0, Math.min(1, (dm * 1.35 - n) / 0.12)) * (0.45 + 0.55 * dm);
+  return cf;
+}
+// 금이 보이는 정도(0~1): 시험·간단한 쓰임용
+export function crackAt(f, x, y) {
+  const c = crackField(f, x, y);
+  const w = 0.0012 + 0.0012 * c.s;
+  return c.s * Math.max(0, Math.min(1, 1 - (c.e - w) / 0.0008));
 }
 // 조각마다 질긴 정도가 조금씩 다르다 (한꺼번에 우수수 떨어지지 않게)
 export const fragTough = (s, k, i, j) => 0.7 + 0.7 * ih(s + 31, k, i, j);

@@ -8,7 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ITEMS, ORES, HOSTS, FACE } from './data.mjs';
 import { veinAt, faceBase, lumpGrade } from './sim.mjs';
-import { fragDepth, crackAt, LZ } from './frag.mjs';
+import { fragDepth, crackField, CRACK_E, LZ } from './frag.mjs';
 import { rng, hash } from './world.mjs';
 import { faceUniforms, setFace, faceShader } from './veinlook.js';
 
@@ -23,8 +23,8 @@ function axis(len) {
   return a;
 }
 const GX = axis(Wd), GY = axis(Hd), SX = GX.length - 1, SY = GY.length - 1;
-// 금 그림(조각 경계를 따라 난 금): 면 위 4mm 칸
-const CTW = 700, CTH = 525;
+// 금 그림(조각 경계까지 거리·금 세기): 면 위 3mm 칸, 셰이더가 거리로 선을 그려 또렷하다
+const CTW = 934, CTH = 700;
 
 // 값 잡음 (정적 바위 결)
 function noise2(seed) {
@@ -135,7 +135,9 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     void u; void v;
     return faceBase(face, x, y) + facetFn(x, y) + jointFn(x, y) + veinAt(face, x, y) * 0.012;
   }
-  const surfaceZ = (x, y) => (face ? base(x, y) - depthAt(x, y) : 0.3);
+  // 보이는 겉면 높이(면 그물과 같은 굴곡: 잔 굴곡 noise 포함)
+  const baseV = (x, y) => base(x, y) + noiseFn(x, y) * 0.025;
+  const surfaceZ = (x, y) => (face ? baseV(x, y) - depthAt(x, y) : 0.3);
 
   // ---- 돌조각·먼지·불똥 ----
   const MAXC = 320;
@@ -293,7 +295,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     for (let k = 0; k < P.count; k++) P.setZ(k, P.getZ(k) + (Math.random() - 0.5) * c.t * 0.25);
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, slabMats[col]);
-    const top = base(c.x, c.y) - LZ[c.k];   // 그 켜 윗면
+    const top = baseV(c.x, c.y) - LZ[c.k];   // 그 켜 윗면
     m.position.set(X(c.x), Y(c.y), top - c.t);
     m.castShadow = true;
     scene.add(m);
@@ -638,7 +640,13 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     nugSpeck = new THREE.MeshStandardMaterial({ color: o.speck, metalness: o.metal ? 0.95 : 0.1, roughness: 0.25, emissive: o.glow ? o.speck : 0x000000, emissiveIntensity: o.glow ? 0.9 : 0 });
     void item;
     // 광맥 속 원석 덩이: 바위 속에 박혀 있어 깎아 들어갈수록 드러난다
-    lumpBody = new THREE.MeshStandardMaterial({ color: tmpC.set(o.glow ? o.band : o.band2).lerp(new THREE.Color(o.glow ? 0xd8d4cc : o.band), 0.5).getHex(), metalness: o.metal ? 0.35 : 0.05, roughness: 0.7, normalMap: T.rock.nor });
+    lumpBody = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.02, roughness: 0.85, normalMap: T.rock.nor });
+    // 광물 부분(aMet)만 쇠빛·매끈하게
+    lumpBody.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aMet; varying float vMet;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMet = aMet;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMet;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.85, vMet); roughnessFactor = mix(roughnessFactor, 0.3, vMet);');
+    };
+    lumpBody.customProgramCacheKey = () => 'lumpMet';
     crustMat = new THREE.MeshStandardMaterial({ color: tmpC.set(HOSTS[face.host].color).multiplyScalar(0.55).getHex(), roughness: 0.95, flatShading: true, normalMap: T.rock.nor });
     grainMat = new THREE.MeshStandardMaterial({ color: o.speck, metalness: o.metal ? 0.95 : 0.2, roughness: 0.2, emissive: o.speck, emissiveIntensity: o.glow ? 0.7 : 0.3 });
     lumpMeshes = face.lumps.map((L, i) => (L.t ? null : makeLump(L, i, o)));
@@ -650,11 +658,12 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     fu.uCrackOn.value = face.fr ? 1 : 0;
     if (face.fr) {
       if (!crackTex) {
-        crackTex = new THREE.DataTexture(new Uint8Array(CTW * CTH), CTW, CTH, THREE.RedFormat, THREE.UnsignedByteType);
+        crackTex = new THREE.DataTexture(new Uint8Array(CTW * CTH * 2), CTW, CTH, THREE.RGFormat, THREE.UnsignedByteType);
         crackTex.magFilter = crackTex.minFilter = THREE.LinearFilter;
       }
-      crackTex.image.data.fill(0);
-      if (Object.keys(face.fr.dmg).length) drawCracks([0, Wd, 0, Hd]);
+      const a = crackTex.image.data;
+      for (let i = 0; i < a.length; i += 2) { a[i] = 255; a[i + 1] = 0; }
+      if (Object.keys(face.fr.dmg).length || Object.keys(face.fr.gone).length) drawCracks([0, Wd, 0, Hd]);
       crackTex.needsUpdate = true;
       fu.uCrackTex.value = crackTex;
     }
@@ -668,7 +677,11 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     const a = crackTex.image.data;
     const i0 = Math.max(0, Math.floor(b[0] / Wd * CTW)), i1 = Math.min(CTW - 1, Math.ceil(b[1] / Wd * CTW));
     const j0 = Math.max(0, Math.floor(b[2] / Hd * CTH)), j1 = Math.min(CTH - 1, Math.ceil(b[3] / Hd * CTH));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) a[j * CTW + i] = Math.round(255 * crackAt(face, ((i + 0.5) / CTW) * Wd, ((j + 0.5) / CTH) * Hd));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const c = crackField(face, ((i + 0.5) / CTW) * Wd, ((j + 0.5) / CTH) * Hd), o = (j * CTW + i) * 2;
+      a[o] = Math.round(255 * Math.min(1, c.e / CRACK_E));
+      a[o + 1] = Math.round(255 * c.s);
+    }
     crackTex.needsUpdate = true;
   }
   const depthAt = (x, y) => (face.fr ? (x < 0 || y < 0 || x > Wd || y > Hd ? 0 : fragDepth(face, x, y)) : bilinear(face.d, x, y));
@@ -679,8 +692,9 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     const r = rng(hash(nodeId, 811, i)), out = [];
     for (let k = 0, n = 1 + (r() < 0.6 ? 1 : 0); k < n; k++) {
       const a = r() * Math.PI * 2, rr = L.r * (0.15 + r() * 0.6);
-      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.0075 + r() * 0.005, 0), grainMat);
-      m.rotation.set(r() * 3, r() * 3, r() * 3);
+      // 겉에 비친 광물 알갱이: 바위에 박힌 납작한 비늘 (튀어나온 덩이로 보이지 않게)
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.004 + r() * 0.003, 5), grainMat);
+      m.rotation.z = r() * 6.28;
       m.userData.at = [L.x + Math.cos(a) * rr, L.y + Math.sin(a) * rr];
       root.add(m);
       out.push(m);
@@ -689,12 +703,34 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     return out;
   }
   function dropGrains(i) { for (const m of grains[i] || []) root.remove(m); grains[i] = null; }
+  // 원석 덩이: 울퉁불퉁한 돌덩이에 광물이 박힌 모습. 순도가 낮을수록 바위(맥석)가 많이 섞여 보인다.
+  // 금속 광석은 광물 부분만 쇠빛으로 번쩍인다(꼭짓점마다 광물인지 aMet)
   function makeLump(L, i, o) {
     const g = new THREE.Group();
     const r = rng(hash(nodeId, 733, i));
-    const geo = new THREE.IcosahedronGeometry(L.r, 1);
-    const P = geo.attributes.position;
-    for (let k = 0; k < P.count; k++) { const f = 0.8 + r() * 0.35; P.setXYZ(k, P.getX(k) * f * 1.15, P.getY(k) * f * 0.9, P.getZ(k) * f * 0.85); }
+    const geo = new THREE.IcosahedronGeometry(L.r, 3);
+    const P = geo.attributes.position, N = P.count;
+    const cols = new Float32Array(N * 3), met = new Float32Array(N);
+    const ph = [r() * 9, r() * 9, r() * 9], p = o.glow ? 0.15 : lumpGrade(o, L);
+    const cOre = new THREE.Color(o.glow ? o.band : o.speck), cTar = new THREE.Color(o.glow ? o.band2 : o.band2), cRock = new THREE.Color(0xb4b0a6).lerp(new THREE.Color(HOSTS[face.host].color), 0.4);
+    const v = new THREE.Vector3(), cc = new THREE.Color();
+    for (let k = 0; k < N; k++) {
+      v.fromBufferAttribute(P, k).normalize();
+      // 모난 덩이: 큰 굴곡 + 깨진 면
+      const n1 = Math.sin(v.x * 3.1 + ph[0]) * Math.sin(v.y * 2.7 + ph[1]) * Math.sin(v.z * 3.3 + ph[2]);
+      const n2 = Math.sin(v.x * 9.3 + ph[1]) * Math.sin(v.y * 8.1 + ph[2]) * Math.sin(v.z * 8.7 + ph[0]);
+      const rad = L.r * (0.88 + 0.22 * n1 + 0.06 * n2);
+      P.setXYZ(k, v.x * rad * 1.12, v.y * rad * 0.92, v.z * rad * 0.85);
+      // 광물 반점: 순도만큼 덮는다
+      const m = 0.5 + 0.5 * Math.sin(v.x * 6.1 + ph[2]) * Math.sin(v.y * 5.3 + ph[0]) * Math.sin(v.z * 6.7 + ph[1]) + 0.2 * n2;
+      const isOre = m < p + 0.1 ? 1 : 0;
+      cc.copy(isOre ? cOre : cRock).multiplyScalar(0.8 + 0.35 * (0.5 + 0.5 * n2));
+      if (isOre && !o.glow && Math.abs(m - p - 0.1) < 0.08) cc.lerp(cTar, 0.6);   // 광물 둘레 녹빛
+      cols[k * 3] = cc.r; cols[k * 3 + 1] = cc.g; cols[k * 3 + 2] = cc.b;
+      met[k] = isOre && o.metal ? 1 : 0;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geo.setAttribute('aMet', new THREE.BufferAttribute(met, 1));
     geo.computeVertexNormals();
     const body = new THREE.Mesh(geo, lumpBody);
     body.castShadow = body.receiveShadow = true;
@@ -707,32 +743,10 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
         c.rotation.set(Math.PI / 2 + (r() - 0.5) * 0.9, 0, (r() - 0.5) * 1.2);
         g.add(c);
       }
-    } else {
-      // 금속 광석: 거친 덩이에 반짝이는 광물 알갱이
-      for (let k = 0; k < 10; k++) {
-        const sp = new THREE.Mesh(new THREE.DodecahedronGeometry(L.r * (0.12 + r() * 0.12), 0), nugSpeck);
-        const a = r() * Math.PI * 2, b = r() * 1.2;
-        sp.position.set(Math.cos(a) * Math.sin(b) * L.r * 0.95, Math.sin(a) * Math.sin(b) * L.r * 0.8, Math.cos(b) * L.r * 0.75);
-        g.add(sp);
-      }
     }
-    // 광석 덩이에 섞인 바위: 순도가 낮을수록 많이 보인다 (겉 가까운 덩이일수록)
-    const crust = [];
-    for (let k = 0; k < 14; k++) {
-      const c = new THREE.Mesh(new THREE.DodecahedronGeometry(L.r * (0.38 + r() * 0.24), 0), crustMat);
-      const a = r() * Math.PI * 2, b = r() * 1.25;
-      c.position.set(Math.cos(a) * Math.sin(b) * L.r * 0.95, Math.sin(a) * Math.sin(b) * L.r * 0.8, Math.cos(b) * L.r * 0.85);
-      c.scale.set(1, 1, 0.7);
-      c.rotation.set(r() * 3, r() * 3, r() * 3);
-      c.visible = k < Math.round(Math.min(1, (1 / lumpGrade(o, L) - 1) / 1.5) * 14);
-      c.castShadow = true;
-      g.add(c);
-      crust.push(c);
-    }
-    g.userData.crust = crust;
     g.rotation.z = r() * 6.28;
     g.scale.setScalar(Math.cbrt(Math.max(0.05, L.w) / (L.w0 || L.w || 1)));
-    g.position.set(X(L.x), Y(L.y), base(L.x, L.y) - L.z);
+    g.position.set(X(L.x), Y(L.y), baseV(L.x, L.y) - L.z);
     root.add(g);
     return g;
   }
@@ -747,7 +761,15 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     for (let i = 0; i < pos.count; i++) {
       const x = GX[i % (SX + 1)], y = GY[(i / (SX + 1)) | 0];
       const inside = x >= 0 && x <= Wd && y >= 0 && y <= Hd;   // 면 밖 벽은 파이지 않는다
-      if (!fr || !box || (x >= box[0] && x <= box[1] && y >= box[2] && y <= box[3])) vD[i] = inside ? depthAt(x, y) : 0;
+      if (!fr || !box || (x >= box[0] && x <= box[1] && y >= box[2] && y <= box[3])) {
+        if (!inside) vD[i] = 0;
+        else if (!fr) vD[i] = depthAt(x, y);
+        else {
+          // 조각 턱이 그물 칸에 계단지지 않게 둘레 네 점과 고르게 (턱이 조각 경계를 따라간다)
+          const h = 0.0045, d0 = depthAt(x, y), d1 = depthAt(x + h, y + h * 0.3), d2 = depthAt(x - h, y - h * 0.3), d3 = depthAt(x - h * 0.3, y + h), d4 = depthAt(x + h * 0.3, y - h);
+          vD[i] = d0 === d1 && d0 === d2 && d0 === d3 && d0 === d4 ? d0 : (d0 * 2 + d1 + d2 + d3 + d4) / 6;
+        }
+      }
       const d = vD[i], c = inside && !fr ? bilinear(face.c, x, y) : 0;
       const fresh = inside ? Math.max(0, d - (d0v ? d0v[i] : d)) + d : 0;   // 이번에 판 곳 + 원래 판 곳
       pos.setXYZ(i, X(x), Y(y), b0[i] - d);
@@ -760,7 +782,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       col.setXYZ(i, sh, sh, sh);
     }
     for (const a of [pos, col, aCut, aCrack, aVein]) a.needsUpdate = true;
-    for (const gs of grains) if (gs) for (const m of gs) { const [x, y] = m.userData.at; m.position.set(X(x), Y(y), surfaceZ(x, y) + 0.002); }
+    for (const gs of grains) if (gs) for (const m of gs) { const [x, y] = m.userData.at; m.position.set(X(x), Y(y), surfaceZ(x, y) + 0.0008); }
     syncQuarry();
     g.computeVertexNormals();
     g.computeBoundingSphere();

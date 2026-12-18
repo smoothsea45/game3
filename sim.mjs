@@ -301,7 +301,7 @@ export function previewFace(n) {
   f.n = Math.max(1, Math.round(range(o.yield) * ds.yield * (n.big ? 1.4 : 1)));
   f.rem = f.v0;
   // 원석 덩이: 광맥 띠 속에 크기가 제각각(무게 w kg)으로 박혀 있다. 크기(반지름)는 무게의 세제곱근에 비례.
-  // 몇은 겉으로 조금 비어져 나와 있고, 나머지는 깎아 들어가야 보인다. 보석·석영은 작은 결정이 많다
+  // 모두 바위 속(겉에서 3cm 이상)에 묻혀 있어 깨 들어가야 보인다. 보석·석영은 작은 결정이 많다
   const r1kg = Math.max(0.03, Math.min(0.045, vein.hw * 0.6)), avg = o.glow ? 0.35 : 1;
   const ws = [];
   let sum = 0;
@@ -309,7 +309,7 @@ export function previewFace(n) {
   f.n = kg1(sum);
   f.lumps = ws.map((w, i) => {
     const r = r4(r1kg * Math.cbrt(w)), x = 0.2 + ((i + 0.5 + (rr() - 0.5) * 0.5) / ws.length) * (FACE.w - 0.4);
-    return { x: r4(x), y: r4(veinCy(vein, x) + (rr() - 0.5) * vein.hw * 0.6), z: r4(r * 0.5 + rr() * Math.max(0, Math.min(f.vd, 0.17) - r * 1.1)), r, w, w0: w, t: 0 };
+    return { x: r4(x), y: r4(veinCy(vein, x) + (rr() - 0.5) * vein.hw * 0.6), z: r4(r + 0.03 + rr() * Math.max(0, Math.min(f.vd, 0.17) - r - 0.03)), r, w, w0: w, t: 0 };
   });
   return f;
 }
@@ -345,7 +345,7 @@ const POP_AT = 0.4;      // 광석 덩이: 이만큼 드러나면 남은 켜가 
 // 곡괭이 한 번: 둘레에 금이 쌓이고(금은 맞은 자리보다 넓게 번진다), 금 간 만큼 부스러기가 떨어진다.
 // 금이 다 찬 자리들은 한 덩어리로 떨어져 나간다: 처음엔 작은 조각, 둘레에 금이 번져 갈수록 큰 덩어리.
 // (현실: 되풀이 타격에 미세 균열이 자라고 이어져(coalescence) 큰 균열이 되며 조각이 떨어진다)
-const FRAG = 4.5;   // 곡괭이 한 번에 조각에 가는 금 계수
+const FRAG = 6;   // 곡괭이 한 번에 조각에 가는 금 계수
 // 곡괭이 한 번(광석 막장): 맞은 자리 둘레 드러난 조각마다 금이 가고(가까울수록 많이), 금이 다 찬 조각은 통째로 떨어진다.
 // 떨어진 조각 자리는 켜 두께만큼 패이고, 그 밑 켜 조각에도 금이 미리 번져 있다.
 function oreBlow(f, o, x, y, power, R, sw, pk, arm, chunks) {
@@ -451,7 +451,7 @@ export const GRADE = [0.3, 0.6, 0.3];
 export function lumpGrade(o, L) {
   if (o.glow) return 1;
   const h = ((Math.sin(L.x * 127.1 + L.y * 311.7 + L.w * 74.7) * 43758.5453) % 1 + 1) % 1;
-  return Math.round(clamp01(GRADE[0] + GRADE[1] * Math.min(1, L.z / 0.17) + (h - 0.5) * GRADE[2]) * 100) / 100 || 0.15;
+  return Math.round(Math.min(0.97, GRADE[0] + GRADE[1] * Math.min(1, L.z / 0.17) + (h - 0.5) * GRADE[2]) * 100) / 100 || 0.15;
 }
 // (x, y) 둘레 R을 곡괭이로 치면 드러나는 보석 결정을 깰 정도(0~1): 결정 3cm 앞부터 차오른다. 광석은 곡괭이로 캐도 그만이라 0
 export function pickRisk(f, x, y, R, glow) {

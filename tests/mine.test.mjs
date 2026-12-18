@@ -181,7 +181,7 @@ test('정은 금 간 광맥을 잘 깎고, 광맥 속 보석 결정이 드러나
   for (let k = 0; k < 400 && !L.t; k++) {
     const a = k * 2.4, rr = L.r * (0.3 + 0.7 * ((k * 0.37) % 1));
     const px = L.x + Math.cos(a) * rr, py = L.y + Math.sin(a) * rr;
-    if (S.veinAt(f, px, py) > 0.05 && f.c[S.cellAt(px, py)] < 0.25) ore += strike(s, px, py, 0.8).ore || 0;
+    if (S.veinAt(f, px, py) > 0.05 && f.c[S.cellAt(px, py)] < 0.25 && S.pickRisk(f, px, py, 0.17, true) < 0.2) ore += strike(s, px, py, 0.8).ore || 0;
     else ore += chisel(s, px, py).ore;
     seen.push(S.lumpExposure(f, L));
   }

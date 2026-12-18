@@ -9,19 +9,62 @@ export const VEIN_NOISE = `
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y); vec2 o = vec2(h21(i + g), h21(i + g + 17.3));
       float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
     return d2 - d1; }
-  // q: 결 좌표(m), across: 띠 가로 위치(-1~1), vm: 띠 안쪽 정도(0~1), texL: 바위 질감 밝기, k: 밝기 배율
-  vec3 veinCol(vec2 q, float across, float vm, float texL, vec3 cA, vec3 cB, vec3 cS, float k, out float sp) {
-    const vec3 L = vec3(0.3, 0.59, 0.11);
-    float lay = vn(vec2(q.x * 3.0, across * 2.2) + 11.0);
-    vec3 gangue = vec3(0.4, 0.385, 0.35) * (0.6 + 0.8 * texL) * (0.85 + 0.25 * lay);   // 젖빛 석영·방해석: 둘레 바위보다 밝다
-    float n1 = fbm(q * 6.0 + 3.0), n2 = fbm(q * 11.0 + 21.0);
-    vec3 b1 = mix(vec3(dot(cA, L)), cA, 0.6);
-    vec3 b2 = mix(vec3(dot(cB, L)), cB, 0.75) * 0.85;
-    vec3 band = mix(gangue, b2 * (0.45 + 0.6 * texL), smoothstep(0.4, 0.58, n2) * 0.88);
-    band = mix(band, b1 * (0.5 + 0.6 * texL), smoothstep(0.5, 0.72, n1) * 0.6);   // 산화 얼룩 (구리 공작석 녹색, 철 붉은 녹)
-    band = mix(band, vec3(0.13, 0.12, 0.11) * (0.7 + 0.6 * texL), (1.0 - smoothstep(0.0, 0.35, vm)) * step(0.01, vm) * 0.75);   // 어두운 접촉면(벽 가장자리)
-    sp = step(0.9, vn(q * 95.0)) * smoothstep(0.42, 0.62, n2 + 0.08) * step(0.4, vm);
-    return mix(band, cS * (0.42 + 0.35 * texL), sp) * k;
+  // 결정 모자이크: x = 경계까지 거리, y = 결정 번호(0~1), zw = 결정 중심까지(p 좌표)
+  vec4 xtal(vec2 p) { vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0; vec2 c1 = vec2(0.0), id = vec2(0.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y); vec2 r = g + 0.12 + 0.76 * vec2(h21(i + g), h21(i + g + 17.3)) - f;
+      float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; c1 = r; id = i + g; } else if (d < d2) d2 = d; }
+    return vec4(sqrt(d2) - sqrt(d1), h21(id + 3.7), c1); }
+  // 광맥 빛깔 (현실: 맥석 석영·방해석 결정이 모자이크로 맞물리고, 가운데는 벽에 수직으로 자란 빗살 석영.
+  //   금속 황화물은 결정 단위 덩이로 박혀 있다. 겉(산화대)은 황화물이 삭아 공작석(구리)·갈철석 얼룩이 결정 틈으로 번지고,
+  //   깨진 속살에서는 황화물이 번쩍인다)
+  // q: 면 좌표(m), across: 띠 가로 위치(-1~1), texL: 바위 질감 밝기, k: 밝기 배율, fresh: 깨진 속살(0~1), ox: 산화 얼룩 쓰나(금속 광석)
+  // sp: 금속 광택 정도, hgt: 겉 굴곡 높이(m)
+  vec3 veinCol(vec2 q, float across, float vm, float texL, vec3 cA, vec3 cB, vec3 cS, float k, float fresh, float ox, out float sp, out float hgt) {
+    float a = abs(across);
+    float lod = max(fwidth(q.x), fwidth(q.y)) + 1e-6;   // 한 화소가 덮는 길이(m)
+    vec2 wq = q + (vec2(fbm(q * 9.0), fbm(q * 9.0 + 4.0)) - 0.5) * 0.02;
+    // 결정 크기: 벽에 수직으로 조금 길쭉한 1~2cm 결정 (배율은 고정: 자리마다 바꾸면 큰 좌표에 곱해져 결정이 화소보다 잘아진다)
+    vec2 sc = vec2(80.0, 50.0);
+    vec4 X = xtal(wq * sc);
+    float cid = X.y;
+    float det = 1.0 - smoothstep(0.07, 0.18, lod * sc.x);   // 결정이 10화소보다 작아지면 결을 흐린다(멀리서 격자 무늬 막기)
+    vec2 cq = (wq * sc + X.zw) / sc;                        // 결정 중심의 면 좌표
+    float h2 = h21(floor(wq * sc + X.zw) + 9.1);
+    // 맥석: 젖빛 석영 / 유리질 회색 석영 / 방해석 크림이 켜켜이, 결정마다 밝기가 조금씩 다르다
+    float lay = fbm(q * vec2(5.0, 9.0) + fbm(q * 3.0) * 0.8 + 2.0);
+    vec3 milky = vec3(0.4, 0.395, 0.375), glassy = vec3(0.19, 0.2, 0.21), cream = vec3(0.37, 0.33, 0.26);
+    vec3 g = mix(milky, glassy, smoothstep(0.38, 0.72, lay) * 0.85);
+    g = mix(g, cream, smoothstep(0.6, 0.78, vn(cq * 6.0 + 5.0)) * 0.4);
+    g *= mix(1.0, 0.92 + 0.14 * cid, det);
+    float bd = (1.0 - smoothstep(0.0, 0.08, X.x)) * det;   // 결정 경계(가는 틈)
+    g *= 1.0 - bd * 0.1;
+    g *= 0.82 + 0.36 * texL;
+    // 벽 접촉면: 어두운 얇은 줄(selvage)
+    g = mix(g, vec3(0.1, 0.09, 0.08), smoothstep(0.88, 0.98, a) * 0.7);
+    // 황화물: 결정 단위 덩이(가장자리가 결정면을 따라 모나다) + 따로 박힌 낱 결정. 가운데로 갈수록 많다
+    float bn = fbm(cq * 12.0 + 13.0) + (cid - 0.5) * 0.18;
+    float th = 0.64 + 0.1 * a;
+    float bleb = step(th, bn);
+    float dis = step(0.955, h2) * det * (1.0 - smoothstep(0.7, 0.95, a));
+    float sul = max(bleb, dis);
+    vec3 scl = cS * (0.5 + 0.45 * h2) * (0.85 + 0.3 * texL) * mix(1.0, 0.75 + 0.5 * vn(q * 260.0), det);
+    scl = mix(scl, scl * 0.45, smoothstep(0.55, 0.8, vn(q * 45.0 + 2.0)) * 0.7);   // 군데군데 흐린 녹막
+    vec3 col = mix(g, scl, sul);
+    col = mix(col, cB * 0.7, bleb * bd * 0.7);           // 덩이 결정 사이: 반동광 자줏빛 녹
+    sp = sul;
+    // 겉(산화대): 갈철석 물이 결정 틈으로 배고, 황화물 자리와 그 둘레 틈은 공작석 등 녹 피막이 덮는다. 속살은 그대로
+    float o = ox * (1.0 - fresh);
+    col = mix(col, col * vec3(0.55, 0.5, 0.48), sul * o * 0.8);   // 겉 황화물은 녹이 슬어 칙칙하다
+    float lm = smoothstep(0.5, 0.72, fbm(q * 5.0 + 2.0) + bd * 0.2);
+    col = mix(col, vec3(0.25, 0.15, 0.08) * (0.75 + 0.5 * cid), lm * o * 0.5);
+    float near = smoothstep(th - 0.1, th, bn);
+    float mal = max(bleb * smoothstep(0.25, 0.55, vn(cq * 20.0)), near * max(bd, 0.25) * 0.85);
+    col = mix(col, cA * vec3(0.5, 0.62, 0.55) * (0.65 + 0.5 * h2) * (0.85 + 0.3 * texL), mal * o * 0.65);
+    sp *= 1.0 - o * 0.85;   // 겉에선 낱 결정 몇 개만 번쩍
+    // 겉 굴곡(매끈하게 이어지는 높이, m): 석영은 조개껍데기처럼 깨진 둥근 면. 결정 경계는 끊기므로 쓰지 않는다(화소 잡음)
+    float dk = 1.0 - smoothstep(0.1, 0.3, lod * 120.0);
+    hgt = (fbm(q * 30.0 + 7.0) - 0.5) * 0.004 + (vn(q * 120.0 + 3.0) - 0.5) * 0.0008 * dk;
+    return col * k;
   }
 `;
 
@@ -102,25 +145,45 @@ export function faceShader(m, u, key = 'tpface') {
         // 광맥 띠 (가장자리는 잡음으로 들쭉날쭉)
         float cy = uV1.x + uV1.y * (fp.x - uFW * 0.5) + uV1.z * sin(uV1.w * fp.x + uV2.x);
         float hw = uV2.y * (1.0 + uV2.z * sin(uV2.w * fp.x + uV3.x));
-        float dd = abs(fp.y - cy) + (fbm(fp * 16.0) - 0.5) * hw * 0.5;
-        float vm = clamp((hw - dd) / (hw * 0.25), 0.0, 1.0) * vVein;
-        float sp;
-        vec3 vc = veinCol(fp, (fp.y - cy) / hw, vm, texL, uBand, uBand2, uSpeck, 1.5, sp);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vc, min(1.0, vm * 1.4) * 0.95);
+        float dd = abs(fp.y - cy) + (fbm(fp * 16.0) - 0.5) * hw * 0.45 + (vn(fp * 70.0) - 0.5) * hw * 0.07;
+        float vm = clamp((hw - dd) / (hw * 0.07), 0.0, 1.0) * vVein;
+        float fresh = clamp(vCut * 2.5, 0.0, 1.0), oxk = uMetal * (1.0 - uGlow);
+        // 맥 둘레 모암: 열수에 바랜 띠, 겉에는 녹 얼룩이 맥에서 번져 나온다
+        float halo = (1.0 - smoothstep(hw, hw * 1.9, dd)) * (1.0 - vm) * vVein;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * 1.12, halo * 0.12);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.18, 0.1) * (0.7 + 0.5 * texL), halo * oxk * (1.0 - fresh) * smoothstep(0.55, 0.75, fbm(fp * 6.0 + 4.0)) * 0.4);
+        float sp, vh;
+        vec3 vc = veinCol(fp, (fp.y - cy) / hw, vm, texL, uBand, uBand2, uSpeck, 1.0, fresh, oxk, sp, vh);
+        float vH = vh * vm;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vc, vm);
         // 금: 곡괭이로 친 자리에 갈라진 선
         float cr = (1.0 - smoothstep(0.0, 0.045, edgeDist(fp * 7.0 + 5.0))) * smoothstep(0.08, 0.55, vCrack);
         cr = max(cr, (1.0 - smoothstep(0.0, 0.035, edgeDist(fp * 15.0))) * smoothstep(0.45, 1.0, vCrack) * 0.7);
         if (uCrackOn > 0.5) {
+          // 조각 경계까지 거리 그림: 선 굵기를 거리로 그려 확대해도 또렷하다
           vec2 tc = fp / vec2(uFW, uFH);
-          cr = texture2D(uCrackTex, tc).r * step(0.0, tc.x) * step(tc.x, 1.0) * step(0.0, tc.y) * step(tc.y, 1.0);
-          cr = min(1.0, cr * 1.3);
+          vec2 cs = texture2D(uCrackTex, tc).rg;
+          float ce = cs.r * 0.008, cw = 0.0007 + 0.0016 * cs.g, caa = max(fwidth(ce) * 0.8, 0.00015);
+          cr = cs.g * (1.0 - smoothstep(cw - caa, cw + caa, ce)) * step(0.0, tc.x) * step(tc.x, 1.0) * step(0.0, tc.y) * step(tc.y, 1.0);
+          // 금 둘레 그늘 (갈라진 틈 깊이)
+          cr = max(cr, cs.g * 0.35 * (1.0 - smoothstep(cw, cw * 3.0, ce)));
         }
         diffuseColor.rgb *= (1.0 - cr * 0.75) * ao;
         float specM = sp * vm;`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = mix(metalnessFactor, 0.9 * uMetal, specM);
-        roughnessFactor = mix(roughnessFactor, 0.35, max(specM, vm * 0.08));`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.66, vm * 0.6);   // 깨진 석영 겉은 거칠다(번들거리면 유리 막대처럼 보임)
+        roughnessFactor = mix(roughnessFactor, 0.3, specM);`)
+      .replace('#include <emissivemap_fragment>', `
+        // 광맥 안: 바위 결(법선 그림)을 줄이고 석영의 둥근 굴곡으로 빛을 받는다
+        {
+          vec3 bN = normalize(mix(normal, nonPerturbedNormal, vm * 0.8));
+          vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition);
+          vec3 R1 = cross(sY, bN), R2 = cross(bN, sX); float bdet = dot(sX, R1);
+          vec3 grad = sign(bdet) * (dFdx(vH) * R1 + dFdy(vH) * R2);
+          normal = normalize(abs(bdet) * bN - grad);
+        }
+        #include <emissivemap_fragment>
         totalEmissiveRadiance += uSpeck * specM * uGlow * 0.6 + uBand * vm * uGlow * 0.03;`);
   };
   m.customProgramCacheKey = () => key;
