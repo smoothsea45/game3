@@ -319,12 +319,17 @@ function press() {
   if (tool === 'pick') hold = { kind: 'strike', t0: performance.now() };
   else { hold = { kind: 'chisel', next: 0 }; chiselTick(); }
 }
+// 힘이 30%도 안 찼을 때 놓으면 곡괭이를 내리지 않는다(헛누름 취소: 짧게 여러 번 눌러도 쌓이지 않게)
+const PICK_MIN = 0.3;
 function release() {
   const h = hold;
   hold = null;
-  if (!h || !state.dig) return;
-  if (h.kind === 'strike') strike(powerAt(Math.max(0, (performance.now() - h.t0) / 1000)));
+  if (!h || !state.dig || h.kind !== 'strike') return;
+  const pw = powerAt(Math.max(0, (performance.now() - h.t0) / 1000));
+  if (pw < PICK_MIN) return;
+  strike(pw);
 }
+let pendingStrike = 0;   // 곡괭이를 추스르는 중에 놓은 한 번: 추스르자마자 내려친다 (하나만 기다린다)
 let lastTip = 0;
 function tip(text, color, gap = 3500) {
   const now = performance.now();
@@ -339,7 +344,7 @@ function strike(power) {
   const t = toolPt || aimPt;
   const x = t.x + swayOff[0] + Math.cos(sa) * sc, y = t.y + swayOff[1] + Math.sin(sa) * sc;
   const r = S.digStrike(state, x, y, power);
-  if (r.type === 'cool') { setTimeout(() => { if (state.dig) strike(power); }, state.player.cool * 1000 + 20); return; }
+  if (r.type === 'cool') { clearTimeout(pendingStrike); pendingStrike = setTimeout(() => { if (state.dig) strike(power); }, state.player.cool * 1000 + 20); return; }
   if (r.type === 'none' || refuse(r)) return;
   scene.digHit(r);   // 소리·진동은 곡괭이가 박히는 순간(onImpact)에
   if (r.quarry) { quarryTip(r); return; }
@@ -602,7 +607,7 @@ function digUI() {
 function pickGauge(g, pw) {
   const sw = levelBonus(state.level).sweet, z = $('gzone');
   z.style.left = `${sw[0] * 100}%`; z.style.width = `${(sw[1] - sw[0]) * 100}%`;
-  g.className = `pick ${S.inSweet(pw, sw) ? 'sweet' : pw > sw[1] ? 'over' : ''}`;
+  g.className = `pick ${pw > 0 && pw < PICK_MIN ? 'low' : S.inSweet(pw, sw) ? 'sweet' : pw > sw[1] ? 'over' : ''}`;
 }
 // 채석 띠: 무슨 돌을 뜨는지, 지금 단계, 진행 막대
 function quarryUI(v) {
@@ -994,6 +999,29 @@ function hud() {
   const tip = tipText(s);
   if (tip !== $('tip').dataset.t) { $('tip').dataset.t = tip; $('tip').textContent = tip; if (tip) $('tipBtn').classList.add('new'); }
 }
+// 전체화면: ⛶ 버튼, 터치 기기는 처음 누를 때 한 번 저절로. 아이폰(요소 전체화면 없음)은 홈 화면에 추가해 열면 주소창 없이 열린다
+const fsEl = document.documentElement;
+const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement) || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
+const fsCan = () => !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen);
+function enterFs() {
+  if (fsOn()) return true;
+  if (!fsCan()) return false;
+  try { const p = (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch { /* 무시 */ }
+  return true;
+}
+function exitFs() { const f = document.exitFullscreen || document.webkitExitFullscreen; if (f) try { const p = f.call(document); if (p && p.catch) p.catch(() => {}); } catch { /* 무시 */ } }
+const fsSync = () => { document.body.classList.toggle('fs', fsOn()); $('fsBtn').hidden = !fsCan() && fsOn(); };
+document.addEventListener('fullscreenchange', fsSync);
+document.addEventListener('webkitfullscreenchange', fsSync);
+addEventListener('resize', fsSync);
+fsSync();
+$('fsBtn').onclick = () => {
+  unlock();
+  if (document.fullscreenElement || document.webkitFullscreenElement) { exitFs(); return; }
+  if (!enterFs()) toast(fsOn() ? '이미 전체화면이다' : '이 브라우저는 전체화면을 못 한다 — 공유 → 홈 화면에 추가로 열면 주소창 없이 열린다', 4200);
+};
+let fsTried = false;
+addEventListener('pointerdown', (e) => { if (fsTried || e.pointerType !== 'touch') return; fsTried = true; if (e.target && e.target.id === 'fsBtn') return; enterFs(); }, { capture: true });
 // 도움말(할 일 알림·조작법)은 ? 버튼을 눌러야 펼친다
 $('tipBtn').onclick = () => { unlock(); const on = !document.body.classList.contains('tipon'); document.body.classList.toggle('tipon', on); $('tipBtn').classList.remove('new'); };
 function tipText(s) {
