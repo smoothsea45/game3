@@ -102,12 +102,15 @@ body.touch #toast { bottom: 220px; }
 
 @media (max-width: 760px) {
   #help { display: none; }
-  #hud { gap: 8px 12px; padding: 5px 10px; font-size: 13px; }
+  #hud { gap: 6px 8px; padding: 5px 8px; font-size: 13px; }
   .brand { font-size: 15px; }
   .brand small { font-size: 11px; }
   .track { width: 60px; height: 8px; }
   .track.thin { width: 40px; }
   #pick { display: none; }
+  #fsBtn, #tipBtn, #settings { padding: 1px 7px; font-size: 13px; }
+  #hud > .bar .track:not(.thin) { width: 46px; }
+  #rice { padding: 0 4px; }
   #tip { top: 96px; font-size: 12px; max-width: 70vw; padding: 4px 10px; }
   #inv { bottom: 8px; }
   .float { font-size: 15px; }

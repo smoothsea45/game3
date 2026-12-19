@@ -95,7 +95,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   lamp.shadow.mapSize.set(MOBILE ? 512 : 1024, MOBILE ? 512 : 1024);
   lamp.shadow.bias = -0.002;
   lamp.shadow.camera.near = 0.05;
-  const head = new THREE.SpotLight(0xffd8a8, 4.2, 9, 0.52, 0.85, 1.4);   // 머리 등불: 겨눈 곳 둘레만 밝게 (가장자리는 어둑)
+  const head = new THREE.SpotLight(0xffd8a8, 4.2, 0, 0.52, 0.85, 1.4);   // 머리 등불: 겨눈 곳 둘레만 밝게 (가장자리는 어둑). 닿는 거리 끝 없음(휴대폰 세로 화면은 카메라가 멀다)
   head.position.set(0.5, 0.9, 4);
   head.target.position.set(0, 0, 0);
   const rim = new THREE.DirectionalLight(0x9ab0d8, 0.25);
@@ -922,6 +922,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     camera.lookAt(camC.x, camC.y - 0.02, 0.2);
     head.position.set(camera.position.x + 0.55, camera.position.y + 0.75, camera.position.z - 0.3);
     head.target.position.set(aim ? X(aim.x) : 0, aim ? Y(aim.y) : 0, 0.2);
+    // 카메라가 멀어도(세로 화면·축소) 벽 밝기는 같게: 멀어진 만큼 등불을 세게
+    head.intensity = 4.2 * Math.min(3.5, Math.pow(Math.max(1, (dist / zoom + 0.1) / 3.9), 1.4));
     scene.environment = getEnv();
     composer.render(dt);
   }
