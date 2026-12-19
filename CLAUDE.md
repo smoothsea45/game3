@@ -16,7 +16,7 @@
 - 대장일(`sim.mjs`): 숯가마 `loadKiln`/`lightKiln`/`takeCharcoal`(`KILN`: 하룻밤, 나무 kg × 20%), 쇠부리 `smeltPlan`/`startSmelt`(광석 덩이 → 숯 kg = 광석 kg × `METALS.char`, 쇠 = 광물 kg × `frac`) → `bellows`로 열 `s.work.T`를 띠(`smeltBand`) 안에(위면 `loss`), `workTick`, 단조 `canForge`/`startForge`(`RECIPES`: 연장 `gives`·팔 것 `sell`) → 화덕 곁 `bellows`로 달구고(화덕 밖이면 빨리 식음) 모루 곁 `hammerStrike`(`FORGE.min` 아래면 금), `abandonWork`, `sellGoods`. 자리 `SMITHY`(가마·화덕·모루, 대장간 앞마당), 빛깔 `heatColor`(data)
 - `labor.js` 숲·집터·대장간 몸일 입력(Space 하나): 풀무질 = 박자, 망치질 = 누르다 놓기, 도끼질·자귀질 = 누르다 놓기(자귀는 알맞은 힘 칸), 톱질·달구질·이엉·흙벽 = 박자 맞춰 누르기(`BEAT`, 너그러움 = 숙련 `zone`), 돌·기둥 들기 = 누르고 버티기(오래 버티면 `buildSlip`), 화면 아래 일 막대 `#work`, 장면에 넘길 손 연장·자세 `act()`
 - `app.js` 진입점: 입력(키보드·마우스·터치 막대·두 손가락, 터치 채굴은 막대 = 조준·⛏/🔨 버튼 = 힘), HUD, 패널(상점(볏짚·진흙)·대장간(도끼·톱·자귀)·집·집터 `plotPanel`·석재·목재 마당·광산 입구·의뢰·설정 ⚙: 소리·게임 초기화), 토막 싣기 E, 떠오르는 글자, 자동 저장
-- `sound.js` 합성 효과음
+- `sound.js` 효과음: 곡괭이 타격은 실제 녹음(`assets/sfx/pick*.mp3`, Kenney CC0) 우선·없으면 합성. 사용자 취향: 합성 긁힘(끼긱)·딸깍(짤깍)·둔탁한 퍽은 "짜친다" — 실제 소리처럼 들리는 녹음(CC0만)을 쓴다
 - `shop/` 이전 가게 경영 시제품(독립, 테스트 `tests/shop.test.mjs`)
 - `tests/*.test.mjs` 규칙 테스트
 

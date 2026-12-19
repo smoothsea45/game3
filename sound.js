@@ -5,6 +5,37 @@ let muted = false;
 export function unlock() {
   if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
   if (ctx.state === 'suspended') ctx.resume();
+  loadSamples();
+}
+
+// 녹음 소리: 실제 곡괭이로 돌을 친 소리 (Kenney Impact Sounds 'impactMining', CC0 — assets/sfx/Kenney-Impact-Sounds-License.txt)
+// 합성으로는 실제 같은 '깡'이 안 나서 녹음을 쓴다. 불러오기 전·실패 시엔 합성 소리로 대신한다.
+const SAMPLES = { pick: [0, 1, 2, 3, 4].map((i) => `assets/sfx/pick${i}.mp3`) };
+const bufs = {}, lastPlayed = {};
+let sampling = false;
+function loadSamples() {
+  if (sampling || !ctx) return;
+  sampling = true;
+  for (const [name, urls] of Object.entries(SAMPLES)) {
+    bufs[name] = [];
+    for (const url of urls) {
+      fetch(url).then((r) => r.arrayBuffer())
+        .then((a) => new Promise((ok, no) => ctx.decodeAudioData(a, ok, no)))   // 옛 사파리는 콜백 방식만 된다
+        .then((b) => bufs[name].push(b)).catch(() => { /* 합성으로 대신 */ });
+    }
+  }
+}
+// 녹음 하나 틀기 (바로 전 것과 다른 것으로). 아직 없으면 false
+function play(name, vol, rate = 1) {
+  const list = bufs[name];
+  if (!ctx || muted || !list || !list.length) return !!muted;
+  let i = Math.floor(Math.random() * list.length);
+  if (list.length > 1 && i === lastPlayed[name]) i = (i + 1) % list.length;
+  lastPlayed[name] = i;
+  const src = ctx.createBufferSource(), g = ctx.createGain();
+  src.buffer = list[i]; src.playbackRate.value = rate; g.gain.value = vol;
+  src.connect(g).connect(ctx.destination); src.start();
+  return true;
 }
 export const setMuted = (m) => { muted = m; };
 export const isMuted = () => muted;
@@ -91,11 +122,13 @@ function clang(f0, dur, vol, delay = 0) {
 }
 export const sfx = {
   hit(tier = 1) { noise(0.12, 0.35, 2500, 0.15); tone(900 + tier * 250, 0.12, 'triangle', 0.12, 0.8, 0.15); },
-  // 곡괭이 내려치기: 깡! — 쇠 곡괭이 머리가 단단한 돌에 튕기며 울리는 소리 하나만 (긁힘·딸깍·바스러짐은 싸구려 같아 뺀다)
+  // 곡괭이 내려치기: 실제 녹음 우선. 녹음이 없을 때만 아래 합성 '깡'
   // (현실: 강철 곡괭이로 굳은 바위를 치면 날이 박히지 못하고 튕기며 '깡' 하고 울린다. 단단할수록 높고 길다.
   //  게임 편의: 매 타격 음높이를 조금씩 흔들어 같은 소리 반복감을 줄인다)
   strike(p = 1, tier = 1, vein = false) {
     const k = 0.45 + 0.55 * p, hard = Math.min(1, (tier - 1) / 3);
+    // 녹음: 단단할수록·광맥일수록 살짝 높게, 매번 조금씩 다르게 (게임 편의: 재생 속도로 음높이를 흔든다)
+    if (play('pick', 0.5 + 0.5 * p, (1 + 0.05 * (tier - 1) + (vein ? 0.04 : 0)) * (0.97 + Math.random() * 0.06))) return;
     const f0 = 1050 + tier * 110 + (vein ? 140 : 0) + (Math.random() - 0.5) * 60;
     clang(f0, 0.5 + 0.3 * hard + (vein ? 0.1 : 0), 0.5 * k);            // 깡
     nz(0.03, 0.18 * k, 'lowpass', 1500, 0.8);                          // 맞는 순간의 짧은 몸통(울림 머리를 단단하게)
