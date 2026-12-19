@@ -89,48 +89,16 @@ function clang(f0, dur, vol, delay = 0) {
     o.connect(g).connect(out()); o.start(t); o.stop(t + d + 0.02);
   });
 }
-// 끼긱: 쇠끝이 박히지 못하고 돌 위를 미끄러짐 — 붙었다 튀었다(달라붙음-미끄럼) 하는 짧은 쇳소리 마디들
-function scrape(dur, vol, delay = 0) {
-  if (!ctx || muted) return;
-  const t = ctx.currentTime + delay;
-  const o = ctx.createOscillator(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
-  o.type = 'sawtooth'; bp.type = 'bandpass'; bp.Q.value = 7;
-  let f = 2600 + Math.random() * 900;
-  o.frequency.setValueAtTime(f / 4, t); bp.frequency.setValueAtTime(f, t);
-  g.gain.setValueAtTime(0.0001, t);
-  for (let x = 0; x < dur;) {                                         // 마디마다 붙었다(조용) 튀었다(끽)
-    const on = 0.008 + Math.random() * 0.018, off = 0.004 + Math.random() * 0.014;
-    f *= 0.96 + Math.random() * 0.1;
-    o.frequency.setValueAtTime(f / 4, t + x); bp.frequency.setValueAtTime(f, t + x);
-    const v = vol * (1 - x / dur) * (0.5 + Math.random() * 0.5);
-    g.gain.setValueAtTime(0.0001, t + x); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + x + 0.002);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + x + on);
-    nz(0.004, v * 0.8, 'highpass', 4000, 0.7, delay + x);              // 마디 머리의 딱
-    x += on + off;
-  }
-  o.connect(bp).connect(g).connect(out()); o.start(t); o.stop(t + dur + 0.05);
-}
-// 짤깍: 튄 돌 조각이 곡괭이 머리·자루쇠에 부딪는 짧은 두 번 딸깍
-function clack(vol, delay = 0) {
-  const gap = 0.018 + Math.random() * 0.02;
-  nz(0.006, vol, 'highpass', 3500, 0.7, delay); ring(3800 + Math.random() * 800, 0.05, vol * 0.25, delay);
-  nz(0.005, vol * 0.7, 'highpass', 4200, 0.7, delay + gap); ring(4400 + Math.random() * 800, 0.04, vol * 0.18, delay + gap);
-}
 export const sfx = {
   hit(tier = 1) { noise(0.12, 0.35, 2500, 0.15); tone(900 + tier * 250, 0.12, 'triangle', 0.12, 0.8, 0.15); },
-  // 곡괭이 내려치기: 깡! + 끼긱(날이 미끄러짐) + 짤깍(튄 조각) — 쇠 곡괭이 머리가 단단한 돌에 튕기며 길게 울리고, 돌 부스러기는 작게 깔린다
+  // 곡괭이 내려치기: 깡! — 쇠 곡괭이 머리가 단단한 돌에 튕기며 울리는 소리 하나만 (긁힘·딸깍·바스러짐은 싸구려 같아 뺀다)
   // (현실: 강철 곡괭이로 굳은 바위를 치면 날이 박히지 못하고 튕기며 '깡' 하고 울린다. 단단할수록 높고 길다.
   //  게임 편의: 매 타격 음높이를 조금씩 흔들어 같은 소리 반복감을 줄인다)
   strike(p = 1, tier = 1, vein = false) {
     const k = 0.45 + 0.55 * p, hard = Math.min(1, (tier - 1) / 3);
     const f0 = 1050 + tier * 110 + (vein ? 140 : 0) + (Math.random() - 0.5) * 60;
-    nz(0.008, 0.55 * k, 'highpass', 3200, 0.7);                         // ㄲ: 쇠끝이 돌에 닿는 순간
-    clang(f0, 0.5 + 0.3 * hard + (vein ? 0.1 : 0), 0.3 * k);            // 깡: 곡괭이 머리 울림
-    nz(0.035, 0.22 * k, 'lowpass', 1300, 0.8, 0.002);                  // 짧은 몸통
-    for (let i = 0; i < 2 + Math.round(p * 2); i++) nz(0.02 + Math.random() * 0.03, (0.08 + Math.random() * 0.1) * k, 'bandpass', 1800 + Math.random() * 2400, 1.4, 0.01 + Math.random() * 0.06);   // 돌 바스러짐(작게)
-    for (let i = 0; i < 2; i++) nz(0.012, 0.05 * k, 'highpass', 3000 + Math.random() * 2000, 0.7, 0.2 + Math.random() * 0.35);   // 굴러떨어지는 부스러기
-    scrape(0.07 + 0.08 * hard + Math.random() * 0.05, (0.07 + 0.06 * hard) * k, 0.012);   // 끼긱: 날이 튕기며 돌 위를 긁음 (단단할수록 길다)
-    clack(0.35 * k, 0.06 + Math.random() * 0.06);                      // 짤깍: 튄 조각이 쇠에 부딪음
+    clang(f0, 0.5 + 0.3 * hard + (vein ? 0.1 : 0), 0.5 * k);            // 깡
+    nz(0.03, 0.18 * k, 'lowpass', 1500, 0.8);                          // 맞는 순간의 짧은 몸통(울림 머리를 단단하게)
   },
   break() { noise(0.3, 0.45, 1200, 0.15); tone(220, 0.25, 'sine', 0.2, 0.5, 0.15); },
   gem() { [0, 0.07, 0.14].forEach((d, i) => tone(1200 + i * 400, 0.25, 'sine', 0.12, 1, 0.3 + d)); },
