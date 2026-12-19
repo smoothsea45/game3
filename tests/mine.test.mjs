@@ -763,17 +763,29 @@ test('광산에 내려가면 썰매는 마을에 두고 간다', () => {
   assert.equal(S.hauling(s), false);
 });
 
-test('곡괭이는 힘 50~80%에서 가장 잘 먹힌다: 끝까지 치켜들면 오히려 덜 파인다', () => {
-  const { DIG } = D;
-  // 한 번 치는 데 드는 시간 = 치켜드는 시간(힘 0.08→1에 0.85초) + 다시 추스르는 시간
-  const perSec = (p) => S.pickWork(p) / (Math.max(0, (p - 0.08) * 0.85) + DIG.strikeCool);
-  const perSta = (p) => S.pickWork(p) / (DIG.strikeCost[0] + (DIG.strikeCost[1] - DIG.strikeCost[0]) * p);
-  const ps = Array.from({ length: 21 }, (_, i) => i / 20);
-  const best = (f) => ps.reduce((a, p) => (f(p) > f(a) ? p : a), 0);
-  for (const f of [perSec, perSta]) { const b = best(f); assert.ok(b >= 0.5 && b <= 0.8, `최고 ${b}`); }
-  assert.ok(perSec(0.65) > perSec(1) * 1.5 && perSec(0.65) > perSec(0.3) * 1.4);
-  // 실제 막장: 같은 횟수면 65%가 100%보다 더 판다
+test('곡괭이 박자: 잘 먹히는 힘 구간은 초보 70~80% → 숙련 60~90%, 힘은 숙련될수록 빨리 찬다', () => {
+  const { DIG, levelBonus } = D;
+  assert.deepEqual(levelBonus(1).sweet, [0.7, 0.8]);
+  assert.deepEqual(levelBonus(15).sweet, [0.6, 0.9]);
+  assert.deepEqual(levelBonus(40).sweet, [0.6, 0.9]);
+  const a = levelBonus(1).sweet, m = levelBonus(8).sweet;
+  assert.ok(m[0] < a[0] && m[1] > a[1], '중간 숙련은 그 사이');
+  assert.ok(levelBonus(1).fill > levelBonus(8).fill && levelBonus(8).fill > levelBonus(15).fill);
+  // 가장 빠를 때: 누르는 순간부터 잘 먹히는 구간에 닿는 때 = 곡괭이를 다시 내려칠 수 있는 때 (쉼 없는 박자)
+  const L = levelBonus(15);
+  assert.ok(Math.abs((L.sweet[0] - DIG.power0) * L.fill - DIG.strikeCool) < 0.01);
+  // 초보도 구간에 닿기 전에 곡괭이는 이미 추슬러져 있다 (끊김 없음)
+  assert.ok((levelBonus(1).sweet[0] - DIG.power0) * levelBonus(1).fill >= DIG.strikeCool);
+  // 시간·기력당 일이 그 숙련도의 구간 안에서 가장 크다. 끝까지 치켜들면 오히려 덜 판다
+  for (const lv of [1, 8, 15]) {
+    const { sweet, fill } = levelBonus(lv);
+    const perSec = (p) => S.pickWork(p, sweet) / Math.max(DIG.strikeCool, (p - DIG.power0) * fill);
+    const perSta = (p) => S.pickWork(p, sweet) / (DIG.strikeCost[0] + (DIG.strikeCost[1] - DIG.strikeCost[0]) * p);
+    const ps = Array.from({ length: 101 }, (_, i) => i / 100);
+    for (const f of [perSec, perSta]) { const b = ps.reduce((x, p) => (f(p) > f(x) ? p : x), 0); assert.ok(b >= sweet[0] - 1e-9 && b <= sweet[1] + 1e-9, `숙련 ${lv}: 최고 ${b}`); }
+    assert.ok(perSec((sweet[0] + sweet[1]) / 2) > perSec(1) * 1.3);
+  }
   const dig = (p) => { const { s, n } = startOn(); const y = veinY(n.face, 1) + 0.6; let rm = 0; for (let k = 0; k < 6; k++) { rm += strike(s, 1, y, p).removed; s.stamina = 1000; } return rm; };
-  assert.ok(dig(0.65) > dig(1), `${dig(0.65)} > ${dig(1)}`);
-  assert.equal(S.inSweet(0.65), true); assert.equal(S.inSweet(0.95), false);
+  assert.ok(dig(0.75) > dig(1), `${dig(0.75)} > ${dig(1)}`);
+  assert.equal(S.inSweet(0.75, [0.7, 0.8]), true); assert.equal(S.inSweet(0.65, [0.7, 0.8]), false); assert.equal(S.inSweet(0.65, [0.6, 0.9]), true);
 });

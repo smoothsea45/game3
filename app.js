@@ -310,18 +310,20 @@ function aimFrom(e) {
   if (p) aimPt = p;
 }
 const holdSecs = () => (hold && hold.kind === 'strike' ? Math.max(0, (performance.now() - hold.t0) / 1000) : 0);
-const powerNow = () => Math.min(1, 0.08 + holdSecs() / 0.85);
+// 힘: 누르는 순간부터 차오른다(곡괭이를 추스르는 동안에도). 숙련될수록 빨리 찬다
+const powerAt = (secs) => Math.min(1, DIG.power0 + secs / levelBonus(state.level).fill);
+const powerNow = () => powerAt(holdSecs());
 function press() {
   if (!state.dig || hold || !aimPt) return;
-  // 내려친 뒤 곡괭이를 다시 추스르는 동안(cool)은 힘이 모이지 않는다
-  if (tool === 'pick') hold = { kind: 'strike', t0: performance.now() + Math.max(0, state.player.cool) * 1000 };
+  // 힘은 누르는 순간부터 모인다: 곡괭이를 추스르는 동안(cool)도 끊기지 않고, 그새 놓으면 추스르자마자 내려친다
+  if (tool === 'pick') hold = { kind: 'strike', t0: performance.now() };
   else { hold = { kind: 'chisel', next: 0 }; chiselTick(); }
 }
 function release() {
   const h = hold;
   hold = null;
   if (!h || !state.dig) return;
-  if (h.kind === 'strike') strike(Math.min(1, 0.08 + Math.max(0, (performance.now() - h.t0) / 1000) / 0.85));
+  if (h.kind === 'strike') strike(powerAt(Math.max(0, (performance.now() - h.t0) / 1000)));
 }
 let lastTip = 0;
 function tip(text, color, gap = 3500) {
@@ -414,7 +416,7 @@ function digAimTick(dt, time) {
   // 곡괭이를 치켜드는 동안: 처음엔 거의 안 떨리다가 힘이 꽉 찰 무렵 크게 부들부들 (꽉 찬 채 오래 버티면 더)
   const pw = hold && hold.kind === 'strike' ? powerNow() : 0;
   // 끝까지 치켜든 뒤(힘 최대)부터 떨리기 시작해, 오래 버틸수록 심해진다
-  const tFull = (1 - 0.08) * 0.85;
+  const tFull = (1 - DIG.power0) * lb.fill;
   const strain = hold && hold.kind === 'strike' && pw >= 1 ? 0.012 + 0.045 * Math.min(1, (held - tFull) / 1.5) : 0;
   const want = (0.004 + strain + tired) * lb.sway * heavy();
   scene.digPanMode(touchOn);
@@ -446,7 +448,7 @@ function digAimTick(dt, time) {
   const ax = toolPt.x + swayOff[0] * k, ay = toolPt.y + swayOff[1] * k;
   const aR = tool === 'pick' ? 0.09 + 0.1 * (hold ? power : 0.5) : 0.04;
   const risk = !v ? 0 : v.quarry ? (tool === 'pick' ? S.chipRisk(v.face, ax, ay, aR) : 0) : S.pickRisk(v.face, ax, ay, aR, !!ORES[v.type].glow);
-  scene.digAim({ x: ax, y: ay, power, held: !!hold, shake: tremble * 0.6, risk });
+  scene.digAim({ x: ax, y: ay, power, held: !!hold, shake: tremble * 0.6, risk, sweet: lb.sweet });
 }
 // Space: 채굴 중이 아니면 시작, 채굴 중이면 누르는 동안 연장을 쓴다
 function actionDown() {
@@ -585,7 +587,7 @@ function digUI() {
     $('glabel').textContent = '힘';
     const pw = hold && hold.kind === 'strike' ? powerNow() : 0;
     fill.style.width = `${pw * 100}%`;
-    g.className = `pick ${S.inSweet(pw) ? 'sweet' : pw > DIG.sweet[1] ? 'over' : ''}`;
+    pickGauge(g, pw);
   } else {
     // 겨눈 곳 가까이 박힌 원석 덩이가 얼마나 드러났나
     let ex = 0;
@@ -596,6 +598,12 @@ function digUI() {
   }
 }
 
+// 힘 막대: 잘 먹히는 구간(숙련도 따라 넓어짐)을 밝은 띠로, 그 안이면 금빛·넘치면 붉게
+function pickGauge(g, pw) {
+  const sw = levelBonus(state.level).sweet, z = $('gzone');
+  z.style.left = `${sw[0] * 100}%`; z.style.width = `${(sw[1] - sw[0]) * 100}%`;
+  g.className = `pick ${S.inSweet(pw, sw) ? 'sweet' : pw > sw[1] ? 'over' : ''}`;
+}
 // 채석 띠: 무슨 돌을 뜨는지, 지금 단계, 진행 막대
 function quarryUI(v) {
   const q = v.face.q, S0 = STONES[v.stone];
@@ -613,7 +621,7 @@ function quarryUI(v) {
     const pw = hold && hold.kind === 'strike' ? powerNow() : 0;
     $('glabel').textContent = '힘';
     fill.style.width = `${pw * 100}%`;
-    g.className = `pick ${S.inSweet(pw) ? 'sweet' : pw > DIG.sweet[1] ? 'over' : ''}`;
+    pickGauge(g, pw);
     return;
   }
   const prog = q.phase === 'cut' ? S.channelProgress(v.face).min : q.phase === 'drill' ? q.holes.reduce((a, h) => a + h.d / QUARRY.holeDepth, 0) / q.holes.length : q.wedges.reduce((a, w) => a + w.k, 0) / q.wedges.length;

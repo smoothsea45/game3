@@ -839,7 +839,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       ring.position.set(X(aim.x), Y(aim.y), z);
       ring.scale.setScalar(tool === 'pick' ? 0.09 + 0.1 * aim.power : 0.07);
       dotM.position.set(X(aim.x), Y(aim.y), z + 0.001);
-      const swt = aim.held && aim.power >= DIG.sweet[0] && aim.power <= DIG.sweet[1], ovr = aim.held && aim.power > DIG.sweet[1];
+      const sw = aim.sweet || DIG.sweet0, swt = aim.held && aim.power >= sw[0] && aim.power <= sw[1], ovr = aim.held && aim.power > sw[1];
       ringMat.color.set(tool === 'chisel' ? (aim.held ? 0xa0e0ff : 0xd0e8ff) : swt ? 0xfff07a : ovr ? 0xff6a40 : aim.held ? 0xffb060 : 0xffe8c0);
       // 곡괭이: 덩이 둘레 켜에 닿으면 붉게 깜빡인다(여기를 곡괭이로 치면 바위가 붙는다). 정: 그 자리에서 초록빛으로 또렷해진다
       const rk = aim.risk || 0;
