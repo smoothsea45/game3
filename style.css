@@ -41,7 +41,7 @@ body.paneled #touch, body.touch.paneled #touch { display: none; }
 #panel .purity { display: inline-block; width: 70px; height: 6px; background: #3a3430; vertical-align: middle; margin: 0 6px 0 4px; border: 1px solid #000; }
 #panel .purity i { display: block; height: 100%; }
 #panel .pv { white-space: nowrap; font-size: 13px; color: var(--dim); }
-#settings { padding: 2px 9px; font-size: 16px; }
+#settings, #menuBtn { padding: 2px 9px; font-size: 16px; }
 #fsBtn { margin-left: auto; padding: 2px 9px; font-size: 16px; }
 #tipBtn { padding: 2px 10px; font-size: 15px; font-weight: 700; }
 body.fs #fsBtn { opacity: .6; }
@@ -90,15 +90,21 @@ body.tipon #help { display: block; }
 #touch { display: none; }
 body.touch #touch { display: block; }
 body.touch #help, body.touch.tipon #help { display: none; }
-#stick { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); width: 130px; height: 130px; border-radius: 50%; background: radial-gradient(rgba(20, 16, 10, .35), rgba(10, 8, 6, .6)); border: 2px solid rgba(200, 160, 96, .45); touch-action: none; }
+/* 조작판 높이 --lift: 엄지가 편한 높이(설정 창에서 낮게·보통·높게). 왼쪽 아래 빈 곳을 누르면 그 자리에 막대가 생긴다 */
+:root { --lift: 13vh; --padB: calc(max(16px, env(safe-area-inset-bottom)) + var(--lift)); }
+#stickZone { position: fixed; left: 0; bottom: 0; width: 50%; height: calc(var(--lift) + 300px); touch-action: none; }
+body.digging #stickZone { display: none; }
+#stick { position: fixed; left: max(24px, env(safe-area-inset-left)); bottom: var(--padB); pointer-events: none; width: 130px; height: 130px; border-radius: 50%; background: radial-gradient(rgba(20, 16, 10, .35), rgba(10, 8, 6, .6)); border: 2px solid rgba(200, 160, 96, .45); touch-action: none; }
 #knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #5a4a32, #1e1810); border: 1px solid var(--gold); box-shadow: 0 2px 8px rgba(0, 0, 0, .6); pointer-events: none; }
-#act { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(30px, env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%; font-size: 40px; background: radial-gradient(circle at 40% 35%, #4a3a26, #120e08); border: 2px solid var(--gold); box-shadow: 0 0 0 2px #000, 0 0 18px rgba(200, 140, 60, .35); touch-action: none; padding: 0; }
+#stick.float { transition: none; opacity: 1; }
+#stick { transition: left .15s, bottom .15s, opacity .2s; opacity: .75; }
+#act { position: fixed; right: max(24px, env(safe-area-inset-right)); bottom: calc(var(--padB) + 10px); width: 92px; height: 92px; border-radius: 50%; font-size: 40px; background: radial-gradient(circle at 40% 35%, #4a3a26, #120e08); border: 2px solid var(--gold); box-shadow: 0 0 0 2px #000, 0 0 18px rgba(200, 140, 60, .35); touch-action: none; padding: 0; }
 #act.on { transform: scale(.92); box-shadow: 0 0 0 2px #000, 0 0 26px rgba(240, 170, 70, .7); }
-#zoom { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: 140px; display: flex; flex-direction: column; gap: 8px; }
+#zoom { position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: calc(var(--padB) + 130px); display: flex; flex-direction: column; gap: 8px; }
 #zoom button { width: 46px; height: 46px; border-radius: 50%; font-size: 22px; padding: 0; }
-body.touch #prompt { bottom: 140px; right: 90px; left: auto; transform: none; font-size: 18px; padding: 12px 18px; }
-body.touch #inv { bottom: 170px; max-width: 70%; }
-body.touch #toast { bottom: 220px; }
+body.touch #prompt { bottom: calc(var(--padB) + 150px); right: 80px; left: auto; transform: none; font-size: 18px; padding: 12px 18px; }
+body.touch #inv { bottom: calc(var(--padB) + 150px); max-width: 55%; }
+body.touch #toast { bottom: calc(var(--padB) + 210px); }
 
 @media (max-width: 760px) {
   #help { display: none; }
@@ -108,11 +114,11 @@ body.touch #toast { bottom: 220px; }
   .track { width: 60px; height: 8px; }
   .track.thin { width: 40px; }
   #pick { display: none; }
-  #fsBtn, #tipBtn, #settings { padding: 1px 7px; font-size: 13px; }
+  #fsBtn, #tipBtn, #settings, #menuBtn { padding: 1px 7px; font-size: 13px; }
   #hud > .bar .track:not(.thin) { width: 46px; }
   #rice { padding: 0 4px; }
   #tip { top: 96px; font-size: 12px; max-width: 70vw; padding: 4px 10px; }
-  #inv { bottom: 8px; }
+  body:not(.touch) #inv { bottom: 8px; }
   .float { font-size: 15px; }
 }
 
@@ -151,10 +157,11 @@ body.touch #tools button b { display: none; }
 body.digging #inv, body.digging #stick, body.digging #act, body.digging #help, body.digging #tip { display: none; }
 /* 터치 채굴: 왼쪽 막대 = 겨누기, 오른쪽 = 곡괭이·정 버튼 (띠 위로) */
 #digPad { display: none; }
-body.touch.digging #zoom { bottom: calc(var(--digh, 110px) + 136px); }
+body.touch #dig { bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--lift) * .6); }
+body.touch.digging #zoom { bottom: calc(var(--digh, 110px) + var(--lift) * .6 + 136px); }
 body:not(.touch).digging #zoom { display: none; }
-body.touch.digging #stick { display: block; bottom: calc(var(--digh, 110px) + 18px); width: 120px; height: 120px; }
-body.touch.digging #digPad { display: flex; position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(var(--digh, 110px) + 18px); gap: 10px; align-items: flex-end; }
+body.touch.digging #stick { display: block; pointer-events: auto; opacity: 1; bottom: calc(var(--digh, 110px) + var(--lift) * .6 + 18px); width: 120px; height: 120px; }
+body.touch.digging #digPad { display: flex; position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(var(--digh, 110px) + var(--lift) * .6 + 18px); gap: 10px; align-items: flex-end; }
 #digPad button { display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 50%; padding: 0; touch-action: none; background: radial-gradient(circle at 40% 35%, #4a3a26, #120e08); border: 2px solid var(--edge2); box-shadow: 0 0 0 2px #000; opacity: .8; }
 #digPad button small { font-size: 10px; color: #c8b088; margin-top: 2px; }
 #padPick { width: 96px; height: 96px; font-size: 38px; }
@@ -190,10 +197,28 @@ body.touch #dig #tools, body.touch #dig #digHint { display: none; }
 #wstrainbar { height: 4px; margin-top: 3px; background: #0a0806; }
 #wstrain { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #a04020, #ff4020); }
 #prompt.work { border-color: var(--edge2); opacity: .9; font-size: 15px; }
-body.touch #work { bottom: 240px; }
+body.touch #work { bottom: calc(var(--padB) + 160px); }
 body.working #toast { bottom: 242px; }
-body.touch.working #toast { bottom: 300px; }
+body.touch.working #toast { bottom: calc(var(--padB) + 240px); }
 #wheatbar { position: relative; height: 9px; margin-top: 4px; background: #0a0806; border: 1px solid var(--edge); }
 #wheatbar i { position: absolute; top: 0; bottom: 0; display: block; }
 #wband { border-left: 1px solid #f0d890; border-right: 1px solid #f0d890; background: rgba(240, 210, 120, .15); }
 #wheat { left: 0; width: 0; box-shadow: 0 0 8px rgba(255, 140, 40, .6); }
+#inv, #prompt { z-index: 5; }
+
+/* 내 정보 창: 탭(상태·숙련·가방·설정) */
+#panel .tabs { display: flex; gap: 4px; margin: 2px 40px 8px 0; }
+#panel .tabs button { flex: 1; padding: 8px 2px; font-family: var(--serif); font-size: 14px; color: var(--dim); background: #120e0a; border-color: var(--edge); }
+#panel .tabs button.on { color: var(--gold2); border-color: var(--gold); background: linear-gradient(#3a2c1a, #1a130c); box-shadow: inset 0 -2px 0 var(--gold); }
+#panel .stat { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 7px 0; border-top: 1px solid rgba(122, 100, 64, .3); font-size: 14px; }
+#panel .stat b { color: #f0e4c8; font-weight: 600; text-align: right; }
+#panel .stat small { grid-column: 1 / -1; color: var(--dim); font-size: 12px; }
+#panel .meter { grid-column: 1 / -1; height: 7px; background: #0a0806; border: 1px solid var(--edge); }
+#panel .meter i { display: block; height: 100%; background: linear-gradient(90deg, #6a5a2a, #c8a060); }
+#panel .up { color: #a8d890; font-size: 12px; }
+#panel .seg { display: flex; gap: 3px; }
+#panel .seg button { padding: 5px 9px; font-size: 13px; color: var(--dim); }
+#panel .seg button.on { color: var(--gold2); border-color: var(--gold); }
+#panel .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-top: 1px solid rgba(122, 100, 64, .3); }
+#panel .chips span { padding: 3px 9px; background: #17120c; border: 1px solid var(--edge); font-size: 13px; }
+#hud .lv, #bag { cursor: pointer; }

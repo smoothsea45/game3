@@ -233,6 +233,9 @@ export function createScene(canvas) {
   aura.castShadow = true;
   aura.shadow.mapSize.set(MOBILE ? 256 : 512, MOBILE ? 256 : 512);
   aura.shadow.bias = -0.004;
+  aura.shadow.normalBias = 0.03;   // 낮은 해상도(휴대폰)에서 두 면 옷감이 제 그림자에 묻혀 새까매지지 않게
+  // 광부 허리 등불 빛: 그림자 없이 몸과 발치를 따뜻하게 비춘다 (광산에서만)
+  const lampLight = new THREE.PointLight(0xffa860, 0, 5.5, 1.6);
   aura.shadow.camera.near = 0.2;
   scene.add(hemi, sun, sun.target, aura);
   const glowLights = Array.from({ length: 3 }, () => { const l = new THREE.PointLight(0xffffff, 0, 4.5, 1.6); scene.add(l); return l; });
@@ -578,6 +581,8 @@ export function createScene(canvas) {
     const lg = glowSprite(0xffa050, 0.25, 0.4);
     lg.position.y = -0.1;
     lamp.add(lg);
+    lampLight.position.set(0.05, -0.05, 0.35);
+    lamp.add(lampLight);
     // 벽 뒤로 가려지면 윤곽만 은은하게 보인다 (벽을 줄이지 않는다)
     const ghost = new THREE.MeshBasicMaterial({ color: 0x5a4020, blending: THREE.AdditiveBlending, depthFunc: THREE.GreaterDepth, depthWrite: false, toneMapped: false });
     const bodies = [];
@@ -915,6 +920,7 @@ export function createScene(canvas) {
     hemi.color.set(0xc8d0e0); hemi.groundColor.set(0x6a5a44); hemi.intensity = 0.5;
     sun.color.set(0xffc890); sun.intensity = 3.0; sun.castShadow = true;
     aura.intensity = 0; aura.castShadow = false; aura.visible = false;
+    lampLight.intensity = 0;
     for (const l of glowLights) l.visible = false;
     bloom.strength = 0.3; bloom.threshold = 0.9; bloom.radius = 0.5;
     grade.uniforms.vignette.value = 0.4;
@@ -1219,7 +1225,24 @@ export function createScene(canvas) {
       const b1 = model('barrel', 0.7); b1.position.set(-1.2, 0, 0.8); g.add(b1);
       return g;
     } else if (st.type === 'down') {
-      g.add(mesh(new THREE.CircleGeometry(0.75, 32), new THREE.MeshBasicMaterial({ color: 0x000000 }), 0, 0.02, 0, false).rotateX(-Math.PI / 2));
+      // 아래층 굴: 돌벽이 내려가며 어둠에 잠기는 수직갱 + 사다리 끝
+      const shaftGeo = new THREE.CylinderGeometry(0.86, 0.7, 2.6, 28, 8, true);
+      const sp = shaftGeo.attributes.position, sc2 = new Float32Array(sp.count * 3);
+      for (let i = 0; i < sp.count; i++) {
+        const k = Math.pow(Math.max(0, (sp.getY(i) + 1.3) / 2.6), 1.6);   // 위 1 → 아래 0
+        const a = Math.atan2(sp.getX(i), sp.getZ(i)), j = 1 + (Math.sin(a * 5 + sp.getY(i) * 3) * 0.06);
+        sp.setX(i, sp.getX(i) * j); sp.setZ(i, sp.getZ(i) * j);
+        sc2[i * 3] = sc2[i * 3 + 1] = sc2[i * 3 + 2] = k * 0.9;
+      }
+      shaftGeo.setAttribute('color', new THREE.BufferAttribute(sc2, 3));
+      shaftGeo.computeVertexNormals();
+      const shaft = mesh(shaftGeo, W('rock', 0xb8a898, 0.6, { vertexColors: true, side: THREE.BackSide }), 0, -1.28, 0, false);
+      shaft.receiveShadow = true;
+      g.add(shaft);
+      g.add(mesh(new THREE.CircleGeometry(0.75, 28), new THREE.MeshBasicMaterial({ color: 0x020203 }), 0, -2.5, 0, false).rotateX(-Math.PI / 2));
+      const rail = wood(0x7a5a40);
+      for (const x of [-0.2, 0.2]) { const r0 = mesh(new THREE.BoxGeometry(0.05, 2.2, 0.05), rail, x, -0.75, -0.6); r0.rotation.x = -0.12; g.add(r0); }
+      for (let k = 0; k < 6; k++) g.add(mesh(new THREE.BoxGeometry(0.42, 0.035, 0.04), rail, 0, 0.25 - k * 0.38, -0.58 + k * 0.045));
       const r = rng(9);
       for (let i = 0; i < 13; i++) {
         const a = (i / 13) * Math.PI * 2;
@@ -1273,6 +1296,7 @@ export function createScene(canvas) {
     hemi.color.set(0x8090b0); hemi.groundColor.set(0x2a2018); hemi.intensity = 0.45;
     sun.intensity = 0; sun.castShadow = false;
     aura.intensity = 16; aura.castShadow = true; aura.visible = true;
+    lampLight.intensity = 2.4;
     for (const l of glowLights) l.visible = true;
     bloom.strength = 0.6; bloom.threshold = 0.75; bloom.radius = 0.6;
     grade.uniforms.vignette.value = 0.6;
@@ -1304,6 +1328,18 @@ export function createScene(canvas) {
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geo.setAttribute('aSplat', new THREE.BufferAttribute(splat, 1));
+    // 아래층 굴 자리는 바닥을 뚫는다 (수직갱이 보이게)
+    {
+      const holes = s.stations.filter((st) => st.type === 'down');
+      if (holes.length) {
+        const idx = geo.index.array, keep = [];
+        for (let k = 0; k < idx.length; k += 3) {
+          const cx = (pos.getX(idx[k]) + pos.getX(idx[k + 1]) + pos.getX(idx[k + 2])) / 3 + w / 2, cz = (pos.getZ(idx[k]) + pos.getZ(idx[k + 1]) + pos.getZ(idx[k + 2])) / 3 + h / 2;
+          if (!holes.some((st) => Math.hypot(cx - st.x, cz - st.z) < 0.78)) keep.push(idx[k], idx[k + 1], idx[k + 2]);
+        }
+        geo.setIndex(keep);
+      }
+    }
     geo.computeVertexNormals();
     const floorMat = track(terrain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), T.trail, T.rock, 0.45, 1.3), 1);
     g.add(mesh(geo, floorMat, w / 2, 0, h / 2, false));
@@ -1372,6 +1408,13 @@ export function createScene(canvas) {
       wallMesh = walls;
       wallItems = [];
       g.add(walls);
+      // 지도 밖: 끝없이 이어지는 어두운 바위 (화면 가장자리가 검은 허공으로 보이지 않게)
+      const skirtMat = W('rock', new THREE.Color(base).multiplyScalar(0.3).getHex(), 0.45, {}, 1.4);
+      for (const [x0, z0, x1, z1] of [[-30, -30, w + 30, 0.2], [-30, h - 0.2, w + 30, h + 30], [-30, 0, 0.2, h], [w - 0.2, 0, w + 30, h]]) {
+        const sk = mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0, 1, 1).rotateX(-Math.PI / 2), skirtMat, (x0 + x1) / 2, 2.15, (z0 + z1) / 2, false);
+        sk.receiveShadow = true;
+        g.add(sk);
+      }
     }
 
     // 바닥 자갈

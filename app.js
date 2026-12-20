@@ -37,8 +37,21 @@ function resetGame() {
   save();
   toast('처음부터 다시 시작한다');
 }
-$('inv').onclick = () => { unlock(); if (!state.dig) openPanel('bag'); };
-$('settings').onclick = () => { unlock(); panel === 'settings' ? closePanel() : openPanel('settings'); };
+$('inv').onclick = () => { unlock(); if (!state.dig) openMenu('bag'); };
+$('settings').onclick = () => { unlock(); panel === 'menu' && menuTab === 'opt' ? closePanel() : openMenu('opt'); };
+$('menuBtn').onclick = () => { unlock(); panel === 'menu' && menuTab !== 'opt' ? closePanel() : openMenu(menuTab === 'opt' ? 'stat' : menuTab); };
+
+// ---- 설정 (이 기기에만) ----
+const OPT_KEY = 'uisikju-opt';
+const opt = Object.assign({ lift: 'mid' }, (() => { try { return JSON.parse(localStorage.getItem(OPT_KEY)) || {}; } catch { return {}; } })());
+const LIFT = { low: '3vh', mid: '13vh', high: '22vh' };
+function applyOpt() { document.documentElement.style.setProperty('--lift', LIFT[opt.lift] || LIFT.mid); }
+function saveOpt() { try { localStorage.setItem(OPT_KEY, JSON.stringify(opt)); } catch { /* 무시 */ } applyOpt(); }
+applyOpt();
+let menuTab = 'stat';
+document.querySelector('#hud .lv').onclick = () => { unlock(); if (!state.dig) openMenu('skill'); };
+$('bag').onclick = () => { unlock(); if (!state.dig) openMenu('bag'); };
+function openMenu(tab) { menuTab = tab; openPanel('menu'); }
 
 // ---- 알림 ----
 let toastTimer = 0;
@@ -89,7 +102,7 @@ addEventListener('keydown', (e) => {
   unlock();
   const k = e.key.toLowerCase();
   if (k === 'escape') { closePanel(); stopDig(); labor.cancel(); target = walkTo = null; return; }
-  if (panel) return;
+  if (panel) { if ((k === 'tab' || k === 'i') && panel === 'menu') { e.preventDefault(); closePanel(); } return; }
   if (k === ' ') e.preventDefault();
   if (e.repeat) return;
   if (k === ' ') actionDown();
@@ -98,6 +111,7 @@ addEventListener('keydown', (e) => {
   if (['w', 'a', 's', 'd'].includes(k)) target = walkTo = null;
   if (k === 'e' || k === 'enter') interact();
   if (k === 'f') eatRice();
+  if (k === 'tab' || k === 'i') { e.preventDefault(); if (!state.dig) openMenu(k === 'i' ? 'bag' : 'stat'); }
   if (k === 'g') sledToggle();
   if (k === '+' || k === '=') zoomBy(0.85);
   if (k === '-') zoomBy(1.18);
@@ -196,20 +210,34 @@ if (matchMedia('(pointer: coarse)').matches) showTouch();
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
     stick.x = dx / R; stick.y = dy / R;
   };
-  base.addEventListener('pointerdown', (e) => {
+  const grab = (el, e, float) => {
     unlock();
     e.preventDefault();
     id = e.pointerId;
-    base.setPointerCapture(id);
-    const r = base.getBoundingClientRect();
-    cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+    el.setPointerCapture(id);
+    if (float) {   // 누른 자리에 막대가 생긴다 (엄지가 닿는 곳 어디서나)
+      const w = base.offsetWidth;
+      base.classList.add('float');
+      base.style.left = `${Math.max(4, e.clientX - w / 2)}px`;
+      base.style.bottom = `${Math.max(4, innerHeight - e.clientY - w / 2)}px`;
+      cx = e.clientX; cy = e.clientY;
+    } else {
+      const r = base.getBoundingClientRect();
+      cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+    }
     target = walkTo = null;
     set(e.clientX, e.clientY);
-  });
-  base.addEventListener('pointermove', (e) => { if (e.pointerId === id) set(e.clientX, e.clientY); });
-  const end = (e) => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
-  base.addEventListener('pointerup', end);
-  base.addEventListener('pointercancel', end);
+  };
+  const zone = $('stickZone');
+  base.addEventListener('pointerdown', (e) => grab(base, e, false));
+  zone.addEventListener('pointerdown', (e) => { if (!panel) grab(zone, e, true); });
+  const move = (e) => { if (e.pointerId === id) set(e.clientX, e.clientY); };
+  const end = (e) => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; knob.style.transform = ''; base.classList.remove('float'); base.style.left = base.style.bottom = ''; };
+  for (const el of [base, zone]) {
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
 
   // 채굴 버튼: 누르는 동안 해당 연장을 쓴다 (곡괭이 = 떼면 내려침, 정 = 두드리기)
   for (const [btnId, t] of [['padPick', 'pick'], ['padChisel', 'chisel']]) {
@@ -780,6 +808,57 @@ function plotPanel(s) {
     ${hint('볏짚·진흙은 상점에서 사면 집터로 날라 준다. 돌·통나무는 썰매째 끌고 와 부린다.')}
     <div class="foot">${close}</div>`;
 }
+// 내 정보 창: 상태·숙련·가방·설정
+const pct = (a, b) => `<div class="meter"><i style="width:${Math.max(0, Math.min(100, (a / b) * 100))}%"></i></div>`;
+const stat = (name, val, sub = '', meter = '') => `<div class="stat"><span>${name}</span><b>${val}</b>${meter}${sub ? `<small>${sub}</small>` : ''}</div>`;
+function menuPanel(s) {
+  const tabs = [['stat', '상태'], ['skill', '숙련'], ['bag', '가방'], ['opt', '설정']];
+  let h = `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${menuTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  if (menuTab === 'stat') {
+    const pk = S.pickOf(s), bg = S.bagOf(s), ax = S.axeOf(s), sm = S.maxStamina(s), st = s.stats;
+    h += stat('⚡ 기력', `${Math.floor(s.stamina)} / ${sm}`, '', pct(s.stamina, sm)) +
+      stat('🍚 배', `${Math.round(s.full)} / 100`, s.full < HUNGER.weak ? '<span style="color:#ff9070">배고프다 — 연장 힘이 빠진다</span>' : '', pct(s.full, 100)) +
+      stat('💰 돈', `${s.money}`, s.debt ? `<span style="color:#ff9070">빚 💰${s.debt} · 하루 이자 ${Math.round(DEBT_RATE * 100)}%</span>` : '') +
+      stat('📅 날짜', `${s.day}일째`, s.house && s.house.done ? '내 집에서 산다 — 방세 없음' : `오늘 밤 살림값 💰${S.livingCost(s)}`) +
+      '<h3>연장</h3>' +
+      stat(`⛏ ${pk.name}`, `힘 ${pk.power}`, `등급 ${pk.tier}${S.nextPick(s) ? ` · 다음: ${S.nextPick(s).name} (숙련도 ${S.nextPick(s).need})` : ' · 최고 단계'}`) +
+      stat(`🎒 ${bg.name}`, `${S.bagCount(s)} / ${bg.size}kg`, '', pct(S.bagCount(s), bg.size)) +
+      stat('🪓 도끼', ax ? ax.name : '<span style="color:var(--dim)">없음</span>') +
+      `<div class="chips"><span>톱 ${s.tools.saw ? '있음' : '없음'}</span><span>자귀 ${s.tools.adze ? '있음' : '없음'}</span><span>🍙 주먹밥 ${s.rice}</span>${s.charcoal ? `<span>숯 ${s.charcoal}kg</span>` : ''}</div>` +
+      '<h3>기록</h3>' +
+      `<div class="chips"><span>최고 ${s.deepest}층</span><span>캔 덩이 ${st.mined}</span><span>곡괭이질 ${st.swings}</span><span>번 돈 💰${st.earned}</span><span>상자 ${st.chests}</span><span>의뢰 ${st.orders}</span><span>벤 나무 ${st.trees || 0}</span><span>집 ${s.house ? (s.house.done ? '다 지음' : '짓는 중') : '없음'}</span></div>`;
+  } else if (menuTab === 'skill') {
+    const b = levelBonus(s.level), n = levelBonus(s.level + 1), need = xpNeed(s.level);
+    const up = (a, c, f = (x) => x, better = 1) => (Math.abs(c - a) > 1e-9 && Math.sign(c - a) === better ? ` <span class="up">→ ${f(c)}</span>` : '');
+    const p100 = (x) => `${Math.round(x * 100)}%`;
+    h += stat('⛏ 광부 숙련', `Lv ${s.level}`, `경험치 ${s.xp} / ${need} · 캐고 의뢰를 하면 오른다`, pct(s.xp, need)) +
+      stat('기력 최대', `${b.stamina}${up(b.stamina, n.stamina)}`) +
+      stat('곡괭이 팔 힘', `${p100(b.arm)}${up(b.arm, n.arm, p100)}`, '광맥에 금이 나는 빠르기') +
+      stat('정 솜씨', `${p100(b.chisel)}${up(b.chisel, n.chisel, p100)}`, '한 번에 깎아내는 양') +
+      stat('팔 떨림', `×${b.sway.toFixed(2)}${up(b.sway, n.sway, (x) => '×' + x.toFixed(2), -1)}`, '낮을수록 겨눈 곳이 덜 흔들린다') +
+      stat('빗나감', `${(b.scatter * 100).toFixed(1)}cm${up(b.scatter, n.scatter, (x) => (x * 100).toFixed(1) + 'cm', -1)}`) +
+      stat('손놀림', `${p100(b.ctrl)}${up(b.ctrl, n.ctrl, p100)}`, '연장 끝이 겨눈 곳을 따라가는 빠르기') +
+      stat('잘 먹히는 힘', `${p100(b.sweet[0])}~${p100(b.sweet[1])}`, `힘 차는 시간 ${b.fill.toFixed(2)}초`) +
+      '<h3>생활 숙련</h3>' + skillRows(s);
+  } else if (menuTab === 'bag') {
+    const bg = S.bagOf(s);
+    h += stat(`🎒 ${bg.name}`, `${S.bagCount(s)} / ${bg.size}kg`, '', pct(S.bagCount(s), bg.size)) +
+      (s.ores.length ? lumpList(s, false) : '<div class="row"><span class="grow">원석이 없다.</span></div>') +
+      (s.charcoal || s.rice || Object.values(s.metal).some((v) => v > 0) || Object.values(s.goods).some((v) => v) ? '<h3>그 밖의 짐</h3><div class="chips">' +
+        (s.rice ? `<span>🍙 주먹밥 ${s.rice}</span>` : '') + (s.charcoal ? `<span>▪ 숯 ${s.charcoal}kg</span>` : '') +
+        Object.entries(s.metal).filter(([, v]) => v > 0).map(([k, v]) => `<span>${METALS[k].name} ${v}kg</span>`).join('') +
+        Object.entries(s.goods).filter(([, v]) => v).map(([k, v]) => `<span>⚒ ${RECIPES[k].name} ${v}</span>`).join('') + '</div>' : '') +
+      (s.store.length ? `<h3>집 광</h3><div class="chips"><span>원석 ${s.store.length}덩이 · ${Math.round(s.store.reduce((a, L) => a + L.w, 0) * 10) / 10}kg</span></div>` : '');
+  } else {
+    const armed = Date.now() - resetArmed < 4000;
+    const seg = (key, list) => `<div class="seg">${list.map(([v, n]) => `<button data-${key}="${v}" class="${opt[key] === v ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    h += `<div class="row"><span class="grow">소리</span><button id="optMute">${isMuted() ? '🔇 꺼짐' : '🔊 켜짐'}</button></div>
+      <div class="row"><span class="grow">조작판 높이<br><small>휴대폰: 막대·⛏ 버튼 자리</small></span>${seg('lift', [['low', '낮게'], ['mid', '보통'], ['high', '높게']])}</div>
+      <div class="row"><span class="grow">게임 초기화<br><small>돈·가방·곡괭이·숙련도·광산 기록이 모두 지워진다</small></span>
+        <button id="optReset" class="danger">${armed ? '정말? 한 번 더 누르기' : '처음부터 하기'}</button></div>`;
+  }
+  return h + `<div class="foot"><button class="big" data-close>닫기</button></div>`;
+}
 function closePanel() { panel = null; $('panel').hidden = true; document.body.classList.remove('paneled'); }
 function openPanel(type) { panel = type; keys.clear(); actionUp(); renderPanel(); }
 
@@ -798,10 +877,8 @@ function renderPanel() {
       Object.entries(s.goods).filter(([, n]) => n).map(([k, n]) => `<div class="row"><span class="grow">⚒ ${RECIPES[k].name} ${n}개 <small>손수 벼린 것 · 하나 💰${RECIPES[k].sell}</small></span><button data-goods="${k}">팔기 💰${n * RECIPES[k].sell}</button></div>`).join('') +
       (s.house && !s.house.done ? Object.entries(SUPPLY).map(([k, U]) => `<div class="row"><span class="grow">${U.name} ${U.pack} <small>집터로 날라 준다 · 집터에 ${s.house.mats[k] || 0}</small></span><button data-supply="${k}" ${s.money >= U.price * U.pack ? '' : 'disabled'}>사기 💰${U.price * U.pack}</button></div>`).join('') : '') +
       `<div class="foot"><button class="big" id="sellAll" ${s.ores.length ? '' : 'disabled'}>전부 팔기 💰${total}</button><button class="big" data-close>닫기</button></div>`;
-  } else if (panel === 'bag') {
-    html = `<h2>${S.bagOf(s).name} <small>${S.bagCount(s)}/${S.bagOf(s).size}kg</small></h2>` +
-      (s.ores.length ? lumpList(s, false) : '<div class="row"><span class="grow">가방이 비었다.</span></div>') +
-      `<div class="foot"><button class="big" data-close>닫기</button></div>`;
+  } else if (panel === 'menu') {
+    html = menuPanel(s);
   } else if (panel === 'smith') {
     const np = S.nextPick(s), nb = S.nextBag(s);
     const pk = S.pickOf(s);
@@ -845,13 +922,6 @@ function renderPanel() {
     html = `<h2>광산 입구 <small>최고 ${s.deepest}층</small></h2>${hint('깊을수록 귀한 광물이 나온다. 5층마다 승강기로 바로 갈 수 있다.')}` +
       S.checkpoints(s).map((f) => `<div class="row"><span class="grow">${f}층</span><button data-floor="${f}">내려가기</button></div>`).join('') +
       `<div class="foot"><button class="big" data-close>닫기</button></div>`;
-  } else if (panel === 'settings') {
-    const armed = Date.now() - resetArmed < 4000;
-    html = `<h2>설정</h2>
-      <div class="row"><span class="grow">소리</span><button id="optMute">${isMuted() ? '🔇 꺼짐' : '🔊 켜짐'}</button></div>
-      <div class="row"><span class="grow">게임 초기화<br><small>돈·가방·곡괭이·숙련도·광산 기록이 모두 지워진다</small></span>
-        <button id="optReset" class="danger">${armed ? '정말? 한 번 더 누르기' : '처음부터 하기'}</button></div>
-      <div class="foot"><button class="big" data-close>닫기</button></div>`;
   } else if (panel === 'forge') {
     html = forgePanel(s);
   } else if (panel === 'kiln') {
@@ -894,6 +964,8 @@ function renderPanel() {
   on('eatHome', () => { const r = S.eatHome(state); if (r.ok) { sfx.ok(); toast(`배가 부르다 (${Math.round(r.full)})`); } renderPanel(); });
   on('buyRice', () => { const r = S.buyRice(state); if (r.ok) sfx.coin(); renderPanel(); });
   on('optMute', () => { setMuted(!isMuted()); renderPanel(); });
+  p.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { menuTab = b.dataset.tab; renderPanel(); p.scrollTop = 0; }));
+  p.querySelectorAll('[data-lift]').forEach((b) => (b.onclick = () => { opt.lift = b.dataset.lift; saveOpt(); renderPanel(); }));
   p.querySelectorAll('[data-goods]').forEach((b) => (b.onclick = () => { const r = S.sellGoods(state, b.dataset.goods); if (r.ok) { sfx.coin(); toast(`${r.n}개 팔았다 💰${r.gain}`); save(); } renderPanel(); }));
   p.querySelectorAll('[data-smelt]').forEach((b) => (b.onclick = () => {
     const r = S.startSmelt(state, b.dataset.smelt);
