@@ -171,7 +171,7 @@ canvas.addEventListener('wheel', (e) => {
 // 곡괭이가 바위에 박히는 순간: 소리와 손 떨림(진동)을 화면과 맞춘다
 scene.digOnImpact((r) => {
   sfx.strike(r.power, r.quarry ? (STONES[r.node.stone] && !STONES[r.node.stone].soft ? 3 : 1) : ORES[r.node.type].tier, r.veinHit);
-  if (r.veinHit && r.cracked) setTimeout(() => sfx.crack(), 40);
+  if (r.veinHit && r.cracked) setTimeout(() => sfx.rockCrack(), 40);
   if (r.chunks && r.chunks.length) sfx.slab(Math.max(...r.chunks.map((c) => c.r)) + Math.min(0.03, r.chunks.length * 0.004));
   if (r.lumps && r.lumps.length && !r.quarry) sfx.pop();
   if (navigator.vibrate) try { navigator.vibrate(Math.round(20 + 50 * r.power)); } catch { /* 무시 */ }

@@ -8,9 +8,12 @@ export function unlock() {
   loadSamples();
 }
 
-// 녹음 소리: 실제 곡괭이로 돌을 친 소리 (Kenney Impact Sounds 'impactMining', CC0 — assets/sfx/Kenney-Impact-Sounds-License.txt)
+// 녹음 소리: 실제 곡괭이로 돌을 친 소리 + 가벼운 쇳소리 (Kenney Impact Sounds, CC0 — assets/sfx/Kenney-Impact-Sounds-License.txt)
 // 합성으로는 실제 같은 '깡'이 안 나서 녹음을 쓴다. 불러오기 전·실패 시엔 합성 소리로 대신한다.
-const SAMPLES = { pick: [0, 1, 2, 3, 4].map((i) => `assets/sfx/pick${i}.mp3`) };
+const SAMPLES = {
+  pick: [0, 1, 2, 3, 4].map((i) => `assets/sfx/pick${i}.mp3`),     // impactMining: 곡괭이가 돌에 박힘
+  metal: [0, 1, 2, 3, 4].map((i) => `assets/sfx/metal${i}.mp3`),   // impactMetal_light: 쇠가 울리는 깡
+};
 const bufs = {}, lastPlayed = {};
 let sampling = false;
 function loadSamples() {
@@ -26,7 +29,7 @@ function loadSamples() {
   }
 }
 // 녹음 하나 틀기 (바로 전 것과 다른 것으로). 아직 없으면 false
-function play(name, vol, rate = 1) {
+function play(name, vol, rate = 1, delay = 0) {
   const list = bufs[name];
   if (!ctx || muted || !list || !list.length) return !!muted;
   let i = Math.floor(Math.random() * list.length);
@@ -34,7 +37,7 @@ function play(name, vol, rate = 1) {
   lastPlayed[name] = i;
   const src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = list[i]; src.playbackRate.value = rate; g.gain.value = vol;
-  src.connect(g).connect(ctx.destination); src.start();
+  src.connect(g).connect(ctx.destination); src.start(ctx.currentTime + delay);
   return true;
 }
 export const setMuted = (m) => { muted = m; };
@@ -128,24 +131,32 @@ export const sfx = {
   strike(p = 1, tier = 1, vein = false) {
     const k = 0.45 + 0.55 * p, hard = Math.min(1, (tier - 1) / 3);
     // 녹음: 단단할수록·광맥일수록 살짝 높게, 매번 조금씩 다르게 (게임 편의: 재생 속도로 음높이를 흔든다)
-    if (play('pick', 0.5 + 0.5 * p, (1 + 0.05 * (tier - 1) + (vein ? 0.04 : 0)) * (0.97 + Math.random() * 0.06))) return;
+    const rate = (1 + 0.05 * (tier - 1) + (vein ? 0.04 : 0)) * (0.97 + Math.random() * 0.06);
+    const v = 0.62 * (0.5 + 0.5 * p);   // 두 녹음을 겹쳐도 찢어지지 않게
+    if (play('pick', v, rate)) { play('metal', v * 0.6, rate * (0.98 + Math.random() * 0.04)); return; }
     const f0 = 1050 + tier * 110 + (vein ? 140 : 0) + (Math.random() - 0.5) * 60;
     clang(f0, 0.5 + 0.3 * hard + (vein ? 0.1 : 0), 0.5 * k);            // 깡
     nz(0.03, 0.18 * k, 'lowpass', 1500, 0.8);                          // 맞는 순간의 짧은 몸통(울림 머리를 단단하게)
   },
-  break() { noise(0.3, 0.45, 1200, 0.15); tone(220, 0.25, 'sine', 0.2, 0.5, 0.15); },
+  // 돌이 갈라져 떨어짐(채석·원석 깨짐): 갈라지는 딱 + 떨어진 돌이 부딪는 탁 (녹음)
+  break() {
+    if (play('pick', 0.6, 1.15 + Math.random() * 0.1, 0.15)) { play('pick', 0.45, 0.9 + Math.random() * 0.1, 0.42); return; }
+    noise(0.08, 0.35, 3000, 0.15);
+  },
+  // 광맥 따라 금이 감: 짧고 높은 돌 딱 (녹음)
+  rockCrack() { if (!play('pick', 0.3, 1.35 + Math.random() * 0.1)) noise(0.05, 0.25, 3500); },
   gem() { [0, 0.07, 0.14].forEach((d, i) => tone(1200 + i * 400, 0.25, 'sine', 0.12, 1, 0.3 + d)); },
   weak() { tone(1800, 0.08, 'square', 0.05, 0.9, 0.15); noise(0.05, 0.2, 4000, 0.15); },
   tapOre() { tone(1500, 0.14, 'triangle', 0.12, 0.98); tone(2250, 0.2, 'sine', 0.05, 1, 0.02); },
   tapNear() { tone(700, 0.12, 'triangle', 0.1, 0.95); noise(0.05, 0.08, 2500); },
   tapNone() { noise(0.08, 0.15, 900); tone(240, 0.06, 'sine', 0.06, 0.8); },
   chisel(cut) { nz(0.01, 0.5, 'highpass', 3500); ring(3100, 0.12, 0.07); nz(0.05, cut ? 0.28 : 0.12, 'bandpass', 2800, 1.2, 0.004); if (cut) nz(0.2, 0.08, 'highpass', 2500, 0.7, 0.04); },
-  // 금 간 바위가 덩어리째 떨어짐: 쩍 갈라지는 소리 → 바닥에 쿵 (클수록 낮고 크다)
+  // 금 간 바위가 덩어리째 떨어짐: 돌덩이가 바닥 돌에 부딪는 '딱' (녹음, 클수록 살짝 낮고 크다). 둔탁한 합성 '쿵'은 싸구려 같아 뺀다
+  // (현실: 굳은 바위 조각이 바위 바닥에 떨어지면 낮은 쿵보다 단단한 돌끼리 부딪는 딱·탁 소리가 난다)
   slab(r = 0.04) {
     const k = Math.min(1, r / 0.08);
-    noise(0.1, 0.3 + 0.2 * k, 2600, 0.03);
-    noise(0.25 + 0.3 * k, 0.25 + 0.3 * k, 450 - 150 * k, 0.32);
-    tone(90 - 30 * k, 0.25, 'sine', 0.2 + 0.25 * k, 0.5, 0.32);
+    if (play('pick', 0.3 + 0.35 * k, (1.2 - 0.3 * k) * (0.95 + Math.random() * 0.1), 0.3)) return;
+    noise(0.06, 0.25, 3000, 0.3);
   },
   // 마지막 켜가 깨지며 원석이 튀어나옴
   pop() { noise(0.14, 0.45, 3500); tone(420, 0.18, 'triangle', 0.12, 0.6); tone(1700, 0.22, 'sine', 0.06, 1, 0.05); },

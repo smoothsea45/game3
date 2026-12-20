@@ -7,4 +7,4 @@ Models (assets/models): wooden_crate_01, wine_barrel_01, wooden_lantern_01, ston
   wooden_bucket_01, rock_moss_set_01
 HDRI: kloppenheim_06_puresky (1k)
 
-Sounds (assets/sfx): pick0-4.mp3 = "impactMining_000-004" from Kenney Impact Sounds (https://kenney.nl), CC0 1.0. See Kenney-Impact-Sounds-License.txt.
+Sounds (assets/sfx): pick0-4.mp3 = "impactMining_000-004", metal0-4.mp3 = "impactMetal_light_000-004" from Kenney Impact Sounds (https://kenney.nl), CC0 1.0. See Kenney-Impact-Sounds-License.txt.
