@@ -10,10 +10,18 @@ const RAMP = `linear-gradient(90deg, ${Array.from({ length: 10 }, (_, i) => hex(
 const VERB = { cold: '불 지피기', burn: '풀무질', heat: '풀무질', charge: '숯·광석 넣기', slag: '쇠똥 빼기', pull: '꺼내기', strike: '망치질', quench: '담금질' };
 const ICON = { cold: '🔥', burn: '🔥', heat: '🔥', charge: '▪', slag: '⛏', pull: '⛏', strike: '🔨', quench: '⚒' };
 
-export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText, el, onQuit }) {
+export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText, el, onDrop }) {
   let puff = 0, spark = 0, note = '', noteT = 0, shown = false, barKey = '', flash = -1, flashT = 0, used = 0;
   el.fheat.style.background = RAMP;
-  el.fquit.onclick = () => onQuit();
+  let sureT = 0;
+  function quit() {
+    if (!S.leaveWork(get()).ok) return;
+    toast('하던 일은 그대로 있다 — 돌아와 이어 하자', 2400);
+    save();
+  }
+  el.fquit.onclick = quit;
+  // 버리기: 두 번 눌러야 버린다
+  el.fdrop.onclick = () => { if (sureT > 0) { sureT = 0; onDrop(); } else { sureT = 3; sfx.no(); } };
   const active = () => S.atWork(get());
   const say = (t, sec = 1.1) => { note = t; noteT = sec; };
   const verb = () => (active() ? VERB[get().work.stage] : '');
@@ -77,10 +85,12 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
   }
   function tick(dt) {
     const s = get(), w = s.work, on = !!w && active();
-    if (on !== shown) { shown = on; el.forge.hidden = !on; document.body.classList.toggle('forging', on); if (!on) used = 0; }
+    if (on !== shown) { shown = on; el.forge.hidden = !on; document.body.classList.toggle('forging', on); if (!on) used = 0; sureT = 0; }
     scene.focus(on ? (w.kind === 'smelt' ? { x: SMITHY.furnace.x, z: SMITHY.furnace.z + 0.2, yaw: -0.6 } : w.stage === 'strike' ? { x: SMITHY.anvil.x, z: SMITHY.anvil.z, yaw: 0.75 } : { x: SMITHY.hearth.x + 0.3, z: SMITHY.hearth.z + 0.3, yaw: 0.75 }) : null);
     if (!on) return;
-    noteT -= dt; flashT -= dt;
+    noteT -= dt; flashT -= dt; sureT -= dt;
+    el.fdrop.textContent = sureT > 0 ? '정말 버리기' : '버리기';
+    el.fdrop.className = sureT > 0 ? 'sure' : '';
     const smelt = w.kind === 'smelt', P = smelt ? SMITHY.furnace : SMITHY.hearth;
     if (w.on) {
       if ((puff -= dt) <= 0) { puff = 0.62; sfx.bellows(1); }
@@ -122,5 +132,5 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
     if (w.on) return { kind: 'pump', tool: 'none', p: 0.5 - 0.5 * Math.cos((puff / 0.62) * Math.PI * 2) };
     return w.stage === 'strike' ? { kind: 'ready', tool: 'hammer' } : { kind: null, tool: w.stage === 'burn' || w.stage === 'heat' ? 'none' : 'hammer' };
   }
-  return { active, verb, icon, hold, down, up, tick, act, events };
+  return { quit, active, verb, icon, hold, down, up, tick, act, events };
 }

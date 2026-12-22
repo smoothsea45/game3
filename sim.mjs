@@ -1357,10 +1357,23 @@ export function startSmelt(s, metal) {
   return { ok: true, plan: P };
 }
 // 하던 일의 자리에 있나 (가마 둘레 / 화덕·모루 둘레). 장소 안내가 뜨는 거리와 같게 잡는다
-export function atWork(s) {
+export const atWork = (s) => !!(s.work && !s.work.away && nearWork(s));
+export function nearWork(s) {
   const w = s.work;
   if (!w || s.where !== 'village' || s.dig) return false;
   return w.kind === 'smelt' ? dist(s, SMITHY.furnace) <= 1.8 : dist(s, SMITHY.hearth) <= 1.85 || dist(s, SMITHY.anvil) <= 1.6;
+}
+// 나가기: 하던 일을 그대로 두고 손을 뗀다. 불은 식지만 해 놓은 만큼은 남는다. 돌아와 이어 한다
+export function leaveWork(s) {
+  if (!s.work) return { ok: false };
+  s.work.on = false; s.work.away = true;
+  return { ok: true };
+}
+export function resumeWork(s) {
+  if (!nearWork(s)) return { ok: false, why: 'far' };
+  s.work.away = false;
+  settle(s);
+  return { ok: true };
 }
 // 일하는 자리에 선다
 function settle(s) {
@@ -1414,9 +1427,10 @@ export function workRelease(s) {
 }
 function workTick(s, dt, ev) {
   const w = s.work;
-  if (!w || w.stage === 'cold') return;
+  if (!w) return;
   const here = atWork(s);
-  if (!here) w.on = false;
+  if (!here) { w.on = false; w.away = true; }   // 걸어서 떠나도 나간 것
+  if (w.stage === 'cold') return;
   if (w.on) {
     spend(s, Math.min(s.stamina, SMELT.cost * dt));
     if (s.stamina <= 0) { w.on = false; ev.push({ type: 'workTired' }); }

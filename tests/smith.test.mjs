@@ -216,3 +216,24 @@ test('저장 15판 → 16판: 숯·금속·대장일 숙련이 생기고 숯가�
   assert.equal(t.skills.smith.lv, 1);
   assert.ok(!t.trees.some((q) => q.id === 999));
 });
+
+test('나가기: 하던 일이 남고, 돌아와 이어 하기를 눌러야 다시 시작한다. 버리면 쇠는 돌아온다', () => {
+  const s = fresh();
+  s.metal.iron = 1;
+  S.startForge(s, 'hoe');
+  S.workPress(s); S.workPress(s);
+  assert.ok(S.leaveWork(s).ok);
+  assert.ok(!S.atWork(s) && !s.work.on, '제자리에 서 있어도 나간 것');
+  assert.equal(S.workPress(s).why, 'far');
+  const p = S.forgeProg(s.work);
+  for (let i = 0; i < 50; i++) S.tick(s, 0.1);
+  assert.equal(S.forgeProg(s.work), p);
+  const x = s.player.x; s.player.x = 5; S.tick(s, 0.1);
+  assert.equal(S.resumeWork(s).why, 'far');
+  s.player.x = x;
+  assert.ok(!S.atWork(s), '저절로 다시 들어가지 않는다');
+  assert.ok(S.resumeWork(s).ok && S.atWork(s));
+  S.leaveWork(s); S.abandonWork(s);
+  assert.equal(s.work, null);
+  assert.equal(s.metal.iron, 1);
+});

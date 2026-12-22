@@ -96,8 +96,8 @@ const labor = createLabor({
 });
 
 const forge = createForge({
-  get: () => state, scene, sfx, toast: (t, ms) => toast(t, ms), onLevelUp: (u) => onLevelUp(u), save: () => save(), floatText: (...a) => floatText(...a), onQuit: () => { forge.up(); openPanel('forge'); },
-  el: Object.fromEntries(['forge', 'fname', 'fpct', 'fprog', 'fpiece', 'fham', 'fbits', 'fheat', 'fband', 'fpt', 'fmsg', 'fquit'].map((k) => [k, $(k)])),
+  get: () => state, scene, sfx, toast: (t, ms) => toast(t, ms), onLevelUp: (u) => onLevelUp(u), save: () => save(), floatText: (...a) => floatText(...a), onDrop: () => dropWork(),
+  el: Object.fromEntries(['forge', 'fname', 'fpct', 'fprog', 'fpiece', 'fham', 'fbits', 'fheat', 'fband', 'fpt', 'fmsg', 'fquit', 'fdrop'].map((k) => [k, $(k)])),
 });
 
 // ---- 조작 상태 ----
@@ -111,7 +111,7 @@ const stick = { x: 0, y: 0 };  // 터치 막대 (-1~1)
 addEventListener('keydown', (e) => {
   unlock();
   const k = e.key.toLowerCase();
-  if (k === 'escape') { closePanel(); stopDig(); labor.cancel(); target = walkTo = null; return; }
+  if (k === 'escape') { if (!panel && forge.active()) forge.quit(); closePanel(); stopDig(); labor.cancel(); target = walkTo = null; return; }
   if (panel) { if ((k === 'tab' || k === 'i') && panel === 'menu') { e.preventDefault(); closePanel(); } return; }
   if (k === ' ') e.preventDefault();
   if (e.repeat) return;
@@ -635,7 +635,18 @@ function interact() {
   sfx.ok();
   scene.interact();
   if (st.type === 'bed') bedKey = st.key;
+  if (workHere(st)) { S.resumeWork(state); hudKey = ''; return; }
   if (['furnace', 'hearth', 'anvil'].includes(st.type)) { forgeTab = st.type === 'furnace' ? 'smelt' : 'forge'; openPanel('forge'); } else openPanel(st.type);
+}
+// 이 자리에 하다 만 대장간 일이 있나
+const workHere = (st) => !!(st && state.work && (state.work.kind === 'smelt' ? st.type === 'furnace' : ['hearth', 'anvil'].includes(st.type)));
+// 하던 대장간 일 버리기
+function dropWork() {
+  const r = S.abandonWork(state);
+  if (!r.ok) return;
+  sfx.thud(); hudKey = '';
+  toast(r.back ? '넣은 것을 도로 꺼냈다' : r.kind === 'forge' ? '버렸다 — 쇠는 도로 덩이로 두었다' : '버렸다 — 녹이던 광석은 쇠똥이 됐다', 2600);
+  save();
 }
 let bedKey = null, forgeTab = 'smelt';
 // 손 닿는 썰매 (잡고 있거나 가까이 있음)
@@ -718,7 +729,7 @@ function forgePanel(s) {
   const W = (body, foot = '') => win({ icon: tab === 'smelt' && !s.work ? 'fire' : 'anvil', title: '대장간 마당', sub: `한 번 빌리는 값 💰${SMITHY.fee}`, purse: purse(s), tabs: T, body: chips + body, foot });
   if (s.work) {
     const w = s.work, sm = w.kind === 'smelt', k = sm ? w.prog / w.need : S.forgeProg(w);
-    return W(card({ icon: sm ? barIcon(w.metal) : recipeIcon(w.key), name: `${sm ? METALS[w.metal].name : RECIPES[w.key].name} <em>${Math.round(k * 100)}%</em>`, meta: w.stage === 'cold' ? '그만두면 모두 돌려받는다' : sm ? '그만두면 넣은 광석을 잃는다' : '그만두면 쇠는 돌려받는다', chips: pct(k, 1), btn: '<button id="abandon" class="danger">그만두기</button>' }), S.atWork(s) ? '<button class="big prim" data-close>이어서 하기</button>' : '');
+    return W(card({ icon: sm ? barIcon(w.metal) : recipeIcon(w.key), name: `${sm ? METALS[w.metal].name : RECIPES[w.key].name} <em>${Math.round(k * 100)}%</em>`, meta: w.stage === 'cold' ? '버리면 넣은 것을 모두 돌려받는다' : sm ? '버리면 넣은 광석을 잃는다' : '버려도 쇠는 돌려받는다', chips: pct(k, 1), btn: '<button id="abandon" class="danger">버리기</button>' }), S.nearWork(s) ? '<button class="big prim" id="resume">이어서 하기</button>' : '');
   }
   const fee = s.money >= SMITHY.fee ? '' : req(false, `빌리는 값 💰${SMITHY.fee}`);
   if (tab === 'smelt') return W(`<div class="cards">${Object.entries(METALS).map(([k, M]) => {
@@ -942,7 +953,8 @@ function renderPanel() {
   }));
   on('buyChar', () => { const r = S.buyCharcoal(state); if (r.ok) { sfx.coin(); save(); } renderPanel(); });
   p.querySelectorAll('[data-ftab]').forEach((b) => (b.onclick = () => { forgeTab = b.dataset.ftab; renderPanel(); }));
-  on('abandon', () => { const r = S.abandonWork(state); if (r.ok) toast(r.back ? '넣은 것을 도로 꺼냈다' : r.kind === 'forge' ? '벼리던 쇠를 도로 덩이로 두었다' : '가마를 껐다 — 녹이던 광석은 쇠똥이 됐다', 2600); save(); renderPanel(); });
+  on('abandon', () => { dropWork(); renderPanel(); });
+  on('resume', () => { S.resumeWork(state); closePanel(); });
   on('loadKiln', () => { const r = S.loadKiln(state); if (r.ok) { sfx.thud(); toast(`통나무를 가마에 쌓았다 (${r.kg}kg)`); hudKey = ''; save(); } else toast({ far: '썰매를 가마 곁까지 끌고 오자', nologs: '썰매에 통나무가 없다', lit: '불 지핀 가마에는 못 넣는다', full: `가마가 찬다 (${r.room}kg 더)` }[r.why]); renderPanel(); });
   on('lightKiln', () => { const r = S.lightKiln(state); if (r.ok) { sfx.creak(); toast('불을 지폈다 — 하룻밤 자고 오면 숯이 된다', 3000); save(); } renderPanel(); });
   on('takeChar', () => { const r = S.takeCharcoal(state); if (r.ok) { sfx.ok(); toast(`숯 ${r.kg}kg을 자루에 담았다`); save(); } renderPanel(); });
@@ -994,7 +1006,7 @@ function hud() {
   const near = fg || panel || s.dig ? null : S.nearStation(s);
   const wt = panel || s.dig ? null : labor.target(), lg = fg || near || panel || s.dig ? null : S.nearLog(s);
   const sn = !fg && !near && !lg && !panel && !s.dig && sledNear(s);
-  const key = JSON.stringify([fg, wt && wt.key, lg && lg.id, s.sled && s.sled.kind && (s.sled.logs || []).length, s.house && [s.house.stage, s.house.started, s.house.done], s.money, Math.floor(s.stamina), Math.ceil(s.full), s.rice, s.sled && [s.sled.held, s.sled.w], s.player.stuck, s.level, s.xp, s.day, s.debt, s.ores.length, S.bagCount(s), s.charcoal, s.metal, s.goods, s.fine, s.kiln, !!s.work, s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, sn, touchOn]);
+  const key = JSON.stringify([fg, wt && wt.key, lg && lg.id, s.sled && s.sled.kind && (s.sled.logs || []).length, s.house && [s.house.stage, s.house.started, s.house.done], s.money, Math.floor(s.stamina), Math.ceil(s.full), s.rice, s.sled && [s.sled.held, s.sled.w], s.player.stuck, s.level, s.xp, s.day, s.debt, s.ores.length, S.bagCount(s), s.charcoal, s.metal, s.goods, s.fine, s.kiln, s.work && [s.work.kind, !!s.work.away], s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, sn, touchOn]);
   if (key === hudKey) return;
   hudKey = key;
   $('money').innerHTML = rich(`💰<b>${s.money.toLocaleString()}</b>${s.debt ? `<small class="bad">빚 ${s.debt}</small>` : ''}`);
@@ -1022,7 +1034,7 @@ function hud() {
     restItems(s).filter((e) => e.key !== 'rice').map((e) => `<div class="it" title="${e.name}">${ic(e.icon)}<b>${e.n}</b><small>${e.unit || ''}</small></div>`).join('');
   const pr = $('prompt');
   pr.hidden = !fg && !near && !lg && !wt && !sn;
-  const verb = near && (near.type === 'plot' && s.house && s.house.done ? '내 집 들어가기' : STATION_VERB[near.type]);
+  const verb = near && (near.type === 'plot' && s.house && s.house.done ? '내 집 들어가기' : workHere(near) ? '🔨 이어서 하기' : STATION_VERB[near.type]);
   if (fg) pr.innerHTML = `${touchOn ? '' : '<kbd>Space</kbd>'}${forge.icon()} ${fg}${forge.hold() ? ' <small>꾹</small>' : ''}`;
   else if (near && wt) pr.innerHTML = touchOn ? verb : `<kbd>Space</kbd>${labor.label(wt)} <kbd>E</kbd>${verb}`;
   else if (near) pr.innerHTML = touchOn ? verb : `<kbd>E</kbd>${verb}`;
