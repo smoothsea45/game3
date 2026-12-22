@@ -2,7 +2,10 @@ All assets in this folder are from Poly Haven (https://polyhaven.com), licensed 
 
 Textures (assets/tex): rock_face_03, rocky_trail, forrest_ground_01, brown_mud_leaves_01,
   weathered_brown_planks, pine_bark, brown_leather, denim_fabric, rusty_metal_02,
-  jolcham_oak_bark_01, rough_wood, thatch_roof_angled, clay_plaster, stacked_stone_wall (512px)
+  jolcham_oak_bark_01, rough_wood, thatch_roof_angled, clay_plaster, stacked_stone_wall,
+  leafy_grass, cobblestone_floor_04, roof_slates_02, roof_07 (512px)
+Foliage cards (assets/tex/fol_*.webp): cut out and composed from the alpha textures of fir_tree_01, pine_tree_01,
+  tree_small_02, fern_02, grass_medium_01, celandine_01
 Models (assets/models): wooden_crate_01, wine_barrel_01, wooden_lantern_01, stone_fire_pit,
   wooden_bucket_01, rock_moss_set_01
 HDRI: kloppenheim_06_puresky (1k)

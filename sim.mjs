@@ -163,6 +163,7 @@ function solids(s) {
   const out = s.nodes.map((n) => ({ x: n.x, z: n.z, r: NODE_RADIUS }));
   for (const st of s.stations) if (st.r) out.push(st);
   if (s.where === 'village') {
+    out.push(...VILLAGE.props);
     for (const t of s.trees || []) if (t.st === 'up' || t.st === 'fall') out.push({ x: t.x, z: t.z, r: t.dia / 2 + 0.08 });
     // 세운 기둥
     if (s.house && s.house.stage >= 4) for (const p of HO.postSpots()) out.push({ x: p.x, z: p.z, r: 0.14 });
@@ -176,7 +177,10 @@ const inHouse = (s, x, z, rad) => s.where === 'village' && s.house && s.house.do
 function blockedFor(s, x, z, rad) {
   if (hitsWall(s.map, x, z, rad)) return true;
   if (inHouse(s, x, z, rad)) return true;
-  return solids(s).some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + rad) ** 2);
+  // 건물은 네모(hw×hd), 나머지는 둥글다
+  return solids(s).some((o) => (o.hw
+    ? Math.max(0, Math.abs(o.x - x) - o.hw) ** 2 + Math.max(0, Math.abs(o.z - z) - o.hd) ** 2 < rad * rad
+    : (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + rad) ** 2));
 }
 
 export const blocked = (s, x, z) => blockedFor(s, x, z, RADIUS);
@@ -1562,7 +1566,11 @@ export function deserialize(text) {
     s.v = 16;
   }
   // 마을 지도는 저장하지 않은 최신 것으로 (채석장이 붙었다)
-  if (s.where === 'village') { s.map = VILLAGE.map; s.stations = VILLAGE.stations.map((x) => ({ ...x })); }
+  if (s.where === 'village') {
+    s.map = VILLAGE.map; s.stations = VILLAGE.stations.map((x) => ({ ...x }));
+    // 새로 생긴 집·우물 자리에 서 있던 저장은 마을 한가운데로
+    if (blocked(s, s.player.x, s.player.z)) Object.assign(s.player, VILLAGE.spawn);
+  }
   s.dig = null;
   fillOrders(s);
   return s;

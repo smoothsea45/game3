@@ -12,48 +12,11 @@ export function createHomeScene(C) {
   const CUT_Y = 0.42;   // 도끼질 높이(땅에서 m)
 
   // ---- 재질 ----
-  const barkMat = (sp) => (sp === 'oak' ? W('oak', 0xb0a898, 1.6) : W('bark', 0xb8907a, 1.2));
+  const barkMat = (sp) => (sp === 'oak' ? W('oak', 0xb8b0a0, 1.6) : W('bark', 0xb8aa98, 1.2));
   const freshMat = () => W('cutwood', 0xf0d8a8, 2.2);   // 갓 벤 나무 속
-  // 잎: 캔버스에 그린 솔잎 가지·참나무 잎 무더기를 엇갈린 카드에 붙인다 (알파 잘라내기)
-  function foliageTex(pine) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    const g = c.getContext('2d'), r = rng(pine ? 11 : 23);
-    const greens = pine ? ['#1f3a1c', '#2a4a22', '#355a2a', '#244020', '#3d6230'] : ['#2f4a1c', '#3c5a22', '#4a6a2a', '#2a4018', '#56742e'];
-    if (pine) {
-      // 가운데에서 뻗은 잔가지마다 솔잎 다발 (소나무: 바늘잎 2개씩, 7~10cm)
-      for (let b = 0; b < 9; b++) {
-        const a = (b / 9) * 6.28 + r() * 0.5, len = 70 + r() * 45;
-        g.strokeStyle = '#4a3624'; g.lineWidth = 2.2;
-        g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.cos(a) * len, 128 + Math.sin(a) * len); g.stroke();
-        for (let k = 0; k < 46; k++) {
-          const u = 0.15 + r() * 0.85, x = 128 + Math.cos(a) * len * u, y = 128 + Math.sin(a) * len * u;
-          const na = a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.7), nl = 14 + r() * 12;
-          g.strokeStyle = greens[(r() * greens.length) | 0]; g.lineWidth = 1.3 + r();
-          g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(na) * nl, y + Math.sin(na) * nl); g.stroke();
-        }
-      }
-    } else {
-      // 참나무 잎: 가장자리가 물결진 긴 타원 잎 무더기
-      for (let k = 0; k < 90; k++) {
-        const d = Math.sqrt(r()) * 104, a = r() * 6.28, x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d;
-        g.save(); g.translate(x, y); g.rotate(r() * 6.28);
-        const L = 16 + r() * 10, Wd = L * 0.45;
-        g.fillStyle = greens[(r() * greens.length) | 0];
-        g.beginPath();
-        for (let i = 0; i <= 20; i++) { const t = (i / 20) * Math.PI * 2, wv = 1 + 0.18 * Math.sin(t * 5); g.lineTo(Math.cos(t) * L * 0.5, Math.sin(t) * Wd * 0.5 * wv); }
-        g.fill();
-        g.strokeStyle = 'rgba(20,30,10,.5)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-L * 0.5, 0); g.lineTo(L * 0.5, 0); g.stroke();
-        g.restore();
-      }
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
-  }
+  // 잎: 실사 솔가지·잎 무더기 그림을 엇갈린 카드에 붙인다 (알파 잘라내기)
   const FOL = {};
-  const folBase = (sp) => (FOL[sp] ||= new THREE.MeshStandardMaterial({ map: foliageTex(sp === 'pine'), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 }));
+  const folBase = (sp) => (FOL[sp] ||= new THREE.MeshStandardMaterial({ map: C.FOL[sp === 'pine' ? 'pine' : 'leaf'], alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 }));
   const core = (sp, k) => B(sp === 'pine' ? [0x1a2a16, 0x1e3018, 0x182614][k % 3] : [0x26361a, 0x2c3c1c, 0x223018][k % 3], { roughness: 0.95 });
   const fade = new Map();   // 나무마다 잎 재질(광부를 가리면 흐리게)
   function crownMat(t) {
@@ -65,6 +28,7 @@ export function createHomeScene(C) {
     }
     return fade.get(t.id);
   }
+  const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });   // 걷힌 줄기: 그림자만 남긴다
   // 카드 여러 장을 한 도형으로: 무더기 중심에서 바깥을 향한 법선 (덩어리처럼 그늘진다)
   function cardsGeo(clusters, r) {
     const P = [], N = [], U = [], I = [];
@@ -157,7 +121,7 @@ export function createHomeScene(C) {
       c.scale.y = pine ? 0.4 : 0.7;
       g.add(c);
     }
-    g.add(mesh(cardsGeo(clusters, r), F.m));
+    const leaf = mesh(cardsGeo(clusters, r), F.m); g.add(leaf);
     // 가지: 줄기에서 잎 무더기로 비스듬히 올라가는 짧은 가지, 아래쪽엔 말라 떨어진 가지 그루터기
     const bk = barkMat(t.sp);
     for (const cl of clusters.slice(0, 4)) {
@@ -188,10 +152,13 @@ export function createHomeScene(C) {
     if (t.st === 'up') {
       // 선 나무: 밑동(자국)부터 꼭대기까지
       g.add(mesh(baseGeo(t, 0, 1.0), [bm, fm]));
-      g.add(mesh(trunkGeo(t, 1.0, t.h * 0.97), bm));
-      g.add(crown(t));
+      const top = u.top = new THREE.Group();
+      top.add(mesh(trunkGeo(t, 1.0, t.h * 0.97), bm), crown(t));
+      g.add(top);
       // 땅에 박힌 뿌리 굴곡
-      for (let i = 0; i < 4; i++) { const a = i * 1.6 + t.id; const rt = mesh(new THREE.CylinderGeometry(0.02, t.dia * 0.22, 0.5, 6), bm, Math.cos(a) * t.dia * 0.5, 0.06, Math.sin(a) * t.dia * 0.5); rt.rotation.set(Math.sin(a) * 1.3, 0, -Math.cos(a) * 1.3); g.add(rt); }
+      const low = new THREE.Group(); g.add(low);
+      for (let i = 0; i < 4; i++) { const a = i * 1.6 + t.id; const rt = mesh(new THREE.CylinderGeometry(0.02, t.dia * 0.22, 0.5, 6), bm, Math.cos(a) * t.dia * 0.5, 0.06, Math.sin(a) * t.dia * 0.5); rt.rotation.set(Math.sin(a) * 1.3, 0, -Math.cos(a) * 1.3); low.add(rt); }
+      C.bake(top); C.bake(low);
       return g;
     }
     // 그루터기 (자른 면은 갓 벤 빛깔, 쪼개졌으면 들쭉날쭉)
@@ -252,22 +219,19 @@ export function createHomeScene(C) {
         u.kerf.scale.y = 1 + f * 2;
         u.kerf.position.z = u.kerfR * (1 - f * 1.6);
       }
-      // 광부를 가리는 잎은 흐리게: 카메라 → 광부 머리 선분에 가까운 수관, 카메라 바로 앞 수관
       const F = fade.get(t.id);
       if (F) {
         const top = t.st === 'up';
-        const cy = t.h * 0.75, R = (t.sp === 'pine' ? 1.0 : 1.5) + t.dia * 3;
-        const ax = player.x, ay = 1.5, az = player.z, bx = cam.x - ax, by = cam.y - ay, bz = cam.z - az;
-        const L2 = bx * bx + by * by + bz * bz || 1;
-        const u = Math.max(0, Math.min(1, ((t.x - ax) * bx + (cy - ay) * by + (t.z - az) * bz) / L2));
-        const dx = t.x - (ax + bx * u), dy = cy - (ay + by * u), dz = t.z - (az + bz * u);
-        const dLine = Math.hypot(dx, dy * 0.6, dz), dCam = Math.hypot(t.x - cam.x, cy - cam.y, t.z - cam.z);
-        const want = !top ? 1 : Math.max(0.2, Math.min(1, Math.min((dLine - R * 0.8) / 2, (dCam - R * 0.7) / 2)));
+        // 카메라 쪽에 선 나무는 윗부분을 걷는다 (밑동 1m와 그림자는 남는다). 심은 나무(village.js cutOf)와 같은 자
+        const bx = cam.x - player.x, bz = cam.z - player.z, bl = Math.hypot(bx, bz) || 1, ox = t.x - player.x, oz = t.z - player.z;
+        const along = (ox * bx + oz * bz) / bl, lat = Math.abs(ox * bz - oz * bx) / bl;
+        const want = top && along > 2.2 && lat < 7.5 + along * 0.5 ? 0 : 1;
         F.opacity += (want - F.opacity) * Math.min(1, dt * 5);
         F.m.opacity = F.c.opacity = F.opacity;
         F.m.alphaTest = 0.4 * Math.max(0.3, F.opacity);
         F.m.depthWrite = F.c.depthWrite = F.opacity > 0.95;
         F.c.visible = F.opacity > 0.9;
+        if (u.top && u.hid !== F.opacity < 0.5) { u.hid = F.opacity < 0.5; u.top.traverse((o) => { if (o.isMesh && o.material !== F.m && o.material !== F.c) { o.userData.mat ||= o.material; o.material = u.hid ? ghost : o.userData.mat; } }); }
       }
     }
     for (const [id, g] of trees) if (!live.has(id)) { root.remove(g); dispose(g); trees.delete(id); }
@@ -492,24 +456,6 @@ export function createHomeScene(C) {
     return { x: t.x + ux * t.dia / 2, y: CUT_Y, z: t.z + uz * t.dia / 2 };
   }
   // 숲 바닥 고사리: 가운데 줄기 양쪽으로 작은 잎이 난 잎줄기를 둥글게 펼친 카드
-  function fernTex() {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    const g = c.getContext('2d'), r = rng(31);
-    for (let f = 0; f < 7; f++) {
-      const a = -Math.PI / 2 + (f - 3) * 0.32 + (r() - 0.5) * 0.2, L = 100 + r() * 20;
-      const col = ['#4a6a2a', '#5a7a32', '#3e6026'][f % 3];
-      for (let k = 0; k < 18; k++) {
-        const u = k / 18, x = 128 + Math.cos(a) * L * u, y = 250 + Math.sin(a) * L * u * 2.1, w = (1 - u) * 22 + 4;
-        g.strokeStyle = col; g.lineWidth = 3.2;
-        for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a + sd * 1.25) * w, y + Math.sin(a + sd * 1.25) * w * 2.1 * 0.5); g.stroke(); }
-      }
-      g.strokeStyle = '#2a3a18'; g.lineWidth = 2; g.beginPath(); g.moveTo(128, 250); g.lineTo(128 + Math.cos(a) * L, 250 + Math.sin(a) * L * 2.1); g.stroke();
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  }
   function undergrowth(list) {
     const P = [], N = [], U = [], I = [];
     const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3();
@@ -532,7 +478,7 @@ export function createHomeScene(C) {
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
     geo.setIndex(I);
-    return mesh(geo, new THREE.MeshStandardMaterial({ map: fernTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 }), 0, 0, 0, false);
+    return mesh(geo, C.folMat('fern', { sway: 0.04, color: 0xccc4a4 }), 0, 0, 0, false);
   }
   // ---- 대장간 마당(쇠부리 가마·화덕·모루)·숯가마 ----
   // 빛깔이 열: 가마 불구멍·화덕 숯불·달군 쇠는 s.work.T 를 heatColor 로

@@ -106,6 +106,7 @@ body.touch #prompt { bottom: calc(var(--padB) + 150px); right: 80px; left: auto;
 body.touch #inv { bottom: calc(var(--padB) + 150px); max-width: 55%; }
 body.touch #toast { bottom: calc(var(--padB) + 210px); }
 
+@media (max-width: 1320px) and (pointer: fine) { #hud { gap: 8px 10px; padding: 6px 10px; } #hud > .bar .track:not(.thin) { width: 80px; } }
 @media (max-width: 760px) {
   #help { display: none; }
   #hud { gap: 6px 8px; padding: 5px 8px; font-size: 13px; }

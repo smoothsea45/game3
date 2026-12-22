@@ -48,9 +48,9 @@ export const VILLAGE = (() => {
     map: { w, h, cells, kind: 'village' },
     stations: [
       { type: 'mine',  x: 12, z: 2.2, r: 1.2, name: '광산 입구' },
-      { type: 'home',  x: 5.5, z: 8,  r: 1.3, name: '우리 집' },
-      { type: 'shop',  x: 12, z: 8.5, r: 1.3, name: '광물 상점' },
-      { type: 'smith', x: 18.5, z: 8, r: 1.3, name: '대장간' },
+      { type: 'home',  x: 5.5, z: 8,  r: 1.3, hw: 1.55, hd: 1.2, name: '우리 집' },
+      { type: 'shop',  x: 12, z: 8.5, r: 1.3, hw: 1.35, hd: 1.0, name: '광물 상점' },
+      { type: 'smith', x: 18.5, z: 8, r: 1.3, hw: 1.45, hd: 1.05, name: '대장간' },
       { type: 'board', x: 14.6, z: 14.6, r: 0.5, name: '의뢰 게시판' },
       { type: 'mason', x: 4.5, z: 16, r: 1.2, name: '석재·목재 마당' },
       { type: 'plot',  x: 19.6, z: 17.3, r: 0, name: '집터' },
@@ -61,6 +61,15 @@ export const VILLAGE = (() => {
       { type: 'bed', key: 'limestone', x: 41.8, z: 5.5, r: 0.8, name: '석회암 채석 면' },
       { type: 'bed', key: 'granite',   x: 41.8, z: 11,  r: 0.8, name: '화강암 채석 면' },
       { type: 'bed', key: 'marble',    x: 41.8, z: 16.2, r: 0.8, name: '대리석 채석 면' },
+    ],
+    // 꾸밈 건물·밭: 지나갈 수 없는 자리 (네모 hw×hd 또는 둥근 r). 그림은 village.js
+    props: [
+      { kind: 'house', x: 4.1,  z: 3.1, hw: 1.9, hd: 1.4 },
+      { kind: 'house', x: 19.9, z: 3.1, hw: 1.85, hd: 1.4 },
+      { kind: 'well',  x: 15.5, z: 12.7, r: 0.55 },
+      { kind: 'cart',  x: 8.3,  z: 5.0, r: 0.75 },
+      { kind: 'field', x: 28.2, z: 4.9, hw: 3.1, hd: 2.7 },
+      { kind: 'yard',  x: 28.2, z: 16.2, hw: 3.1, hd: 1.9 },
     ],
     spawn: { x: 12, z: 14 },
     mineFront: { x: 12, z: 4.2 },
