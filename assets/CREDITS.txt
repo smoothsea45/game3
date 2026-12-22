@@ -11,3 +11,5 @@ Models (assets/models): wooden_crate_01, wine_barrel_01, wooden_lantern_01, ston
 HDRI: kloppenheim_06_puresky (1k)
 
 Sounds (assets/sfx): pick0-4.mp3 = "impactMining_000-004", metal0-4.mp3 = "impactMetal_light_000-004" from Kenney Impact Sounds (https://kenney.nl), CC0 1.0. See Kenney-Impact-Sounds-License.txt.
+
+직접 만든 것(외부 그림 없음): assets/tex/ore_*.webp (tools/ore_tex.py), assets/ui/items.webp (tools/icons.html — 게임 모델 렌더)

@@ -1,9 +1,10 @@
 // 의식주 — 광산 게임 진입점: 입력(키보드·마우스·터치)·HUD·패널·저장
 import * as S from './sim.mjs';
-import { ITEMS, ORES, HOSTS, PICKS, DIG, FACE, LIVING, FOOD, HUNGER, DEBT_RATE, STONES, BLOCKS, QUARRY, levelBonus, xpNeed, TREES, TOOLS, HOUSE, SUPPLY, SKILLS, skillNeed, KILN, SMITHY, METALS, SMELT, RECIPES, SLED } from './data.mjs';
+import { ITEMS, ORES, HOSTS, PICKS, AXES, DIG, FACE, LIVING, FOOD, HUNGER, DEBT_RATE, STONES, BLOCKS, QUARRY, levelBonus, xpNeed, TREES, TOOLS, HOUSE, SUPPLY, SKILLS, skillNeed, KILN, SMITHY, METALS, SMELT, RECIPES, SLED } from './data.mjs';
 // 패널 설명: 접어 두고 필요할 때만 펼친다
 const hint = (t) => `<details class="hint"><summary>설명</summary>${t}</details>`;
 import { MAT_NAME, missing } from './house.mjs';
+import { ic, lump, lumpName, rich, esc, gl, win, card, req } from './ui.js';
 import { createLabor } from './labor.js';
 import { createScene } from './scene.js';
 import { sfx, unlock, setMuted, isMuted } from './sound.js';
@@ -15,6 +16,9 @@ let state = load() || S.createState((Math.random() * 1e9) >>> 0);
 const scene = createScene($('view'));
 addEventListener('resize', () => scene.resize());
 let loadEl = $('loading');
+document.querySelectorAll('[data-g]').forEach((b) => (b.innerHTML = gl(b.dataset.g)));
+document.querySelectorAll('[data-i]').forEach((b) => (b.innerHTML = ic(b.dataset.i)));
+document.querySelectorAll('#tools button').forEach((b) => (b.innerHTML = rich(b.innerHTML)));
 
 // ---- 저장 ----
 function load() {
@@ -57,8 +61,9 @@ function openMenu(tab) { menuTab = tab; openPanel('menu'); }
 let toastTimer = 0;
 function toast(text, ms = 1700) {
   const t = $('toast');
-  t.textContent = text;
+  t.innerHTML = rich(esc(text));
   t.hidden = false;
+  t.classList.remove('in'); void t.offsetWidth; t.classList.add('in');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.hidden = true), ms);
 }
@@ -66,14 +71,13 @@ const floats = [];
 function floatText(text, x, z, color = '#fff', big = false) {
   const el = document.createElement('div');
   el.className = 'float' + (big ? ' big' : '');
-  el.textContent = text;
+  el.innerHTML = rich(esc(text));
   el.style.color = color;
   $('floats').append(el);
   floats.push({ el, x, y: 1.2, z, life: 1.3 });
 }
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
-const dot = (item) => `<span class="dot" style="background:${hex(ITEMS[item].color)}"></span>`;
-const costText = (c) => Object.entries(c).map(([k, v]) => (k === 'money' ? `💰${v}` : `${ITEMS[k].name} ${v}kg`)).join(' · ');
+const dot = (item) => lump(item, 0, 1);
 const itemsText = (o) => Object.entries(o).map(([k, n]) => `${ITEMS[k].name} ${n}`).join(', ');
 
 function onLevelUp(ups) {
@@ -202,7 +206,7 @@ if (matchMedia('(pointer: coarse)').matches) showTouch();
 {
   const base = $('stick'), knob = $('knob');
   let id = null, cx = 0, cy = 0;
-  const R = 52;
+  const R = 46;
   const set = (x, y) => {
     let dx = x - cx, dy = y - cy;
     const d = Math.hypot(dx, dy);
@@ -210,34 +214,27 @@ if (matchMedia('(pointer: coarse)').matches) showTouch();
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
     stick.x = dx / R; stick.y = dy / R;
   };
-  const grab = (el, e, float) => {
+  // 막대는 늘 제자리에 있다: 어디를 눌러도 눈에 보이는 막대의 가운데가 기준이다
+  const grab = (el, e) => {
     unlock();
     e.preventDefault();
+    if (id !== null) return;
     id = e.pointerId;
     el.setPointerCapture(id);
-    if (float) {   // 누른 자리에 막대가 생긴다 (엄지가 닿는 곳 어디서나)
-      const w = base.offsetWidth;
-      base.classList.add('float');
-      base.style.left = `${Math.max(4, e.clientX - w / 2)}px`;
-      base.style.bottom = `${Math.max(4, innerHeight - e.clientY - w / 2)}px`;
-      cx = e.clientX; cy = e.clientY;
-    } else {
-      const r = base.getBoundingClientRect();
-      cx = r.left + r.width / 2; cy = r.top + r.height / 2;
-    }
+    const r = base.getBoundingClientRect();
+    cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+    base.classList.add('on');
     target = walkTo = null;
     set(e.clientX, e.clientY);
   };
   const zone = $('stickZone');
-  base.addEventListener('pointerdown', (e) => grab(base, e, false));
-  zone.addEventListener('pointerdown', (e) => { if (!panel) grab(zone, e, true); });
+  zone.addEventListener('pointerdown', (e) => { if (!panel) grab(zone, e); });
   const move = (e) => { if (e.pointerId === id) set(e.clientX, e.clientY); };
-  const end = (e) => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; knob.style.transform = ''; base.classList.remove('float'); base.style.left = base.style.bottom = ''; };
-  for (const el of [base, zone]) {
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-  }
+  const end = (e) => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; knob.style.transform = ''; base.classList.remove('on'); };
+  zone.addEventListener('pointermove', move);
+  zone.addEventListener('pointerup', end);
+  zone.addEventListener('pointercancel', end);
+  zone.addEventListener('lostpointercapture', end);
 
   // 채굴 버튼: 누르는 동안 해당 연장을 쓴다 (곡괭이 = 떼면 내려침, 정 = 두드리기)
   for (const [btnId, t] of [['padPick', 'pick'], ['padChisel', 'chisel']]) {
@@ -494,10 +491,11 @@ function actionUp() { labor.up(); if (state.dig) release(); }
 let msgTimer = 0;
 function digMsg(text, color = '#e8dcc0') {
   const el = $('digMsg');
-  el.textContent = text;
+  el.innerHTML = rich(esc(text));
   el.style.color = color;
+  el.classList.toggle('on', !!text);
   clearTimeout(msgTimer);
-  if (text) msgTimer = setTimeout(() => (el.textContent = ''), 2600);
+  if (text) msgTimer = setTimeout(() => el.classList.remove('on'), 2600);
 }
 let revealTimer = 0;
 function reveal(html) {
@@ -524,60 +522,7 @@ function showOre(r) {
   save();
 }
 
-// ---- 원석 덩이 그림: 캔 원석을 숫자 대신 덩이로 보인다 (광석마다 빛깔, 덩이마다 모양이 조금씩 다름) ----
-const lumpCache = new Map();
-function lumpImg(type, k, p = 1) {
-  // 순도가 낮을수록 덩이에 잿빛 바위(잡석)가 덕지덕지 붙어 있다
-  const dirt = Math.round((1 - Math.min(1, p)) * 10);
-  const key = `${type}:${k % 6}:${dirt}`;
-  if (lumpCache.has(key)) return lumpCache.get(key);
-  const o = ORES[type], c = document.createElement('canvas');
-  c.width = 68; c.height = 60;
-  const g = c.getContext('2d');
-  let seed = (k % 6) * 977 + type.length * 131 + 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const col = (n, m = 1) => `rgb(${((n >> 16) & 255) * m | 0},${((n >> 8) & 255) * m | 0},${(n & 255) * m | 0})`;
-  // 모난 덩이 윤곽
-  const pts = [], N = 9;
-  for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2 + rnd() * 0.3, r = 0.75 + rnd() * 0.25; pts.push([34 + Math.cos(a) * 30 * r, 33 + Math.sin(a) * 24 * r]); }
-  g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath();
-  const gr = g.createLinearGradient(10, 8, 56, 58);
-  gr.addColorStop(0, col(o.band2, 1.25)); gr.addColorStop(0.5, col(o.band, 0.8)); gr.addColorStop(1, col(o.band2, 0.35));
-  g.fillStyle = gr; g.fill();
-  g.save(); g.clip();
-  // 깨진 면(밝은 면·어두운 면)
-  for (let i = 0; i < 4; i++) {
-    const [x1, y1] = pts[(i * 2) % N], [x2, y2] = pts[(i * 2 + 3) % N];
-    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.lineTo(34 + (rnd() - 0.5) * 16, 30 + (rnd() - 0.5) * 12); g.closePath();
-    g.fillStyle = i % 2 ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.18)'; g.fill();
-  }
-  // 광물 알갱이: 금속은 반짝이는 점, 보석은 각진 결정
-  const nS = o.glow ? 5 : 26;
-  for (let i = 0; i < nS; i++) {
-    const x = 12 + rnd() * 44, y = 12 + rnd() * 38, r = o.glow ? 3 + rnd() * 4 : 0.8 + rnd() * 1.8;
-    g.fillStyle = col(o.speck, 0.8 + rnd() * 0.4);
-    g.beginPath();
-    if (o.glow) { g.moveTo(x, y - r * 1.4); g.lineTo(x + r, y); g.lineTo(x, y + r * 1.2); g.lineTo(x - r, y); g.closePath(); }
-    else g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
-    if (o.glow || o.metal) { g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(x - r * 0.3, y - r * 0.6, Math.max(1, r * 0.4), Math.max(1, r * 0.4)); }
-  }
-  for (let i = 0; i < dirt * 2; i++) {
-    const cx = 8 + rnd() * 52, cy = 8 + rnd() * 46, rr = 7 + rnd() * 6, M = 6;
-    g.beginPath();
-    for (let q = 0; q < M; q++) { const a = (q / M) * Math.PI * 2, d = rr * (0.7 + rnd() * 0.4); q ? g.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.85) : g.moveTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.85); }
-    g.closePath();
-    const sh = 0.75 + rnd() * 0.4;
-    g.fillStyle = `rgb(${138 * sh | 0},${130 * sh | 0},${120 * sh | 0})`; g.fill();
-    g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; g.stroke();
-  }
-  g.restore();
-  g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5;
-  g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke();
-  const url = c.toDataURL();
-  lumpCache.set(key, url);
-  return url;
-}
+// ---- 이 광맥에서 캔 원석 덩이 줄 ----
 let oreKey = '', oreCount = 0, oreNode = -1;
 // 이 광맥에서 떼어 낸 덩이들: 크기는 무게에 비례(세제곱근), 떼어 낸 차례대로
 function oreRow(v) {
@@ -589,8 +534,8 @@ function oreRow(v) {
   const max = 16, shown = got.slice(-max);
   $('digOre').innerHTML = got.length
     ? (got.length > max ? `<span class="more">+${got.length - max}</span>` : '') + shown.map(([L, i], k) => {
-      const sz = Math.round(30 * Math.cbrt(Math.max(0.1, L.w)));
-      return `<img src="${lumpImg(v.type, v.id * 7 + i, L.p == null ? 1 : L.p)}" alt="" title="${L.w}kg${L.p ? ` · 순도 ${Math.round(L.p * 100)}%` : ''}" style="width:${sz}px;height:${Math.round(sz * 0.88)}px" class="${grew && k === shown.length - 1 ? 'new' : ''}">`;
+      const sz = Math.round(30 * Math.cbrt(Math.max(0.3, L.w)));
+      return lump(ORES[v.type].item, v.id * 7 + i, L.p == null ? 1 : L.p, sz, grew && k === shown.length - 1 ? 'new' : '');
     }).join('')
     : '';
 }
@@ -602,7 +547,6 @@ function digUI() {
   const el = $('dig');
   const on = !!v && !panel;
   if (on !== !el.hidden) { el.hidden = !on; document.body.classList.toggle('digging', on); if (!on) { aimPt = null; toolPt = null; hold = null; } }
-  if (on) document.body.style.setProperty('--digh', `${el.offsetHeight + 14}px`);
   if (!on) { digKey = ''; return; }
   if (v.quarry) { quarryUI(v); return; }
   oreRow(v);
@@ -610,9 +554,9 @@ function digUI() {
   if (key !== digKey) {
     digKey = key;
     const it = ITEMS[ORES[v.type].item];
-    $('digName').innerHTML = `${dot(ORES[v.type].item)}${it.name} 광맥 <small>(${HOSTS[v.face.host].name})</small> · 원석 ${v.taken}/${v.total}kg`;
+    $('digName').innerHTML = `${dot(ORES[v.type].item)}<span><b>${it.name} 광맥</b><small>${HOSTS[v.face.host].name}</small></span><em>${v.taken}<small> / ${v.total}kg</small></em><u style="width:${Math.min(100, (v.taken / v.total) * 100)}%"></u>`;
     $('digHint').textContent = tool === 'pick'
-      ? (touchOn ? '' : '⛏ 눌렀다 놓기 · 힘이 밝은 띠에 있을 때 놓으면 제일 잘 깨진다 · 1·2 연장 · Esc 나가기')
+      ? (touchOn ? '' : '눌렀다 놓기 · 힘이 밝은 띠에 있을 때 놓으면 제일 잘 깨진다 · 1·2 연장 · Esc 나가기')
       : (touchOn ? '정: 누르고 있으면 망치로 두드린다 · 원석 덩이 둘레를 깎아 드러내자' : '정: 누르고 있으면 망치로 두드린다 · 원석 덩이 둘레를 깎아 드러내자 · 1·2 연장 · 휠 확대');
   }
   const g = $('gauge'), fill = $('gfill');
@@ -644,10 +588,10 @@ function quarryUI(v) {
   if (key !== digKey) {
     digKey = key;
     $('digOre').innerHTML = ''; oreKey = '';
-    $('digName').innerHTML = `🪨 ${S0.name} ${BLOCKS[q.size].name} 뜨기 <small>(약 ${S.blockKg(v.stone, q.size)}kg)</small>`;
-    $('digHint').textContent = q.phase === 'cut' ? '⛏ 먹줄 바깥(위·양옆)에 홈을 판다 · 안쪽을 치면 덩어리가 깨진다 · 약하게 치면 좁게 파인다'
-      : q.phase === 'drill' ? '🔨 정을 먹줄 점에 대고 두드려 구멍을 뚫는다'
-      : '🔨 쐐기를 돌아가며 고르게 두드린다 · 다 박히면 돌이 떨어진다';
+    $('digName').innerHTML = `${ic(v.stone)}<span><b>${S0.name} ${BLOCKS[q.size].name}</b><small>약 ${S.blockKg(v.stone, q.size)}kg</small></span>`;
+    $('digHint').textContent = q.phase === 'cut' ? '먹줄 바깥(위·양옆)에 홈을 판다 · 안쪽을 치면 덩어리가 깨진다 · 약하게 치면 좁게 파인다'
+      : q.phase === 'drill' ? '정을 먹줄 점에 대고 두드려 구멍을 뚫는다'
+      : '쐐기를 돌아가며 고르게 두드린다 · 다 박히면 돌이 떨어진다';
   }
   const g = $('gauge'), fill = $('gfill');
   if (tool === 'pick' && q.phase === 'cut') {
@@ -703,164 +647,181 @@ function loadNearLog() {
   save();
 }
 
-// 원석 덩이 목록: 광석별로 묶어 순도 높은 것부터
-function lumpList(s, shop) {
-  return [...new Set(s.ores.map((L) => L.item))].map((k) => {
-    const list = s.ores.filter((L) => L.item === k).sort((a, b) => b.p - a.p);
-    const it = ITEMS[k], sum = list.reduce((a, L) => a + S.lumpValue(L), 0);
-    return `<div class="kind">${dot(k)}<b>${it.name}</b> <small>${list.length}덩이 · 광물 ${S.oreKg(s, k)}kg · kg당 💰${it.value}</small>${shop ? `<button data-sellkind="${k}">${it.name} 모두 💰${sum}</button>` : ''}</div>` +
-      list.map((L) => `<div class="row lump"><img src="${lumpImg(k, L.id, L.p)}" alt="" style="width:${Math.round(26 * Math.cbrt(L.w))}px">
-        <span class="grow">${L.p >= 1 ? `결정 ${L.w}kg` : `덩이 ${L.w}kg <span class="pv"><span class="purity"><i style="width:${Math.round(L.p * 100)}%;background:${hex(ORES[k].speck)}"></i></span>순도 ${Math.round(L.p * 100)}%</span>
-        <br><small>${it.name} ${S.kg1(S.pure(L))}kg · 잡석 ${S.kg1(L.w - S.pure(L))}kg</small>`}</span>
-        ${shop ? `<button data-sell="${L.id}">💰${S.lumpValue(L)}</button>` : `<small>💰${S.lumpValue(L)}</small>`}</div>`).join('');
-  }).join('');
+// ---- 짐 칸(가방·상점·집 광이 같이 쓴다) ----
+let sel = null;   // 고른 칸
+const TIER = { copper: 1, iron: 2, crystal: 3, gold: 4, emerald: 5, ruby: 5, sapphire: 5, diamond: 6 };
+const purse = (s) => `💰<b>${s.money.toLocaleString()}</b>`;
+function lumpItems(s, list = s.ores) {
+  return [...list].sort((a, b) => TIER[b.item] - TIER[a.item] || S.lumpValue(b) - S.lumpValue(a)).map((L) => ({ key: `L${L.id}`, L, icon: lumpName(L.item, L.id, L.p), n: `${L.w}`, unit: 'kg', tier: TIER[L.item], name: `${ITEMS[L.item].name} ${ORES[L.item].glow ? '결정' : '원석'}`, value: S.lumpValue(L) }));
 }
+const barIcon = (k) => `${k}bar`;
+function restItems(s) {
+  const out = [];
+  if (s.rice) out.push({ key: 'rice', icon: 'rice', n: s.rice, tier: 0, name: FOOD.rice.name, desc: `배 +${FOOD.rice.full}`, act: '<button id="eatNow" class="big prim">먹기</button>' });
+  if (s.charcoal) out.push({ key: 'char', icon: 'charcoal', n: s.charcoal, unit: 'kg', tier: 0, name: '숯', desc: '쇠부리와 화덕에 쓴다' });
+  for (const [k, v] of Object.entries(s.metal)) if (v > 0) out.push({ key: `M${k}`, icon: barIcon(k), n: v, unit: 'kg', tier: TIER[k], name: METALS[k].name, desc: '모루에서 벼려 연장을 만든다' });
+  for (const [k, v] of Object.entries(s.goods)) if (v) out.push({ key: `G${k}`, good: k, icon: k, n: v, tier: 2, name: RECIPES[k].name, desc: `손수 벼린 것 · 하나 💰${RECIPES[k].sell}`, value: v * RECIPES[k].sell });
+  return out;
+}
+const slot = (e) => `<button class="slot t${e.tier} ${sel === e.key ? 'on' : ''}" data-sel="${e.key}" title="${e.name}">${ic(e.icon)}<span class="n">${e.n}<small>${e.unit || ''}</small></span>${e.L && e.L.p < 1 ? `<u><i style="width:${Math.round(e.L.p * 100)}%"></i></u>` : ''}</button>`;
+function slotGrid(list, min = 0) {
+  return `<div class="slots">${list.map(slot).join('')}${'<span class="slot none"></span>'.repeat(Math.max(0, min - list.length))}</div>`;
+}
+// 고른 것 자세히 (mode: sell 팔기 · bag 보기 · take 광에서 꺼내기)
+function detail(list, mode) {
+  const e = list.find((q) => q.key === sel) || list[0];
+  if (!e) return '';
+  const L = e.L;
+  const rows = L ? [
+    ['무게', `${L.w}kg`],
+    ...(L.p < 1 ? [['순도', `${Math.round(L.p * 100)}%<span class="purity"><i style="width:${Math.round(L.p * 100)}%"></i></span>`], ['광물', `${S.kg1(S.pure(L))}kg`], ['잡석', `${S.kg1(L.w - S.pure(L))}kg`]] : []),
+    ['값', `💰${e.value}`],
+  ] : [['가진 것', `${e.n}${e.unit || '개'}`]];
+  const btn = L ? (mode === 'sell' ? `<button class="big prim" data-sell="${L.id}">팔기 💰${e.value}</button>` : mode === 'take' ? `<button class="big prim" data-take="${L.id}">꺼내기</button>` : '')
+    : mode === 'sell' && e.good ? `<button class="big prim" data-goods="${e.good}">모두 팔기 💰${e.value}</button>` : e.act && mode === 'bag' ? e.act : '';
+  return `<aside class="detail t${e.tier}"><div class="stage">${ic(e.icon)}</div><div class="di"><h3>${e.name}</h3>${e.desc ? `<p>${e.desc}</p>` : ''}<dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>${btn}</aside>`;
+}
+const none = (icon, t) => `<div class="none">${ic(icon, 72)}<p>${t}</p></div>`;
+const split = (list, mode, min) => {
+  if (list.length && !list.some((e) => e.key === sel)) sel = list[0].key;
+  return `<div class="split">${detail(list, mode)}${slotGrid(list, min)}</div>`;
+};
 // 썰매 짐 이름
 const cargoName = (sl) => (sl.kind === 'logs' ? `통나무 ${sl.logs.length}토막` : STONES[sl.stone].name);
 // 생활 숙련 줄
 function skillRows(s) {
-  return Object.entries(SKILLS).map(([k, name]) => {
+  return `<div class="cards">${Object.entries(SKILLS).map(([k, name]) => {
     const K = s.skills[k], b = S.skillOf(s, k);
-    return `<div class="row"><span class="grow">${{ fell: '🪓', carp: '🔨', smith: '⚒' }[k]} ${name} <b>${K.lv}</b>레벨 <span class="purity"><i style="width:${Math.round((K.xp / skillNeed(K.lv)) * 100)}%;background:#c8a060"></i></span><br>
-      <small>${k === 'fell' ? `도끼 힘 ×${b.power.toFixed(2)} · 톱 ×${b.saw.toFixed(2)}` : k === 'smith' ? `망치 ×${b.power.toFixed(2)} · 풀무 ×${b.work.toFixed(2)}` : `일손 ×${b.work.toFixed(2)}`} · 박자 너그러움 ${b.zone.toFixed(2)}초</small></span></div>`;
-  }).join('');
+    return card({ icon: { fell: 'axe2', carp: 'house', smith: 'anvil' }[k], name: `${name} <em>${K.lv}</em>`, chips: `${pct(K.xp, skillNeed(K.lv))}`,
+      meta: `${k === 'fell' ? `도끼 힘 ×${b.power.toFixed(2)} · 톱 ×${b.saw.toFixed(2)}` : k === 'smith' ? `망치 ×${b.power.toFixed(2)} · 풀무 ×${b.work.toFixed(2)}` : `일손 ×${b.work.toFixed(2)}`} · 박자 너그러움 ${b.zone.toFixed(2)}초` });
+  }).join('')}</div>`;
 }
+// 드는 것 조각들: 가진 것과 견줘 갖췄으면 풀빛
+const costChips = (s, c) => Object.entries(c).map(([k, v]) => (k === 'money' ? req(s.money >= v, `💰${v}`) : req(S.oreKg(s, k) >= v, `${dot(k)}${ITEMS[k].name} ${S.oreKg(s, k)}/${v}kg`))).join('');
 // 대장간: 도끼·톱·자귀
 function smithWood(s) {
-  const ax = S.axeOf(s), na = S.nextAxe(s);
-  return `<div class="row"><span class="grow">${na ? `🪓 <b>${na.name}</b> 힘 ${na.power}${ax ? ` <small>(지금 ${ax.name})</small>` : ''} · <span style="color:${s.level >= na.need ? '#a8d890' : '#e89070'}">숙련도 ${na.need} 이상</span><br><small>${costText(na.cost)}</small>` : `🪓 ${ax.name} — 최고 도끼`}</span>
-      ${na ? `<button id="buyAxe" ${S.afford(s, na.cost) && s.level >= na.need ? '' : 'disabled'}>${ax ? '바꾸기' : '사기'}</button>` : ''}</div>` +
-    Object.entries(TOOLS).map(([k, T]) => `<div class="row"><span class="grow">${k === 'saw' ? '🪚' : '🪓'} <b>${T.name}</b> <small>${k === 'saw' ? '누운 나무를 토막 낸다' : '통나무를 깎아 기둥을 다듬는다'} · ${costText(T.cost)}</small></span>
-      ${s.tools[k] ? '<small>있음</small>' : `<button data-tool="${k}" ${S.afford(s, T.cost) ? '' : 'disabled'}>사기</button>`}</div>`).join('');
+  const ax = S.axeOf(s), na = S.nextAxe(s), ai = AXES.indexOf(na) + 1;
+  return (na ? card({ icon: `axe${ai || 1}`, name: na.name, meta: `힘 ${ax ? `${ax.power} → ` : ''}<b class="up">${na.power}</b>`, chips: req(s.level >= na.need, `숙련도 ${na.need}`) + costChips(s, na.cost), btn: `<button id="buyAxe" class="prim" ${S.afford(s, na.cost) && s.level >= na.need ? '' : 'disabled'}>${ax ? '바꾸기' : '사기'}</button>` })
+    : card({ icon: 'axe3', name: ax.name, meta: '최고 도끼', cls: 'own' })) +
+    Object.entries(TOOLS).map(([k, T]) => card({ icon: k, name: T.name, meta: k === 'saw' ? '누운 나무를 토막 낸다' : '통나무를 깎아 기둥을 다듬는다', cls: s.tools[k] ? 'own' : '', chips: s.tools[k] ? '' : costChips(s, T.cost), btn: s.tools[k] ? '<span class="has">있음</span>' : `<button class="prim" data-tool="${k}" ${S.afford(s, T.cost) ? '' : 'disabled'}>사기</button>` })).join('');
 }
 // 대장간 마당: 쇠부리(제련)·단조(벼리기)
 function forgePanel(s) {
-  const close = '<button class="big" data-close>닫기</button>';
-  const have = Object.entries(METALS).filter(([k]) => s.metal[k] > 0).map(([k, M]) => `${M.name} ${s.metal[k]}kg`);
-  const stock = `<p>숯 ${s.charcoal}kg${have.length ? ` · ${have.join(' · ')}` : ''}</p>`;
+  const stock = `<div class="chips"><span>${ic('charcoal')}숯 ${s.charcoal}kg</span>${Object.entries(METALS).filter(([k]) => s.metal[k] > 0).map(([k, M]) => `<span>${ic(barIcon(k))}${M.name} ${s.metal[k]}kg</span>`).join('')}</div>`;
+  const W = (body) => win({ icon: 'anvil', title: '대장간 마당', sub: `한 번 빌리는 값 💰${SMITHY.fee}`, purse: purse(s), body: stock + body });
   if (s.work) {
-    const w = s.work;
-    const what = w.kind === 'smelt' ? `${METALS[w.metal].name} 쇠부리 ${Math.round((w.prog / w.need) * 100)}%` : `${RECIPES[w.key].name} 벼리기 ${Math.round((w.prog / w.work) * 100)}%`;
-    return `<h2>대장간 마당</h2>${stock}<div class="row"><span class="grow"><b>${what}</b></span><button id="abandon" class="danger">그만두기</button></div><div class="foot">${close}</div>`;
+    const w = s.work, sm = w.kind === 'smelt', k = sm ? w.prog / w.need : w.prog / w.work;
+    return W(card({ icon: sm ? barIcon(w.metal) : recipeIcon(w.key), name: `${sm ? METALS[w.metal].name : RECIPES[w.key].name} ${sm ? '쇠부리' : '벼리기'} <em>${Math.round(k * 100)}%</em>`, chips: pct(k, 1), btn: '<button id="abandon" class="danger">그만두기</button>' }));
   }
   const smelt = Object.entries(METALS).map(([k, M]) => {
     const P = S.smeltPlan(s, k);
     if (!P.take.length) return '';
     const ok = s.charcoal >= P.char && s.money >= SMITHY.fee;
-    return `<div class="row"><span class="grow">${dot(M.ore)}${ITEMS[M.ore].name} ${P.w}kg → <b>${M.name} ${P.out}kg</b><br><small>숯 ${P.char}kg${s.charcoal < P.char ? ' <b style="color:#ff9070">모자람</b>' : ''}</small></span><button data-smelt="${k}" ${ok ? '' : 'disabled'}>불 넣기 💰${SMITHY.fee}</button></div>`;
-  }).join('') || '<div class="row"><span class="grow"><small>녹일 광석이 없다</small></span></div>';
+    return card({ icon: barIcon(k), name: `${M.name} <em>${P.out}kg</em>`, chips: req(true, `${dot(M.ore)}원석 ${P.w}kg`) + req(s.charcoal >= P.char, `${ic('charcoal')}숯 ${s.charcoal}/${P.char}kg`), btn: `<button class="prim" data-smelt="${k}" ${ok ? '' : 'disabled'}>불 넣기</button>` });
+  }).join('') || none('kiln', '녹일 광석이 없다');
   const forge = Object.entries(RECIPES).map(([k, R]) => {
     const c = S.canForge(s, k);
-    const need = Object.entries(R.metal).map(([m, kg]) => `${METALS[m].name} ${kg}kg`).join(' · ');
-    const note = R.gives ? (c.why === 'have' ? '있음' : c.why === 'weak' ? `숙련 ${c.need}` : '내 연장') : `💰${R.sell}`;
-    return `<div class="row"><span class="grow"><b>${R.name}</b> <small>${need} · ${note}</small></span><button data-forge="${k}" ${c.ok ? '' : 'disabled'}>벼리기 💰${SMITHY.fee}</button></div>`;
+    return card({ icon: recipeIcon(k), name: R.name, cls: c.why === 'have' ? 'own' : '', meta: R.gives ? (c.why === 'have' ? '이미 있다' : '내 연장') : `팔면 💰${R.sell}`,
+      chips: (c.why === 'weak' ? req(false, `숙련도 ${c.need}`) : '') + Object.entries(R.metal).map(([m, kg]) => req((s.metal[m] || 0) >= kg, `${ic(barIcon(m))}${s.metal[m] || 0}/${kg}kg`)).join(''), btn: `<button class="prim" data-forge="${k}" ${c.ok ? '' : 'disabled'}>벼리기</button>` });
   }).join('');
-  return `<h2>대장간 마당</h2>${stock}
-    <h3>쇠부리</h3>${smelt}
-    <h3>벼리기</h3>${forge}
-    ${hint(`<b>쇠부리</b>: 가마 곁에서 박자 맞춰 풀무질해 불을 띠 안에 둔다. 모자라면 안 녹고 넘치면 쇠가 탄다. 광물 kg의 구리 35%·쇠 60%·금 90%가 남는다.<br><b>벼리기</b>: 화덕에서 노랗게 달궈 모루에서 친다. 검붉게 식은 쇠를 치면 금이 간다.<br>마당을 한 번 빌리는 값 💰${SMITHY.fee}`)}
-    <div class="foot">${close}</div>`;
+  return W(`<h3>쇠부리</h3><div class="cards">${smelt}</div><h3>벼리기</h3><div class="cards">${forge}</div>
+    ${hint('<b>쇠부리</b>: 가마 곁에서 박자 맞춰 풀무질해 불을 띠 안에 둔다. 모자라면 안 녹고 넘치면 쇠가 탄다. 광물 kg의 구리 35%·쇠 60%·금 90%가 남는다.<br><b>벼리기</b>: 화덕에서 노랗게 달궈 모루에서 친다. 검붉게 식은 쇠를 치면 금이 간다.')}`);
 }
+const recipeIcon = (k) => ({ cpick: 'pick2', ipick: 'pick3', gpick: 'pick4', iaxe: 'axe2' }[k] || k);
 // 숯가마: 통나무 썰매 부리기 → 불 지피기 → 하룻밤 → 숯
 function kilnPanel(s) {
-  const k = s.kiln, close = '<button class="big" data-close>닫기</button>';
-  const lit = k && k.lit != null, ready = S.kilnReady(s);
-  const sled = s.sled && s.sled.kind === 'logs' ? `<div class="row"><span class="grow">🛷 ${cargoName(s.sled)} ${s.sled.w}kg${S.sledAtKiln(s) ? '' : ' <small style="color:#ff9070">(가마 곁까지 끌고 오자)</small>'}</span><button id="loadKiln" ${S.sledAtKiln(s) && !lit ? '' : 'disabled'}>가마에 쌓기</button></div>` : '';
-  const state = !k ? '비었다' : ready ? `숯이 다 됐다 — ${S.kilnYield(s)}kg` : lit ? `타는 중 (나무 ${k.kg}kg) — 자고 오면 숯이 된다` : `나무 ${k.kg}kg 쌓음 (최대 ${KILN.cap}kg)`;
-  return `<h2>숯가마</h2><p>가진 숯 ${s.charcoal}kg</p>
-    <div class="row"><span class="grow">가마: <b>${state}</b></span>${ready ? '<button id="takeChar">숯 꺼내기</button>' : `<button id="lightKiln" ${k && k.kg && !lit ? '' : 'disabled'}>불 지피기</button>`}</div>
-    ${sled}${hint(`통나무를 썰매째 끌고 와 쌓고 불을 지핀다. 하룻밤 자고 오면 숯이 된다(나무 무게의 ${Math.round(KILN.yield * 100)}%). 쇠부리·화덕에 쓴다.`)}<div class="foot">${close}</div>`;
+  const k = s.kiln, lit = k && k.lit != null, ready = S.kilnReady(s);
+  const state = !k ? '비었다' : ready ? `숯이 다 됐다 — ${S.kilnYield(s)}kg` : lit ? '타는 중 — 자고 오면 숯이 된다' : '불을 지피면 하룻밤 뒤 숯이 된다';
+  return win({ icon: 'kiln', title: '숯가마', sub: `가진 숯 ${s.charcoal}kg`, body:
+    card({ icon: ready ? 'charcoal' : lit ? 'fire' : 'log', name: state, meta: `나무 ${k ? k.kg : 0} / ${KILN.cap}kg`, chips: pct(k ? k.kg : 0, KILN.cap), btn: ready ? '<button id="takeChar" class="prim">숯 꺼내기</button>' : `<button id="lightKiln" class="prim" ${k && k.kg && !lit ? '' : 'disabled'}>불 지피기</button>` }) +
+    (s.sled && s.sled.kind === 'logs' ? card({ icon: 'sled', name: `${cargoName(s.sled)} <em>${s.sled.w}kg</em>`, chips: S.sledAtKiln(s) ? '' : req(false, '가마 곁까지 끌고 오자'), btn: `<button id="loadKiln" ${S.sledAtKiln(s) && !lit ? '' : 'disabled'}>쌓기</button>` }) : '') +
+    hint(`통나무를 썰매째 끌고 와 쌓고 불을 지핀다. 나무 무게의 ${Math.round(KILN.yield * 100)}%가 숯이 된다. 쇠부리·화덕에 쓴다.`) });
 }
+const MAT_ICON = { stone: 'granite', thatch: 'thatch', clay: 'clay' };
+const mealCard = (s, F) => card({ icon: 'meal', name: F.name, meta: `배 ${Math.round(s.full)} → <b class="up">${Math.min(100, Math.round(s.full + F.full))}</b>`, chips: pct(s.full, 100), btn: `<button id="eatHome" class="prim" ${s.money >= F.price && s.full < 100 ? '' : 'disabled'}>먹기 💰${F.price}</button>` });
 // 집터: 사기 → 단계별 재료·일 → 다 지으면 내 집 (잠·밥·광)
 function plotPanel(s) {
   const h = s.house;
-  const close = '<button class="big" data-close>닫기</button>';
   if (!h) {
-    return `<h2>집터</h2>
-      <div class="row"><span class="grow">다 지으면: 방세 없음 · 부엌 밥 💰${FOOD.own.price} · 광(원석 보관)</span></div>
-      ${hint('사면 내 손으로 초가 두 칸 집을 짓는다: 터 다지기 → 기단·주춧돌 → 기둥 다듬기 → 기둥·보 세우기 → 서까래·이엉 → 흙벽. 돌은 채석장(동쪽)에서, 통나무는 남문 밖 숲에서 썰매로 날라 온다.')}
-      <div class="foot"><button class="big" id="buyPlot" ${s.money >= HOUSE.price ? '' : 'disabled'}>집터 사기 💰${HOUSE.price}</button>${close}</div>`;
+    return win({ icon: 'house', title: '집터', purse: purse(s), body: `<div class="hero">${ic('house', 128)}<div><h3>초가 두 칸, 내 손으로</h3><div class="chips"><span>방세 없음</span><span>${ic('meal')}부엌 밥 💰${FOOD.own.price}</span><span>${ic('chest')}광(원석 보관)</span></div></div></div>
+      ${hint('사면 내 손으로 집을 짓는다: 터 다지기 → 기단·주춧돌 → 기둥 다듬기 → 기둥·보 세우기 → 서까래·이엉 → 흙벽. 돌은 채석장(동쪽)에서, 통나무는 남문 밖 숲에서 썰매로 날라 온다.')}`,
+      foot: `<button class="big prim" id="buyPlot" ${s.money >= HOUSE.price ? '' : 'disabled'}>집터 사기 💰${HOUSE.price}</button>` });
   }
-  const sled = s.sled ? `<div class="row"><span class="grow">🛷 ${cargoName(s.sled)} ${s.sled.w}kg${S.sledAtPlot(s) ? '' : ' <small style="color:#ff9070">(썰매를 집터 곁까지 끌고 오자)</small>'}</span><button id="deliver" ${S.sledAtPlot(s) ? '' : 'disabled'}>부리기</button></div>` : '';
-  const mats = h.mats;
-  const pile = `<small>쌓인 재료: 돌 ${mats.stone}kg · 통나무 ${mats.logs.length}토막 · 볏짚 ${mats.thatch} · 진흙 ${mats.clay}</small>`;
   if (h.done) {
-    const F = S.homeMeal(s);
-    return `<h2>내 집 <small>${s.day}일째</small></h2><p>기력 ${Math.floor(s.stamina)} / ${S.maxStamina(s)} · 방세 없음, 등잔 기름 💰${S.livingCost(s)}</p>
-      <div class="row"><span class="grow">🍚 ${F.name} <small>배 +${F.full} (지금 ${Math.round(s.full)})</small></span><button id="eatHome" ${s.money >= F.price && s.full < 100 ? '' : 'disabled'}>먹기 💰${F.price}</button></div>
-      <div class="row"><span class="grow">광 <small>원석 ${s.store.length}덩이 보관</small></span><button id="storeAll" ${s.ores.length ? '' : 'disabled'}>가방 원석 넣기</button></div>
-      ${s.store.map((L) => `<div class="row lump">${dot(L.item)}<span class="grow">${ITEMS[L.item].name} ${L.w}kg <small>순도 ${Math.round(L.p * 100)}%</small></span><button data-take="${L.id}">꺼내기</button></div>`).join('')}
-      ${skillRows(s)}
-      <div class="foot"><button class="big" id="sleep">자고 일어나기</button>${close}</div>`;
+    const list = lumpItems(s, s.store);
+    return win({ icon: 'house', title: '내 집', sub: `${s.day}일째 · 등잔 기름 💰${S.livingCost(s)}`, purse: purse(s), body:
+      `<div class="cards">${card({ icon: 'moon', name: '기력', meta: `${Math.floor(s.stamina)} / ${S.maxStamina(s)}`, chips: pct(s.stamina, S.maxStamina(s)) })}${mealCard(s, S.homeMeal(s))}</div>
+      <h3>광 <small>${list.length}덩이</small><button id="storeAll" ${s.ores.length ? '' : 'disabled'}>가방 원석 넣기</button></h3>${list.length ? split(list, 'take', 12) : none('chest', '광이 비었다')}`,
+      foot: '<button class="big prim" id="sleep">자고 일어나기</button>' });
   }
-  const st = S.houseStage(s), miss = missing(h, st);
-  const steps = HOUSE.stages.map((q, i) => `<span style="color:${i < h.stage ? '#a8d890' : i === h.stage ? '#e8c880' : '#7a6a50'}">${i < h.stage ? '✔' : i === h.stage ? '▶' : '·'} ${q.name}</span>`).join('<br>');
-  const need = Object.entries(st.need).map(([k, v]) => `${MAT_NAME[k]} ${v}${miss[k] ? ` <b style="color:#ff9070">(${miss[k]} 모자람)</b>` : ' ✔'}`).join('<br>') || '재료 없이 맨손·달구로';
-  const toolOk = !st.tool || s.tools[st.tool];
+  const st = S.houseStage(s), miss = missing(h, st), toolOk = !st.tool || s.tools[st.tool];
   const prog = h.started ? h.prog.reduce((a, v) => a + Math.min(v, st.work), 0) / (h.prog.length * st.work) : 0;
-  return `<h2>집터 <small>${h.stage + 1}/${HOUSE.stages.length}단계</small></h2>
-    <div class="row"><span class="grow"><small>${steps}</small></span></div>
-    <div class="row"><span class="grow"><b>${st.name}</b> — ${{ rhythm: '박자 맞춰 Space', swing: '누르고 있다가 알맞은 힘에 놓기', heave: '누르고 버티기 (오래 버티면 놓친다)' }[st.how]}<br>
-      <small>${h.started ? `일 ${Math.round(prog * 100)}% — 빛나는 자리마다 ${st.verb}` : need}</small>
-      ${toolOk ? '' : `<br><small style="color:#ff9070">${TOOLS[st.tool].name}가 있어야 한다 (대장간)</small>`}</span></div>
-    ${sled}
-    <div class="row"><span class="grow">${pile}</span></div>
-    ${hint('볏짚·진흙은 상점에서 사면 집터로 날라 준다. 돌·통나무는 썰매째 끌고 와 부린다.')}
-    <div class="foot">${close}</div>`;
+  const need = Object.entries(st.need).map(([k, v]) => req(!miss[k], `${ic(MAT_ICON[k] || 'log')}${MAT_NAME[k]} ${v}${miss[k] ? ` · ${miss[k]} 모자람` : ''}`)).join('');
+  return win({ icon: 'house', title: '집터', sub: `${h.stage + 1} / ${HOUSE.stages.length}단계`, body:
+    `<ol class="steps">${HOUSE.stages.map((q, i) => `<li class="${i < h.stage ? 'done' : i === h.stage ? 'now' : ''}"><i>${i < h.stage ? gl('check') : i + 1}</i>${q.name}</li>`).join('')}</ol>` +
+    card({ icon: { rhythm: 'hammer', swing: 'adze', heave: 'granite' }[st.how], name: `${st.name}${h.started ? ` <em>${Math.round(prog * 100)}%</em>` : ''}`, meta: { rhythm: '박자 맞춰 누르기', swing: '누르고 있다가 알맞은 힘에 놓기', heave: '누르고 버티기 (오래 버티면 놓친다)' }[st.how], chips: (h.started ? pct(prog, 1) + `<small>빛나는 자리마다 ${st.verb}</small>` : need || req(true, '재료 없이 맨손·달구로')) + (toolOk ? '' : req(false, `${TOOLS[st.tool].name} (대장간)`)) }) +
+    (s.sled ? card({ icon: 'sled', name: `${cargoName(s.sled)} <em>${s.sled.w}kg</em>`, chips: S.sledAtPlot(s) ? '' : req(false, '집터 곁까지 끌고 오자'), btn: `<button id="deliver" class="prim" ${S.sledAtPlot(s) ? '' : 'disabled'}>부리기</button>` }) : '') +
+    `<h3>쌓인 재료</h3><div class="chips"><span>${ic('granite')}돌 ${h.mats.stone}kg</span><span>${ic('log')}통나무 ${h.mats.logs.length}</span><span>${ic('thatch')}볏짚 ${h.mats.thatch}</span><span>${ic('clay')}진흙 ${h.mats.clay}</span></div>` +
+    hint('볏짚·진흙은 상점에서 사면 집터로 날라 준다. 돌·통나무는 썰매째 끌고 와 부린다.') });
 }
 // 내 정보 창: 상태·숙련·가방·설정
-const pct = (a, b) => `<div class="meter"><i style="width:${Math.max(0, Math.min(100, (a / b) * 100))}%"></i></div>`;
+const pct = (a, b, c = '') => `<div class="meter ${c}"><i style="width:${Math.max(0, Math.min(100, (a / b) * 100))}%"></i></div>`;
 const stat = (name, val, sub = '', meter = '') => `<div class="stat"><span>${name}</span><b>${val}</b>${meter}${sub ? `<small>${sub}</small>` : ''}</div>`;
 function menuPanel(s) {
-  const tabs = [['stat', '상태'], ['skill', '숙련'], ['bag', '가방'], ['opt', '설정']];
-  let h = `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${menuTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  const tabs = [['stat', '상태'], ['bag', '가방'], ['skill', '숙련'], ['opt', '설정']];
+  const T = `<nav class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${menuTab === k ? 'on' : ''}">${n}</button>`).join('')}</nav>`;
+  const W = (o) => win({ ...o, tabs: T, purse: purse(s) });
+  const need = xpNeed(s.level);
   if (menuTab === 'stat') {
-    const pk = S.pickOf(s), bg = S.bagOf(s), ax = S.axeOf(s), sm = S.maxStamina(s), st = s.stats;
-    h += stat('⚡ 기력', `${Math.floor(s.stamina)} / ${sm}`, '', pct(s.stamina, sm)) +
-      stat('🍚 배', `${Math.round(s.full)} / 100`, s.full < HUNGER.weak ? '<span style="color:#ff9070">배고프다 — 연장 힘이 빠진다</span>' : '', pct(s.full, 100)) +
-      stat('💰 돈', `${s.money}`, s.debt ? `<span style="color:#ff9070">빚 💰${s.debt} · 하루 이자 ${Math.round(DEBT_RATE * 100)}%</span>` : '') +
-      stat('📅 날짜', `${s.day}일째`, s.house && s.house.done ? '내 집에서 산다 — 방세 없음' : `오늘 밤 살림값 💰${S.livingCost(s)}`) +
-      '<h3>연장</h3>' +
-      stat(`⛏ ${pk.name}`, `힘 ${pk.power}`, `등급 ${pk.tier}${S.nextPick(s) ? ` · 다음: ${S.nextPick(s).name} (숙련도 ${S.nextPick(s).need})` : ' · 최고 단계'}`) +
-      stat(`🎒 ${bg.name}`, `${S.bagCount(s)} / ${bg.size}kg`, '', pct(S.bagCount(s), bg.size)) +
-      stat('🪓 도끼', ax ? ax.name : '<span style="color:var(--dim)">없음</span>') +
-      `<div class="chips"><span>톱 ${s.tools.saw ? '있음' : '없음'}</span><span>자귀 ${s.tools.adze ? '있음' : '없음'}</span><span>🍙 주먹밥 ${s.rice}</span>${s.charcoal ? `<span>숯 ${s.charcoal}kg</span>` : ''}</div>` +
-      '<h3>기록</h3>' +
-      `<div class="chips"><span>최고 ${s.deepest}층</span><span>캔 덩이 ${st.mined}</span><span>곡괭이질 ${st.swings}</span><span>번 돈 💰${st.earned}</span><span>상자 ${st.chests}</span><span>의뢰 ${st.orders}</span><span>벤 나무 ${st.trees || 0}</span><span>집 ${s.house ? (s.house.done ? '다 지음' : '짓는 중') : '없음'}</span></div>`;
-  } else if (menuTab === 'skill') {
-    const b = levelBonus(s.level), n = levelBonus(s.level + 1), need = xpNeed(s.level);
+    const pk = S.pickOf(s), bg = S.bagOf(s), ax = S.axeOf(s), sm = S.maxStamina(s), st = s.stats, np = S.nextPick(s);
+    const eq = (icon, name, sub, off) => `<div class="eq ${off ? 'off' : ''}">${ic(icon)}<b>${name}</b><small>${sub}</small></div>`;
+    const rec = (n, v) => `<div><b>${v}</b><small>${n}</small></div>`;
+    return W({ icon: 'lamp', title: `광부 <em>Lv ${s.level}</em>`, sub: `${s.day}일째 · ${s.house && s.house.done ? '내 집' : `오늘 밤 살림값 💰${S.livingCost(s)}`}`, body:
+      `<div class="vitals">${stat('⚡기력', `${Math.floor(s.stamina)} / ${sm}`, '', pct(s.stamina, sm, 'amber'))}${stat('🍚배', `${Math.round(s.full)} / 100`, s.full < HUNGER.weak ? '<span class="bad">배고프다 — 연장 힘이 빠진다</span>' : '', pct(s.full, 100, s.full < HUNGER.weak ? 'red' : 'green'))}${stat('경험치', `${s.xp} / ${need}`, '', pct(s.xp, need))}${s.debt ? stat('<span class="bad">빚</span>', `💰${s.debt}`, `하루 이자 ${Math.round(DEBT_RATE * 100)}%`) : ''}</div>
+      <h3>연장</h3><div class="equip">${eq(`pick${s.pick}`, pk.name, `힘 ${pk.power}${np ? ` · 다음 숙련도 ${np.need}` : ''}`)}${eq(`bag${s.bag}`, bg.name, `${S.bagCount(s)} / ${bg.size}kg`)}${eq(`axe${ax ? AXES.indexOf(ax) + 1 : 1}`, ax ? ax.name : '도끼', ax ? `힘 ${ax.power}` : '없음', !ax)}${eq('saw', '톱', s.tools.saw ? '있음' : '없음', !s.tools.saw)}${eq('adze', '자귀', s.tools.adze ? '있음' : '없음', !s.tools.adze)}</div>
+      <h3>기록</h3><div class="recs">${rec('최고 층', s.deepest)}${rec('캔 덩이', st.mined)}${rec('곡괭이질', st.swings)}${rec('번 돈', st.earned)}${rec('상자', st.chests)}${rec('의뢰', st.orders)}${rec('벤 나무', st.trees || 0)}</div>` });
+  }
+  if (menuTab === 'skill') {
+    const b = levelBonus(s.level), n = levelBonus(s.level + 1);
     const up = (a, c, f = (x) => x, better = 1) => (Math.abs(c - a) > 1e-9 && Math.sign(c - a) === better ? ` <span class="up">→ ${f(c)}</span>` : '');
     const p100 = (x) => `${Math.round(x * 100)}%`;
-    h += stat('⛏ 광부 숙련', `Lv ${s.level}`, `경험치 ${s.xp} / ${need} · 캐고 의뢰를 하면 오른다`, pct(s.xp, need)) +
+    return W({ icon: `pick${s.pick}`, title: `숙련 <em>Lv ${s.level}</em>`, sub: '하는 만큼 오른다', body:
+      stat('광부 경험치', `${s.xp} / ${need}`, '', pct(s.xp, need)) + '<div class="grid2">' +
       stat('기력 최대', `${b.stamina}${up(b.stamina, n.stamina)}`) +
-      stat('곡괭이 팔 힘', `${p100(b.arm)}${up(b.arm, n.arm, p100)}`, '광맥에 금이 나는 빠르기') +
-      stat('정 솜씨', `${p100(b.chisel)}${up(b.chisel, n.chisel, p100)}`, '한 번에 깎아내는 양') +
-      stat('팔 떨림', `×${b.sway.toFixed(2)}${up(b.sway, n.sway, (x) => '×' + x.toFixed(2), -1)}`, '낮을수록 겨눈 곳이 덜 흔들린다') +
-      stat('빗나감', `${(b.scatter * 100).toFixed(1)}cm${up(b.scatter, n.scatter, (x) => (x * 100).toFixed(1) + 'cm', -1)}`) +
-      stat('손놀림', `${p100(b.ctrl)}${up(b.ctrl, n.ctrl, p100)}`, '연장 끝이 겨눈 곳을 따라가는 빠르기') +
+      stat('곡괭이 팔 힘', `${p100(b.arm)}${up(b.arm, n.arm, p100)}`, '금이 나는 빠르기') +
+      stat('정 솜씨', `${p100(b.chisel)}${up(b.chisel, n.chisel, p100)}`, '한 번에 깎는 양') +
+      stat('팔 떨림', `×${b.sway.toFixed(2)}${up(b.sway, n.sway, (x) => '×' + x.toFixed(2), -1)}`, '낮을수록 좋다') +
+      stat('빗나감', `${(b.scatter * 100).toFixed(1)}cm${up(b.scatter, n.scatter, (x) => (x * 100).toFixed(1) + 'cm', -1)}`, '낮을수록 좋다') +
+      stat('손놀림', `${p100(b.ctrl)}${up(b.ctrl, n.ctrl, p100)}`, '연장이 겨눈 곳을 따라가는 빠르기') +
       stat('잘 먹히는 힘', `${p100(b.sweet[0])}~${p100(b.sweet[1])}`, `힘 차는 시간 ${b.fill.toFixed(2)}초`) +
-      '<h3>생활 숙련</h3>' + skillRows(s);
-  } else if (menuTab === 'bag') {
-    const bg = S.bagOf(s);
-    h += stat(`🎒 ${bg.name}`, `${S.bagCount(s)} / ${bg.size}kg`, '', pct(S.bagCount(s), bg.size)) +
-      (s.ores.length ? lumpList(s, false) : '<div class="row"><span class="grow">원석이 없다.</span></div>') +
-      (s.charcoal || s.rice || Object.values(s.metal).some((v) => v > 0) || Object.values(s.goods).some((v) => v) ? '<h3>그 밖의 짐</h3><div class="chips">' +
-        (s.rice ? `<span>🍙 주먹밥 ${s.rice}</span>` : '') + (s.charcoal ? `<span>▪ 숯 ${s.charcoal}kg</span>` : '') +
-        Object.entries(s.metal).filter(([, v]) => v > 0).map(([k, v]) => `<span>${METALS[k].name} ${v}kg</span>`).join('') +
-        Object.entries(s.goods).filter(([, v]) => v).map(([k, v]) => `<span>⚒ ${RECIPES[k].name} ${v}</span>`).join('') + '</div>' : '') +
-      (s.store.length ? `<h3>집 광</h3><div class="chips"><span>원석 ${s.store.length}덩이 · ${Math.round(s.store.reduce((a, L) => a + L.w, 0) * 10) / 10}kg</span></div>` : '');
-  } else {
-    const armed = Date.now() - resetArmed < 4000;
-    const seg = (key, list) => `<div class="seg">${list.map(([v, n]) => `<button data-${key}="${v}" class="${opt[key] === v ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-    h += `<div class="row"><span class="grow">소리</span><button id="optMute">${isMuted() ? '🔇 꺼짐' : '🔊 켜짐'}</button></div>
-      <div class="row"><span class="grow">조작판 높이<br><small>휴대폰: 막대·⛏ 버튼 자리</small></span>${seg('lift', [['low', '낮게'], ['mid', '보통'], ['high', '높게']])}</div>
-      <div class="row"><span class="grow">게임 초기화<br><small>돈·가방·곡괭이·숙련도·광산 기록이 모두 지워진다</small></span>
-        <button id="optReset" class="danger">${armed ? '정말? 한 번 더 누르기' : '처음부터 하기'}</button></div>`;
+      '</div><h3>생활 숙련</h3>' + skillRows(s) });
   }
-  return h + `<div class="foot"><button class="big" data-close>닫기</button></div>`;
+  if (menuTab === 'bag') {
+    const bg = S.bagOf(s), list = [...lumpItems(s), ...restItems(s)];
+    return W({ icon: `bag${s.bag}`, title: bg.name, sub: `${S.bagCount(s)} / ${bg.size}kg`, body: pct(S.bagCount(s), bg.size, S.bagSpace(s) <= 0 ? 'red' : '') +
+      (list.length ? split(list, 'bag', 24) : none(`bag${s.bag}`, '가방이 비었다')) + (s.store.length ? `<p>${ic('chest')} 집 광에 원석 ${s.store.length}덩이</p>` : '') });
+  }
+  const armed = Date.now() - resetArmed < 4000;
+  const seg = (key, list) => `<div class="seg">${list.map(([v, n]) => `<button data-${key}="${v}" class="${opt[key] === v ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  const row = (n, sub, c) => `<div class="row"><span class="grow">${n}${sub ? `<small>${sub}</small>` : ''}</span>${c}</div>`;
+  return W({ icon: 'anvil', title: '설정', body:
+    row('소리', '', `<button id="optMute" class="tog ${isMuted() ? '' : 'on'}">${gl(isMuted() ? 'mute' : 'sound')}${isMuted() ? '꺼짐' : '켜짐'}</button>`) +
+    row('조작판 높이', '휴대폰의 막대·곡괭이 버튼 자리', seg('lift', [['low', '낮게'], ['mid', '보통'], ['high', '높게']])) +
+    row('게임 초기화', '돈·가방·연장·숙련도·기록이 모두 지워진다', `<button id="optReset" class="danger">${armed ? '한 번 더 누르면 지운다' : '처음부터'}</button>`) });
 }
-function closePanel() { panel = null; $('panel').hidden = true; document.body.classList.remove('paneled'); }
-function openPanel(type) { panel = type; keys.clear(); actionUp(); renderPanel(); }
+function closePanel() { panel = null; panelKey = ''; $('panel').hidden = true; document.body.classList.remove('paneled'); }
+function openPanel(type) { panel = type; sel = null; shopTab = 'sell'; keys.clear(); actionUp(); renderPanel(); }
+let panelKey = '', shopTab = 'sell';
+function shopPanel(s) {
+  const total = s.ores.reduce((a, L) => a + S.lumpValue(L), 0), kinds = [...new Set(s.ores.map((L) => L.item))];
+  const tabs = `<nav class="tabs">${[['sell', '팔기'], ['buy', '사기']].map(([k, n]) => `<button data-shop="${k}" class="${shopTab === k ? 'on' : ''}">${n}</button>`).join('')}</nav>`;
+  const list = [...lumpItems(s), ...restItems(s).filter((e) => e.good)];
+  const body = shopTab === 'sell'
+    ? (list.length ? (kinds.length > 1 ? `<div class="quick">${kinds.map((k) => `<button data-sellkind="${k}">${dot(k)}${ITEMS[k].name} 모두 💰${s.ores.filter((L) => L.item === k).reduce((a, L) => a + S.lumpValue(L), 0)}</button>`).join('')}</div>` : '') + split(list, 'sell', 18) : none(`bag${s.bag}`, '팔 것이 없다 — 광산에서 캐 오자')) + hint('덩이마다 순도(광물 비율)만큼 값을 쳐 준다. 붙은 잡석은 값이 없다. 곡괭이·의뢰에 쓸 것은 남겨 두자.')
+    : `<div class="cards">${card({ icon: 'rice', name: FOOD.rice.name, meta: `배 +${FOOD.rice.full} · 아무 데서나 먹는다 · 가진 것 ${s.rice}/${HUNGER.carry}`, btn: `<button id="buyRice" class="prim" ${s.money >= FOOD.rice.price && s.rice < HUNGER.carry ? '' : 'disabled'}>💰${FOOD.rice.price}</button>` })}${
+      s.house && !s.house.done ? Object.entries(SUPPLY).map(([k, U]) => card({ icon: k, name: `${U.name} ×${U.pack}`, meta: `집터로 날라 준다 · 집터에 ${s.house.mats[k] || 0}`, btn: `<button class="prim" data-supply="${k}" ${s.money >= U.price * U.pack ? '' : 'disabled'}>💰${U.price * U.pack}</button>` })).join('') : ''}</div>`;
+  return win({ icon: 'coin', title: '광물 상점', sub: `가방 ${S.bagCount(s)} / ${S.bagOf(s).size}kg`, purse: purse(s), tabs, body, foot: shopTab === 'sell' ? `<button class="big prim" id="sellAll" ${s.ores.length ? '' : 'disabled'}>원석 모두 팔기 💰${total}</button>` : '' });
+}
 
 function renderPanel() {
   const p = $('panel');
@@ -870,58 +831,44 @@ function renderPanel() {
   const s = state;
   let html = '';
   if (panel === 'shop') {
-    const total = s.ores.reduce((a, L) => a + S.lumpValue(L), 0);
-    html = `<h2>광물 상점</h2>${hint('덩이마다 순도(광물 비율)만큼 값을 쳐 준다. 붙은 잡석은 값이 없다. 곡괭이·의뢰에 쓸 것은 남겨 두자.')}` +
-      (s.ores.length ? lumpList(s, true) : '<div class="row"><span class="grow">가방이 비었다.</span></div>') +
-      `<div class="row"><span class="grow">🍙 ${FOOD.rice.name} <small>배 +${FOOD.rice.full} · 들고 다니다 아무 데서나 먹는다 (${s.rice}/${HUNGER.carry})</small></span><button id="buyRice" ${s.money >= FOOD.rice.price && s.rice < HUNGER.carry ? '' : 'disabled'}>사기 💰${FOOD.rice.price}</button></div>` +
-      Object.entries(s.goods).filter(([, n]) => n).map(([k, n]) => `<div class="row"><span class="grow">⚒ ${RECIPES[k].name} ${n}개 <small>손수 벼린 것 · 하나 💰${RECIPES[k].sell}</small></span><button data-goods="${k}">팔기 💰${n * RECIPES[k].sell}</button></div>`).join('') +
-      (s.house && !s.house.done ? Object.entries(SUPPLY).map(([k, U]) => `<div class="row"><span class="grow">${U.name} ${U.pack} <small>집터로 날라 준다 · 집터에 ${s.house.mats[k] || 0}</small></span><button data-supply="${k}" ${s.money >= U.price * U.pack ? '' : 'disabled'}>사기 💰${U.price * U.pack}</button></div>`).join('') : '') +
-      `<div class="foot"><button class="big" id="sellAll" ${s.ores.length ? '' : 'disabled'}>전부 팔기 💰${total}</button><button class="big" data-close>닫기</button></div>`;
+    html = shopPanel(s);
   } else if (panel === 'menu') {
     html = menuPanel(s);
   } else if (panel === 'smith') {
-    const np = S.nextPick(s), nb = S.nextBag(s);
-    const pk = S.pickOf(s);
-    html = `<h2>대장간</h2><p>지금: <b>${pk.name}</b> (등급 ${pk.tier}, 힘 ${pk.power}) · <b>${S.bagOf(s).name}</b> (${S.bagOf(s).size}칸)</p>` +
-      `<div class="row"><span class="grow">${np ? `<b>${np.name}</b> 등급 ${np.tier}, 힘 ${np.power} · <span style="color:${s.level >= np.need ? '#a8d890' : '#e89070'}">숙련도 ${np.need} 이상이 들 수 있다</span><br><small>${costText(np.cost)}</small>` : '곡괭이는 최고 단계'}</span>
-        ${np ? `<button id="upPick" ${S.afford(s, np.cost) && s.level >= np.need ? '' : 'disabled'}>만들기</button>` : ''}</div>` +
-      `<div class="row"><span class="grow">${nb ? `<b>${nb.name}</b> ${nb.size}kg<br><small>${costText(nb.cost)}</small>` : '가방은 최고 단계'}</span>
-        ${nb ? `<button id="upBag" ${S.afford(s, nb.cost) ? '' : 'disabled'}>사기</button>` : ''}</div>` +
-      smithWood(s) +
-      hint('쇠가 있으면 마당 화덕·모루(대장간 앞)에서 손수 벼려 품삯을 아낀다. 쇠는 쇠부리 가마에서 광석을 숯불에 녹여 얻는다.') +
-      `<div class="foot"><button class="big" data-close>닫기</button></div>`;
+    const np = S.nextPick(s), nb = S.nextBag(s), pk = S.pickOf(s), bg = S.bagOf(s);
+    html = win({ icon: 'anvil', title: '대장간', sub: `숙련도 ${s.level}`, purse: purse(s), body: `<div class="cards">${
+      np ? card({ icon: `pick${s.pick + 1}`, name: np.name, meta: `힘 ${pk.power} → <b class="up">${np.power}</b> · 등급 ${pk.tier} → <b class="up">${np.tier}</b>`, chips: req(s.level >= np.need, `숙련도 ${np.need}`) + costChips(s, np.cost), btn: `<button id="upPick" class="prim" ${S.afford(s, np.cost) && s.level >= np.need ? '' : 'disabled'}>만들기</button>` })
+        : card({ icon: `pick${s.pick}`, name: pk.name, meta: '최고 곡괭이', cls: 'own' })}${
+      nb ? card({ icon: `bag${s.bag + 1}`, name: nb.name, meta: `${bg.size} → <b class="up">${nb.size}kg</b>`, chips: costChips(s, nb.cost), btn: `<button id="upBag" class="prim" ${S.afford(s, nb.cost) ? '' : 'disabled'}>사기</button>` })
+        : card({ icon: `bag${s.bag}`, name: bg.name, meta: '최고 가방', cls: 'own' })}${smithWood(s)}</div>` +
+      hint('쇠가 있으면 마당 화덕·모루(대장간 앞)에서 손수 벼려 품삯을 아낀다. 쇠는 쇠부리 가마에서 광석을 숯불에 녹여 얻는다.') });
   } else if (panel === 'home') {
-    const cost = S.livingCost(s), F = S.homeMeal(s);
-    html = `<h2>우리 집 <small>${s.day}일째</small></h2><p>기력 ${Math.floor(s.stamina)} / ${S.maxStamina(s)}.</p>
-      <div class="row"><span class="grow">🍚 ${F.name} <small>배 +${F.full} (지금 ${Math.round(s.full)})</small></span><button id="eatHome" ${s.money >= F.price && s.full < 100 ? '' : 'disabled'}>먹기 💰${F.price}</button></div>
-      <div class="row"><span class="grow">오늘 밤 살림값<br><small>방세 💰${LIVING.rent} · 등잔 기름 💰${LIVING.oil}</small></span><b style="color:${s.money >= cost ? '#e8dcc0' : '#ff9070'}">💰${cost}</b></div>
-      ${s.debt ? `<div class="row"><span class="grow">빚 <small>(하루 이자 ${Math.round(DEBT_RATE * 100)}%)</small></span><b style="color:#ff9070">💰${s.debt}</b></div>` : ''}
-      ${S.restK(s) < 1 ? `<p style="color:#ff9070">배가 고프다 — 이대로 자면 기력이 ${Math.round(S.restK(s) * 100)}%만 찬다</p>` : ''}
-      <p><small>숙련도 ${s.level}레벨 · 캔 덩이 ${s.stats.mined} · 연 상자 ${s.stats.chests} · 의뢰 ${s.stats.orders} · 벤 나무 ${s.stats.trees || 0}</small></p>
-      ${skillRows(s)}
-      <div class="foot"><button class="big" id="sleep">자고 일어나기</button><button class="big" data-close>닫기</button></div>`;
+    const cost = S.livingCost(s);
+    html = win({ icon: 'moon', title: '우리 집', sub: `${s.day}일째`, purse: purse(s), body: `<div class="cards">${
+      card({ icon: 'stamina', name: '기력', meta: `${Math.floor(s.stamina)} / ${S.maxStamina(s)}`, chips: pct(s.stamina, S.maxStamina(s), 'amber') + (S.restK(s) < 1 ? req(false, `배고파 ${Math.round(S.restK(s) * 100)}%만 찬다`) : '') })}${
+      mealCard(s, S.homeMeal(s))}${
+      card({ icon: 'lamp', name: '오늘 밤 살림값', meta: `방세 💰${LIVING.rent} · 등잔 기름 💰${LIVING.oil}`, btn: `<b class="${s.money >= cost ? '' : 'bad'}">💰${cost}</b>` })}${
+      s.debt ? card({ icon: 'scroll', name: '빚', meta: `하루 이자 ${Math.round(DEBT_RATE * 100)}%`, btn: `<b class="bad">💰${s.debt}</b>` }) : ''}</div>`,
+      foot: '<button class="big prim" id="sleep">자고 일어나기</button>' });
   } else if (panel === 'bed') {
     const S0 = STONES[bedKey], cap = S.haulCap(s);
-    html = `<h2>${S0.name} 채석 면</h2><p>kg당 💰${S0.value}</p>${hint(`${S0.soft ? '무른 돌: ⛏ 곡괭이로 덩어리 위·양옆 먹줄 바깥에 홈을 파고, 바닥 쐐기를 🔨 망치로 고르게 박아 떼어 낸다.' : '단단한 돌: 🔨 정으로 먹줄을 따라 구멍을 뚫고, 구멍마다 쐐기를 고르게 박아 쪼갠다.'} 떼어 낸 돌은 썰매로 끌어 마을 석재 마당에 판다.`)}` +
-      (s.level < S0.need ? `<p style="color:#ff9070">숙련도 ${S0.need} 이상이라야 뜰 줄 안다</p>` : '') +
-      (s.sled ? '<p style="color:#ff9070">썰매에 이미 돌이 있다 — 먼저 석재 마당에 팔자</p>' : '') +
+    html = win({ icon: bedKey, title: `${S0.name} 채석 면`, sub: `kg당 💰${S0.value}`, body:
+      (s.level < S0.need || s.sled ? `<div class="reqs">${s.level < S0.need ? req(false, `숙련도 ${S0.need}`) : ''}${s.sled ? req(false, '썰매에 이미 짐이 있다') : ''}</div>` : '') + `<div class="cards">${
       BLOCKS.map((B, i) => {
         const kg = S.blockKg(bedKey, i), ok = kg <= cap && s.level >= S0.need && !s.sled;
-        return `<div class="row"><span class="grow"><b>${B.name}</b> ${Math.round(B.w * 100)}×${Math.round(B.h * 100)}×${Math.round(B.d * 100)}cm · 약 ${kg}kg<br><small>💰${Math.round(kg * S0.value)} · ${kg <= cap ? `썰매 빠르기 ${Math.round(Math.max(0.12, 0.75 * (1 - 0.85 * kg / cap)) / 0.75 * 100)}%` : `<span style="color:#ff9070">혼자 못 끈다 (지금 ${cap}kg까지)</span>`}</small></span><button data-quarry="${i}" ${ok ? '' : 'disabled'}>뜨기</button></div>`;
-      }).join('') +
-      `<div class="foot"><button class="big" data-close>닫기</button></div>`;
+        return card({ html: ic(bedKey, 32 + i * 12), name: `${B.name} <em>💰${Math.round(kg * S0.value)}</em>`, meta: `${Math.round(B.w * 100)}×${Math.round(B.h * 100)}×${Math.round(B.d * 100)}cm · 약 ${kg}kg`, chips: kg <= cap ? req(true, `썰매 빠르기 ${Math.round(Math.max(0.12, 0.75 * (1 - 0.85 * kg / cap)) / 0.75 * 100)}%`) : req(false, `혼자 못 끈다 (${cap}kg까지)`), btn: `<button class="prim" data-quarry="${i}" ${ok ? '' : 'disabled'}>뜨기</button>` });
+      }).join('')}</div>` + hint(`${S0.soft ? '무른 돌: 곡괭이로 덩어리 위·양옆 먹줄 바깥에 홈을 파고, 바닥 쐐기를 망치로 고르게 박아 떼어 낸다.' : '단단한 돌: 정으로 먹줄을 따라 구멍을 뚫고, 구멍마다 쐐기를 고르게 박아 쪼갠다.'} 떼어 낸 돌은 썰매로 끌어 마을 석재 마당에 판다.`) });
   } else if (panel === 'mason') {
     const sl = s.sled, st = s.stations.find((q) => q.type === 'mason');
     const near = sl && Math.hypot(sl.x - st.x, sl.z - st.z) <= st.r + 2.7;
-    html = `<h2>석재·목재 마당</h2>${hint('채석장(동쪽 문 밖)에서 뜬 돌이나 숲(남문 밖)에서 켠 통나무를 썰매째 끌고 오면 무게만큼 사 준다. 밑동이 쪼개진 토막은 값이 적다.')}` +
-      (sl ? `<div class="row"><span class="grow">🛷 <b>${cargoName(sl)}</b> ${sl.w}kg${near ? '' : ' <small style="color:#ff9070">(썰매가 마당에 없다 — 끌고 오자)</small>'}</span><button id="sellStone" ${near ? '' : 'disabled'}>팔기 💰${sl.value}</button></div>` : '<div class="row"><span class="grow">썰매가 비었다.</span></div>') +
-      Object.values(STONES).map((S0) => `<div class="row"><span class="grow">${S0.name} <small>kg당 💰${S0.value}${s.level < S0.need ? ` · 숙련도 ${S0.need}` : ''}</small></span></div>`).join('') +
-      Object.values(TREES).map((T) => `<div class="row"><span class="grow">${T.name} 통나무 <small>kg당 💰${T.value}</small></span></div>`).join('') +
-      `<div class="foot"><button class="big" data-close>닫기</button></div>`;
+    html = win({ icon: 'granite', title: '석재·목재 마당', purse: purse(s), body:
+      (sl ? card({ icon: sl.kind === 'logs' ? 'log' : sl.stone, name: `${cargoName(sl)} <em>${sl.w}kg</em>`, chips: near ? '' : req(false, '썰매를 마당까지 끌고 오자'), btn: `<button id="sellStone" class="prim" ${near ? '' : 'disabled'}>팔기 💰${sl.value}</button>` }) : none('sled', '썰매가 비었다')) +
+      `<h3>시세 <small>kg당</small></h3><div class="chips">${Object.entries(STONES).map(([k, S0]) => `<span>${ic(k)}${S0.name} 💰${S0.value}${s.level < S0.need ? ` <small>숙련도 ${S0.need}</small>` : ''}</span>`).join('')}${Object.values(TREES).map((T) => `<span>${ic('log')}${T.name} 💰${T.value}</span>`).join('')}</div>` +
+      hint('채석장(동쪽 문 밖)에서 뜬 돌이나 숲(남문 밖)에서 켠 통나무를 썰매째 끌고 오면 무게만큼 사 준다. 밑동이 쪼개진 토막은 값이 적다.') });
   } else if (panel === 'mine') {
-    html = `<h2>광산 입구 <small>최고 ${s.deepest}층</small></h2>${hint('깊을수록 귀한 광물이 나온다. 5층마다 승강기로 바로 갈 수 있다.')}` +
-      S.checkpoints(s).map((f) => `<div class="row"><span class="grow">${f}층</span><button data-floor="${f}">내려가기</button></div>`).join('') +
-      `<div class="foot"><button class="big" data-close>닫기</button></div>`;
+    const seen = (f) => Object.entries(ORES).filter(([, o]) => o.floor <= f).slice(-4).reverse();
+    html = win({ icon: 'lamp', title: '광산 입구', sub: `최고 ${s.deepest}층`, body: `<div class="cards">${
+      S.checkpoints(s).map((f) => card({ html: `<strong>${f}</strong>`, cls: 'floor', name: `${f}층`, chips: `<div class="mini">${seen(f).map(([k, o]) => lump(o.item, 0, 1, 26)).join('')}</div>`, btn: `<button class="prim" data-floor="${f}">내려가기</button>` })).reverse().join('')}</div>` + hint('깊을수록 귀한 광물이 나온다. 5층마다 승강기로 바로 갈 수 있다.') });
   } else if (panel === 'forge') {
     html = forgePanel(s);
   } else if (panel === 'kiln') {
@@ -929,15 +876,20 @@ function renderPanel() {
   } else if (panel === 'plot') {
     html = plotPanel(s);
   } else if (panel === 'board') {
-    html = `<h2>의뢰 게시판</h2>${hint('마을 사람들의 부탁. 상점보다 값을 더 쳐 주고 숙련도도 오른다.')}` +
+    html = win({ icon: 'scroll', title: '의뢰 게시판', purse: purse(s), body: `<div class="notes">${
       s.orders.map((o, i) => {
-        const have = S.oreKg(s, o.item);
-        return `<div class="row">${dot(o.item)}<span class="grow">${ITEMS[o.item].name} ${o.n}kg <small>(가진 것 ${have}kg)</small><br><small>보상 💰${o.reward} · 경험치 ${o.xp}</small></span>
-          <button data-deliver="${i}" ${have >= o.n ? '' : 'disabled'}>건네기</button></div>`;
-      }).join('') +
-      `<div class="foot"><button id="reroll">새 의뢰 받기 💰${S.REROLL_COST}</button><button class="big" data-close>닫기</button></div>`;
+        const have = S.oreKg(s, o.item), ok = have >= o.n;
+        return `<article class="note ${ok ? 'ok' : ''}">${dot(o.item)}<h4>${ITEMS[o.item].name} ${o.n}kg</h4>${pct(have, o.n, ok ? 'green' : '')}<small>가진 것 ${have} / ${o.n}kg</small><p>💰<b>${o.reward}</b> <span>경험치 ${o.xp}</span></p><button class="${ok ? 'prim' : ''}" data-deliver="${i}" ${ok ? '' : 'disabled'}>건네기</button></article>`;
+      }).join('')}</div>` + hint('마을 사람들의 부탁. 상점보다 값을 더 쳐 주고 숙련도도 오른다.'), foot: `<button class="big" id="reroll">새 의뢰 💰${S.REROLL_COST}</button>` });
   }
-  p.innerHTML = `<button class="x" data-close aria-label="닫기">✕</button>${html}`;
+  // 같은 창을 다시 그릴 때는 보던 자리를 지킨다
+  const pk = `${panel}:${panel === 'menu' ? menuTab : shopTab}`, old = p.querySelector('.wb'), top = pk === panelKey && old ? old.scrollTop : 0;
+  p.innerHTML = rich(html);
+  p.classList.toggle('open', pk.split(':')[0] !== panelKey.split(':')[0]);
+  panelKey = pk;
+  p.querySelector('.wb').scrollTop = top;
+  p.querySelectorAll('[data-sel]').forEach((b) => (b.onclick = () => { sel = b.dataset.sel; renderPanel(); }));
+  p.querySelectorAll('[data-shop]').forEach((b) => (b.onclick = () => { shopTab = b.dataset.shop; renderPanel(); }));
   p.querySelectorAll('[data-close]').forEach((b) => (b.onclick = closePanel));
   p.querySelectorAll('[data-sell]').forEach((b) => (b.onclick = () => {
     const r = S.sell(state, Number(b.dataset.sell));
@@ -962,9 +914,10 @@ function renderPanel() {
   p.querySelectorAll('[data-quarry]').forEach((b) => (b.onclick = () => { const k = bedKey, i = Number(b.dataset.quarry); closePanel(); startQuarry(k, i); }));
   on('sellStone', () => { const r = S.sellStone(state); if (r.ok) { sfx.coin(); toast(`돌을 팔았다 💰${r.gain}`); save(); } renderPanel(); });
   on('eatHome', () => { const r = S.eatHome(state); if (r.ok) { sfx.ok(); toast(`배가 부르다 (${Math.round(r.full)})`); } renderPanel(); });
+  on('eatNow', () => { eatRice(); renderPanel(); });
   on('buyRice', () => { const r = S.buyRice(state); if (r.ok) sfx.coin(); renderPanel(); });
   on('optMute', () => { setMuted(!isMuted()); renderPanel(); });
-  p.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { menuTab = b.dataset.tab; renderPanel(); p.scrollTop = 0; }));
+  p.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { menuTab = b.dataset.tab; sel = null; renderPanel(); }));
   p.querySelectorAll('[data-lift]').forEach((b) => (b.onclick = () => { opt.lift = b.dataset.lift; saveOpt(); renderPanel(); }));
   p.querySelectorAll('[data-goods]').forEach((b) => (b.onclick = () => { const r = S.sellGoods(state, b.dataset.goods); if (r.ok) { sfx.coin(); toast(`${r.n}개 팔았다 💰${r.gain}`); save(); } renderPanel(); }));
   p.querySelectorAll('[data-smelt]').forEach((b) => (b.onclick = () => {
@@ -1033,8 +986,8 @@ function hud() {
   const key = JSON.stringify([wt && wt.key, lg && lg.id, s.sled && s.sled.kind && (s.sled.logs || []).length, s.house && [s.house.stage, s.house.started, s.house.done], s.money, Math.floor(s.stamina), Math.ceil(s.full), s.rice, s.sled && [s.sled.held, s.sled.w], s.player.stuck, s.level, s.xp, s.day, s.debt, s.ores.length, S.bagCount(s), s.charcoal, s.metal, s.goods, s.kiln, !!s.work, s.pick, s.bag, s.where, s.floor, s.deepest, near && near.type, sn, touchOn]);
   if (key === hudKey) return;
   hudKey = key;
-  $('place').textContent = s.where === 'village' ? '구름골 마을' : `광산 ${s.floor}층`;
-  $('money').innerHTML = `💰 ${s.money}${s.debt ? ` <small style="color:#ff9070">빚 ${s.debt}</small>` : ''} <small>· ${s.day}일째</small>`;
+  $('money').innerHTML = rich(`💰<b>${s.money.toLocaleString()}</b>${s.debt ? `<small class="bad">빚 ${s.debt}</small>` : ''}`);
+  $('place').innerHTML = `${s.where === 'village' ? '구름골 마을' : `광산 ${s.floor}층`} <small>${s.day}일째</small>`;
   const sm = S.maxStamina(s);
   $('stamina').style.width = `${(s.stamina / sm) * 100}%`;
   $('stamina').classList.toggle('low', s.stamina < 20);
@@ -1043,19 +996,19 @@ function hud() {
   $('full').classList.toggle('low', s.full < HUNGER.weak);
   const sl = s.sled;
   $('sled').hidden = !sl || s.where !== 'village';
-  if (sl) $('sled').innerHTML = `🛷 ${cargoName(sl)} ${sl.w}kg <small>${sl.held ? '놓기' : '잡기'}${touchOn ? '' : '(G)'}</small>`;
-  $('rice').textContent = `🍙${s.rice}`;
+  if (sl) $('sled').innerHTML = `${ic('sled')}${cargoName(sl)} ${sl.w}kg <small>${sl.held ? '놓기' : '잡기'}${touchOn ? '' : ' G'}</small>`;
+  $('rice').innerHTML = `${ic('rice')}<b>${s.rice}</b>`;
   $('rice').disabled = !s.rice;
-  $('level').textContent = `Lv ${s.level}`;
-  $('xp').style.width = `${(s.xp / xpNeed(s.level)) * 100}%`;
-  $('bag').textContent = `🎒 ${S.bagCount(s)}/${S.bagOf(s).size}kg`;
-  $('pick').textContent = `⛏️ ${S.pickOf(s).name}`;
+  $('level').textContent = s.level;
+  document.querySelector('#hud .lv').style.setProperty('--xp', `${(s.xp / xpNeed(s.level)) * 360}deg`);
+  $('bag').innerHTML = `${ic(`bag${s.bag}`)}<b>${S.bagCount(s)}</b><small>/${S.bagOf(s).size}kg</small>`;
+  $('bag').classList.toggle('fullbag', S.bagSpace(s) <= 0);
+  $('pick').innerHTML = `${ic(`pick${s.pick}`)}${S.pickOf(s).name}`;
+  $('padPickIc').innerHTML = ic(`pick${s.pick}`);
   // 가방: 광석마다 덩이 수와 든 광물(순도만큼) — 누르면 덩이 하나하나를 본다
   const kinds = [...new Set(s.ores.map((L) => L.item))];
-  $('inv').innerHTML = kinds.map((k) => `<div class="it" data-bag>${dot(k)}${ITEMS[k].name} ${s.ores.filter((L) => L.item === k).length}덩이 <b>${S.oreKg(s, k)}kg</b></div>`).join('') +
-    (s.charcoal ? `<div class="it">▪ 숯 <b>${s.charcoal}kg</b></div>` : '') +
-    Object.entries(s.metal).filter(([, v]) => v > 0).map(([k, v]) => `<div class="it"><span class="dot" style="background:${hex(METALS[k].color)}"></span>${METALS[k].name} <b>${v}kg</b></div>`).join('') +
-    Object.entries(s.goods).filter(([, n]) => n).map(([k, n]) => `<div class="it">⚒ ${RECIPES[k].name} <b>${n}</b></div>`).join('');
+  $('inv').innerHTML = kinds.map((k) => `<div class="it" title="${ITEMS[k].name}">${dot(k)}<b>${S.oreKg(s, k)}</b><small>kg</small></div>`).join('') +
+    restItems(s).filter((e) => e.key !== 'rice').map((e) => `<div class="it" title="${e.name}">${ic(e.icon)}<b>${e.n}</b><small>${e.unit || ''}</small></div>`).join('');
   const pr = $('prompt');
   pr.hidden = !near && !lg && !wt && !sn;
   const verb = near && (near.type === 'plot' && s.house && s.house.done ? '내 집 들어가기' : STATION_VERB[near.type]);
@@ -1067,9 +1020,10 @@ function hud() {
   pr.classList.toggle('work', !near && !lg && !!wt);
   // 터치: 일거리와 썰매가 겹치면 큰 버튼은 일, 알림 버튼은 썰매
   if (touchOn && wt && sn && !near && !lg) pr.innerHTML = `🛷 썰매 ${s.sled.held ? '놓기' : '잡기'}`, pr.classList.remove('work');
-  $('act').textContent = s.where === 'village' && wt ? labor.icon(wt) : '⛏';
+  $('act').innerHTML = s.where === 'village' && wt ? rich(labor.icon(wt)) : ic(`pick${s.pick}`);
+  pr.innerHTML = rich(pr.innerHTML);
   const tip = tipText(s);
-  if (tip !== $('tip').dataset.t) { $('tip').dataset.t = tip; $('tip').textContent = tip; if (tip) $('tipBtn').classList.add('new'); }
+  if (tip !== $('tip').dataset.t) { $('tip').dataset.t = tip; $('tip').innerHTML = rich(esc(tip)); if (tip) $('tipBtn').classList.add('new'); }
 }
 // 전체화면: ⛶ 버튼, 터치 기기는 처음 누를 때 한 번 저절로. 아이폰(요소 전체화면 없음)은 홈 화면에 추가해 열면 주소창 없이 열린다
 const fsEl = document.documentElement;

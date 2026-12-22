@@ -15,6 +15,7 @@ import { createHomeScene } from './home-scene.js';
 import { createVillageKit } from './village.js';
 import { createDigFace } from './digface.js';
 import { faceUniforms, setFace, faceShader } from './veinlook.js';
+import { oreTex } from './orekit.js';
 import { rng, hash, isWall, wallDir, VW, VH, VILLAGE } from './world.mjs';
 import { previewFace, faceBase, cellAt as faceCell } from './sim.mjs';
 
@@ -405,7 +406,7 @@ export function createScene(canvas) {
     patchAttrs(geo, f);
     const mat = triplanar(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, vertexColors: true }), T.rock, 0.45, 1.4);
     mat.userData.face = faceUniforms(THREE);
-    setFace(mat.userData.face, f, o, HOSTS, FACE.w);
+    setFace(mat.userData.face, f, o, HOSTS, FACE.w, oreTex(n.type, ANISO));
     const fu = mat.userData.face;
     fu.uFH.value = FACE.h; fu.uHostMix.value = 0.22; fu.uTint.value.copy(wallTint);
     faceShader(mat, fu, 'tpfaceW');
@@ -1569,7 +1570,7 @@ export function createScene(canvas) {
     // 채굴 근접 화면
     if (ui.dig || digFace.active) {
       if (ui.dig && !digFace.active) digFace.start(ui.dig);
-      if (ui.dig || digFace.ending > 0) { digFace.render(ui.dig, dt); return; }
+      if (ui.dig || digFace.ending > 0) { digFace.setPick(ui.pick || 1); digFace.render(ui.dig, dt); return; }
       digFace.stop();
     }
     const key = `${s.where}:${s.floor}:${s.visits}`;
