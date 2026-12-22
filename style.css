@@ -179,7 +179,7 @@ body.touch #toast { bottom: calc(var(--padB) + 214px); }
 #digName span { flex: 1; line-height: 1.2; } #digName b { display: block; font: 700 15px var(--serif); color: var(--gold2); } #digName small { font-size: 12px; color: var(--dim); } #digName em { font-size: 17px; color: #fbeccb; } #digName u { position: absolute; left: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, #87591e, var(--gold2)); transition: width .4s; }
 #digOre { display: flex; align-items: flex-end; justify-content: center; flex-wrap: wrap; gap: 1px; min-height: 34px; margin-top: 5px; filter: drop-shadow(0 2px 3px #000c); } #digOre .new { animation: orePop .55s cubic-bezier(.3, 1.6, .5, 1); } #digOre .more { font-weight: 700; align-self: center; margin-right: 4px; text-shadow: 0 1px 3px #000; }
 @keyframes orePop { 0% { transform: translateY(50px) scale(.4); opacity: 0; } 60% { transform: translateY(-3px) scale(1.25); opacity: 1; } 100% { transform: none; } }
-.low { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(460px, 92vw); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.digbar { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(460px, 92vw); display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .gaugerow { width: 100%; display: flex; align-items: center; gap: 10px; } #glabel { font: 700 13px var(--serif); color: var(--gold2); text-shadow: 0 1px 3px #000, 0 0 3px #000; white-space: nowrap; }
 #gauge { position: relative; flex: 1; height: 18px; border-radius: 9px; overflow: hidden; background: linear-gradient(180deg, #080605, #221a12); box-shadow: 0 0 0 1px #000, 0 0 0 3px #7d6238, 0 0 0 4px #000, 0 4px 12px #000a; }
 #gfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(180deg, #e8c890, #a87c40 50%, #6c491c); }
@@ -190,7 +190,7 @@ body.touch #toast { bottom: calc(var(--padB) + 214px); }
 #tools { display: flex; gap: 8px; pointer-events: auto; } #tools button { display: inline-flex; align-items: center; opacity: .7; padding: 6px 18px 6px 12px; } #tools button.on { opacity: 1; border-color: var(--gold2); box-shadow: 0 0 0 1px #000, 0 0 14px rgba(244, 200, 110, .4); }
 #digHint { font-size: 12px; color: #cdbd9c; text-shadow: 0 1px 3px #000, 0 0 3px #000; text-align: center; }
 body.digging #inv, body.digging #act, body.digging #help, body.digging #tip, body.digging .mid, body:not(.touch).digging #zoom, body.touch #tools, body.touch #digHint { display: none; }
-body.touch .low { bottom: calc(var(--padB) + 158px); width: min(300px, 62vw); }
+body.touch .digbar { bottom: calc(var(--padB) + 158px); width: min(300px, 62vw); }
 #digPad { display: none; } body.touch.digging #digPad { display: block; }
 #digPad button { position: fixed; z-index: 13; display: grid; place-items: center; align-content: center; opacity: .88; } #digPad small { font: 700 11px var(--serif); color: var(--gold2); margin-top: -3px; } #digPad button.sel { opacity: 1; }
 #padPick { right: max(26px, env(safe-area-inset-right)); bottom: calc(var(--padB) + 14px); width: 96px; height: 96px; --s: 62px; }
@@ -225,7 +225,7 @@ body.touch #work { bottom: calc(var(--padB) + 158px); width: min(300px, 62vw); }
 @media (max-height: 520px) {
   .wh { padding: 6px 10px 5px 12px; } .wi { width: 36px; height: 36px; } .wi .ic { --s: 30px !important; } .wt h2 { font-size: 17px; line-height: 1.15; } #panel .x { width: 38px; height: 36px; } .tabs { padding-top: 4px; } .tabs button { min-height: 34px; padding: 4px; } .wb { padding: 10px 14px; } .foot { padding-top: 6px; padding-bottom: 7px; } .foot .big { min-height: 38px; padding: 6px 16px; }
   .split .detail { display: grid; grid-template-columns: 70px 1fr; gap: 0 10px; } .detail > button { grid-column: 1 / -1; } .stage { height: 70px; --s: 66px; } .detail { padding: 9px; } .detail h3 { margin: 0 0 2px; font-size: 15px; } .detail dl { margin: 3px 0 7px; gap: 2px 8px; font-size: 13px; } .detail .big { min-height: 38px; padding: 6px; }
-  body.touch .low { bottom: var(--padB); width: min(320px, 36vw); } .plate { top: calc(var(--st) + 58px); width: min(340px, 44vw); } body.touch #toast { bottom: calc(var(--padB) + 60px); max-width: 54vw; } body.touch.working #toast { bottom: calc(var(--padB) + 90px); } body.touch #work { bottom: var(--padB); width: min(320px, 38vw); }
+  body.touch .digbar { bottom: var(--padB); width: min(320px, 36vw); } .plate { top: calc(var(--st) + 58px); width: min(340px, 44vw); } body.touch #toast { bottom: calc(var(--padB) + 60px); max-width: 54vw; } body.touch.working #toast { bottom: calc(var(--padB) + 90px); } body.touch #work { bottom: var(--padB); width: min(320px, 38vw); }
   #stick { width: 118px; height: 118px; } #stickZone { height: 190px; bottom: calc(var(--padB) - 36px); } #zoom { bottom: calc(var(--padB) + 122px); flex-direction: row-reverse; } body.touch #prompt { right: calc(max(26px, env(safe-area-inset-right)) + 118px); bottom: calc(var(--padB) + 36px); } body.touch.digging #prompt { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
