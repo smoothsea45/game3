@@ -673,6 +673,12 @@ export function createScene(canvas) {
       P.armL = -0.6; P.foreL = -0.5; P.spine = 0.55 + 0.1 * w; P.head = -0.3;
       P.legL = -0.5; P.legR = 0.4; P.kneeL = 0.7; P.kneeR = 0.4;
       bob -= 0.18;
+    } else if (act && act.kind === 'pump' && anim.swing >= SW) {
+      // 풀무질: 허리를 숙였다 펴며 손잡이를 눌러 바람을 민다
+      const f = act.p;
+      P.armR = -1.25 + 0.55 * f; P.foreR = -0.55 + 0.3 * f; P.handR = 0.2; P.armL = -1.25 + 0.55 * f; P.foreL = -0.55 + 0.3 * f;
+      P.spine = 0.18 + 0.32 * f; P.head = -0.15; P.legL = -0.4; P.legR = 0.25; P.kneeL = 0.3 + 0.2 * f; P.kneeR = 0.2;
+      bob -= 0.06 * f;
     } else if (act && act.kind === 'heave' && anim.swing >= SW) {
       // 들어 올리기: 무릎을 굽혔다가 힘줄수록 펴며 두 팔로 받친다 (버티면 부들부들)
       const f = act.hold ? 0.3 + act.p * 0.7 : 0;
@@ -1664,15 +1670,18 @@ export function createScene(canvas) {
     stepReveals(dt);
 
     // 카메라
-    view.target.lerp(tv.set(p.x, 0.6, p.z), Math.min(1, dt * 7));
-    view.dist += (view.distT - view.dist) * Math.min(1, dt * 10);
-    const c = Math.cos(view.pitch);
+    const F = view.focus, fo = innerWidth < innerHeight ? 1.5 : 0.75;   // 일감이 정보 창 위로 올라오게 조금 앞을 본다
+    if (F) view.fyaw = F.yaw;
+    view.fk = (view.fk || 0) + ((F ? 1 : 0) - (view.fk || 0)) * Math.min(1, dt * 4);
+    view.target.lerp(F ? tv.set(F.x + Math.sin(F.yaw) * fo, 0.75, F.z + Math.cos(F.yaw) * fo) : tv.set(p.x, 0.6, p.z), Math.min(1, dt * (F ? 4 : 7)));
+    view.dist += ((F ? (innerWidth < innerHeight ? 6.4 : 4.9) : view.distT) - view.dist) * Math.min(1, dt * (F ? 4 : 10));
+    const fk = view.fk, yaw = lerp(view.yaw, Math.round(view.yaw / (Math.PI * 2)) * Math.PI * 2 + (view.fyaw || 0), fk), pitch = lerp(view.pitch, 0.72, fk), c = Math.cos(pitch);
     view.shake = Math.max(0, view.shake - dt * 3);
     const sh = view.shake * 0.08;
     camera.position.set(
-      view.target.x + Math.sin(view.yaw) * c * view.dist + (Math.random() - 0.5) * sh,
-      view.target.y + Math.sin(view.pitch) * view.dist + (Math.random() - 0.5) * sh,
-      view.target.z + Math.cos(view.yaw) * c * view.dist,
+      view.target.x + Math.sin(yaw) * c * view.dist + (Math.random() - 0.5) * sh,
+      view.target.y + Math.sin(pitch) * view.dist + (Math.random() - 0.5) * sh,
+      view.target.z + Math.cos(yaw) * c * view.dist,
     );
     camera.lookAt(view.target);
     if (mode === 'village') {
@@ -1790,6 +1799,11 @@ export function createScene(canvas) {
       anim.swing = 0;
       setTimeout(() => { if (pt) { burst(pt.x, pt.y, pt.z, color, n, 0.55); } view.shake = Math.max(view.shake, 0.35); }, 250);
     },
+    // 망치질: 바로 내려치고 불똥 / 불똥만
+    strike: (pt, color, n) => { anim.swing = 0.2; sparkle(pt.x, pt.y, pt.z, color, n, 0.8); view.shake = Math.max(view.shake, n > 15 ? 0.45 : 0.2); },
+    sparks: (x, y, z, color, n, power) => sparkle(x, y, z, color, n, power),
+    // 대장간 일: 카메라가 다가가 일감을 비춘다 (null = 돌아온다)
+    focus: (pt) => { view.focus = pt; },
     dust: (x, z, color = 0x8a7a60, n = 6) => burst(x, 0.1, z, color, n, 0.5),
     cutPoint: (t, i) => home.cutPoint(t, i),
     digHit: (r) => { if (digFace) digFace.onHit(r); },

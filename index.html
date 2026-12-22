@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="version" content="202612221621">
+  <meta name="version" content="202612221747">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,7 +14,7 @@
   <meta name="claude:search" content="어두운 판타지 세계에서 광부가 되어 횃불 비친 갱도를 내려가며 곡괭이로 광석을 캐는 3D 웹게임. 캐 온 광물을 팔거나 의뢰에 건네 곡괭이와 가방을 올리고 더 깊은 층을 찾는다. 휴대폰 터치 조작도 된다. 사실적 질감과 극적인 조명의 채굴·성장 게임.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;700;900&display=swap">
-  <link rel="stylesheet" href="style.css?v=202612221621">
+  <link rel="stylesheet" href="style.css?v=202612221747">
 </head>
 <body>
   <canvas id="view"></canvas>
@@ -52,7 +52,14 @@
       <div id="digHint"></div>
     </div>
   </div>
-  <div id="work" hidden><div class="wtop"><span id="wname"></span><span id="wsub"></span></div><div id="wbar"><i id="wzone"></i><i id="wfill"></i><i id="wneedle"></i></div><div id="wstrainbar"><i id="wstrain"></i></div><div id="wheatbar"><i id="wband"></i><i id="wheat"></i></div></div>
+  <div id="work" hidden><div class="wtop"><span id="wname"></span><span id="wsub"></span></div><div id="wbar"><i id="wzone"></i><i id="wfill"></i><i id="wneedle"></i></div><div id="wstrainbar"><i id="wstrain"></i></div></div>
+  <div id="forge" hidden>
+    <div class="ftop"><b id="fname"></b><span id="fpct"></span><button id="fquit" aria-label="그만두기" data-g="close"></button></div>
+    <div class="fline"><i id="fprog"></i></div>
+    <div id="fpiece" hidden><div id="fham"><span data-i="hammer"></span></div><div id="fbits"></div></div>
+    <div id="fheat"><i id="fband"></i><i id="fpt"></i></div>
+    <div id="fmsg"></div>
+  </div>
   <div id="reveal" hidden></div>
   <section id="panel" hidden></section>
   <div id="floats"></div>
@@ -61,14 +68,14 @@
     <div id="stickZone"></div>
     <div id="stick"><div id="knob"></div></div>
     <div id="zoom"><button id="zin" aria-label="확대" data-g="plus"></button><button id="zout" aria-label="축소" data-g="minus"></button></div>
-    <button id="act" aria-label="캐기"></button>
+    <button id="act" aria-label="캐기"><span id="actIc"></span><small id="actTx"></small></button>
     <div id="digPad"><button id="padChisel" aria-label="정으로 깎기"><span data-i="chisel"></span><small>정</small></button><button id="padPick" aria-label="곡괭이로 깨기"><span id="padPickIc"></span><small>곡괭이</small></button></div>
   </div>
   <div id="toast" hidden></div>
 
   <div id="help">WASD 걷기 · 클릭 걷기/캐기 · Space 캐기·도끼질·톱질·집 짓기 · E 들어가기·싣기 · G 썰매 · 끌기·Q/R·←→ 시점 · 휠·+/- 확대 · <a href="shop/">가게 경영 시제품</a></div>
 
-  <script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=202612221621","three/addons/":"./vendor/addons/","./data.mjs":"./data.mjs?v=202612221621","./digface.js":"./digface.js?v=202612221621","./forest.mjs":"./forest.mjs?v=202612221621","./frag.mjs":"./frag.mjs?v=202612221621","./home-scene.js":"./home-scene.js?v=202612221621","./house.mjs":"./house.mjs?v=202612221621","./labor.js":"./labor.js?v=202612221621","./orekit.js":"./orekit.js?v=202612221621","./scene.js":"./scene.js?v=202612221621","./sim.mjs":"./sim.mjs?v=202612221621","./sound.js":"./sound.js?v=202612221621","./ui.js":"./ui.js?v=202612221621","./veinlook.js":"./veinlook.js?v=202612221621","./village.js":"./village.js?v=202612221621","./world.mjs":"./world.mjs?v=202612221621"}}</script>
-  <script type="module" src="app.js?v=202612221621"></script>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=202612221747","three/addons/":"./vendor/addons/","./data.mjs":"./data.mjs?v=202612221747","./digface.js":"./digface.js?v=202612221747","./forest.mjs":"./forest.mjs?v=202612221747","./forge.js":"./forge.js?v=202612221747","./frag.mjs":"./frag.mjs?v=202612221747","./home-scene.js":"./home-scene.js?v=202612221747","./house.mjs":"./house.mjs?v=202612221747","./labor.js":"./labor.js?v=202612221747","./orekit.js":"./orekit.js?v=202612221747","./scene.js":"./scene.js?v=202612221747","./sim.mjs":"./sim.mjs?v=202612221747","./sound.js":"./sound.js?v=202612221747","./ui.js":"./ui.js?v=202612221747","./veinlook.js":"./veinlook.js?v=202612221747","./village.js":"./village.js?v=202612221747","./world.mjs":"./world.mjs?v=202612221747"}}</script>
+  <script type="module" src="app.js?v=202612221747"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 import {
   ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT, LIVING, FOOD, HUNGER, DEBT_RATE, START_MONEY, STONES, BLOCKS, QUARRY, SLED,
   xpNeed, levelBonus, depthScale, TREES, FOREST, AXES, TOOLS, SKILLS, skillNeed, skillBonus, HOUSE, SUPPLY,
-  KILN, SMITHY, METALS, SMELT, FORGE, RECIPES,
+  KILN, SMITHY, METALS, SMELT, FORGE, RECIPES, CHARCOAL,
 } from './data.mjs';
 import { VILLAGE, genFloor, hash, isWall, rng, oreTable } from './world.mjs';
 import * as FO from './forest.mjs';
@@ -32,7 +32,7 @@ export function createState(seed = 1) {
     kiln: null,           // 숯가마 { kg: 쌓은 나무, lit: 불 지핀 날 | null }
     metal: {},            // 제련한 금속 덩이(kg): copper·iron·gold
     goods: {},            // 벼려 만든 팔 물건 (RECIPES 열쇠 → 개수)
-    work: null,           // 대장간 일: { kind:'smelt', metal, out, T, prog, need, loss } | { kind:'forge', key, T, prog, work }
+    work: null,           // 대장간 일: { kind:'smelt', stage, metal, out, T, v, prog, need, hot } | { kind:'forge', stage, key, T, v, bar, ph }
     ores: [],   // 가방 속 원석 덩이: { id, item, w(덩이 전체 kg), p(순도: 광물 비율, 나머지는 잡석) }
     pick: 1,
     bag: 1,
@@ -1352,41 +1352,97 @@ export function startSmelt(s, metal) {
   s.charcoal = kg1(s.charcoal - P.char);
   const ids = new Set(P.take.map((L) => L.id));
   s.ores = s.ores.filter((L) => !ids.has(L.id));
-  s.work = { kind: 'smelt', metal, w: P.w, out: P.out, T: 0.15, prog: 0, need: P.need, loss: 0 };
+  s.work = { kind: 'smelt', stage: 'cold', metal, w: P.w, out: P.out, char: P.char, lumps: P.take, T: 0.1, v: 0, prog: 0, need: P.need, hot: 0 };
+  settle(s);
   return { ok: true, plan: P };
 }
-// 지금 일에 맞는 자리 (쇠부리 = 가마, 단조 = 화덕에서 달구고 모루에서 친다)
-export const nearSmithy = (s, key) => s.where === 'village' && dist(s, SMITHY[key]) <= 1.45;
-// 풀무질 한 번: q = 박자를 맞춘 정도(0~1)
-export function bellows(s, q) {
+// 하던 일의 자리에 있나 (가마 둘레 / 화덕·모루 둘레). 장소 안내가 뜨는 거리와 같게 잡는다
+export function atWork(s) {
+  const w = s.work;
+  if (!w || s.where !== 'village' || s.dig) return false;
+  return w.kind === 'smelt' ? dist(s, SMITHY.furnace) <= 1.8 : dist(s, SMITHY.hearth) <= 1.85 || dist(s, SMITHY.anvil) <= 1.6;
+}
+// 일하는 자리에 선다
+function settle(s) {
+  const P = s.work.kind === 'smelt' ? SMITHY.furnaceAt : SMITHY.forgeAt;
+  s.player.x = P.x; s.player.z = P.z;
+  faceWork(s);
+}
+function faceWork(s) {
+  const w = s.work, P = w.kind === 'smelt' ? SMITHY.furnace : w.stage === 'strike' ? SMITHY.anvil : SMITHY.hearth;
+  s.player.face = Math.atan2(P.x - s.player.x, P.z - s.player.z);
+}
+export const smeltBand = (w) => METALS[w.metal].band;
+const smithK = (s) => (0.9 + 0.1 * skillOf(s, 'smith').work) * hungerK(s);
+export function buyCharcoal(s) {
+  if (s.money < CHARCOAL.price) return { ok: false, why: 'money' };
+  s.money -= CHARCOAL.price;
+  s.charcoal = kg1(s.charcoal + CHARCOAL.pack);
+  return { ok: true };
+}
+// 누름 하나로 다 한다: 단계마다 하는 일이 다르다 (did = 한 일)
+export function workPress(s) {
   const w = s.work;
   if (!w) return { ok: false, why: 'none' };
-  if (!nearSmithy(s, w.kind === 'smelt' ? 'furnace' : 'hearth')) return { ok: false, why: 'far' };
-  if (s.stamina < SMELT.cost) return { ok: false, why: 'tired' };
-  spend(s, SMELT.cost);
-  const k = Math.max(0, Math.min(1, q)) * skillOf(s, 'smith').work * hungerK(s);
-  w.T = r4(Math.min(1.1, w.T + (w.kind === 'smelt' ? SMELT.puff : FORGE.puff) * k));
-  return { ok: true, T: w.T, skillUp: gainSkill(s, 'smith', 0.04 * q) };
+  if (!atWork(s)) return { ok: false, why: 'far' };
+  settle(s);
+  if (w.stage === 'cold') { w.stage = w.kind === 'smelt' ? 'burn' : 'heat'; w.T = Math.max(w.T, 0.3); return { ok: true, did: 'light' }; }
+  if (w.stage === 'burn' || w.stage === 'heat') {
+    if (s.stamina < SMELT.cost) return { ok: false, why: 'tired' };
+    w.on = true;
+    return { ok: true, did: 'blow' };
+  }
+  if (w.stage === 'charge') { w.stage = 'burn'; w.fed = true; w.T = r4(Math.max(0.3, w.T - 0.1)); return { ok: true, did: 'charge' }; }
+  if (w.stage === 'slag') { w.stage = 'burn'; w.tapped = true; return { ok: true, did: 'slag' }; }
+  if (w.stage === 'pull') {
+    const kg = kg1(w.out * (1 - Math.min(SMELT.lossMax, 0.5 * w.hot / w.need)));
+    s.metal[w.metal] = kg1((s.metal[w.metal] || 0) + kg);
+    s.work = null;
+    return { ok: true, did: 'pull', metal: w.metal, kg, lost: kg1(w.out - kg), levelUp: gainXp(s, Math.round(5 + w.w)), skillUp: gainSkill(s, 'smith', 1.5 + w.w * 0.08) };
+  }
+  if (w.stage === 'strike') return hammerStrike(s);
+  if (w.stage === 'quench') return finishForge(s, w.T >= FORGE.quench[0] && w.T <= FORGE.quench[1], 'quench');
+  return { ok: false, why: 'none' };
 }
-// 쇠부리 띠: 아래면 안 녹고, 위면 쇠가 타서 덜 남는다
-export const smeltBand = (w) => METALS[w.metal].band;
+// 손을 뗀다: 풀무를 멈춘다. 벼리는 쇠가 노랗게 달았으면 그대로 모루로 꺼낸다
+export function workRelease(s) {
+  const w = s.work;
+  if (!w || !w.on) return { ok: false };
+  w.on = false;
+  if (w.stage === 'heat' && w.T >= FORGE.take) { w.stage = 'strike'; w.v = 0; w.ph = 0; faceWork(s); return { ok: true, did: 'take' }; }
+  return { ok: true, did: 'rest' };
+}
 function workTick(s, dt, ev) {
   const w = s.work;
-  if (!w) return;
-  if (w.kind === 'smelt') {
-    w.T = r4(Math.max(0, w.T - SMELT.cool * dt));
-    const [lo, hi] = smeltBand(w);
-    if (w.T >= lo && w.T <= hi) w.prog = r4(w.prog + dt);
-    else if (w.T > hi) { w.prog = r4(w.prog + dt * 0.5); w.loss = r4(w.loss + dt); }
-    if (w.prog >= w.need) {
-      const kg = kg1(w.out * Math.max(0.6, 1 - 0.6 * w.loss / w.need));
-      s.metal[w.metal] = kg1((s.metal[w.metal] || 0) + kg);
-      s.work = null;
-      ev.push({ type: 'smelted', metal: w.metal, kg, lost: kg1(w.out - kg), levelUp: gainXp(s, Math.round(5 + w.w)), skillUp: gainSkill(s, 'smith', 1 + w.w * 0.08) });
-    }
-  } else if (w.kind === 'forge') {
-    const inFire = nearSmithy(s, 'hearth');
-    w.T = r4(Math.max(0, w.T - (inFire ? FORGE.coolFire : FORGE.cool) * dt));
+  if (!w || w.stage === 'cold') return;
+  const here = atWork(s);
+  if (!here) w.on = false;
+  if (w.on) {
+    spend(s, Math.min(s.stamina, SMELT.cost * dt));
+    if (s.stamina <= 0) { w.on = false; ev.push({ type: 'workTired' }); }
+  }
+  const C = w.kind === 'smelt' ? SMELT : FORGE;
+  if (w.stage === 'burn' || w.stage === 'heat') {
+    const want = w.on ? C.rise * smithK(s) : -C.fall;
+    w.v += (want - w.v) * Math.min(1, dt * SMELT.lag);
+    w.T = r4(Math.max(0.2, Math.min(1.1, w.T + w.v * dt)));
+  }
+  if (w.stage === 'burn') {
+    const [lo, hi] = smeltBand(w), mid = (lo + hi) / 2, half = (hi - lo) / 2;
+    const inn = w.T >= lo && w.T <= hi;
+    if (here) w.prog = r4(Math.min(w.need, w.prog + dt * (inn ? (Math.abs(w.T - mid) < half * 0.45 ? SMELT.core : 1) : w.T < 0.45 ? 0 : SMELT.slow)));
+    if (w.T > hi) w.hot = r4(w.hot + dt);
+    const p = w.prog / w.need, next = p >= 1 ? 'pull' : p >= SMELT.slag && !w.tapped ? 'slag' : p >= SMELT.charge && !w.fed ? 'charge' : null;
+    if (next) { w.stage = next; w.on = false; w.v = 0; ev.push({ type: 'workStage', stage: next }); }
+  } else if (w.stage === 'heat') {
+    if (w.T > FORGE.burn) w.over = r4((w.over || 0) + dt);
+  } else if (w.stage === 'strike') {
+    if (here) w.ph = r4(((w.ph || 0) + dt / FORGE.pass) % 2);
+    w.T = r4(w.T - FORGE.cool * dt);
+    if (w.T < FORGE.min) { w.stage = 'heat'; w.v = 0; if (here) faceWork(s); ev.push({ type: 'workStage', stage: 'heat' }); }
+  } else if (w.stage === 'quench') {
+    w.T = r4(w.T - FORGE.quenchCool * dt);
+    if (w.T < 0.3) ev.push({ type: 'workDone', r: finishForge(s, false, 'cooled') });
   }
 }
 
@@ -1410,62 +1466,91 @@ export function startForge(s, key) {
   const R = RECIPES[key];
   s.money -= SMITHY.fee;
   for (const [m, kg] of Object.entries(R.metal)) s.metal[m] = kg1(s.metal[m] - kg);
-  s.work = { kind: 'forge', key, T: 0.1, prog: 0, work: R.work };
+  s.work = { kind: 'forge', stage: 'cold', key, T: 0.1, v: 0, bar: forgeBar(R), hit: 0, sure: 0, ph: 0 };
+  settle(s);
   return { ok: true };
 }
-// 망치질 한 번: 힘 0~1. 쇠가 검붉게 식었으면 금이 간다
-export function hammerStrike(s, power) {
+// 펴야 할 마디: 마디마다 남은 두께(망치질 수). 가운데가 조금 두껍다
+const forgeBar = (R) => Array.from({ length: R.parts }, (_, i) => { const n = r4(R.hits / R.parts * (i % 2 ? 1.2 : 0.85)); return { n, left: n }; });
+export const forgeProg = (w) => 1 - w.bar.reduce((a, b) => a + b.left, 0) / w.bar.reduce((a, b) => a + b.n, 0);
+// 망치 밑에 온 자리(0~1): 쇠를 끝에서 끝으로 밀었다 당긴다
+export const forgeAt = (w) => (w.ph <= 1 ? w.ph : 2 - w.ph);
+// 망치질 한 번: 망치 밑에 온 마디가 펴진다. 두꺼운 곳 한가운데면 더 잘 펴지고, 뜨거울수록 무르다
+function hammerStrike(s) {
   const w = s.work;
-  if (!w || w.kind !== 'forge') return { ok: false, why: 'none' };
-  if (!nearSmithy(s, 'anvil')) return { ok: false, why: 'far' };
   if (s.player.cool > 0) return { ok: false, why: 'cool' };
-  const cost = FORGE.cost[0] + (FORGE.cost[1] - FORGE.cost[0]) * power;
-  if (s.stamina < cost) return { ok: false, why: 'tired' };
-  spend(s, cost);
+  if (s.stamina < FORGE.cost) return { ok: false, why: 'tired' };
+  spend(s, FORGE.cost);
   s.player.cool = FORGE.strikeCool;
-  s.player.face = Math.atan2(SMITHY.anvil.x - s.player.x, SMITHY.anvil.z - s.player.z);
-  const res = { ok: true, T: w.T };
-  if (w.T < FORGE.min) {
-    w.prog = r4(Math.max(0, w.prog - FORGE.crack));
-    w.T = r4(Math.max(0, w.T - FORGE.strike));
-    res.crack = true;
-    res.prog = w.prog;
-    return res;
-  }
-  const gain = Math.pow(Math.max(0.05, power), 0.8) * skillOf(s, 'smith').power * 1.4 * hungerK(s);
-  w.prog = r4(Math.min(w.work, w.prog + gain));
-  w.T = r4(Math.max(0, w.T - FORGE.strike));
-  res.gain = r4(gain); res.prog = w.prog;
-  res.skillUp = gainSkill(s, 'smith', 0.12 * power);
-  if (w.prog >= w.work) {
-    const R = RECIPES[w.key], g = R.gives || {};
-    if (g.pick) s.pick = Math.max(s.pick, g.pick);
-    if (g.axe) s.tools.axe = Math.max(s.tools.axe, g.axe);
-    if (R.sell) s.goods[w.key] = (s.goods[w.key] || 0) + 1;
-    s.work = null;
-    res.done = w.key;
-    res.levelUp = gainXp(s, Math.round(4 + w.work / 4));
-    res.skillUp += gainSkill(s, 'smith', 1 + w.work * 0.05);
+  const N = w.bar.length, u = forgeAt(w) * N, i = Math.min(N - 1, Math.floor(u)), b = w.bar[i];
+  const sure = Math.abs(u - i - 0.5) * 2 <= FORGE.sure;
+  const res = { ok: true, did: 'strike', T: w.T, i, sure, flat: b.left <= 0 };
+  w.T = r4(w.T - FORGE.strike);
+  if (res.flat) return res;
+  const gain = (sure ? 1.5 : 0.9) * (0.85 + 0.35 * w.T) * (0.8 + 0.3 * skillOf(s, 'smith').power) * hungerK(s);
+  b.left = r4(Math.max(0, b.left - gain));
+  if (b.left < 0.12) b.left = 0;
+  w.hit++; if (sure) w.sure++;
+  res.partDone = b.left === 0;
+  res.skillUp = gainSkill(s, 'smith', sure ? 0.2 : 0.1);
+  if (w.bar.every((q) => q.left === 0)) {
+    if (RECIPES[w.key].metal.iron) { w.stage = 'quench'; w.T = Math.max(w.T, 0.88); res.shaped = true; }
+    else Object.assign(res, finishForge(s, true, 'strike'));
   }
   return res;
 }
-// 하던 일 그만두기: 벼리던 쇠는 도로 덩이로 (다시 녹인다), 녹이던 광석은 잃는다
+// 다 벼렸다. 잘 벼린 것(fine): 태우지 않고, 반 넘게 제자리를 치고, 담금질까지 맞춤
+function finishForge(s, quench, did) {
+  const w = s.work, R = RECIPES[w.key], g = R.gives || {};
+  const fine = quench && (w.over || 0) < 0.6 && w.sure >= w.hit * 0.5;
+  if (g.pick) s.pick = Math.max(s.pick, g.pick);
+  if (g.axe) s.tools.axe = Math.max(s.tools.axe, g.axe);
+  if (R.sell) { s.goods[w.key] = (s.goods[w.key] || 0) + 1; if (fine) { s.fine = s.fine || {}; s.fine[w.key] = (s.fine[w.key] || 0) + 1; } }
+  s.work = null;
+  return { ok: true, did, done: w.key, fine, quench, levelUp: gainXp(s, Math.round(4 + R.hits / 2)), skillUp: gainSkill(s, 'smith', (1 + R.hits * 0.12) * (fine ? 1.5 : 1)) };
+}
+// 하던 일 그만두기: 벼리던 쇠는 도로 덩이로. 가마는 불을 지피기 전이면 넣은 것을 다 돌려받고, 지핀 뒤면 광석을 잃는다
 export function abandonWork(s) {
   const w = s.work;
   if (!w) return { ok: false };
   if (w.kind === 'forge') for (const [m, kg] of Object.entries(RECIPES[w.key].metal)) s.metal[m] = kg1((s.metal[m] || 0) + kg);
+  const back = w.stage === 'cold';
+  if (back) {
+    s.money += SMITHY.fee;
+    if (w.lumps) { s.ores.push(...w.lumps); s.charcoal = kg1(s.charcoal + w.char); }
+  }
   s.work = null;
-  return { ok: true, kind: w.kind };
+  return { ok: true, kind: w.kind, back };
 }
-// 벼린 물건 팔기 (상점)
+// 벼린 물건 값: 잘 벼린 것은 더 쳐 준다
+export const goodsValue = (s, key) => {
+  const n = s.goods[key] || 0, f = Math.min(n, (s.fine && s.fine[key]) || 0);
+  return Math.round(RECIPES[key].sell * (n - f + f * FORGE.fine));
+};
 export function sellGoods(s, key) {
   const n = s.goods[key] || 0, R = RECIPES[key];
   if (!n || !R || !R.sell) return { ok: false };
-  const gain = n * R.sell;
+  const gain = goodsValue(s, key);
   s.money += gain;
   s.stats.earned = (s.stats.earned || 0) + gain;
   delete s.goods[key];
+  if (s.fine) delete s.fine[key];
   return { ok: true, gain, n };
+}
+// 옛 방식으로 하던 대장간 일을 새 단계로 옮긴다
+function fixWork(s) {
+  const w = s.work;
+  if (!w) return;
+  w.on = false;
+  if (w.stage) return;
+  if (w.kind === 'smelt') {
+    const k = Math.min(1, w.prog / w.need), need = Math.round(SMELT.need(w.w));
+    s.work = { kind: 'smelt', stage: 'burn', metal: w.metal, w: w.w, out: w.out, T: w.T, v: 0, prog: r4(k * need), need, hot: 0, fed: k >= SMELT.charge, tapped: k >= SMELT.slag };
+  } else {
+    const k = Math.min(1, w.prog / w.work), bar = forgeBar(RECIPES[w.key]);
+    for (const b of bar) b.left = r4(b.left * (1 - k * 0.9));
+    s.work = { kind: 'forge', stage: 'heat', key: w.key, T: Math.max(0.3, w.T), v: 0, bar, hit: 0, sure: 0, ph: 0 };
+  }
 }
 
 // ---- 저장 ----
@@ -1573,5 +1658,6 @@ export function deserialize(text) {
   }
   s.dig = null;
   fillOrders(s);
+  fixWork(s);
   return s;
 }

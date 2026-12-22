@@ -231,51 +231,64 @@ export const SUPPLY = {
 export const KILN = { x: 8.6, z: 21.8, cap: 900, yield: 0.2 };
 
 // ---- 대장간 마당: 쇠부리 가마(제련로)·화덕·모루 ----
-// 위치는 대장간 앞마당. 화덕과 모루 사이를 오가는 걸음이 쇠를 식힌다 (실제 대장간도 화덕 바로 옆에 모루를 둔다)
+// 위치는 대장간 앞마당. 실제 대장간처럼 화덕 바로 옆에 모루가 있어 제자리에서 몸만 돌려 일한다
 export const SMITHY = {
   furnace: { x: 21.4, z: 9.6 },
   hearth:  { x: 15.9, z: 9.6 },
   anvil:   { x: 16.9, z: 10.0 },
+  furnaceAt: { x: 21.4, z: 10.75 },   // 일할 때 서는 자리: 가마 앞 / 화덕과 모루 사이(한 걸음에 둘 다 닿는다)
+  forgeAt:   { x: 16.25, z: 10.8 },
   fee: 20,   // 대장간 가마·화덕 빌리는 값(한 번) — 나중에 내 대장간을 지으면 없앤다
 };
 // 쇳물 아닌 쇠: 제련해 얻는 금속 덩이 (광석 덩이의 광물 kg × frac)
 // frac 현실 근거: 황동석 구리 약 35%, 적철석 철 약 70%(쇠부리 손실로 60%쯤 남김 — 확실하지 않음), 자연금 은 섞여 90%쯤
 export const METALS = {
-  copper: { name: '구리 덩이', ore: 'copper', frac: 0.35, char: 1.2, band: [0.55, 0.82], color: 0xd9824a },
-  iron:   { name: '쇠덩이',   ore: 'iron',   frac: 0.6,  char: 1.6, band: [0.66, 0.9],  color: 0x8a8e94 },
-  gold:   { name: '금덩이',   ore: 'gold',   frac: 0.9,  char: 0.8, band: [0.5, 0.78],  color: 0xf2c230 },
+  copper: { name: '구리 덩이', ore: 'copper', frac: 0.35, char: 1.2, band: [0.54, 0.84], color: 0xd9824a },
+  iron:   { name: '쇠덩이',   ore: 'iron',   frac: 0.6,  char: 1.6, band: [0.64, 0.94],  color: 0x8a8e94 },
+  gold:   { name: '금덩이',   ore: 'gold',   frac: 0.9,  char: 0.8, band: [0.5, 0.8],  color: 0xf2c230 },
 };
-// 쇠부리: 풀무질(박자)로 불을 띠 안에 붙잡아 둔다. 띠 위로 달구면 쇠가 타 덜 남는다 (char = 광석 kg당 숯 kg, 확실하지 않음)
+// 쇠부리: 불 지피기 → 풀무질(누르는 동안 바람) → 숯·광석 더 넣기 → 풀무질 → 쇠똥 빼기 → 풀무질 → 쇳덩이 꺼내기
+// (현실의 괴련로 순서 그대로. 실제로는 몇 시간 걸리고 숯·광석을 여러 번 켜켜이 넣는다 — 시간만 게임 편의. char = 광석 kg당 숯 kg, 확실하지 않음)
 export const SMELT = {
-  cap: 30,                     // 한 번에 넣는 광석(kg)
-  puff: 0.085,                 // 풀무질 한 번(박자 맞춤)에 오르는 열
-  cool: 0.055,                 // 초당 식는 열
-  need: (w) => 20 + w * 3,     // 띠 안에서 버텨야 하는 초 (현실은 몇 시간 — 게임 편의)
-  cost: 1.2,                   // 풀무질 기력
+  cap: 30,                       // 한 번에 넣는 광석(kg)
+  rise: 0.24, fall: 0.10,        // 바람을 넣을 때 오르고, 쉴 때 식는 빠르기(초당)
+  lag: 3.2,                      // 불은 바람보다 조금 늦게 따라온다
+  need: (w) => 14 + w * 0.4,     // 띠 안에서 녹이는 초
+  core: 1.5,                     // 띠 한가운데서는 이만큼 빨리 녹는다
+  slow: 0.25,                    // 띠 밖이어도 이만큼은 녹는다(멈추지 않는다)
+  charge: 0.35, slag: 0.7,       // 숯·광석을 더 넣는 때, 쇠똥을 빼는 때(진행)
+  lossMax: 0.2,                  // 너무 달궈 타 버리는 쇠는 많아야 이만큼
+  cost: 1.6,                     // 풀무질 기력(초당)
 };
-// 단조: 화덕에서 풀무로 달군 쇠를 모루로 들고 가서 친다. 빛깔이 열이다:
-// 노랑(1100~1200℃) 아주 좋다 → 주황·앵두빛 → 검붉으면(약 700℃ 아래) 치면 금이 간다 (현실의 쇠 단조 온도와 같은 순서)
+// 숯을 직접 굽지 않고 대장간에서 사기 (값은 직접 굽는 것보다 비싸게)
+export const CHARCOAL = { pack: 5, price: 40 };
+// 단조: 화덕에서 달궈(누르고 있다가 노랗게 달면 뗀다) 모루에서 두꺼운 곳을 골라 치고, 식으면 다시 달군다. 쇠 연장은 끝에 담금질
+// 빛깔이 열이다: 노랑(1100~1200℃) 가장 무르다 → 주황 → 검붉으면(약 700℃ 아래) 굳어서 안 펴진다. 흰빛으로 튀면 쇠가 탄다
 export const FORGE = {
-  puff: 0.09,        // 화덕 풀무질 한 번에 오르는 열
-  coolFire: 0.012,   // 화덕 안에서 식는 빠르기(초당)
-  cool: 0.07,        // 꺼내 놓으면 식는 빠르기(초당)
-  strike: 0.035,     // 한 번 칠 때마다 식는 양
-  min: 0.42,         // 이 아래(검붉음)에서 치면 금이 간다
-  crack: 2,          // 금이 가면 잃는 일
-  strikeCool: 0.8,   // 망치를 다시 들기까지(초)
-  cost: [1.5, 4],    // 망치질 기력: 힘 0 ~ 1
+  rise: 0.27, fall: 0.03,
+  take: 0.76,        // 이만큼 달면 떼는 순간 모루로 꺼낸다
+  burn: 1.0,         // 이 위는 쇠가 탄다(불똥)
+  cool: 0.04,        // 모루 위에서 식는 빠르기(초당)
+  strike: 0.012,     // 한 번 칠 때마다 식는 양
+  min: 0.44,         // 이 아래면 굳는다 → 다시 화덕으로
+  pass: 1.8,         // 쇠를 끝에서 끝까지 밀어 가는 초
+  sure: 0.42,        // 두꺼운 곳 한가운데로 치는 너그러움(반칸 비율)
+  strikeCool: 0.28,
+  cost: 2.4,         // 망치질 기력
+  quench: [0.48, 0.7], quenchCool: 0.13,   // 담금질: 앵두빛일 때 물에 넣는다
+  fine: 1.25,        // 잘 벼린 물건 값
 };
-// 벼려 만드는 것: metal = 드는 금속(kg). gives = 내 연장이 된다, sell = 상점에 파는 값
+// 벼려 만드는 것: hits = 망치질 수(대강), parts = 펴야 할 마디, metal = 드는 금속(kg). gives = 내 연장이 된다, sell = 상점에 파는 값
 // 곡괭이·도끼 쇠는 대장간에 사던 광물 kg × frac 과 같게 (대장간 품삯만큼 아낀다)
 export const RECIPES = {
-  cpick:  { name: '구리 곡괭이', metal: { copper: 1.4 }, work: 36, gives: { pick: 2 } },
-  ipick:  { name: '철 곡괭이',   metal: { iron: 3.6 },   work: 60, gives: { pick: 3 } },
-  gpick:  { name: '금 곡괭이',   metal: { gold: 4.5 },   work: 50, gives: { pick: 4 } },
-  iaxe:   { name: '쇠도끼',      metal: { iron: 1.8 },   work: 40, gives: { axe: 2 } },
-  nails:  { name: '못 한 줌',    metal: { iron: 0.3 },   work: 8,  sell: 110 },
-  hoe:    { name: '호미',        metal: { iron: 0.4 },   work: 12, sell: 170 },
-  sickle: { name: '낫',          metal: { iron: 0.5 },   work: 15, sell: 210 },
-  bowl:   { name: '구리 대접',   metal: { copper: 0.8 }, work: 14, sell: 250 },
+  cpick:  { name: '구리 곡괭이', metal: { copper: 1.4 }, hits: 14, parts: 4, gives: { pick: 2 } },
+  ipick:  { name: '철 곡괭이',   metal: { iron: 3.6 },   hits: 20, parts: 5, gives: { pick: 3 } },
+  gpick:  { name: '금 곡괭이',   metal: { gold: 4.5 },   hits: 18, parts: 5, gives: { pick: 4 } },
+  iaxe:   { name: '쇠도끼',      metal: { iron: 1.8 },   hits: 16, parts: 4, gives: { axe: 2 } },
+  nails:  { name: '못 한 줌',    metal: { iron: 0.3 },   hits: 5, parts: 3,  sell: 110 },
+  hoe:    { name: '호미',        metal: { iron: 0.4 },   hits: 7, parts: 3, sell: 170 },
+  sickle: { name: '낫',          metal: { iron: 0.5 },   hits: 9, parts: 4, sell: 210 },
+  bowl:   { name: '구리 대접',   metal: { copper: 0.8 }, hits: 8, parts: 4, sell: 250 },
 };
 // 쇠 빛깔 = 열 (검정 → 검붉음 → 앵두빛 → 주황 → 노랑 → 흰빛). 현실의 단조 빛깔 순서를 0~1.1 열에 맞춤
 const HEAT = [[0, 0x2a2624], [0.3, 0x3a1a14], [0.42, 0x6a1408], [0.6, 0xb02810], [0.8, 0xff6410], [0.95, 0xffc040], [1.1, 0xfff4d0]];

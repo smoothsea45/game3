@@ -1,5 +1,6 @@
 // 의식주 — 숲·통나무·집 짓기 3D (그리기만: 상태를 읽어 맞춘다)
 // scene.js가 재질·도형 도우미를 넘겨준다
+import { forgeAt } from './sim.mjs';
 import { TREES, FOREST, HOUSE, SMITHY, KILN, METALS, heatColor } from './data.mjs';
 import * as FO from './forest.mjs';
 import * as HO from './house.mjs';
@@ -518,6 +519,10 @@ export function createHomeScene(C) {
       sm.fBel = bellowsMesh();
       sm.fBel.position.set(-0.85, 0, 0.1);
       g.add(sm.fBel);
+      // 쇠똥 빼기: 불구멍에서 앞으로 흘러 굳는 붉은 쇳물
+      sm.fSlag = mesh(new THREE.CircleGeometry(0.26, 18), glowM(), 0, 0.02, 0.78, false);
+      sm.fSlag.rotation.x = -Math.PI / 2; sm.fSlag.visible = false;
+      g.add(sm.fSlag);
       // 쇠똥 더미
       for (let i = 0; i < 4; i++) g.add(mesh(lumpy(0.12 + i * 0.03, 1, 600 + i, 0.4), B(0x2a2420, { roughness: 0.6, metalness: 0.3 }), 0.55 + i * 0.12, 0.05, 0.35 - i * 0.15));
     } else if (st.type === 'hearth') {
@@ -546,7 +551,12 @@ export function createHomeScene(C) {
       const horn = mesh(new THREE.ConeGeometry(0.075, 0.24, 10), iron, 0.32, 0.64, 0);
       horn.rotation.z = -Math.PI / 2;
       g.add(horn);
-      sm.pieceAnvil = mesh(new THREE.BoxGeometry(0.3, 0.035, 0.06), new THREE.MeshStandardMaterial({ color: 0x2a2624, metalness: 0.7, roughness: 0.5, emissive: 0x000000 }), -0.02, 0.72, 0);
+      // 벼리는 쇠: 마디 다섯까지. 두꺼운 마디가 맞을수록 납작하고 넓게 펴지고, 망치 밑으로 밀려 다닌다
+      sm.pieceAnvil = new THREE.Group();
+      sm.pieceAnvil.position.set(0, 0.7, 0);
+      const hotM = new THREE.MeshStandardMaterial({ color: 0x2a2624, metalness: 0.7, roughness: 0.5, emissive: 0x000000 });
+      sm.pieceAnvil.material = hotM;
+      for (let i = 0; i < 5; i++) { const b = mesh(new THREE.BoxGeometry(1, 1, 1), hotM, 0, 0, 0); sm.pieceAnvil.add(b); }
       g.add(sm.pieceAnvil);
     } else if (st.type === 'kiln') {
       // 숯가마: 흙을 덮은 둥근 움(지름 2m). 앞 아궁이, 뒤 연기 구멍. 나무를 쌓아 넣고 불을 지핀다
@@ -585,6 +595,10 @@ export function createHomeScene(C) {
       setHeat(sm.fMouth, T * 0.9, 1.5);
       sm.fGlow.material.opacity = Math.max(0, T - 0.3) * 0.8;
       sm.fGlow.material.color.setHex(heatColor(T));
+      const run = !!(w && w.tapped && w.kind === 'smelt');
+      sm.slagT = run ? (sm.slagT || 0) + dt : 0;
+      sm.fSlag.visible = run;
+      if (run) { setHeat(sm.fSlag, Math.max(0.2, 0.95 - sm.slagT * 0.07), 1.2); const k = Math.min(1, sm.slagT * 0.8); sm.fSlag.scale.set(0.5 + 0.5 * k, 0.2 + 1.1 * k, 1); }
     }
     if (sm.hCoal) {
       const T = w && w.kind === 'forge' ? w.T : 0.25;
@@ -592,14 +606,22 @@ export function createHomeScene(C) {
       sm.hGlow.material.opacity = 0.2 + Math.max(0, T - 0.4) * 0.6;
       // 달군 쇠: 화덕 곁에 서 있으면 불 속, 아니면 모루 위 (집게로 들고 다닌다)
       const forge = w && w.kind === 'forge';
-      const inFire = forge && Math.hypot(SMITHY.hearth.x - s.player.x, SMITHY.hearth.z - s.player.z) <= 1.45 &&
-        Math.hypot(SMITHY.hearth.x - s.player.x, SMITHY.hearth.z - s.player.z) < Math.hypot(SMITHY.anvil.x - s.player.x, SMITHY.anvil.z - s.player.z);
+      const inFire = forge && w.stage !== 'strike' && w.stage !== 'quench';
       sm.pieceFire.visible = !!(forge && inFire);
       if (sm.pieceAnvil) sm.pieceAnvil.visible = !!(forge && !inFire);
-      if (forge) { setHeat(sm.pieceFire, w.T); if (sm.pieceAnvil) setHeat(sm.pieceAnvil, w.T); if (sm.pieceAnvil) sm.pieceAnvil.scale.x = 1 + 0.6 * (w.prog / w.work); }
+      if (forge) { setHeat(sm.pieceFire, w.T); if (sm.pieceAnvil) setHeat(sm.pieceAnvil, w.T); if (sm.pieceAnvil) {
+        const N = w.bar.length, u = forgeAt(w), L = w.bar.map((b) => 0.085 * (1 + 0.5 * (1 - b.left / b.n))), len = L.reduce((a, b) => a + b, 0);
+        let x = -u * len;
+        sm.pieceAnvil.children.forEach((m, i) => {
+          m.visible = i < N;
+          if (!m.visible) return;
+          const k = w.bar[i].left / w.bar[i].n, h = 0.022 + 0.06 * k;
+          m.scale.set(L[i], h, 0.055 + 0.05 * (1 - k)); m.position.set(x + L[i] / 2, h / 2, 0); x += L[i];
+        });
+      } }
     }
     // 풀무: 바람을 밀 때 뚜껑이 내려간다 (불이 셀수록 자주 움직인 것처럼)
-    for (const b of [sm.fBel, sm.hBel]) if (b) { const u = b.userData; const k = w ? 0.5 + 0.5 * Math.sin(smT * 6) : 1; u.lid.position.y = 0.2 + 0.13 * k; u.bag.scale.y = 0.4 + 0.6 * k; }
+    for (const b of [sm.fBel, sm.hBel]) if (b) { const u = b.userData, run = w && w.on && (w.kind === 'smelt') === (b === sm.fBel), k = run ? 0.5 + 0.5 * Math.sin(smT * 10.1) : 1; u.lid.position.y = 0.2 + 0.13 * k; u.bag.scale.y = 0.4 + 0.6 * k; }
     if (sm.kDoor) {
       const k = s.kiln, lit = k && k.lit != null, ready = lit && s.day > k.lit;
       setHeat(sm.kDoor, lit && !ready ? 0.75 + Math.sin(smT * 3) * 0.08 : 0, 1);
