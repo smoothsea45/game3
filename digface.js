@@ -11,7 +11,7 @@ import { veinAt, faceBase, lumpGrade } from './sim.mjs';
 import { fragDepth, layerAt, cellOf, crackField, CRACK_E, LZ, NL } from './frag.mjs';
 import { rng, hash } from './world.mjs';
 import { faceUniforms, setFace, faceShader } from './veinlook.js';
-import { oreTex, objTri, brokenGeo, makeLumpModel, gemMat, makePickModel, makeGlove, makeArm } from './orekit.js';
+import { oreTex, objTri, brokenGeo, makeLumpModel, gemMat, makePickModel } from './orekit.js';
 
 const Wd = FACE.w, Hd = FACE.h, M = 1.2;   // 면 둘레 여유
 // 막장 면 그물 (화면용, 상태 점과 무관): 캐는 면 안은 1.25cm로 촘촘히(떨어진 조각 모양이 또렷하게), 둘레 벽은 6cm
@@ -78,28 +78,28 @@ function facets(seed) {
 
 export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv, TP, lumpy }) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x040505);
-  scene.fog = new THREE.Fog(0x040505, 4.5, 9);
+  scene.background = new THREE.Color(0x0c0b0b);
+  scene.fog = new THREE.Fog(0x0c0b0b, 4.5, 9);
   const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 60);
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: MOBILE ? 2 : 4 }));
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.4, 0.5, 0.82));
   const grade = new ShaderPass(GradeShader);
-  grade.uniforms.vignette.value = 1.15;
+  grade.uniforms.vignette.value = 0.75;
   composer.addPass(grade);
   composer.addPass(new OutputPass());
 
   // 빛: 버팀목에 건 기름등 + 머리 등불(카메라 쪽) + 약한 바깥빛
-  const hemi = new THREE.HemisphereLight(0x8a9ab8, 0x2a2018, 0.3);
-  const lamp = new THREE.PointLight(0xffa860, 11, 7, 1.6);
+  const hemi = new THREE.HemisphereLight(0x8a9ab8, 0x4a3c30, 1.15);
+  const lamp = new THREE.PointLight(0xffb878, 15, 9, 1.35);
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(MOBILE ? 512 : 1024, MOBILE ? 512 : 1024);
   lamp.shadow.bias = -0.002;
   lamp.shadow.camera.near = 0.05;
-  const head = new THREE.SpotLight(0xffd8a8, 4.2, 0, 0.52, 0.85, 1.4);   // 머리 등불: 겨눈 곳 둘레만 밝게 (가장자리는 어둑). 닿는 거리 끝 없음(휴대폰 세로 화면은 카메라가 멀다)
+  const head = new THREE.SpotLight(0xffe2c0, 6.2, 0, 0.72, 0.9, 1.4);   // 머리 등불: 겨눈 곳 둘레를 가장 밝게. 닿는 거리 끝 없음(휴대폰 세로 화면은 카메라가 멀다)
   head.position.set(0.5, 0.9, 4);
   head.target.position.set(0, 0, 0);
-  const rim = new THREE.DirectionalLight(0x9ab0d8, 0.25);
+  const rim = new THREE.DirectionalLight(0xc8d4ec, 0.8);
   rim.position.set(3, 4, 1.5);
   scene.add(hemi, lamp, head, head.target, rim);
   const lampGlow = glowSprite(0xffa050, 0.45, 0.6);
@@ -417,12 +417,6 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   pickRoot.add(pickArm);
   let pickModel = null, pickLv = 0;
   const TIP_OFF = new THREE.Vector3();
-  // 장갑 낀 두 손(자루에 붙음)과 팔(손목에서 어깨 쪽으로 늘 이어짐)
-  const gloveR = makeGlove(T), gloveL = makeGlove(T, { mirror: true });
-  gloveR.position.y = 0.07; gloveL.position.y = 0.33; gloveR.rotation.y = 0.5; gloveL.rotation.y = -0.4;
-  pickArm.add(gloveR, gloveL);
-  const armR = makeArm(T), armL = makeArm(T);
-  scene.add(armR, armL);
   const ON_TOP = (g) => g.traverse((m) => { if (m.isMesh) { m.renderOrder = 10; m.frustumCulled = false; } });
   function setPick(lv) {
     if (lv === pickLv) return;
@@ -437,14 +431,6 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   }
   scene.add(pickRoot);
   setPick(1);
-  // 팔: 손목에서 화면 밖 어깨 쪽으로
-  const wr = new THREE.Vector3(), sho = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-  function poseArm(arm, glove, sx, sy, sz) {
-    glove.updateWorldMatrix(true, false);
-    glove.localToWorld(wr.copy(glove.userData.wrist));
-    sho.set(wr.x + sx, wr.y + sy, wr.z + sz).sub(wr).normalize();
-    arm.position.copy(wr); arm.quaternion.setFromUnitVectors(UP, sho);
-  }
   let theta = HIT - 0.5;
   const hands = new THREE.Vector3(), handsWant = new THREE.Vector3();
   let handsSnap = true;
@@ -470,12 +456,9 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     box(0.036, 0.07, -0.005, steel); box(0.031, 0.014, -0.046, steel); box(0.032, 0.005, -0.054, steelHot); box(0.031, 0.014, 0.036, steel); box(0.032, 0.005, 0.044, steelHot);
     hamPivot.add(...parts);
   }
-  const gloveC = makeGlove(T, { mirror: true }), gloveH = makeGlove(T);
-  gloveC.rotation.set(Math.PI / 2, 0, 0); gloveC.position.set(0, 0, 0.19); chiselTilt.add(gloveC);
-  gloveH.rotation.set(0, 0, Math.PI / 2); gloveH.position.set(-0.05, 0, 0); hamPivot.add(gloveH);
   chisel.visible = false;
   scene.add(chisel);
-  for (const g of [pickRoot, chisel, armR, armL]) ON_TOP(g);
+  for (const g of [pickRoot, chisel]) ON_TOP(g);
   let tap = null;   // { t, r, hit }
   let phi = 0.9;    // 망치를 든 각도
   const chiselAt = new THREE.Vector3();
@@ -502,9 +485,9 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   // 채석장은 바깥 낮: 하늘빛을 밝힌다 (광산 막장은 어둡게)
   const bg0 = scene.background.clone();
   function daylight(on) {
-    hemi.intensity = on ? 1.1 : 0.3;
-    hemi.color.set(on ? 0xd8e0f0 : 0x8a9ab8);
-    rim.intensity = on ? 1.6 : 0.25;
+    hemi.intensity = on ? 1.1 : 1.15;
+    hemi.color.set(on ? 0xd8e0f0 : 0xb8c0d0);
+    rim.intensity = on ? 1.6 : 0.8;
     scene.background.set(on ? 0x8a9098 : bg0.getHex());
     scene.fog.color.copy(scene.background);
     scene.fog.far = on ? 30 : 9;
@@ -625,6 +608,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     // 바닥: 자갈 깔린 흙
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 9), W('trail', 0x9a8a7a, 1.3, {}, 1.3));
     floor.rotation.x = -Math.PI / 2;
+    // 벽 위쪽: 세로로 긴 화면에서 까맣게 비지 않게 앞으로 기운 천장 바위
+    const roof = new THREE.Mesh(new THREE.PlaneGeometry(9, 5, 1, 1), W('rock', 0x9a8878, 0.6)); roof.position.set(0, Hd / 2 + M + 0.95, 1.7); roof.rotation.x = 0.95; root.add(roof);
     floor.position.set(0, floorY, 4);
     floor.receiveShadow = true;
     root.add(floor);
@@ -901,7 +886,6 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     pickRoot.position.copy(hands).add(tmpV.set(tr * (Math.random() - 0.5), tr * (Math.random() - 0.5), 0));
     pickArm.rotation.x = -theta;
     pickRoot.visible = !ending && !chisel.visible;
-    armR.visible = armL.visible = !ending;
 
     // 정과 망치: 정 끝을 조준점에 대고, 망치로 머리를 친다
     chisel.visible = tool === 'chisel' && !ending && !swing;
@@ -921,12 +905,9 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     }
     chisel.position.copy(chiselAt);
     hamPivot.rotation.y = phi;
-    if (chisel.visible) { poseArm(armR, gloveH, 0.42, -1.0, 0.12); poseArm(armL, gloveC, -0.30, -0.95, 0.12); }
-    else { poseArm(armR, gloveR, 0.75, -0.45, 0.5); poseArm(armL, gloveL, 0.30, -0.85, 0.45); }
-
     // 등불 흔들림
     lamp.position.set(-1.52 + Math.sin(time * 7) * 0.01, floorY + 1.86, 1.25);
-    lamp.intensity = 11 * (0.86 + Math.sin(time * 11) * 0.06 + Math.sin(time * 6.3) * 0.06);
+    lamp.intensity = 15 * (0.86 + Math.sin(time * 11) * 0.06 + Math.sin(time * 6.3) * 0.06);
     lampGlow.position.copy(lamp.position);
     const dist = camera.userData.dist || 5;
     // 확대: 가까이 다가가고, 겨눈 자리 쪽으로 화면이 따라간다 (면 밖으로는 안 나감)
@@ -955,7 +936,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     head.position.set(camera.position.x + 0.55, camera.position.y + 0.75, camera.position.z - 0.3);
     head.target.position.set(aim ? X(aim.x) : 0, aim ? Y(aim.y) : 0, 0.2);
     // 카메라가 멀어도(세로 화면·축소) 벽 밝기는 같게: 멀어진 만큼 등불을 세게
-    head.intensity = 4.2 * Math.min(3.5, Math.pow(Math.max(1, (dist / zoom + 0.1) / 3.9), 1.4));
+    head.intensity = 6.2 * Math.min(3.5, Math.pow(Math.max(1, (dist / zoom + 0.1) / 3.9), 1.4));
     scene.environment = getEnv();
     composer.render(dt);
   }

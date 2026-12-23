@@ -1,6 +1,5 @@
 // 의식주 — 숲·통나무·집 짓기 3D (그리기만: 상태를 읽어 맞춘다)
 // scene.js가 재질·도형 도우미를 넘겨준다
-import { forgeAt } from './sim.mjs';
 import { TREES, FOREST, HOUSE, SMITHY, KILN, METALS, heatColor } from './data.mjs';
 import * as FO from './forest.mjs';
 import * as HO from './house.mjs';
@@ -610,12 +609,12 @@ export function createHomeScene(C) {
       sm.pieceFire.visible = !!(forge && inFire);
       if (sm.pieceAnvil) sm.pieceAnvil.visible = !!(forge && !inFire);
       if (forge) { setHeat(sm.pieceFire, w.T); if (sm.pieceAnvil) setHeat(sm.pieceAnvil, w.T); if (sm.pieceAnvil) {
-        const N = w.bar.length, u = forgeAt(w), L = w.bar.map((b) => 0.085 * (1 + 0.5 * (1 - b.left / b.n))), len = L.reduce((a, b) => a + b, 0);
+        const left = w.seg.map((_, i) => (w.cells[0][i].left + w.cells[1][i].left) / (w.cells[0][i].n + w.cells[1][i].n)), N = left.length, u = 0.5, L = left.map((k) => 0.085 * (1 + 0.5 * (1 - k))), len = L.reduce((a, b) => a + b, 0);
         let x = -u * len;
         sm.pieceAnvil.children.forEach((m, i) => {
           m.visible = i < N;
           if (!m.visible) return;
-          const k = w.bar[i].left / w.bar[i].n, h = 0.022 + 0.06 * k;
+          const k = left[i], h = 0.022 + 0.06 * k;
           m.scale.set(L[i], h, 0.055 + 0.05 * (1 - k)); m.position.set(x + L[i] / 2, h / 2, 0); x += L[i];
         });
       } }

@@ -190,9 +190,9 @@ function sweep(pts, segs = 26) {
   creaseNormals(g, 0.86);
   return g;
 }
-// 곡괭이 단계마다 쇠 빛깔: 낡은 쇠·구리·철·금·강철
+// 곡괭이 단계마다 쇠 빛깔: 녹슨 낡은 쇠·다시 벼린 쇠·철·강철 날·강철
 export const PICK_LOOK = [
-  { c: 0x6e6660, r: 0.62, m: 0.75 }, { c: 0xb46a3c, r: 0.38, m: 0.9 }, { c: 0x8f959b, r: 0.4, m: 0.88 }, { c: 0xe0ab3e, r: 0.26, m: 0.95 }, { c: 0xa2abb4, r: 0.3, m: 0.92 },
+  { c: 0x6e6660, r: 0.62, m: 0.75 }, { c: 0x7c7873, r: 0.5, m: 0.82 }, { c: 0x8f959b, r: 0.4, m: 0.88 }, { c: 0x8a9098, r: 0.36, m: 0.9 }, { c: 0xa2abb4, r: 0.3, m: 0.92 },
 ];
 export function makePickModel(T, level = 1, { L = 0.8 } = {}) {
   const g = new THREE.Group(), K = PICK_LOOK[Math.max(0, Math.min(4, level - 1))];
@@ -214,7 +214,7 @@ export function makePickModel(T, level = 1, { L = 0.8 } = {}) {
   // 눈(자루 끼우는 자리)
   add(new THREE.CylinderGeometry(0.036, 0.039, 0.085, 8), steel, 0, y0 - 0.004, 0).scale.set(0.9, 1, 1.15);
   add(new THREE.BoxGeometry(0.012, 0.012, 0.045), edge, 0, L + 0.036, 0);
-  if (level >= 4) for (const s of [-1, 1]) { const b = add(new THREE.TorusGeometry(0.037, 0.0045, 6, 18), new THREE.MeshStandardMaterial({ color: level === 4 ? 0x9a3428 : 0x3a6ea8, metalness: 0.4, roughness: 0.4 }), 0, y0 - 0.004 + s * 0.036, 0); b.rotation.x = Math.PI / 2; b.scale.set(0.92, 1.16, 1); }
+  if (level >= 4) for (const s of [-1, 1]) { const b = add(new THREE.TorusGeometry(0.037, 0.0045, 6, 18), new THREE.MeshStandardMaterial({ color: level === 4 ? 0x4a4c50 : 0x5a7088, metalness: 0.4, roughness: 0.4 }), 0, y0 - 0.004 + s * 0.036, 0); b.rotation.x = Math.PI / 2; b.scale.set(0.92, 1.16, 1); }
   g.userData.tip = new THREE.Vector3(0, arc(-0.3615), -0.3615);
   g.userData.steel = steel;
   return g;

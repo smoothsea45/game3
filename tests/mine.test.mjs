@@ -291,16 +291,17 @@ test('팔고 곡괭이·가방을 올린다', () => {
   assert.equal(S.sellAll(s).gain, 900);
   assert.equal(S.bagCount(s), 0);
   // 재료로 쓸 때도 순도만큼: 순도 높은 덩이부터 쓰고, 덜 쓴 덩이는 남는다
-  S.addLump(s, 'copper', 4, 0.5);
-  S.addLump(s, 'copper', 3, 1);
+  S.addLump(s, 'iron', 4, 0.5);
+  S.addLump(s, 'iron', 5, 1);
+  s.pick = 2; s.money = 1900;
   // 무거운 곡괭이는 숙련도(힘)가 있어야 든다
   assert.equal(S.upgradePick(s).ok, false);
-  s.level = PICKS[1].need;
+  s.level = PICKS[2].need;
   assert.equal(S.upgradePick(s).ok, true);
-  assert.equal(S.pickOf(s), PICKS[1]);
-  assert.equal(S.oreKg(s, 'copper'), 1);
+  assert.equal(S.pickOf(s), PICKS[2]);
+  assert.equal(S.oreKg(s, 'iron'), 1);
   assert.deepEqual(s.ores.map((L) => [L.w, L.p]), [[2, 0.5]]);
-  assert.equal(s.money, 900);
+  assert.equal(s.money, 500);
   assert.equal(S.upgradeBag(s).ok, true);
   assert.equal(S.upgradeBag(s).ok, false);
 });
@@ -521,7 +522,7 @@ test('곡괭이는 넓고 깊게, 정은 좁고 얕게 판다', () => {
   const x = 1.4, y = veinY(a.f, x), i = S.cellAt(x, y);
   for (let k = 0; k < 3; k++) { strike(a.s, x, y, 0.8); chisel(b.s, x, y); }
   const wide = (f) => f.d.filter((d) => d > 0.003).length;
-  assert.ok(a.f.d[i] > b.f.d[i] * 3, `곡괭이 ${a.f.d[i]} · 정 ${b.f.d[i]}`);
+  assert.ok(a.f.d[i] > b.f.d[i] * 1.3, `곡괭이 ${a.f.d[i]} · 정 ${b.f.d[i]}`);
   assert.ok(a.f.d[i] > 0.02, '곡괭이 세 번이면 2cm 넘게 파인다');
   assert.ok(wide(a.f) > wide(b.f) * 3, '곡괭이 자국이 훨씬 넓다');
 });
@@ -578,6 +579,19 @@ test('보석 결정은 곡괭이에 닿으면 깨진다: 고리가 결정 3cm �
     assert.equal(M.w, M.w0);
     assert.equal(M.p, 1);
   }
+});
+
+test('숙련되면 정만으로도 석영을 온전히, 빨리 캔다', () => {
+  const run = (level) => {
+    const { s, n, f } = startGem(3); s.level = level; s.bag = 4;
+    let k = 0;
+    for (const L of f.lumps) for (let a = 0; !L.t && k < 3000 && s.dig; k++, a += 2.4) { s.stamina = 900; s.full = 100; const r = L.r * Math.sqrt((k % 7) / 7); chisel(s, L.x + Math.cos(a) * r, L.y + Math.sin(a) * r); }
+    assert.ok(f.lumps.every((L) => L.t === 1 && L.w === L.w0), '하나도 안 깨진다');
+    return k;
+  };
+  const novice = run(1), able = run(6), master = run(15);
+  assert.ok(able < 260 && able < novice * 0.7, `${novice} → ${able}`);
+  assert.ok(master < 120, `${master}`);
 });
 
 test('자고 일어날 때마다 방세·기름을 낸다: 못 내면 빚(이자)이 쌓인다', () => {

@@ -14,6 +14,7 @@ import { ITEMS, ORES, HOSTS, FACE, STONES, BLOCKS, HOUSE } from './data.mjs';
 import { createHomeScene } from './home-scene.js';
 import { createVillageKit } from './village.js';
 import { createDigFace } from './digface.js';
+import { createSmithFace } from './smithface.js';
 import { faceUniforms, setFace, faceShader } from './veinlook.js';
 import { oreTex } from './orekit.js';
 import { rng, hash, isWall, wallDir, VW, VH, VILLAGE } from './world.mjs';
@@ -93,7 +94,7 @@ function noise2(x, z, seed = 0) {
   return L(L(h(xi, zi), h(xi + 1, zi), u), L(h(xi, zi + 1), h(xi + 1, zi + 1), u), v);
 }
 
-const PICK_COLORS = [0x6a6862, 0xa8643a, 0x9aa2aa, 0xd8aa40, 0x7ad8e8];
+const PICK_COLORS = [0x6a6862, 0x85807a, 0x9aa2aa, 0xa4acb4, 0xb8c4d0];
 
 // 색보정: 살짝 채도 낮추기, 어두운 곳은 푸르게·밝은 곳은 따뜻하게, 비네트, 필름 입자
 const GradeShader = {
@@ -1327,14 +1328,14 @@ export function createScene(canvas) {
     scene.environment = envMine;
     scene.fog = new THREE.FogExp2(0x101216, 0.045);
     setEnvScale(0.25);
-    hemi.color.set(0x8090b0); hemi.groundColor.set(0x2a2018); hemi.intensity = 0.45;
+    hemi.color.set(0x8090b0); hemi.groundColor.set(0x3e3428); hemi.intensity = 0.95;
     sun.intensity = 0; sun.castShadow = false;
     aura.intensity = 16; aura.castShadow = true; aura.visible = true;
     lampLight.intensity = 2.4;
     for (const l of glowLights) l.visible = true;
     bloom.strength = 0.6; bloom.threshold = 0.75; bloom.radius = 0.6;
     grade.uniforms.vignette.value = 0.6; grade.uniforms.sat.value = 0.9;
-    renderer.toneMappingExposure = 1.2;
+    renderer.toneMappingExposure = 1.35;
 
     const near = (x, z) => {
       let d = 9;
@@ -1562,7 +1563,7 @@ export function createScene(canvas) {
   function keepModelGeometry() { for (const m of Object.values(MD)) m.traverse((o) => { if (o.isMesh) o.geometry.userData.keep = true; }); }
 
   // ---- 매 프레임 ----
-  let time = 0, sparkClock = 0, digFace = null, digImpactFn = null;
+  let time = 0, sparkClock = 0, smithFace = null, digFace = null, digImpactFn = null;
   const tv = new THREE.Vector3();
   function render(s, dt, ui = {}) {
     time += dt;
@@ -1578,6 +1579,13 @@ export function createScene(canvas) {
       if (ui.dig && !digFace.active) digFace.start(ui.dig);
       if (ui.dig || digFace.ending > 0) { digFace.setPick(ui.pick || 1); digFace.render(ui.dig, dt); return; }
       digFace.stop();
+    }
+    // 벼리기 근접 화면 (처음 쓸 때 만든다)
+    if (ui.smith || (smithFace && smithFace.active)) {
+      if (!smithFace) { smithFace = createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv: () => envMine }); smithFace.resize(canvas.clientWidth, canvas.clientHeight); }
+      if (ui.smith && !smithFace.active) smithFace.start();
+      if (ui.smith || smithFace.ending > 0) { smithFace.render(ui.smith, dt); return; }
+      smithFace.stop();
     }
     const key = `${s.where}:${s.floor}:${s.visits}`;
     if (key !== worldKey) { worldKey = key; rebuild(s); }
@@ -1750,6 +1758,7 @@ export function createScene(canvas) {
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
     if (digFace) digFace.resize(w, h);
+    if (smithFace) smithFace.resize(w, h);
     camera.aspect = w / h;
     camera.fov = w < h ? 55 : 38;   // 세로 화면은 더 넓게 본다
     camera.updateProjectionMatrix();
@@ -1806,6 +1815,10 @@ export function createScene(canvas) {
     focus: (pt) => { view.focus = pt; },
     dust: (x, z, color = 0x8a7a60, n = 6) => burst(x, 0.1, z, color, n, 0.5),
     cutPoint: (t, i) => home.cutPoint(t, i),
+    smithHit: (r) => { if (smithFace) smithFace.onHit(r); },
+    smithQuench: () => { if (smithFace) smithFace.quench(); },
+    smithEnd: () => { if (smithFace) smithFace.finish(); },
+    smithAt: (x, y) => (smithFace && smithFace.active ? smithFace.at(x, y, canvas.getBoundingClientRect()) : null),
     digHit: (r) => { if (digFace) digFace.onHit(r); },
     digOnImpact: (fn) => { digImpactFn = fn; if (digFace) digFace.setOnImpact(fn); },
     digAt: (x, y) => (digFace && digFace.active ? digFace.faceAt(x, y, canvas.getBoundingClientRect()) : null),

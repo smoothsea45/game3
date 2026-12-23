@@ -20,7 +20,7 @@ export const ITEMS = {
 export const HOSTS = {
   limestone:  { name: '석회암',     hard: 0.55, chisel: false, spark: 0, color: 0xb2ab9e, look: 'bed' },
   granite:    { name: '화강암',     hard: 1.35, chisel: true,  spark: 1, color: 0x9c9088, look: 'grain' },
-  marble:     { name: '대리암',     hard: 0.7,  chisel: false, spark: 0, color: 0xc4bfb4, look: 'marble' },
+  marble:     { name: '대리암',     hard: 0.7,  chisel: true,  spark: 0, color: 0xc4bfb4, look: 'marble' },
   kimberlite: { name: '킴벌라이트', hard: 1.5,  chisel: true,  spark: 0.5, color: 0x5a6664, look: 'breccia' },   // 다이아몬드를 품은 푸른 바위(파이프)
 };
 
@@ -63,11 +63,13 @@ export const DIG = {
 };
 
 // 곡괭이: level 1부터. power = 곡괭이 한 번에 깨는 양(좋을수록 광맥에 금이 빨리 감). need = 들 수 있는 숙련도(무거운 곡괭이는 힘이 있어야 든다). cost = 올릴 때 드는 것
+// 재질은 현실대로 쇠: 구리·금은 물러서 바위를 치면 끝이 뭉개진다(청동기 광부도 구리가 아니라 청동 곡괭이를 썼다). 무뎌진 끝은 대장간에서 다시 벼리고, 날에 강철을 붙였다
+// (강철 곡괭이의 석영 = 쇠를 붙일 때 뿌리는 규사. 4kg은 게임 편의로 많다)
 export const PICKS = [
   { name: '낡은 곡괭이', tier: 1, power: 1, need: 1 },
-  { name: '구리 곡괭이', tier: 2, power: 2, need: 3,  cost: { money: 300, copper: 4 } },
+  { name: '벼린 곡괭이', tier: 2, power: 2, need: 3,  cost: { money: 540 } },
   { name: '철 곡괭이',   tier: 3, power: 3, need: 6,  cost: { money: 1400, iron: 6 } },
-  { name: '금 곡괭이',   tier: 4, power: 4, need: 10, cost: { money: 4800, gold: 5 } },
+  { name: '강철 날 곡괭이', tier: 4, power: 4, need: 10, cost: { money: 5200, iron: 14 } },
   { name: '강철 곡괭이', tier: 4, power: 6, need: 14, cost: { money: 14000, iron: 15, crystal: 4 } },
 ];
 
@@ -139,7 +141,9 @@ export const levelBonus = (level) => ({
   stamina: 1000 + (level - 1) * 50,
   steady: Math.min(0.5, (level - 1) * 0.05),   // (옛 값) 팔 힘: 오래 들어도 덜 떨린다
   arm: Math.min(1.5, 0.5 + (level - 1) * 0.06),          // 곡괭이 힘: 초보는 광맥에 금 내기가 더디다
-  chisel: Math.min(2, 0.75 + (level - 1) * 0.07),         // 정 솜씨: 숙련될수록 한 번에 더 많이 깎아낸다 (곡괭이와 무관)
+  chisel: Math.min(3, 1 + (level - 1) * 0.12),            // 정 솜씨: 숙련될수록 한 번에 더 많이 깎아낸다 (곡괭이와 무관)
+  edge: Math.min(1, 0.45 + (level - 1) * 0.04),           // 정 끝 다루기: 금이 안 간 생바위도 먹히는 정도. 숙련 15면 곡괭이로 금을 내지 않아도 정만으로 캔다
+  chiselCool: Math.max(0.36, DIG.chiselCool - (level - 1) * 0.024),   // 망치질 간격(초): 숙련될수록 빠르다
   sway: Math.max(0.35, 1.7 - (level - 1) * 0.09),        // 팔 떨림 배율: 초보일수록 크게 흔들린다
   scatter: Math.max(0.004, 0.045 - (level - 1) * 0.0035), // 내려친 곳이 겨눈 곳에서 빗나가는 정도(m)
   ctrl: Math.min(1, (level - 1) / 14),                    // 손놀림(0~1): 연장을 겨눈 곳으로 옮기는 빠르기·정확함
@@ -262,33 +266,45 @@ export const SMELT = {
 };
 // 숯을 직접 굽지 않고 대장간에서 사기 (값은 직접 굽는 것보다 비싸게)
 export const CHARCOAL = { pack: 5, price: 40 };
-// 단조: 화덕에서 달궈(누르고 있다가 노랗게 달면 뗀다) 모루에서 두꺼운 곳을 골라 치고, 식으면 다시 달군다. 쇠 연장은 끝에 담금질
+// 쇠막대 사기: 제련을 못 할 때(쇠 캐기 전)도 벼리기를 해 볼 수 있다
+export const IRONBAR = { kg: 0.5, price: 160 };
+// 단조(킹덤컴2의 대장간 일을 본떴다): 막대 없이 쇠 빛깔을 보고 한다.
+//   화덕: 풀무로 불을 키우고 쇠를 좌우로 밀어 고루 달군다 → 모루: 망치 자리를 옮겨 가며 친다. 같은 자리를 거푸 치면 둔한 소리만 난다 → 뒤집어 반대쪽도 → 식으면 다시 화덕(벌 없음) → 담금질
+//   품질 = 제대로 친 망치질의 비율. 태우거나 담금질을 놓치면 한 단계 내려간다
 // 빛깔이 열이다: 노랑(1100~1200℃) 가장 무르다 → 주황 → 검붉으면(약 700℃ 아래) 굳어서 안 펴진다. 흰빛으로 튀면 쇠가 탄다
 export const FORGE = {
-  rise: 0.27, fall: 0.03,
-  take: 0.76,        // 이만큼 달면 떼는 순간 모루로 꺼낸다
-  burn: 1.0,         // 이 위는 쇠가 탄다(불똥)
-  cool: 0.04,        // 모루 위에서 식는 빠르기(초당)
-  strike: 0.012,     // 한 번 칠 때마다 식는 양
-  min: 0.44,         // 이 아래면 굳는다 → 다시 화덕으로
-  pass: 1.8,         // 쇠를 끝에서 끝까지 밀어 가는 초
-  sure: 0.42,        // 두꺼운 곳 한가운데로 치는 너그러움(반칸 비율)
-  strikeCool: 0.28,
+  fire: 0.34, ash: 0.09, // 풀무질로 불이 오르고, 쉬면 가라앉는 빠르기(초당)
+  soak: 0.95, core: 0.34, // 불 한가운데에서 달아오르는 빠르기, 불 한가운데 너비(쇠 길이 비율)
+  slide: 0.8,        // 막대 끝까지 밀 때 쇠·망치가 움직이는 빠르기(쇠 길이/초)
+  ready: 0.76,       // 이만하면 모루로 가져갈 만하다
+  burn: 1.02,        // 이 위는 쇠가 탄다(불똥)
+  cool: 0.045,       // 모루 위에서 식는 빠르기(초당)
+  min: 0.46,         // 이 아래면 굳었다
+  good: 0.6,         // 이 위라야 제대로 먹힌다
+  same: 0.6,         // 바로 앞 자리에서 이만큼(마디)은 옮겨 쳐야 한다
+  beat: [0.32, 0.95],// 이 사이로 이어 치면 가락이 붙는다(더 잘 펴진다)
+  strikeCool: 0.3,
   cost: 2.4,         // 망치질 기력
   quench: [0.48, 0.7], quenchCool: 0.13,   // 담금질: 앵두빛일 때 물에 넣는다
-  fine: 1.25,        // 잘 벼린 물건 값
 };
-// 벼려 만드는 것: hits = 망치질 수(대강), parts = 펴야 할 마디, metal = 드는 금속(kg). gives = 내 연장이 된다, sell = 상점에 파는 값
-// 곡괭이·도끼 쇠는 대장간에 사던 광물 kg × frac 과 같게 (대장간 품삯만큼 아낀다)
+// 품질: k = 파는 값 배율, pw = 내 연장 힘 배율, lv = 대장일 숙련이 이만해야 나온다, at = 제대로 친 비율
+export const QUALITY = [
+  { name: '거친', k: 1, pw: 1, lv: 1, at: 0 },
+  { name: '쓸 만한', k: 1.15, pw: 1.04, lv: 1, at: 0.5 },
+  { name: '잘 벼린', k: 1.35, pw: 1.08, lv: 2, at: 0.7 },
+  { name: '명품', k: 1.7, pw: 1.15, lv: 6, at: 0.86 },
+];
+// 벼려 만드는 것: hits = 망치질 수(대강, 앞뒤 합쳐), parts = 마디, metal = 드는 금속(kg), char = 숯(강철을 만들 때: 쇠를 숯에 묻어 달구면 탄소가 스며 강철이 된다),
+// smith = 필요한 대장일 숙련. gives = 내 연장이 된다, sell = 상점에 파는 값
 export const RECIPES = {
-  cpick:  { name: '구리 곡괭이', metal: { copper: 1.4 }, hits: 14, parts: 4, gives: { pick: 2 } },
+  nails:  { name: '못 한 줌',    metal: { iron: 0.3 },   hits: 6, parts: 3,  sell: 130 },
+  hoe:    { name: '호미',        metal: { iron: 0.4 },   hits: 10, parts: 4, sell: 170 },
+  sickle: { name: '낫',          metal: { iron: 0.5 },   hits: 14, parts: 5, sell: 210 },
+  bowl:   { name: '구리 대접',   metal: { copper: 0.8 }, hits: 12, parts: 4, sell: 250 },
+  cpick:  { name: '벼린 곡괭이', metal: { iron: 0.8 },   hits: 14, parts: 5, gives: { pick: 2 } },
   ipick:  { name: '철 곡괭이',   metal: { iron: 3.6 },   hits: 20, parts: 5, gives: { pick: 3 } },
-  gpick:  { name: '금 곡괭이',   metal: { gold: 4.5 },   hits: 18, parts: 5, gives: { pick: 4 } },
-  iaxe:   { name: '쇠도끼',      metal: { iron: 1.8 },   hits: 16, parts: 4, gives: { axe: 2 } },
-  nails:  { name: '못 한 줌',    metal: { iron: 0.3 },   hits: 5, parts: 3,  sell: 110 },
-  hoe:    { name: '호미',        metal: { iron: 0.4 },   hits: 7, parts: 3, sell: 170 },
-  sickle: { name: '낫',          metal: { iron: 0.5 },   hits: 9, parts: 4, sell: 210 },
-  bowl:   { name: '구리 대접',   metal: { copper: 0.8 }, hits: 8, parts: 4, sell: 250 },
+  iaxe:   { name: '쇠도끼',      metal: { iron: 1.8 },   hits: 18, parts: 5, gives: { axe: 2 } },
+  gpick:  { name: '강철 날 곡괭이', metal: { iron: 4.5 }, char: 10, smith: 3, hits: 24, parts: 5, gives: { pick: 4 } },
 };
 // 쇠 빛깔 = 열 (검정 → 검붉음 → 앵두빛 → 주황 → 노랑 → 흰빛). 현실의 단조 빛깔 순서를 0~1.1 열에 맞춤
 const HEAT = [[0, 0x2a2624], [0.3, 0x3a1a14], [0.42, 0x6a1408], [0.6, 0xb02810], [0.8, 0xff6410], [0.95, 0xffc040], [1.1, 0xfff4d0]];

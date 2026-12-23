@@ -180,12 +180,11 @@ export const sfx = {
   },
   // 큰 나무가 땅에 닿음
   crash() { noise(1.1, 0.55, 700); tone(60, 0.9, 'sine', 0.35, 0.55); noise(0.6, 0.25, 2500, 0.05); },
-  // 모루에 망치: 쨍 하는 쇳소리 (뜨거울수록 둔하고, 식을수록 높고 날카롭다)
-  anvil(p = 1, T = 0.8) {
-    const k = 0.5 + 0.5 * p, cold = Math.max(0, 1 - T);
-    tone(900 + cold * 900, 0.35 + cold * 0.3, 'triangle', 0.16 * k, 0.98);
-    tone(2400 + cold * 1200, 0.25, 'sine', 0.07 * k, 1);
-    noise(0.06, 0.35 * k, 3000);
+  // 모루에 망치: 녹음 쇳소리. 제대로 치면 맑고, 같은 자리·식은 쇠를 치면 둔하다
+  anvil(p = 1, T = 0.8, dull = false) {
+    const k = 0.5 + 0.5 * p;
+    if (play('metal', (dull ? 0.35 : 0.7) * k, dull ? 0.55 : 0.8 + 0.25 * Math.max(0, 1 - T))) { play('pick', (dull ? 0.4 : 0.22) * k, dull ? 0.6 : 0.9); return; }
+    tone(900, 0.35, 'triangle', 0.16 * k, 0.98); noise(0.06, 0.35 * k, 3000);
   },
   // 풀무: 가죽 주머니가 훅 하고 바람을 밀어 넣는다
   bellows(q = 1) { noise(0.35, 0.12 + 0.08 * q, 500); noise(0.2, 0.05, 1600, 0.1); },
