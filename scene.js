@@ -412,7 +412,7 @@ export function createScene(canvas) {
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = o.receiveShadow = true;
-        for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = ANISO; if (/lantern.*glass/.test(m.name)) { m.color.set(0x4a3524); m.emissive.set(0xff8f38); m.emissiveIntensity = 0; m.roughness = 0.4; lampGlass = m; } track(m); }
+        for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = ANISO; if (/lantern.*glass/.test(m.name)) { m.color.setRGB(13, 9.4, 5.4); m.metalnessMap = null; m.metalness = 0; m.roughness = 1.3; m.emissive.set(0xff8f38); m.emissiveIntensity = 0; lampGlass = m; }   /* 뿔을 얇게 켠 판(옛 등롱): 원래 재질은 검은 금속에 가까워 낮에 까만 구멍으로 보였다 */ track(m); }
       });
       MD[k] = g.scene;
     });
@@ -1599,7 +1599,7 @@ export function createScene(canvas) {
     });
     TOR.n.value = tn;
     if (gtao) gtao.gtaoMaterial.uniforms.uFogD.value = scene.fog ? scene.fog.density : 0;
-    if (lampGlass) lampGlass.emissiveIntensity = mode === 'mine' || !s.story || s.story.flags.lamps ? 1.5 * dk * fk : 0;
+    if (lampGlass) lampGlass.emissiveIntensity = 0.05 * (1 - dk) + (mode === 'mine' || !s.story || s.story.flags.lamps ? 1.5 * dk * fk : 0);
     flameU.value = time; embersPts.material.opacity = 0.35 + 0.65 * dk;
     for (const f of fires) {
       const k = 0.85 + Math.sin(time * 15 + f.phase) * 0.1 + Math.sin(time * 23 + f.phase) * 0.05;
