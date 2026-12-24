@@ -475,7 +475,7 @@ function frame(now) {
   hearing(s, dt); talk.tick(dt); list = uses(s); drawUses();
 
   const aim = target ?? (S.targetNode(s)?.id ?? null), aimNode = aim != null && s.nodes.find((n) => n.id === aim);
-  scene.rig.beside = free && s.where === 'village' && !s.dig && !!N.nearFolk(s, 1.8);
+  scene.rig.beside = free && s.where === 'village' && !s.dig ? N.nearFolk(s, 1.8) : null;
   dig.tick(dt, now / 1000); labor.tick(dt, moving); forge.events(ev); forge.tick(panels.open ? 0 : dt);
   for (const e of ev) if (e.type === 'treeDown') { sfx.crash(); if (e.hit) { toast('넘어가는 나무에 맞았다', 3000); sfx.no(); } }
   scene.render(s, dt, { smith: forge.smithing() ? s.work : null, dig: S.digView(s), moving, look: lookAt(s), talk: talk.on ? talk.who || true : null, target: aim, targetOk: aimNode ? !S.canMine(s, aimNode) : true, walkTo, pick: s.pick, act: talk.on ? null : forge.active() ? forge.act() : labor.act(), spot: S.nearSpot(s) });

@@ -58,7 +58,7 @@ export class Actor extends Person {
   /** 손에 쥘 연장. 한 번 만든 모형은 되쓴다 */
   equip(k, lv = 1) {
     const key = k ? k + lv : ''; if (key === this.heldK) return; if (this.held) this.held.visible = false; this.heldK = key; this.heldKind = k; if (!k || k === 'none') { this.held = null; return; }
-    if (!this.kit.has(key)) { const g = this.gear.make(k, lv); g.traverse((o) => { if (o.isMesh) { o.castShadow = this.shadow !== false; o.frustumCulled = false; } }); this.fit.add(g); this.kit.set(key, g); } this.held = this.kit.get(key); this.held.visible = true; this.mixT = 1;
+    if (!this.kit.has(key)) { const g = this.gear.make(k, lv); g.traverse((o) => { if (o.isMesh) { if (this.shadow === false) o.castShadow = false; o.frustumCulled = false; } }); this.fit.add(g); this.kit.set(key, g); } this.held = this.kit.get(key); this.held.visible = true; this.mixT = 1;
   }
   /** 뼈에 매단 물건 (등짐·허리 등·칼집): 공통 자세의 미터 자리로 준다 */
   hang(bone, obj, at, rot = null, swing = null) { const b = this.bones[this.bi[bone]]; const r = this.rest(bone); obj.position.set(at[0] * this.K - r.x, at[1] * this.K - r.y, at[2] * this.K - r.z); if (rot) obj.rotation.set(...rot); b.add(obj); this.wear.push({ obj, swing, a: 0, v: 0, b: 0, w: 0, p: V(), on: false }); obj.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); return obj; }

@@ -4,7 +4,8 @@ import { TREES, FOREST, HOUSE, SMITHY, KILN, METALS, heatColor } from './data.mj
 import * as FO from './forest.mjs';
 import * as HO from './house.mjs';
 import { rng, hash } from './world.mjs';
-import { makeAnvil, makeStump, makeForgeHammer, makeTongs, makeBellows, makeBloomery } from './forgekit.js';
+import { foldShadow } from './merge.js';
+import { makeAnvil, makeStump, makeForgeHammer, makeTongs, makeBellows, makeBloomery, makeKiln } from './forgekit.js';
 
 export function createHomeScene(C) {
   const { THREE, mesh, W, B, U, lumpy } = C;
@@ -151,15 +152,14 @@ export function createHomeScene(C) {
     const u = g.userData = { t, key: treeKey(t) };
     if (t.st === 'up') {
       // 선 나무: 밑동(자국)부터 꼭대기까지
-      g.add(mesh(baseGeo(t, 0, 1.0), [bm, fm]));
+      const cut = t.cuts.some((c) => c > 0), base = mesh(baseGeo(t, 0, 1.0), cut ? [bm, fm] : bm); if (cut) g.add(base);
       const top = u.top = new THREE.Group();
       top.add(mesh(trunkGeo(t, 1.0, t.h * 0.97), bm), crown(t));
       g.add(top);
       // 땅에 박힌 뿌리 굴곡
-      const low = new THREE.Group(); g.add(low);
+      const low = new THREE.Group(); g.add(low); if (!cut) low.add(base);
       for (let i = 0; i < 4; i++) { const a = i * 1.6 + t.id; const rt = mesh(new THREE.CylinderGeometry(0.02, t.dia * 0.22, 0.5, 6), bm, Math.cos(a) * t.dia * 0.5, 0.06, Math.sin(a) * t.dia * 0.5); rt.rotation.set(Math.sin(a) * 1.3, 0, -Math.cos(a) * 1.3); low.add(rt); }
-      C.bake(top); C.bake(low);
-      return g;
+      foldShadow(g); C.bake(top, 14, true); C.bake(low); return g;
     }
     // 그루터기 (자른 면은 갓 벤 빛깔, 쪼개졌으면 들쭉날쭉)
     const stH = CUT_Y + 0.02;
@@ -194,6 +194,8 @@ export function createHomeScene(C) {
       u.kerfR = r;
     }
     // 쓰러진 쪽: 몸통의 +Y를 dir 쪽 땅으로 눕힌다 (z축으로 -기울인 다음 y축으로 dir만큼 돌림)
+    if (u.kerf) u.kerf.userData.live = true;
+    foldShadow(pivot); C.bake(body, 14, true);
     pivot.rotation.order = 'YXZ';
     pivot.rotation.y = -t.dir;
     return g;
@@ -397,7 +399,7 @@ export function createHomeScene(C) {
     if (key !== houseKey) {
       houseKey = key;
       if (houseG) { root.remove(houseG); dispose(houseG); }
-      houseG = C.bake(buildHouse(s));
+      houseG = C.bake(foldShadow(buildHouse(s), { cell: 16 }));
       root.add(houseG);
     }
     syncSpots(s, near);
@@ -448,6 +450,13 @@ export function createHomeScene(C) {
   const earth = () => W('clay', 0x8a6a4a, 1);
   const stoneM = () => W('stonewall', 0x9a9284, 1);
   const bellowsMesh = () => makeBellows({ W });
+  // 불구멍 안: 가운데 아래가 가장 뜨겁고 숯덩이 사이로 빛이 샌다
+  function emberTex() {
+    const c = document.createElement('canvas'), g2 = c.getContext('2d'), r = rng(9); c.width = 96; c.height = 112;
+    const q = g2.createRadialGradient(48, 84, 6, 48, 78, 74); q.addColorStop(0, '#fff'); q.addColorStop(0.35, '#c9c9c9'); q.addColorStop(0.7, '#5a5a5a'); q.addColorStop(1, '#141414'); g2.fillStyle = q; g2.fillRect(0, 0, 96, 112);
+    for (let i = 0; i < 46; i++) { const x = r() * 96, y = 40 + r() * 72, k = 5 + r() * 9; g2.fillStyle = `rgba(20,20,20,${0.25 + r() * 0.5})`; g2.beginPath(); for (let a = 0; a < 7; a++) g2.lineTo(x + Math.cos(a * 0.9) * k * (0.7 + r() * 0.5), y + Math.sin(a * 0.9) * k * (0.6 + r() * 0.4)); g2.fill(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
   const hash3 = (a, b, c) => { const v = Math.sin(a * 12.9 + b * 78.2 + c * 37.7) * 43758.5; return v - Math.floor(v); };
   function station(st) {
     if (!['furnace', 'hearth', 'anvil', 'kiln'].includes(st.type)) return null;
@@ -460,12 +469,7 @@ export function createHomeScene(C) {
       sm.fTop = mesh(new THREE.CircleGeometry(0.215, 20), glowM(), 0, 1.33, 0, false);
       sm.fTop.rotation.x = -Math.PI / 2;
       sm.fMouth = mesh(F.userData.mouth, glowM(), 0, 0.015, 0.462, false);
-      {      // 불구멍 안: 가운데 아래가 가장 뜨겁고 숯덩이 사이로 빛이 샌다
-        const c = document.createElement('canvas'), g2 = c.getContext('2d'), r = rng(9), uv = F.userData.mouth.attributes.uv, P = F.userData.mouth.attributes.position; c.width = 96; c.height = 112; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 0.25 + 0.5, P.getY(i) / 0.295);
-        const q = g2.createRadialGradient(48, 84, 6, 48, 78, 74); q.addColorStop(0, '#fff'); q.addColorStop(0.35, '#c9c9c9'); q.addColorStop(0.7, '#5a5a5a'); q.addColorStop(1, '#141414'); g2.fillStyle = q; g2.fillRect(0, 0, 96, 112);
-        for (let i = 0; i < 46; i++) { const x = r() * 96, y = 40 + r() * 72, k = 5 + r() * 9; g2.fillStyle = `rgba(20,20,20,${0.25 + r() * 0.5})`; g2.beginPath(); for (let a = 0; a < 7; a++) g2.lineTo(x + Math.cos(a * 0.9) * k * (0.7 + r() * 0.5), y + Math.sin(a * 0.9) * k * (0.6 + r() * 0.4)); g2.fill(); }
-        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; sm.fMouth.material.map = t;
-      }
+      { const uv = F.userData.mouth.attributes.uv, P = F.userData.mouth.attributes.position; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 0.25 + 0.5, P.getY(i) / 0.295); sm.fMouth.material.map = emberTex(); }
       g.add(sm.fTop, sm.fMouth);
       { const f = C.makeFire(1.25, 1.1); f.position.y = 1.30; f.userData.on = (s) => !!(s.work && s.work.kind === 'smelt' && s.work.T > 0.42); g.add(f); }      // 불이 오르면 아가리로 불길이 솟는다
       sm.fGlow = C.glow(0xff7a30, 1.6, 0);
@@ -515,26 +519,25 @@ export function createHomeScene(C) {
       for (let i = 0; i < 5; i++) { const b = mesh(new THREE.BoxGeometry(1, 1, 1), hotM, 0, 0, 0); sm.pieceAnvil.add(b); }
       g.add(sm.pieceAnvil);
     } else if (st.type === 'kiln') {
-      // 숯가마: 흙을 덮은 둥근 움(지름 2m). 앞 아궁이, 뒤 연기 구멍. 나무를 쌓아 넣고 불을 지핀다
-      const dome = mesh(new THREE.SphereGeometry(1.0, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), earth(), 0, 0, 0);
-      dome.scale.y = 0.75;
-      g.add(dome);
-      sm.kDoor = mesh(new THREE.CircleGeometry(0.22, 12), glowM(), 0, 0.2, 0.98, false);
-      g.add(sm.kDoor);
-      sm.kSmoke = [];
-      for (let i = 0; i < 6; i++) {
-        const p = mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshStandardMaterial({ color: 0x8a8680, transparent: true, opacity: 0, depthWrite: false, roughness: 1 }), 0, 0.9, -0.3, false);
-        p.userData.ph = i / 6;
-        sm.kSmoke.push(p); g.add(p);
-      }
-      sm.kPile = new THREE.Group();
-      for (let i = 0; i < 6; i++) sm.kPile.add(mesh(new THREE.CylinderGeometry(0.11, 0.12, 1.2, 10), W('bark', 0xb8907a, 1), -0.5 + (i % 3) * 0.25, 0.12 + Math.floor(i / 3) * 0.22, 1.35).rotateZ(Math.PI / 2).rotateX(0.2));
+      // 숯가마: 앞 아궁이로 나무를 쌓아 넣고 불을 지핀 뒤 막는다. 타는 동안 꼭대기에서 흰 연기가 오른다
+      const K = makeKiln({ W, stoneM: stoneM() }); g.add(K);
+      sm.kDoor = mesh(K.userData.mouth, glowM(), 0, 0.02, 1.095, false); sm.kDoor.material.map = emberTex();
+      g.add(sm.kDoor); sm.kSeal = C.bake(foldShadow(K.userData.seal)); g.add(sm.kSeal);
+      sm.kSmoke = C.smokes([K.userData.vent], { color: 0xc4c0b8, thick: 0.52, rise: 3.4, wide: 1.7 }); g.add(sm.kSmoke.g);
+      { const uv = K.userData.mouth.attributes.uv, P = K.userData.mouth.attributes.position; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 0.4 + 0.5, P.getY(i) / 0.36); }
+      // 쌓은 나무: 아궁이 안에 켜켜이 보이고, 많을수록 옆에도 쌓인다 (300kg마다 한 무더기)
+      sm.kPile = new THREE.Group(); const kr = (a, b) => hash3(a, b, 5), bkP = barkMat('pine');
+      for (let q = 0; q < 3; q++) { const S = new THREE.Group(), L = q ? 0.62 : 0.30; (q ? [[0, 0], [1, 0], [2, 0], [3, 0], [0.5, 1], [1.5, 1], [2.5, 1], [1, 2], [2, 2]] : [[0, 0], [1, 0], [2, 0], [0.5, 1], [1.5, 1], [1, 2]]).forEach(([a, b], n) => { const rr = (q ? 0.062 : 0.052) * (0.9 + kr(n, q) * 0.24), x = (a - (q ? 1.5 : 1)) * (q ? 0.132 : 0.112), y = rr + b * (q ? 0.112 : 0.096), z = (kr(q, n) - 0.5) * 0.05, l = mesh(new THREE.CylinderGeometry(rr, rr * 1.05, L, 11, 1, true), bkP, x, y, z), c = mesh(new THREE.CircleGeometry(rr * 1.01, 11), freshMat(), x, y, z + L / 2 + 0.001, false); l.rotation.x = Math.PI / 2; S.add(l, c); }); S.position.set(...(q ? [q > 1 ? -1.02 : 1.02, 0, 1.12] : [0, 0.03, 1.10])); S.rotation.y = q ? (q > 1 ? 0.5 : -0.42) : 0; sm.kPile.add(C.bake(foldShadow(S))); }
       g.add(sm.kPile);
+      // 다 구운 숯: 긁어낸 숯 토막 더미 (결 따라 갈라진 막대)
       sm.kChar = new THREE.Group();
-      for (let i = 0; i < 8; i++) sm.kChar.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 6), B(0x161414, { roughness: 0.7, metalness: 0.2 }), -0.35 + (i % 4) * 0.2, 0.05 + Math.floor(i / 4) * 0.09, 1.4).rotateZ(Math.PI / 2));
-      g.add(sm.kChar);
+      for (let i = 0; i < 34; i++) { const a = i * 2.4, k = i / 34, R = 0.34 * Math.sqrt(1 - k), h = 0.03 + k * 0.17, w = 0.024 + kr(i, 1) * 0.022, c = mesh(new THREE.CylinderGeometry(w * 0.9, w, 0.13 + kr(i, 2) * 0.17, 5 + (i % 3)), B([0x1d1b1a, 0x252220, 0x171616][i % 3], { roughness: 0.55, flatShading: true }), Math.cos(a) * R, h, Math.sin(a) * R * 0.7); c.rotation.set(Math.PI / 2 + (kr(i, 3) - 0.5) * 0.9, kr(i, 4) * 3, kr(i, 5) * 6.28, 'YXZ'); sm.kChar.add(c); }
+      sm.kChar.position.set(0, 0, 1.52); g.add(sm.kChar);
     }
-    return g;
+    // 움직이거나 빛이 바뀌는 것만 남기고 합친다
+    if (st.type === 'anvil') foldShadow(sm.rest); if (st.type === 'kiln') C.bake(foldShadow(sm.kChar));
+    for (const k of ['fTop', 'fMouth', 'fSlag', 'fBel', 'hCoal', 'hBed', 'hBel', 'pieceFire', 'pieceAnvil', 'rest', 'kDoor', 'kSeal', 'kPile', 'kChar']) if (sm[k]) sm[k].userData.live = true;
+    return C.bake(foldShadow(g));
   }
   let smT = 0;
   function setHeat(m, T, k = 1) {
@@ -581,15 +584,9 @@ export function createHomeScene(C) {
     if (sm.kDoor) {
       const k = s.kiln, lit = k && k.lit != null, ready = lit && s.day > k.lit;
       setHeat(sm.kDoor, lit && !ready ? 0.75 + Math.sin(smT * 3) * 0.08 : 0, 1);
-      sm.kPile.visible = !!(k && !lit && k.kg > 0);
-      sm.kChar.visible = !!ready;
-      for (const p of sm.kSmoke) {
-        const u = (smT * 0.25 + p.userData.ph) % 1;
-        p.visible = !!(lit && !ready);
-        p.position.set(Math.sin(u * 5 + p.userData.ph * 9) * 0.2 * u, 0.85 + u * 2.6, -0.3 + u * 0.4);
-        p.scale.setScalar(0.6 + u * 2.2);
-        p.material.opacity = 0.4 * (1 - u);
-      }
+      sm.kPile.visible = !!(k && !lit && k.kg > 0); if (sm.kPile.visible) sm.kPile.children.forEach((q, i) => { q.visible = k.kg > i * 300; });
+      sm.kChar.visible = !!ready; sm.kSeal.visible = !!(lit && !ready);
+      sm.kSmoke.g.visible = !!(lit && !ready); if (sm.kSmoke.g.visible) sm.kSmoke.step(smT);
     }
   }
   return {

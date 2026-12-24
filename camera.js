@@ -8,7 +8,7 @@ const EYE = 0.93;                         // 바라보는 높이: 주인공 어�
 export const VIEW = { min: 1.5, max: 6.5, near: 2.9 };
 
 export function createRig(camera, { solid = () => false, ground = () => 0 } = {}) {
-  const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9, calm: false };
+  const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9, calm: false, beside: null, shy: true };
   const d = new THREE.Vector3(), r = new THREE.Vector3(), s = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), m = new THREE.Matrix4(), sp = new THREE.Vector3(), sl = new THREE.Vector3();
   let solidAt = solid, groundAt = ground, push = null;   // push(p): 벽에 바짝 붙은 카메라를 빈 쪽으로 부드럽게 민다
   /** from에서 dir로 갈 수 있는 거리 (곁 여유 pad) */
@@ -30,6 +30,12 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
     dt = Math.min(dt, 0.05); R.quiet += dt; const F = R.focus;
     // 걷는 쪽으로 천천히 따라 돈다 (터치·게임패드: 손으로 돌리지 않을 때만)
     if (R.follow && !F && !R.shot && R.quiet > 0.9 && o.speed > 0.8) { const off = wrap(o.heading + Math.PI - R.yaw), a = Math.abs(off); if (a < 2.35) R.yaw += Math.sin(off) * Math.min(1, o.speed / 3) * 0.95 * dt; R.pitch = damp(R.pitch, 0.16, 0.5, dt); }
+    // 사람 앞에 가만히 서면 그 사람이 내 등에 가리지 않게 천천히 돌아 선다 (손으로 돌리면 그만둔다)
+    const B = R.beside; if (!B) R.shy = true; else if (R.quiet < 0.25) R.shy = false;
+    if (B && R.shy && !F && !R.shot && R.quiet > 0.5 && o.speed < 0.5) {
+      const vx = B.x - o.x, vz = B.z - o.z, L = vx * Math.cos(R.yaw) - vz * Math.sin(R.yaw), W = -(vx * Math.sin(R.yaw) + vz * Math.cos(R.yaw)), D = Math.hypot(vx, vz), e = 1 - Math.exp(-2.4 * dt);
+      if (W > 0.25 && L > -0.5) R.yaw += clamp(Math.asin(Math.min(0.92, 0.56 / Math.max(0.3, D))) - Math.atan2(L, W), 0, 0.8) * e; if (camera.aspect < 1) R.pitch += Math.max(0, 0.27 - R.pitch) * e;
+    }
     R.at.x = damp(R.at.x, o.x, 13, dt); R.at.z = damp(R.at.z, o.z, 13, dt); R.at.y = damp(R.at.y, EYE + (o.y || 0) + (o.lift || 0), 8, dt);
     if (Math.hypot(R.at.x - o.x, R.at.z - o.z) > 3) R.at.set(o.x, EYE + (o.y || 0), o.z);
     R.fk = clamp(R.fk + (F ? dt : -dt) * 1.9, 0, 1); if (F) R.f0 = F; const fk = smooth(R.fk), f = R.f0;

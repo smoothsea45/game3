@@ -15,18 +15,19 @@
 - `story.mjs` 이야기(6장): 걸음 `STEPS`(차례대로, `ok`면 저절로 넘어감 `tickStory`), 대화 마디 `T`(말 `say`: `나:` 내 말·`(…)` 속말, 고르기 `opt`: [글, 다음, 일, 조건]), `startTalk`·`optsOf(s, 마디, seen)`·`endNode`·`runAct`, 덤 이야기 `SIDES`, 업적 `FEATS`, 일지 `journal`, 가리킬 곳 `markOf`, 편지 `LETTER`
 
 ### 그리기 (상태를 읽기만)
-- `scene.js` 장면 전체: 실사 질감을 삼면 투영 `W(묶음, 색, 크기, 옵션)`(`triplanar`)·땅 섞기 `terrain`·결 따라 감기 `grainUV`로 입힘, 빛깔 다듬기 `TONE`·`SAT`, 마을 `buildVillage`·정거장 `makeStation`(광산 입구·등·궤짝·유품), 불빛 `fireLights`(가까운 것)·`torch`/`TOR`(먼 횃불이 둘레를 비춤), 광석 막장 `makeNode`, 층마다 다른 바위 `STRATA`, 후처리(배경 흐림 `FocusShader`: `shot.focus`가 있을 때만, 거리는 알파 칸에 → 번짐 → `GradeShader`: 밝기 `gam`·알갱이), 깨진 화소 막기 `SOUND`/`okv`·`opaque_fragment`, 품질 `quality`·해상도 저절로 `autoRes`, 코앞 물건 걷힘 `nearFade`(점점이 + 주인공을 가린 것은 몸 둘레만 비침 `heroU`, 새 재질도 `nearFade`로 감싼다)·대화 때 풀잎 걷힘 `userData.fol`, 시야 `los`. 마을은 한 번 지으면 쥐고 있다가 다시 쓰고(`town`), 셰이더는 미리 만든다(`settled` → app `settle`). 도움 `groundAt`(발밑 재질 이름)·`nearFire`·`info`·`_d`(시험용)
+- `scene.js` 장면 전체: 실사 질감을 삼면 투영 `W(묶음, 색, 크기, 옵션)`(`triplanar`)·땅 섞기 `terrain`·결 따라 감기 `grainUV`로 입힘, 빛깔 다듬기 `TONE`·`SAT`, 마을 `buildVillage`·정거장 `makeStation`(광산 입구·등·궤짝·유품), 불빛 `fireLights`(가까운 것)·`torch`/`TOR`(먼 횃불이 둘레를 비춤), 광석 막장 `makeNode`, 층마다 다른 바위 `STRATA`, 후처리(배경 흐림 `FocusShader`: `shot.focus`가 있을 때만, 거리는 알파 칸에 → 번짐 → `GradeShader`: 밝기 `gam`·알갱이), 깨진 화소 막기 `SOUND`/`okv`·`opaque_fragment`, 품질 `quality`·해상도 저절로 `autoRes`, 코앞 물건 걷힘 `nearFade`(점점이 + 주인공을 가린 것은 몸 둘레만 비침 `heroU`, 새 재질도 `nearFade`로 감싼다)·대화 때 풀잎 걷힘 `userData.fol`, 시야 `los`. 마을은 한 번 지으면 쥐고 있다가 다시 쓰고(`town`), 셰이더는 미리 만든다(`settled` → app `settle`). 도움 `standAt`(사람 발 높이: 짓는 집의 기단·대장간 바닥돌)·`groundAt`(발밑 재질 이름)·`nearFire`·`info`·`_d`(시험용)
 - `camera.js` 3인칭 시점(`scene.rig`): yaw 0 = 남쪽에서 북쪽을 본다, 앞 = (−sin, −cos). 벽 피하기 `solidAt`, 굴에서 벽에 붙으면 빈 쪽으로 밀기 `push`, 사람 곁에 서면 옆으로 비켜 상대가 보이게 `beside`, 정한 장면 `shot = {pos, look, fov, k, cut, out, focus, dof}`(대화·첫 화면·유품), 얼굴 빛 `key`
 - `sky.js` 하늘·해·달·구름·비와 시각마다의 빛·안개·노출
 - `cave.js` 천장 있는 굴(칸 지도 → 거리장 → 표면 그물), 막장 자리는 벽에 구멍을 내고 `makeNode`를 끼운다
-- `village.js` 마을 부품 `createVillageKit`: 목골조 집 `house`(짓는 중 `parts`·`grow`)·노점·대장간·우물·수레·갱 수레 `hunt`·풍차·밭·울·잔칫상 `feast`, 나무 `plantTrees`·풀 `plantGrass`(바람), 땅 재질 `groundMat` + 그림 `makeMask`(R 흙·G 돌길·B 건물 밑 그늘·A 풀), 움직이지 않는 그물 합치기 `bake`(움직이는 무리는 `userData.live`). 새 마을 물건은 `buildVillage`의 `still`에 넣으면 저절로 합쳐진다
+- `village.js` 마을 부품 `createVillageKit`: 목골조 집 `house`(짓는 중 `parts`·`grow`)·노점·대장간·우물·수레·갱 수레 `hunt`·풍차·밭·울·잔칫상 `feast`, 나무 `plantTrees`·풀 `plantGrass`(바람), 땅 재질 `groundMat` + 그림 `makeMask`(R 흙·G 돌길·B 건물 밑 그늘·A 풀). 새 마을 물건은 `buildVillage`의 `still`에 넣으면 저절로 합쳐진다
+- `merge.js` 그물 합치기(그리기 횟수): `foldShadow(무리)` 그림자를 재질과 상관없이 한 덩어리로(본 화면에는 안 나오는 그물, 촘촘한 것은 성기게) → `bake(무리)` 재질·구역마다 하나로(빛깔만 다른 `B`·`U`·`W` 재질은 빛깔을 정점에 싣고 한 식구 `userData.fam`·`twin`으로 합친다). **움직이거나 숨기거나 빛이 바뀌는 것은 `userData.live`**를 적어야 안 묶인다(자리는 그대로면 `still`도 적어 그림자만 묶는다). `hookShadow`가 그림자 지도를 그릴 때만 묶음을 켠다
 - `quarry.js` 채석장 벼랑·기중기·사다리(`crane()`을 `build()`보다 먼저)
-- `home-scene.js` 숲·통나무·집터·대장간 마당 3D(그리기만): 도끼 자국 칸·홈 모양 밑동, 넘어가는 나무(그루터기+돌림), 누운 나무 톱 자리·켠 정도, 토막, 내 집(`village.js`의 `house`를 단계별 `parts`·`grow`로: 돌 쌓기 → 깎은 기둥 → 뼈대 → 서까래·이엉이 처마부터 → 외·흙벽이 차오름 → 완성), 일 자리
+- `home-scene.js` 숲·통나무·집터·대장간 마당·숯가마(빈 것 → 쌓은 나무 → 돌로 막고 연기 → 숯 더미) 3D(그리기만): 도끼 자국 칸·홈 모양 밑동, 넘어가는 나무(그루터기+돌림), 누운 나무 톱 자리·켠 정도, 토막, 내 집(`village.js`의 `house`를 단계별 `parts`·`grow`로: 돌 쌓기 → 깎은 기둥 → 뼈대 → 서까래·이엉이 처마부터 → 외·흙벽이 차오름 → 완성), 일 자리
 - `people.js` 사람 모형 읽기(`grab`: 눌린 것을 `DecompressionStream`으로 풀고, 없는 브라우저는 `vendor/addons/libs/fflate.module.js` → `unpack`)·피부(살결 `poreTex`·눈 반짝임·테두리 빛 `rimLight`: 스치는 가장자리는 줄인다, 안 그러면 천 주름을 따라 하얀 점선이 난다)/천 재질·동작 섞기·IK·옷자락·표정·시선, `actor.js` 연장 쥔 몸짓(연장 길을 먼저 그리고 두 손이 따라 쥔다: `WAY`·`HOLD`·`LIVE`), `gear.js` 손 연장·짐 모형, `hero.js` 주인공, `folk.js` 마을 사람(한 사람씩 불러옴). 사람 크기 = 미터 × `SCALE` 0.62
 - `digface.js` 채굴 근접 화면(별도 장면·후처리): 광산 벽과 같은 통바위 막장(절리 `joints`·틈 그늘, 둘레는 앞으로 휘어 감쌈), 횃불, 광맥(`veinlook.js`)·금·깎인 속살, 확대(`zoom`: 겨눈 쪽을 따라감), 곡괭이 옆 휘두르기(타격감: hit-stop `stopT`·화면 쿵 `punch`·덩이 자리 반짝임 `stepGlint`(깊어도 겉 알갱이에서 가끔, 얕을수록 자주)·큰 돌덩이, `setOnImpact`로 소리·진동, 불똥 `flint`: 날아가는 방향으로 누운 판 `flintMesh`, 양은 `HOSTS/ORES.spark`(석영질)), 고리 색 `risk`(`pickRisk`), 광석 덩이 `makeLump`(`orekit` 모형), 깨진 바닥 `brokenDepth`·`jagged`(기울고 뜯긴 단면, 금 그림도 같은 휨), 곡괭이질 동작(손이 먼저·머리가 뒤따라·박혀 떨림·비집어 빼기), 연장은 `wipe`로 깊이를 지우고 늘 위에(손·팔은 안 그린다), 덩이 위 겉 알갱이 `grains`(납작한 알갱이, 반짝임이 여기서 남), 정+망치 두드리기, 돌조각·먼지·불똥, 면 그물은 캐는 면 안만 1.25cm로 촘촘(`GX`·`GY`, 겉 굴곡은 성긴 그물에서 보간), 조각 막장은 깊이를 `fragDepth`로 재고(`reshape(box)`: 친 둘레만) 금은 3mm 거리 그림 `crackTex`(RG: 조각 경계까지 거리·금 세기, `drawCracks`; 셰이더 `uCrackOn`이 거리로 선을 그려 확대해도 또렷), 떨어지는 다각형 조각 `dropChunk`·`stepSlabs`(소리 `sfx.slab`), 깨지며 튀어나오는 원석(`sfx.pop`), 화면 점 → 면 좌표(`faceAt`), 채석장 면(`face.q`: 바깥 빛 `daylight` — 낮은 해, 밤은 횃불, 바닥·벼랑·부스러기는 돌 빛깔 `out`·분필 먹줄·구멍·쐐기 `syncQuarry` · 갈라지면 `dropSlab`: 먹줄 안의 벽 그대로 `slabGeo`가 미끄러져 떨어지고(`stepSlab`) 그 자리는 움푹 남는다 `qpit`, 재질 `slabMat`은 채석 시작 때 미리 만든다 `warmSlab`, 떨어지는 동안 `ending` → `body.digend`로 조작판을 걷는다)
 - `veinlook.js` 막장 셰이더(`faceUniforms`·`setFace`·`faceShader`: 모암 결(석회암 층리·화강암 알갱이·대리암 결·킴벌라이트 각력)·광맥 띠(광석 질감 `uOre`/`uOreN`, 들쭉날쭉한 가장자리·곁가지, 겉은 먼지·녹, 갓 깨진 속은 또렷)·금(거리 그림)·깎인 속살, 채석장은 `uHostEdge` 0이라 벼랑 전체가 한 돌): 광산 막장(scene)과 채굴 화면(digface)이 같이 쓴다
 - `orekit.js` 광물·연장 모형(장면·채굴 화면·아이콘이 같이 씀): 광석 질감 `oreTex`(`assets/tex/ore_*`, `tools/ore_tex.py`로 직접 구움: 색 + `_n` RG 법선·B 광석 자리), 물체 삼면 투영 `objTri`, 깨진 돌 `brokenGeo`, 원석 덩이 `makeLumpModel`(순도 = 모암이 붙은 만큼)·보석 `gemMat`(면마다 비치는 빛을 셰이더로: 도형 속성 `aG`·`aE`·`aX`·`aY`, `gemGeo`가 넣는다), 곡괭이 `makePickModel`(단계별)·장갑·팔(지금은 안 씀)
-- `smithface.js` 벼리기 근접 화면(마디 열·두께로 만드는 쇠 한 덩어리 `shape`, 불꽃·불똥·떨어지는 쇠껍질), `forgekit.js` 대장간 물건 모형(벼린 쇠 `steelMat`·모루·받침·망치·집게·숯·화덕, 마당의 풀무 `makeBellows`·쇠부리 가마 `makeBloomery`): 근접 화면과 마당이 같은 모형을 쓴다
+- `smithface.js` 벼리기 근접 화면(마디 열·두께로 만드는 쇠 한 덩어리 `shape`, 불꽃·불똥·떨어지는 쇠껍질), `forgekit.js` 대장간 물건 모형(벼린 쇠 `steelMat`·모루·받침·망치·집게·숯·화덕, 마당의 풀무 `makeBellows`·쇠부리 가마 `makeBloomery`·숯가마 `makeKiln`): 근접 화면과 마당이 같은 모형을 쓴다
 
 ### 화면·입력
 - `app.js` 진입점: `phase` load → title → play(cine·roll), 입력(마우스 잠금 둘러보기·키보드·터치·`pad.js` 게임패드), 곁에 선 것에 할 일 `list`/`doUse`(E 첫째·T 둘째)·일 `actionDown`(Space·왼쪽 단추·`#act`), 이야기 흐름(`intro`·`party`·`ending`·`roll`), 저장(`uisikju-mine-v1`, 설정 `uisikju-opt`). 시험: `?play`(첫 화면 건너뜀)·`?hold`(해상도 고정)·`window.__game`
@@ -38,7 +39,7 @@
 
 ### 도구
 - `tools/people/` 사람 만들기(블렌더 `bpy`): `build.py <이름>` = 몸 `mh.py`(MakeHuman CC0, 자리 `MPFB`) → 옷 `wear.py`(천 시뮬레이션) → 머리털 `hair.py`(가는 다발 `THIN`을 겹친다: 굵으면 종이 띠처럼 보인다. 두건·모자 `caps`에 닿는 다발은 버리지 않고 눕힌다: 버리면 맨살 구멍이 난다. 수염 `whiskers`는 얇은 바탕 `beardcap` 위에 올로 길이를 내고, 앞쪽 긴 올은 `drape`로 옷깃 위에 얹는다: 바탕을 두껍게 부풀리면 올이 그 속에 묻혀 턱이 맨 널빤지가 된다) → 피부 `skin.py` → 굽기 → 눌러 담기 `pack.py`(점마다 차이를 바이트 켜로 나눠 gzip, 손실 없음, 12.1 → 4.9MB) → `assets/people/<이름>.bin`+webp. 모형을 손으로 바꿨으면 `pack.py`를 돌린다. 차림은 `folk.py`, 동작은 `moves.py`(Quaternius UAL CC0)
-- `tools/sound/` 소리 묶기·짧은 곡, `tools/fonts.py` 글꼴 추리기(**글을 고치면 다시 돌린다**: 쓰인 글자만 담겨 있다), `tools/icons.*` 아이콘 굽기, `tools/ore_tex.py` 광석 질감, `tools/stamp.mjs` 버전 찍기, `tools/deadzone.cjs` 까만 화면(깨진 화소) 전수 검사
+- `tools/sound/` 소리 묶기·짧은 곡, `tools/fonts.py` 글꼴 추리기(**글을 고치면 다시 돌린다**: 쓰인 글자만 담겨 있다), `tools/icons.*` 아이콘 굽기, `tools/ore_tex.py` 광석 질감, `tools/stamp.mjs` 버전 찍기, `tools/deadzone.cjs` 까만 화면(깨진 화소) 전수 검사, `tools/slim.mjs` 너무 촘촘한 모형 줄이기(meshoptimizer, 삼각형 700개 아래 작은 부품은 그대로)
 - `shop/` 이전 가게 경영 시제품(독립, 테스트 `tests/shop.test.mjs`)
 
 ## 규칙
@@ -70,7 +71,7 @@
 - 스팀에 낼 만한 완성도(사용자 요구: 가볍고 대충 만든 모바일 게임 느낌이 나면 안 된다). 눈높이 3인칭, 진짜 사람 비례, 머리 위 떠다니는 이름표·느낌표 없음, 번쩍이는 단추·이모지 없음. 창은 양피지 한 장, 글꼴은 송명·고운바탕·Pretendard.
 - 이야기는 담담하게: 말은 짧게, 설명 대신 물건과 버릇으로. 사람마다 하루가 있고(낮 일터 → 저녁 솥 곁 → 밤 집) 밤에는 가게가 닫힌다.
 - 그림·소리 재료는 CC0만(글꼴 OFL, 악기 소리 MIT 음원집으로 켠 곡). 넣을 때마다 `assets/CREDITS.txt`와 `credits.js`에 적는다.
-- 성능 어림(412×892, 배율 1.25): 한 장면 그리기 100~320번, 삼각형 20~55만. 넘기면 합치기(`bake`)·인스턴스부터 본다.
+- 성능 어림(412×892): 본 화면 그리기 50~230번·삼각형 10~43만, 그림자 45~130번·20~47만(휴대폰은 두 프레임에 한 번이라 여기가 튀면 끊긴다). 넘기면 합치기(`merge.js`)·인스턴스부터 본다.
 - 셰이더에서 음수가 될 수 있는 값의 `pow`·`sqrt`, 0벡터 `normalize`, 거꾸로 된 `smoothstep(큰, 작은)`은 쓰지 않는다(정점 빛깔·법선은 가장자리 화소에서 0 아래·1 위로 넘어간다). 휴대폰 칩은 NaN을 내고, 한 화소만 깨져도 번짐이 화면을 네모나게 까맣게 덮는다(사용자 지적: 진행 불가). 이 컴퓨터의 소프트웨어 그리기로는 안 보이므로 셰이더를 고치면 `node tools/deadzone.cjs`를 돌린다.
 - 보석은 스스로 빛나지 않는다(현실). 쇠붙이는 비칠 것이 어두우면 새까맣게 나오니 `metalness`를 낮추고 바탕빛을 준다.
 - 세로 화면 위쪽은 짐 → 나침반 → 할 일이 저마다 한 줄씩이다(겹침 지적). 새 표시를 넣으면 `getBoundingClientRect`로 겹침을 잰다.

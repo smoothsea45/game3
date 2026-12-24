@@ -36,7 +36,7 @@ export function createFolk({ scene, gear, MOBILE = false }) {
       const jump = Math.hypot(q.x - c.x, q.z - c.z) > 1.5, v0 = Math.hypot(q.x - c.x, q.z - c.z) / Math.max(dt, 1e-3); c.x = q.x; c.z = q.z; const go = q.v > 0 && !talk, sp = go ? (jump ? q.v : Math.min(q.v * 1.6, v0)) : 0;
       let to = q.face; if (talk && !['hammer', 'trade'].includes(q.act)) to = Math.atan2(px - q.x, pz - q.z); else if (talk) to = q.face + clamp(wrap(Math.atan2(px - q.x, pz - q.z) - q.face), -0.7, 0.7); if (SEAT[q.act]) to = q.face + (talk ? clamp(wrap(to - q.face), -0.3, 0.3) : 0);
       const df = wrap(to - c.yaw), turn = jump ? 0 : clamp(df * 6, -5, 5); c.yaw = jump ? to : wrap(c.yaw + (Math.abs(turn * dt) > Math.abs(df) ? df : turn * dt));
-      A.root.position.set(q.x, 0, q.z); A.root.rotation.y = c.yaw;
+      A.root.position.set(q.x, c.y = o.stand ? o.stand(q.x, q.z) : 0, q.z); A.root.rotation.y = c.yaw;
       // 하는 일
       const act = go ? 'go' : talk && !SEAT[q.act] ? 'talk' : q.act, D = ACT[act] || ACT.stand; if (act !== c.act) { c.act = act; c.mixT = 0; c.next = 0.6 + Math.random(); c.mixI = 0; }
       const cane = CANE.has(id) && !SEAT[q.act]; if (act === 'go' || act === 'talk') { A.equip(cane ? 'cane' : null); A.setMode(cane ? 'cane' : 'none'); A.setBase(act === 'talk' && !cane ? 'talk' : 'idle', 0.4); }

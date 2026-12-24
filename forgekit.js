@@ -2,6 +2,7 @@
 // 모형은 치수(미터)로 빚는다. 모루는 현실의 뿔 달린 모루(얼굴판·구멍·턱·뿔·네 발)를 본떴다
 import * as THREE from 'three';
 import { objTri } from './orekit.js';
+import { bake, foldShadow } from './merge.js';
 
 /** 물체 자리 잡음 (셰이더): hh 낱값, nn 고운 잡음 */
 export const NOISE = `
@@ -140,6 +141,31 @@ function ashlar(w, h, d, r) {
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const c = V(THREE.MathUtils.clamp(v.x, -w / 2 + e, w / 2 - e), THREE.MathUtils.clamp(v.y, -h / 2 + e, h / 2 - e), THREE.MathUtils.clamp(v.z, -d / 2 + e, d / 2 - e)), o = v.clone().sub(c); if (o.lengthSq() > 1e-10) v.copy(c).add(o.normalize().multiplyScalar(e)); const n = Math.sin(v.x * 41 + k[0]) * Math.sin(v.z * 37 + k[1]) * 0.0045 + Math.sin(v.x * 97 + v.y * 60 + k[2]) * 0.0018; v.y += n; v.x += n * 0.6; v.z += Math.sin(v.y * 50 + v.x * 33 + k[1]) * 0.003; p.setXYZ(i, v.x, v.y, v.z); }
   g.computeVertexNormals(); return g;
 }
+/** 숯가마: 막돌을 두르고 흙과 떼를 두껍게 덮은 움. 앞(+z)에 돌로 짠 아궁이, 꼭대기 뒤로 연기 구멍 (userData.mouth = 아궁이 안 그림, vent = 연기 나는 자리) */
+export function makeKiln({ W, stoneM }) {
+  const G = new THREE.Group(), r = rng(58), N = 96, P = [[1.10, 0.0], [1.055, 0.07], [1.015, 0.17], [0.955, 0.31], [0.862, 0.455], [0.735, 0.585], [0.580, 0.690], [0.415, 0.760], [0.270, 0.803], [0.180, 0.832], [0.135, 0.836], [0.108, 0.812], [0.100, 0.740], [0.096, 0.560]], S = new THREE.SplineCurve(P.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(78), pos = [], col = [], I = [];
+  const n1 = (x, y, z, f) => Math.sin(x * 3.1 * f + z * 2.3 * f + 1.1) * 0.4 + Math.sin(y * 5.3 * f - x * 2.7 * f + 2.2) * 0.3 + Math.sin(z * 6.1 * f + y * 3.7 * f + 0.4) * 0.3, ss = THREE.MathUtils.smoothstep;
+  S.forEach((p, i) => { const up = p.y / 0.84, inn = i > 64; for (let k = 0; k <= N; k++) {
+    const a = (k / N) * Math.PI * 2, sx = Math.sin(a), cz = Math.cos(a), x0 = sx * p.x, z0 = cz * p.x, front = Math.exp(-((Math.atan2(sx, cz) / 0.36) ** 2)), w = inn ? 0 : n1(x0, p.y, z0, 1) * 0.034 + n1(x0, p.y, z0, 2.9) * 0.016 + n1(x0, p.y, z0, 7.3) * 0.0075 + n1(z0, p.y, x0, 15.1) * 0.0035, R = p.x + w * (0.5 + 0.5 * Math.min(1, p.x * 3));
+    pos.push(sx * R, Math.max(0, p.y + (inn ? 0 : w * 0.6 * up)), cz * R - 0.20 * up * up);
+    // 흙빛: 아래쪽은 떼가 살아 푸릇하고, 아궁이 위와 연기 구멍 둘레는 그을었다
+    const t = n1(x0, p.y, z0, 4.1), turf = ss(0.62 - up + t * 0.42 + n1(z0, p.y, x0, 9.7) * 0.22, 0.0, 0.34) * (1 - front * 0.9), soot = Math.min(0.94, (1 - ss(p.x, 0.10, 0.46)) * 0.92 + front * Math.exp(-(((p.y - 0.52) / 0.20) ** 2)) * 0.80 + (inn ? 1 : 0)), g = 0.86 + 0.20 * t + 0.10 * n1(x0, p.y, z0, 11) - 0.26 * (1 - ss(p.y, 0, 0.13));
+    const e = [2.05 * g, 2.65 * g, 3.9 * g], f = [1.35, 2.35, 1.7]; for (let q = 0; q < 3; q++) { let v = e[q] * (1 - turf * 0.86) + f[q] * g * turf * 0.86; v = v * (1 - soot) + [0.42, 0.46, 0.60][q] * soot; col.push(Math.max(0.05, v)); } } });
+  for (let i = 0; i + 1 < S.length; i++) for (let k = 0; k < N; k++) { const a = i * (N + 1) + k, b = a + 1, c = a + N + 1; I.push(a, b, c, b, c + 1, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(I); g.computeVertexNormals(); hang(G, g, W('mud', 0xa88c6c, 0.62, { vertexColors: true }, 1.5));
+  // 밑동에 두른 막돌: 굵기와 높이가 제각각, 군데군데 두 단
+  for (let i = 0; i < 27; i++) { const a = 0.40 + (i / 26) * (Math.PI * 2 - 0.80), w = 0.17 + r() * 0.10, h = 0.11 + r() * 0.10, s = hang(G, ashlar(w, h, 0.13 + r() * 0.07, r), stoneM, Math.sin(a) * 1.075, h * 0.34, Math.cos(a) * 1.075); s.rotation.set((r() - 0.5) * 0.3, a + (r() - 0.5) * 0.35, (r() - 0.5) * 0.24); if (r() < 0.34) { const u = hang(G, ashlar(0.13 + r() * 0.06, 0.08 + r() * 0.04, 0.10, r), stoneM, Math.sin(a + 0.1) * 1.03, h * 0.72 + 0.045, Math.cos(a + 0.1) * 1.03); u.rotation.set(-0.25, a + (r() - 0.5) * 0.6, (r() - 0.5) * 0.3); } }
+  // 연기 구멍에 두른 돌
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.2, s = hang(G, ashlar(0.115 + r() * 0.03, 0.055 + r() * 0.03, 0.085, r), stoneM, Math.sin(a) * 0.158, 0.842, Math.cos(a) * 0.158 - 0.20); s.rotation.set((r() - 0.5) * 0.2 + 0.1, a, (r() - 0.5) * 0.25); }
+  // 아궁이: 기둥돌 두 단 + 이맛돌, 양옆으로 흙을 막는 날개돌
+  for (const s of [-1, 1]) { for (const [y, h, w, d] of [[0.095, 0.19, 0.155, 0.34], [0.268, 0.155, 0.140, 0.32]]) hang(G, ashlar(w, h - 0.008, d, r), stoneM, s * (0.255 + (r() - 0.5) * 0.02), y, 1.035).rotation.y = (r() - 0.5) * 0.08; const u = hang(G, ashlar(0.26, 0.20, 0.13, r), stoneM, s * 0.445, 0.085, 1.075); u.rotation.set(-0.08, s * 0.42, s * -0.05); const u2 = hang(G, ashlar(0.19, 0.12, 0.12, r), stoneM, s * 0.405, 0.235, 1.03); u2.rotation.set(-0.12, s * 0.36, s * 0.07); }
+  { const s = hang(G, ashlar(0.70, 0.135, 0.33, r), stoneM, 0.01, 0.412, 1.02); s.rotation.z = 0.018; const t = hang(G, ashlar(0.34, 0.085, 0.22, r), stoneM, -0.05, 0.515, 0.94); t.rotation.set(-0.16, 0.05, -0.03); }
+  hang(G, ashlar(0.46, 0.05, 0.22, r), stoneM, 0, 0.012, 1.14);
+  { const s = new THREE.Shape(); s.moveTo(-0.20, 0); s.lineTo(0.20, 0); s.lineTo(0.20, 0.36); s.lineTo(-0.20, 0.36); s.closePath(); G.userData.mouth = new THREE.ShapeGeometry(s); }
+  // 불을 지핀 뒤 아궁이를 막는 돌과 진흙: 밑에 바람구멍만 남긴다
+  { const Q = G.userData.seal = new THREE.Group(); for (const [x, y, w, h] of [[-0.115, 0.135, 0.17, 0.10], [0.06, 0.130, 0.16, 0.095], [0.170, 0.140, 0.06, 0.12], [-0.06, 0.232, 0.21, 0.095], [0.115, 0.236, 0.14, 0.10], [-0.125, 0.318, 0.14, 0.07], [0.045, 0.322, 0.19, 0.075], [-0.165, 0.045, 0.07, 0.09], [0.02, 0.040, 0.075, 0.08], [0.172, 0.040, 0.05, 0.08]]) { const q = hang(Q, ashlar(w, h, 0.09, r), stoneM, x, y, 1.135 + r() * 0.012); q.rotation.set((r() - 0.5) * 0.12, (r() - 0.5) * 0.2, (r() - 0.5) * 0.12); } const d = hang(Q, ashlar(0.40, 0.27, 0.05, r), W('clay', 0x7a5c40, 1.6), 0, 0.225, 1.125); d.rotation.x = -0.03; }
+  G.userData.vent = V(0, 0.84, -0.20); return G;
+}
 /** 화덕 테두리: 다듬은 돌을 둘러쌓는다 (안쪽 0.78 × 0.48) */
 export function makeHearth(stoneM, darkM) {
   const G = new THREE.Group(), r = rng(77), row = (n, len, x0, z, dz, d) => { let a = x0; for (let i = 0; i < n; i++) { const w = (len / n) * (i % 2 ? 0.92 : 1.08), y = (r() - 0.5) * 0.014; for (const [yy, hh] of [[-0.085, 0.215], [-0.300, 0.205], [-0.505, 0.205]]) hang(G, ashlar(w - 0.006, hh - 0.006, d, r), stoneM, a + w / 2 + (r() - 0.5) * 0.006, yy + (yy > -0.1 ? y : 0), z + (r() - 0.5) * dz); a += w; } };
@@ -180,7 +206,8 @@ export function makeBellows({ W }) {
   const lid = new THREE.Group(); lid.position.set(HX, 0.145, 0); G.add(lid); hang(lid, board(), wood, -HX, 0.012, 0); { const h = hang(lid, new THREE.CylinderGeometry(0.017, 0.020, 0.34, 10), W('cutwood', 0x9a7a54, 1.6), -HX - 0.48, 0.02, 0); h.rotation.z = Math.PI / 2; } hang(lid, new THREE.CylinderGeometry(0.05, 0.05, 0.012, 16), hide, -HX - 0.05, 0.032, 0);
   for (const x of [-0.30, 0.30]) for (const z of [-0.06, 0.06]) hang(lid, new THREE.SphereGeometry(0.008, 8, 6), fe, x - HX, 0.030, z);
   const nz = hang(G, new THREE.CylinderGeometry(0.020, 0.042, 0.30, 14), fe, HX + 0.14, 0.15, 0); nz.rotation.z = -Math.PI / 2; hang(G, bevel(box2(0.10, 0.10, 0.014), 0.09, 0.008, 2), wood, HX - 0.01, 0.155, -0.045);
-  G.userData.set = (k) => { const q = 0.16 + 0.84 * k; bag.scale.y = q; lid.rotation.z = -Math.atan(A * q); }; G.userData.set(1); return G;
+  G.userData.set = (k) => { const q = 0.16 + 0.84 * k; bag.scale.y = q; lid.rotation.z = -Math.atan(A * q); }; G.userData.set(1);
+  bake(foldShadow(lid)); lid.userData.live = bag.userData.live = true; return bake(foldShadow(G));
 }
 
 /** 쇠부리 가마(괴련로): 진흙을 감아 올린 굴뚝, 돌 두른 밑동, 아래 앞 불구멍(+z). 그을음·구워진 붉은 흙은 정점 빛깔로 */

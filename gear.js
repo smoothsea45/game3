@@ -1,6 +1,7 @@
 // gear.js — 손 연장·지닌 물건 모형 (그리기만). 단위 미터, 원점 = 쥐는 자리, +Y = 자루가 뻗는 쪽(머리), -Z = 날·부리가 향한 쪽
 import * as THREE from 'three';
 import { objTri, makePickModel } from './orekit.js';
+import { bake, foldShadow } from './merge.js';
 
 export function createGear(T) {
   const wood = (c = 0xb09070) => objTri(new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }), T.cutwood || T.planks, 5, { ns: 0.6 });
@@ -120,5 +121,7 @@ export function createGear(T) {
       return g;
     },
   };
-  return { make: (k, ...a) => { const g = (G[k] || (() => new THREE.Group()))(...a); g.name = k; return g; }, has: (k) => !!G[k], mats: M };
+  // 부품 그물은 재질마다 하나로, 그림자는 통째로 하나로 (돌려 붙인 나무·짚은 결이 틀어지니 그대로)
+  const grain = new Set([M.wood, M.dark, M.bark, M.straw, M.wool]), turned = (o) => grain.has(o.material) && Math.abs(o.quaternion.w) < 0.9999;
+  return { make: (k, ...a) => { const g = (G[k] || (() => new THREE.Group()))(...a); g.name = k; foldShadow(g); return bake(g, 99, false, turned); }, has: (k) => !!G[k], mats: M };
 }

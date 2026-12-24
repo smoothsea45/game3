@@ -1,6 +1,7 @@
 // 의식주 — 마을 3D 부품 (그리기만): 목골조 집·노점·대장간·우물·수레·밭·풍차·나무·풀·땅
 // scene.js가 재질·도형 도우미를 넘겨준다. 움직이지 않는 것은 bake()로 재질마다 한 덩어리로 합쳐 그리기 횟수를 줄인다
 import { rng } from './world.mjs';
+import { bake, foldShadow } from './merge.js';
 
 export function createVillageKit(C) {
   const { THREE, mesh, W, B, U, G, grainUV, T, FOL, lumpy, noise2, model, boulder, makeFire, glow, track, nearFade, terrainTime, uCut, MOBILE } = C;
@@ -270,7 +271,7 @@ export function createVillageKit(C) {
     const cap = mesh(new THREE.ConeGeometry(0.225, 0.115, 4), ir, 0, H / 2 + 0.07, 0); cap.rotation.y = Math.PI / 4; L.add(cap); const rg = mesh(new THREE.TorusGeometry(0.036, 0.007, 6, 14), ir, 0, H / 2 + 0.16, 0); L.add(rg);
     const pane = track(new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffa04a, emissiveIntensity: 0.9, roughness: 0.25, transparent: true, opacity: 0.30, depthWrite: false, side: THREE.DoubleSide }));
     for (const [x, z, r] of [[0, w, 0], [0, -w, 0], [w, 0, Math.PI / 2], [-w, 0, Math.PI / 2]]) { const q = mesh(new THREE.PlaneGeometry(w * 1.9, H * 0.95), pane, x, 0, z, false); q.rotation.y = r; L.add(q); }
-    const f = makeFire(0.55, 2.6); f.position.y = -0.085; f.userData.on = (s) => !!(s.story && s.story.flags.lit); L.add(f); g.userData.lamp = L;
+    const f = makeFire(0.55, 2.6); f.position.y = -0.085; f.userData.on = (s) => !!(s.story && s.story.flags.lit); L.add(f); foldShadow(L); g.userData.lamp = L;
     return g;
   }
   function well() {
@@ -871,7 +872,7 @@ export function createVillageKit(C) {
 
   // ---- 굴뚝 연기 ----
   let smokeTex = null;
-  function smokes(points) {
+  function smokes(points, { color = 0x8a847c, thick = 0.3, rise = 2.6, wide = 1.3 } = {}) {
     if (!smokeTex) {
       const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), r = rng(3);
       for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = r() * 30, R = 14 + r() * 20, px = 64 + Math.cos(a) * d, py = 64 + Math.sin(a) * d, g = x.createRadialGradient(px, py, 0, px, py, R); g.addColorStop(0, 'rgba(255,255,255,.16)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
@@ -879,51 +880,11 @@ export function createVillageKit(C) {
     }
     const N = 9, g = new THREE.Group(), list = [];
     for (const p of points) for (let i = 0; i < N; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: 0x8a847c, transparent: true, opacity: 0, depthWrite: false }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color, transparent: true, opacity: 0, depthWrite: false }));
       g.add(s); list.push({ s, p, ph: i / N, r: i * 2.4 });
     }
     g.userData.live = true;
-    return { g, step(t) { for (const o of list) { const k = (t * 0.1 + o.ph) % 1; o.s.position.set(o.p.x + k * k * 1.6 + Math.sin(t * 0.5 + o.r) * 0.1 * k, o.p.y + k * 2.6, o.p.z + k * 0.4); o.s.scale.setScalar(0.35 + k * 1.3); o.s.material.rotation = o.r + k; o.s.material.opacity = Math.min(1, k * 7) * (1 - k) * 0.3; } } };
-  }
-
-  // ---- 합치기 ---- 움직이지 않는 그물을 재질·구역마다 하나로 (userData.live 무리·스프라이트·인스턴스는 그대로)
-  function bake(group, cell = 14, clear = false) {   // clear: 비치는 재질도 합친다(나무 한 그루)
-    group.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(group.matrixWorld).invert(), buckets = new Map(), drop = [], m4 = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = V3();
-    const walk = (o) => {
-      if (o.userData.live) return;
-      if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && (clear || !o.material.transparent) && !o.material.vertexColors && !o.children.length) {
-        v.setFromMatrixPosition(o.matrixWorld);
-        const k = `${o.material.uuid}:${o.castShadow}:${Math.floor(v.x / cell)}:${Math.floor(v.z / cell)}`;
-        if (!buckets.has(k)) buckets.set(k, []);
-        buckets.get(k).push(o); drop.push(o);
-      }
-      for (const c of o.children) walk(c);
-    };
-    walk(group);
-    for (const list of buckets.values()) {
-      let nv = 0, ni = 0;
-      for (const o of list) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
-      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), UV = new Float32Array(nv * 2), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-      let a = 0, b = 0;
-      for (const o of list) {
-        const g = o.geometry, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
-        m4.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(m4);
-        for (let i = 0; i < p.count; i++) {
-          v.fromBufferAttribute(p, i).applyMatrix4(m4).toArray(P, (a + i) * 3);
-          v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize().toArray(N, (a + i) * 3);
-          if (u) { UV[(a + i) * 2] = u.getX(i); UV[(a + i) * 2 + 1] = u.getY(i); }
-        }
-        if (g.index) for (let i = 0; i < g.index.count; i++) I[b++] = a + g.index.getX(i); else for (let i = 0; i < p.count; i++) I[b++] = a + i;
-        a += p.count;
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(UV, 2)); g.setIndex(new THREE.BufferAttribute(I, 1));
-      const m = new THREE.Mesh(g, list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = true; m.userData.noAO = !!list[0].material.alphaTest;
-      group.add(m);
-    }
-    for (const o of drop) { o.removeFromParent(); if (!o.geometry.userData.keep) o.geometry.dispose(); }
-    return group;
+    return { g, step(t) { for (const o of list) { const k = (t * 0.1 + o.ph) % 1; o.s.position.set(o.p.x + k * k * 1.6 + Math.sin(t * 0.5 + o.r) * 0.1 * k, o.p.y + k * rise, o.p.z + k * 0.4); o.s.scale.setScalar(0.35 + k * wide); o.s.material.rotation = o.r + k; o.s.material.opacity = Math.min(1, k * 7) * (1 - k) * thick; } } };
   }
 
   return { hunt, scarecrow, nearGrass, setHour, wetU, rainU, coalBed, hangSign, stakeSign, fingerPost, signMat, M, box, cyl, strut, roof, house, lanternPost, feast, liftPost, well, cart, woodpile, sack, railFence, awning, banner, shop, smithy, board, windmill, wheel, hayHeap, card, folMat, plantTrees, plantBushes, plantGrass, wheat, cabbageRows, groundMat, makeMask, smokes, bake };
