@@ -45,7 +45,7 @@ export function createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBIL
   add(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), W('cobble', 0x8c8074, 0.95), 0, -0.62, 0).castShadow = false;
   add(new THREE.PlaneGeometry(9, 3.4), W('stonewall', 0x9a8c7c, 0.62), 0, 0.9, -1.5).castShadow = false;
   const steel = steelMat({ color: 0x5a5651, rough: 0.55, rust: 0.4 });
-  scene.add(makeAnvil(), makeStump(W('oak', 0x9a8068, 1.5)));
+  scene.add(makeAnvil(), makeStump(W('bark', 0x9a8068, 1.0)));
   const hearth = makeHearth(W('rock', 0xa8998a, 1.5), std(0x120d0a)); hearth.position.x = HX; scene.add(hearth);
   const NC = MOBILE ? 260 : 380, coalGeo = brokenGeo(5, { detail: MOBILE ? 1 : 2, cuts: 11, rough: 0.12, min: 0.5 }), coalM = coalMat(), coals = new THREE.InstancedMesh(coalGeo, coalM, NC), cAt = [];
   const bed = emberBed(0.80, 0.52); bed.position.set(HX, -0.092, 0); scene.add(bed); scene.add(makeClutter({ T, W, coalGeo, cM: coalM }));

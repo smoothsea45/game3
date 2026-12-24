@@ -113,8 +113,10 @@ export function logsOf(t) {
   return out;
 }
 export const diaAt = (t, y) => r3(t.dia * Math.pow(Math.max(0, 1 - y / t.h), 0.8));
+// 넘어진 줄기는 밑동이 그루터기에서 미끄러져 그만큼 앞에 눕는다
+export const slip = (t) => r3(t.dia * 0.62 + 0.03);
 // 톱질 자리 k: 밑동에서 (k+1)·logLen 떨어진 곳. 끝나면 토막 k가 떨어져 나온다
-export const cutPoint = (t, k) => { const a = (k + 1) * FOREST.logLen; return { x: t.x + Math.cos(t.dir) * a, z: t.z + Math.sin(t.dir) * a }; };
-export const logPoint = (t, k) => { const a = (k + 0.5) * FOREST.logLen; return { x: t.x + Math.cos(t.dir) * a, z: t.z + Math.sin(t.dir) * a }; };
+export const cutPoint = (t, k) => { const a = (k + 1) * FOREST.logLen + slip(t); return { x: t.x + Math.cos(t.dir) * a, z: t.z + Math.sin(t.dir) * a }; };
+export const logPoint = (t, k) => { const a = (k + 0.5) * FOREST.logLen + slip(t); return { x: t.x + Math.cos(t.dir) * a, z: t.z + Math.sin(t.dir) * a }; };
 export const strokesFor = (t, k) => Math.ceil(diaAt(t, (k + 1) * FOREST.logLen) * FOREST.sawK * TREES[t.sp].hard);
 export const logValue = (L) => Math.round(L.kg * TREES[L.sp].value * (L.split ? 0.3 : 1));

@@ -6,9 +6,10 @@ Textures (assets/tex): rock_face_03, rocky_trail, forrest_ground_01, brown_mud_l
   weathered_brown_planks, pine_bark, brown_leather, denim_fabric, rusty_metal_02,
   jolcham_oak_bark_01, rough_wood, thatch_roof_angled, clay_plaster, stacked_stone_wall,
   leafy_grass, cobblestone_floor_04, roof_slates_02, roof_07 (512px; colour and normal of rough_wood, stacked_stone_wall,
-  roof_slates_02, roof_07, weathered_brown_planks 1k)
+  roof_slates_02, roof_07, weathered_brown_planks, pine_bark 1k; jolcham_oak_bark_01 512x1024). The two barks are
+  evened out with tools/bark_tex.py
 Foliage cards (assets/tex/fol_*.webp): cut out and composed from the alpha textures of fir_tree_01, pine_tree_01,
-  tree_small_02, fern_02, grass_medium_01, celandine_01
+  tree_small_02, fern_02, grass_medium_01, celandine_01 (fol_oak.webp: modelled and rendered here, tools/leaf_tex.py)
 Models (assets/models): wooden_crate_01, wine_barrel_01, wooden_lantern_01, stone_fire_pit,
   wooden_bucket_01, rock_moss_set_01
 HDRI: kloppenheim_06_puresky (1k)

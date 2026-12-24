@@ -23,17 +23,17 @@ export function createHud({ $, scene, touch }) {
     if (!W || cv.width !== Math.round(W * D)) size(); if (!W) return;
     const yaw = scene.yaw, head = -yaw, half = Math.PI * 0.46, px = (a) => W / 2 + (a / half) * (W / 2), p = s.player; g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
     const fade = (x) => clamp((W / 2 - Math.abs(x - W / 2)) / 46, 0, 1), mid = H * 0.42;
-    g.lineWidth = 1; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 3;
-    for (let i = 0; i < 24; i++) { if (i % 3 === 0) continue; const x = px(wrap(i * Math.PI / 12 - head)); if (x < 0 || x > W) continue; g.globalAlpha = fade(x) * 0.42; g.strokeStyle = '#e9dcc0'; g.beginPath(); g.moveTo(x, mid - 3); g.lineTo(x, mid + 3); g.stroke(); }
-    for (const [t, a] of DIR) { const x = px(wrap(a * Math.PI / 180 - head)); if (x < -10 || x > W + 10) continue; const main = t.length === 1; g.globalAlpha = fade(x) * (main ? 1 : 0.55); g.fillStyle = t === '북' ? '#ffd27a' : '#f2e8d2'; g.font = `${main ? 700 : 600} ${main ? 15 : 10}px Song, serif`; g.fillText(t, x, mid); }
+    g.lineWidth = 1; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.95)'; g.shadowBlur = 4 * D; g.shadowOffsetY = D * 0.5;
+    for (let i = 0; i < 24; i++) { if (i % 3 === 0) continue; const x = px(wrap(i * Math.PI / 12 - head)); if (x < 0 || x > W) continue; g.globalAlpha = fade(x) * 0.6; g.strokeStyle = '#e9dcc0'; g.beginPath(); g.moveTo(x, mid - 3); g.lineTo(x, mid + 3); g.stroke(); }
+    for (const [t, a] of DIR) { const x = px(wrap(a * Math.PI / 180 - head)); if (x < -10 || x > W + 10) continue; const main = t.length === 1; g.globalAlpha = fade(x) * (main ? 1 : 0.82); g.fillStyle = t === '북' ? '#ffd27a' : '#f2e8d2'; g.font = main ? '700 15px Song, serif' : '700 10.5px UiSans, sans-serif'; g.fillText(t, x, mid); }
     // 장소
     const at = (x, z) => px(wrap(Math.atan2(x - p.x, -(z - p.z)) - head)), list = s.stations.filter((q) => SHOWN.includes(q.type)).map((q) => [q.type, q.x, q.z]); if (s.where === 'village') { list.push(...PLACE); if (!s.house) list.splice(list.findIndex((q) => q[0] === 'plot'), 1); }
     // 가까운 곳부터 놓고, 이미 놓인 그림이나 할 일의 거리 글자와 겹치는 것은 비운다
     const taken = [], free = (x, w) => taken.every(([u, v]) => Math.abs(x - u) >= (w + v) / 2); if (mark) { const d = Math.hypot(mark.x - p.x, mark.z - p.z) * 1.6; if (d > 5) taken.push([clamp(at(mark.x, mark.z), 16, W - 16), 30]); }
-    for (const [k, x0, z0, d] of list.map((q) => [...q, Math.hypot(q[1] - p.x, q[2] - p.z)]).sort((u, v) => u[3] - v[3])) { if (d < 1.4 || d > 26) continue; const x = at(x0, z0); if (x < 4 || x > W - 4 || !free(x, 17)) continue; taken.push([x, 17]); g.globalAlpha = fade(x) * clamp(1.15 - d / 30, 0.25, 0.85); g.save(); g.translate(x - 6, H - 15); g.scale(0.86, 0.86); g.strokeStyle = '#efe2c6'; g.lineWidth = 1.35; g.lineJoin = 'round'; g.stroke(PATH[k]); g.restore(); }
+    for (const [k, x0, z0, d] of list.map((q) => [...q, Math.hypot(q[1] - p.x, q[2] - p.z)]).sort((u, v) => u[3] - v[3])) { if (d < 1.4 || d > 26) continue; const x = at(x0, z0); if (x < 4 || x > W - 4 || !free(x, 17)) continue; taken.push([x, 17]); g.globalAlpha = fade(x) * clamp(1.25 - d / 30, 0.5, 0.95); g.save(); g.translate(x - 6, H - 15); g.scale(0.86, 0.86); g.strokeStyle = '#efe2c6'; g.lineWidth = 1.35; g.lineJoin = 'round'; g.stroke(PATH[k]); g.restore(); }
     // 할 일: 금빛 마름모 (화면 밖이면 끝에 붙는다)
     if (mark) { const a = wrap(Math.atan2(mark.x - p.x, -(mark.z - p.z)) - head), x = clamp(px(a), 11, W - 11), d = Math.hypot(mark.x - p.x, mark.z - p.z) * 1.6; g.globalAlpha = 1; g.save(); g.translate(x, mid); g.rotate(Math.PI / 4); g.fillStyle = '#ffc24a'; g.strokeStyle = '#2a1605'; g.lineWidth = 1.5; g.fillRect(-5, -5, 10, 10); g.strokeRect(-5, -5, 10, 10); g.restore(); if (d > 5) { g.fillStyle = '#ffd98a'; g.font = '700 10.5px UiSans, sans-serif'; g.fillText(`${Math.round(d)}m`, clamp(x, 16, W - 16), H - 6); } }
-    g.globalAlpha = 1; g.shadowBlur = 0;
+    g.globalAlpha = 1; g.shadowBlur = g.shadowOffsetY = 0;
   }
   // 하루의 해·달 자리
   function sky(h) { const day = h >= 6 && h < 19.5, t = day ? (h - 6) / 13.5 : ((h < 6 ? h + 24 : h) - 19.5) / 10.5, x = 4 + 26 * t, y = 14 - Math.sin(Math.PI * t) * 11; return `<svg viewBox="0 0 34 18"><path d="M3 15.5A15 14 0 0 1 31 15.5" fill="none" stroke="currentColor" stroke-opacity=".35"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${day ? 3.1 : 2.6}" fill="${day ? '#ffc65a' : '#cfe0ff'}"/></svg>`; }

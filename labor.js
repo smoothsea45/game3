@@ -127,16 +127,15 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
     }
     if (w.kind === 'saw') teach('saw', '막대가 밝은 칸에 들 때마다 누른다 · 서두르면 톱이 낀다', 8000);
     else teach('rhythm', '막대가 밝은 칸에 들 때마다 누른다', 6000);
-    beat = { key: w.key, at: now, T, zone, kind: w.kind, tool: w.tool, q };
+    beat = { key: w.key, at: now, T, zone, kind: w.kind, tool: w.tool, q, id: w.id };
     if (w.kind === 'saw') {
-      const r = S.sawStroke(s, w.id, q);
+      const sp0 = S.sawSpot(s, S.treeById(s, w.id)) || s.player, r = S.sawStroke(s, w.id, q);
       if (!r.ok) { beat = null; why(r); return; }
-      const sp = S.sawSpot(s, r.tree) || r.log || r.tree;
-      face(sp.x, sp.z);
+      beat.stand = S.sawStance(s, r.tree);
       sfx.saw(q);
       if (q < 0.5) floatText('톱이 낀다', s.player.x, s.player.z, '#ff9070');
       if (r.log) {
-        scene.dust(r.log.x, r.log.z, 0xd8c090, 10);
+        scene.dust(sp0.x, sp0.z, 0x8a7a5c, 5); scene.dust(sp0.x, sp0.z, 0xc8a06a, 6, 'chip');
         sfx.thud();
         toast(`${TREES[r.log.sp].name} 토막 ${r.log.dia * 100 | 0}cm · ${r.log.kg}kg${r.log.split ? ' (밑동이 쪼개져 값이 적다)' : ''}${r.done ? ' — 다 켰다' : ''}`, 2400);
         teach('log', '토막은 썰매에 싣는다 · 끌고 가 숯가마·집터·돌미의 마당에 부린다', 8000);
@@ -152,7 +151,7 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
     const sp = S.houseSpots(s)[w.i] || HOUSE;
     face(sp.x, sp.z);
     if (w.st.key === 'level') scene.chop({ x: sp.x, y: 0.03, z: sp.z }, 0x8a7458, 6, () => { sfx.ram(); scene.dust(sp.x, sp.z, 0x8a7458, 5); });
-    else { scene.interact(); scene.dust(sp.x, sp.z, w.st.key === 'roof' ? 0xd8c080 : 0x9a7a58, 5); w.st.key === 'roof' ? sfx.thatch() : sfx.mud(); }
+    else { scene.interact(); scene.dust(sp.x, sp.z, w.st.key === 'roof' ? 0xd8c080 : 0x7a5e42, 5, w.st.key === 'roof' ? 'straw' : 'soil'); w.st.key === 'roof' ? sfx.thatch() : sfx.mud(); }
     if (q < 0.5) floatText('박자가 어긋났다', sp.x, sp.z, '#ff9070');
     built(r);
   }
@@ -192,7 +191,8 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
         }
       }
     }
-    if (beat && now - beat.at > beat.T * 2.2) beat = null;
+    if (beat && (moving || now - beat.at > beat.T * 2.2)) beat = null;
+    if (beat && beat.stand) S.stepTo(s, beat.stand, dt);      // 톱 자국 옆에 줄기와 직각으로 선다
     meter(now);
   }
 
@@ -251,7 +251,7 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
     const tool = w.tool || 'none';
     if (job && job.how === 'heave') return { kind: 'heave', tool, hold: true, p: Math.min(1, (now - job.t0) / LIFT_T), strain: job.strain };
     if (job) return { kind: 'ready', tool, p: power(job) };
-    if (beat && beat.kind === 'saw') return { kind: 'saw', tool, u: Math.min(1, (now - beat.at) / 0.62) };
+    if (beat && beat.kind === 'saw') return { kind: 'saw', tool, u: Math.min(1, (now - beat.at) / 0.62), at: scene.sawPoint(beat.id) };
     if (beat && tool === 'tamp') return { kind: 'ready', tool, p: Math.min(1, Math.max(0, now - beat.at - 0.3) * 2.4) };   // 다시 들어 올려 다음 박자를 기다린다
     return { kind: null, tool };
   }

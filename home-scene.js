@@ -5,6 +5,7 @@ import * as FO from './forest.mjs';
 import * as HO from './house.mjs';
 import { rng, hash } from './world.mjs';
 import { foldShadow } from './merge.js';
+import { BARK, barkUV, rootFlare, sew } from './village.js';
 import { makeAnvil, makeStump, makeForgeHammer, makeTongs, makeBellows, makeBloomery, makeKiln } from './forgekit.js';
 
 export function createHomeScene(C) {
@@ -14,16 +15,14 @@ export function createHomeScene(C) {
   const CUT_Y = 0.42;   // 도끼질 높이(땅에서 m)
 
   // ---- 재질 ----
-  const barkMat = (sp) => (sp === 'oak' ? W('oak', 0xb8b0a0, 1.6) : W('bark', 0xb8aa98, 1.2));
-  const freshMat = () => W('cutwood', 0xf0d8a8, 2.2);   // 갓 벤 나무 속
+  const barkMat = (sp) => C.Bark(sp === 'oak' ? 'oak' : 'pine');      // UV는 barkUV로 다시 준다
+  const freshMat = () => W('cutwood', 0xd2b07c, 2.2);   // 갓 벤 나무 속
   // 잎: 실사 솔가지·잎 무더기 그림을 엇갈린 카드에 붙인다 (알파 잘라내기)
-  const FOL = {};
-  const folBase = (sp) => (FOL[sp] ||= new THREE.MeshStandardMaterial({ map: C.FOL[sp === 'pine' ? 'pine' : 'leaf'], alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 }));
   const core = (sp, k) => B(sp === 'pine' ? [0x1a2a16, 0x1e3018, 0x182614][k % 3] : [0x26361a, 0x2c3c1c, 0x223018][k % 3], { roughness: 0.95 });
   const fade = new Map();   // 나무마다 잎 재질(광부를 가리면 흐리게)
   function crownMat(t) {
     if (!fade.has(t.id)) {
-      const m = folBase(t.sp).clone(), c = core(t.sp, t.id).clone();
+      const src = C.folMat(t.sp === 'oak' ? 'oak' : 'pine', { sway: 0.004 }), m = src.clone(), c = core(t.sp, t.id).clone(); m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey;
       for (const q of [m, c]) q.transparent = true;
       c.userData.env = core(t.sp, 0).userData.env;
       fade.set(t.id, { m, c, opacity: 1 });
@@ -62,10 +61,10 @@ export function createHomeScene(C) {
 
   // 밑동(도끼 자국): 원통 꼭짓점을 칸마다 현으로 잘라 안으로 민다. 파인 면은 갓 벤 나무 재질
   function baseGeo(t, y0, y1) {
-    const R = t.dia / 2, seg = 28, hs = 16;
+    const R = t.dia / 2, seg = 28, hs = 18;
     const g = new THREE.CylinderGeometry(R * Math.pow(1 - y1 / t.h, 0.8), R * 1.06, y1 - y0, seg, hs, false);      // 위 끝 굵기 = 이어지는 줄기 굵기 (사이에 턱이 지지 않게)
     g.translate(0, (y0 + y1) / 2, 0);
-    const p = g.attributes.position, cut = new Uint8Array(p.count);
+    const p = g.attributes.position, cut = new Uint8Array(p.count); flare(t, p, 0); barkUV(g, t.sp, t.dia);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const r0 = Math.hypot(x, z);
@@ -93,57 +92,68 @@ export function createHomeScene(C) {
     g.addGroup(0, a.length, 0);
     g.addGroup(a.length, b.length, 1);
     g.computeVertexNormals();
-    return g;
+    return sew(g, seg + 1, hs + 1);
   }
-  const bend = (t, p) => { const ph = (t.id % 7) * 0.9; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / t.h; p.setX(i, p.getX(i) + Math.sin(y * 3.5 + ph) * 0.18 * y); p.setZ(i, p.getZ(i) + Math.cos(y * 2.7 + ph) * 0.12 * y); } };
-  // 줄기: 위로 갈수록 가늘다 (y0~y1), 소나무는 조금 굽는다
+  // 뿌리목: 땅 가까이에서 몇 갈래로 벌어진다
+  const flare = (t, p, y0) => { for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), k = 1 + rootFlare(Math.atan2(z, x), p.getY(i) + y0, t.dia, t.id * 1.7); p.setX(i, x * k); p.setZ(i, z * k); } };
+  const barkRate = (t) => { const [k, q] = BARK[t.sp === 'oak' ? 'oak' : 'pine'], c = Math.PI * t.dia; return Math.max(1, Math.round(c * k)) / c * q; };
+  // 그 높이의 줄기 가운데(소나무는 조금 굽는다)와 굵기
+  const mid = (t, y) => { if (t.sp !== 'pine') return [0, 0]; const q = y / t.h, ph = (t.id % 7) * 0.9; return [Math.sin(q * 3.5 + ph) * 0.18 * q, Math.cos(q * 2.7 + ph) * 0.12 * q]; };
+  const rad = (t, y) => Math.max(0.03, t.dia / 2 * Math.pow(Math.max(0, 1 - y / t.h), 0.8));
+  const bend = (t, p) => { for (let i = 0; i < p.count; i++) { const [x, z] = mid(t, p.getY(i)); p.setX(i, p.getX(i) + x); p.setZ(i, p.getZ(i) + z); } };
+  // 줄기: 위로 갈수록 가늘다 (y0~y1, 땅에서 잰 높이)
   function trunkGeo(t, y0, y1) {
-    const r0 = t.dia / 2 * Math.pow(1 - y0 / t.h, 0.8), r1 = Math.max(0.03, t.dia / 2 * Math.pow(1 - y1 / t.h, 0.8));
-    const g = new THREE.CylinderGeometry(r1, r0, y1 - y0, 28, 6, false);
-    g.translate(0, (y0 + y1) / 2, 0);
-    if (t.sp === 'pine') { bend(t, g.attributes.position); g.computeVertexNormals();
-    }
-    return g;
+    const g = new THREE.CylinderGeometry(1, 1, y1 - y0, 28, 6, false), p = g.attributes.position; g.translate(0, (y0 + y1) / 2, 0);
+    for (let i = 0; i < p.count; i++) { const R = rad(t, p.getY(i)); p.setX(i, p.getX(i) * R); p.setZ(i, p.getZ(i) * R); }
+    barkUV(g, t.sp, t.dia, 0); bend(t, p); g.computeVertexNormals();
+    return sew(g, 29, 7);
   }
-  // 수관(잎): 소나무 = 위쪽에 층층이 납작한 솔잎 방석, 참나무 = 둥글고 큰 잎 무더기. 속은 어두운 덩이로 채워 비치지 않게
-  function crown(t) {
+  // 수관(잎): 소나무 = 위쪽에 층층이 납작한 솔잎 방석(속은 어두운 덩이로 채워 비치지 않게), 참나무 = 굵은 가지가 갈라지고 가지 끝마다 잎가지
+  function crown(t, from = -1) {      // from: 이 높이 아래에서 난 가지는 뺀다 (토막 낸 줄기에 달렸던 것)
     const g = new THREE.Group(), r = rng(hash(t.id, 77)), F = crownMat(t);
-    const pine = t.sp === 'pine', n = pine ? 6 : 6;
-    const y0 = t.h * (pine ? 0.6 : 0.5), spread = (pine ? 1.0 : 1.5) + t.dia * 3;
+    const pine = t.sp === 'pine', n = 6;
+    const y0 = t.h * (pine ? 0.6 : 0.38), spread = (pine ? 1.0 : 1.35) + t.dia * 2.6;
     const ph = (t.id % 7) * 0.9;
     const clusters = [];
-    for (let i = 0; i < n; i++) {
+    if (!pine) { const k = C.oakCrown(r, { y0, h: t.h * 1.02, R: spread, n: 7, per: C.MOBILE ? 5 : 7, w: Math.max(0.05, t.dia * 0.27), from }); if (k.wood.attributes.position.count) g.add(mesh(k.leaves, F.m), mesh(k.wood, barkMat(t.sp))); }
+    else for (let i = 0; i < n; i++) {
       const y = y0 + (t.h - y0) * (i / n) * 0.9 + r() * 0.3;
       const yy = y / t.h, a = r() * 6.28, d = spread * (pine ? 0.6 : 0.45) * (1 - (i / n) * 0.5) * (0.3 + r() * 0.7);
       const rad = (pine ? 0.75 : 1.0) * spread * (0.55 + r() * 0.35) * (1 - (i / n) * 0.35);
       const x = Math.cos(a) * d + (pine ? Math.sin(yy * 3.5 + ph) * 0.18 * yy : 0), z = Math.sin(a) * d + (pine ? Math.cos(yy * 2.7 + ph) * 0.12 * yy : 0);
+      if (y - 0.6 < from) continue;
       clusters.push({ x, y, z, rad, n: pine ? 12 : 16, size: rad * (pine ? 0.95 : 0.85), flat: pine ? 0.25 : 0.7, tilt: pine ? 0.5 : 1.5, flatCards: pine });
+      if (t.st !== 'up') continue;      // 누우면 속을 채운 덩이가 눈앞에서 까맣게 보인다
       const c = mesh(lumpy(rad * 0.5, 2, hash(t.id, i), 0.3), F.c, x, y, z);
       c.scale.y = pine ? 0.4 : 0.7;
       g.add(c);
     }
-    const leaf = mesh(cardsGeo(clusters, r), F.m); g.add(leaf);
+    if (clusters.length) g.add(mesh(cardsGeo(clusters, r), F.m));
     // 가지: 줄기에서 잎 무더기로 비스듬히 올라가는 짧은 가지, 아래쪽엔 말라 떨어진 가지 그루터기
-    const bk = barkMat(t.sp);
-    for (const cl of clusters.slice(0, 4)) {
-      const dx = cl.x, dz = cl.z, dy = 0.6, len = Math.hypot(dx, dy, dz);
-      if (len < 0.3) continue;
-      const br = mesh(new THREE.CylinderGeometry(0.02, 0.045, len, 5), bk, dx / 2, cl.y - dy / 2, dz / 2);
-      br.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy, dz).normalize());
-      g.add(br);
-    }
+    const bk = barkMat(t.sp), twig = (a, b, L, s) => barkUV(new THREE.CylinderGeometry(a, b, L, s), t.sp, b * 2, pine ? 2.2 : 10);
+    const stem = (y) => [rad(t, y), ...mid(t, y)];      // 그 높이의 줄기 자리: [굵기, 휜 만큼 x, z]
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), stick = (a, b, r0, r1, sh) => { const d = b.clone().sub(a), L = d.length(), m = mesh(twig(r1, r0, L, 5), bk, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, sh); m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); g.add(m); };
+    for (const cl of clusters.slice(0, 4)) { const y = cl.y - 0.6, [, x, z] = stem(y); stick(V(x, y, z), V(cl.x, cl.y, cl.z), 0.045, 0.02, true); }
     for (let i = 0; i < 5; i++) {
-      const y = 2 + r() * (y0 - 2.5), a = r() * 6.28, len = 0.15 + r() * 0.25;
-      const st = mesh(new THREE.CylinderGeometry(0.012, 0.03, len, 4), bk, Math.cos(a) * (t.dia / 2 + len / 2), y, Math.sin(a) * (t.dia / 2 + len / 2), false);
-      st.rotation.set(Math.sin(a) * 1.3, 0, -Math.cos(a) * 1.3);
-      g.add(st);
+      const y = 2 + r() * (y0 - 2.5), a = r() * 6.28, L = 0.15 + r() * 0.25, [w, x, z] = stem(y), c = Math.cos(a), s = Math.sin(a); if (y < from) continue;
+      stick(V(x + c * w * 0.6, y, z + s * w * 0.6), V(x + c * (w + L), y + L * (0.1 + r() * 0.4), z + s * (w + L)), 0.024, 0.009, false);
     }
     return g;
   }
 
+  // 톱밥 더미: 낮고 울퉁불퉁한 무더기와 둘레에 튄 부스러기
+  let dustG = null;
+  function sawdust() {
+    if (dustG) return dustG; const r = rng(91), P = [0, 0.040, 0], I = [], n = 20;
+    for (const [q, h] of [[0.055, 0.032], [0.105, 0.014], [0.165, -0.006]]) for (let i = 0; i < n; i++) { const a = i / n * 6.283, w = q * (0.78 + r() * 0.44); P.push(Math.cos(a) * w * 1.25, h + (h > 0 ? (r() - 0.5) * 0.012 : 0), Math.sin(a) * w); }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; I.push(0, 1 + j, 1 + i); for (let k = 0; k < 2; k++) { const a = 1 + k * n + i, b = 1 + k * n + j; I.push(a, b, b + n, a, b + n, a + n); } }
+    for (let i = 0; i < 46; i++) { const a = r() * 6.283, d = 0.12 + Math.pow(r(), 1.6) * 0.24, x = Math.cos(a) * d * 1.2, z = Math.sin(a) * d, s = 0.004 + r() * 0.007, b = r() * 6.283, k = P.length / 3; for (let v = 0; v < 3; v++) P.push(x + Math.cos(b + v * 2.09) * s, 0.006, z + Math.sin(b + v * 2.09) * s); I.push(k, k + 2, k + 1); }
+    dustG = new THREE.BufferGeometry(); dustG.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); dustG.setIndex(I); dustG.computeVertexNormals(); dustG.userData.keep = true; return dustG;
+  }
+
   // ---- 나무 한 그루 ----
   // 무리: root(자리) → stump(그루터기·도끼 자국) + pivot(밑동 높이에서 넘어가는 몸통: 줄기·잎)
-  const trees = new Map();
+  const trees = new Map(); let cutOff = null;      // cutOff: 방금 떨어진 토막이 매달려 있던 자리
   function treeKey(t) { return `${t.st}:${t.cuts.join(',')}:${t.st === 'down' ? t.next : ''}`; }
   function makeTree(t) {
     const g = new THREE.Group();
@@ -152,19 +162,17 @@ export function createHomeScene(C) {
     const u = g.userData = { t, key: treeKey(t) };
     if (t.st === 'up') {
       // 선 나무: 밑동(자국)부터 꼭대기까지
-      const cut = t.cuts.some((c) => c > 0), base = mesh(baseGeo(t, 0, 1.0), cut ? [bm, fm] : bm); if (cut) g.add(base);
+      const cut = t.cuts.some((c) => c > 0), base = mesh(baseGeo(t, -0.14, 1.0), cut ? [bm, fm] : bm); if (cut) g.add(base);
       const top = u.top = new THREE.Group();
       top.add(mesh(trunkGeo(t, 1.0, t.h * 0.97), bm), crown(t));
       g.add(top);
-      // 땅에 박힌 뿌리 굴곡
       const low = new THREE.Group(); g.add(low); if (!cut) low.add(base);
-      for (let i = 0; i < 4; i++) { const a = i * 1.6 + t.id; const rt = mesh(new THREE.CylinderGeometry(0.02, t.dia * 0.22, 0.5, 6), bm, Math.cos(a) * t.dia * 0.5, 0.06, Math.sin(a) * t.dia * 0.5); rt.rotation.set(Math.sin(a) * 1.3, 0, -Math.cos(a) * 1.3); low.add(rt); }
       foldShadow(g); C.bake(top, 14, true); C.bake(low); return g;
     }
     // 그루터기 (자른 면은 갓 벤 빛깔, 쪼개졌으면 들쭉날쭉)
     const stH = CUT_Y + 0.02;
-    const st = mesh(new THREE.CylinderGeometry(t.dia / 2 * 0.98, t.dia / 2 * 1.06, stH, 20), [bm, fm, fm], 0, stH / 2, 0);
-    g.add(st);
+    const sg = new THREE.CylinderGeometry(t.dia / 2 * 0.97, t.dia / 2 * 1.06, stH + 0.14, 28, 9); sg.translate(0, (stH - 0.14) / 2, 0); flare(t, sg.attributes.position, 0); barkUV(sg, t.sp, t.dia); sg.computeVertexNormals(); sew(sg, 29, 10);
+    g.add(mesh(sg, [bm, fm, fm]));
     if (t.clean === false) {
       const sp = mesh(new THREE.BoxGeometry(t.dia * 0.35, 0.35, t.dia * 0.5), fm, Math.cos(t.dir + Math.PI) * t.dia * 0.2, stH + 0.15, Math.sin(t.dir + Math.PI) * t.dia * 0.2);
       sp.rotation.y = -t.dir;
@@ -175,30 +183,53 @@ export function createHomeScene(C) {
     const pivot = u.pivot = new THREE.Group();
     pivot.position.y = stH;
     g.add(pivot);
-    const body = new THREE.Group();
+    const body = u.body = new THREE.Group();      // 안의 높이는 서 있을 때 땅에서 잰 높이 그대로다
     pivot.add(body);
-    const L = FOREST.logLen, logs = FO.logsOf(t), from = t.st === 'down' ? (t.next || 0) * L : 0;
-    // 토막 낸 만큼 앞쪽 줄기가 없다
-    body.add(mesh(trunkGeo(t, Math.max(0.02, from), t.h * 0.97), bm));
-    if (from > 0) body.add(mesh(new THREE.CircleGeometry(FO.diaAt(t, from) / 2, 16), fm, 0, from + 0.001, 0).rotateX(Math.PI / 2));
-    else body.add(mesh(new THREE.CircleGeometry(t.dia / 2, 16), fm, 0, 0.001, 0).rotateX(Math.PI / 2));
-    body.add(crown(t));
-    // 톱질할 자리: 줄기에 감긴 분필 줄
+    const L = FOREST.logLen, logs = FO.logsOf(t), from = u.from = t.st === 'down' ? (t.next || 0) * L : 0, b0 = stH + from;      // 토막 낸 만큼 앞쪽 줄기가 없다
+    u.stH = stH; u.st = t.st;
+    const own = new THREE.Group(); own.rotation.y = t.dir; body.add(own);      // 넘길 쪽으로 돌린 만큼 되돌려, 넘어가기 시작할 때 나무가 휙 돌지 않는다
+    own.add(mesh(trunkGeo(t, b0, t.h * 0.97), bm));
+    const [mx, mz] = mid(t, b0), butt = mesh(new THREE.CircleGeometry(rad(t, b0), 24), fm, mx, b0 - 0.003, mz); butt.rotation.x = Math.PI / 2; own.add(butt);
+    own.add(crown(t, from > 0 ? b0 : -1));
+    // 톱질할 자리: 줄기에 두른 분필 줄, 켠 만큼 위에서부터 벌어지는 톱 자국
     if (t.st === 'down' && t.next < logs.length) {
-      const y = (t.next + 1) * L, r = FO.diaAt(t, y) / 2;
-      const mark = mesh(new THREE.TorusGeometry(r + 0.004, 0.006, 6, 24), B(0xe8e0c8, { roughness: 1 }), 0, y, 0, false);
-      mark.rotation.x = Math.PI / 2;
-      body.add(mark);
-      u.kerf = mesh(new THREE.BoxGeometry(r * 2.1, 0.012, 0.01), B(0x2a2018, { roughness: 1 }), 0, y, r, false);
-      body.add(u.kerf);
-      u.kerfR = r;
+      const y = b0 + L, r = rad(t, y), [bx, bz] = mid(t, y), c = Math.cos(t.dir), n = Math.sin(t.dir), ox = bx * c + bz * n, oz = bz * c - bx * n;
+      u.cut = { y, r, ox, oz, f: -1 };
+      body.add(mesh(new THREE.CylinderGeometry(r + 0.002, r + 0.002, 0.013, 32, 1, true), B(0xc9c0a4, { roughness: 1 }), ox, y, oz, false));
+      u.kerf = mesh(new THREE.BufferGeometry(), B(0x1c140d, { roughness: 1 }), ox, y, oz, false); u.kerf.visible = false; u.kerf.userData.live = true; body.add(u.kerf);
     }
-    // 쓰러진 쪽: 몸통의 +Y를 dir 쪽 땅으로 눕힌다 (z축으로 -기울인 다음 y축으로 dir만큼 돌림)
-    if (u.kerf) u.kerf.userData.live = true;
+    // 톱밥: 톱 자국마다 아래에 쌓인다
+    if (t.st === 'down') { u.dust = []; for (let k = 0; k <= t.next && k < logs.length; k++) { const q = FO.cutPoint(t, k), m = mesh(sawdust(), W('trail', 0xf0d6a0, 5), q.x - t.x, 0, q.z - t.z, false); m.rotation.y = t.id + k * 2; m.userData.live = true; m.visible = k < t.next; g.add(m); u.dust.push(m); } }
     foldShadow(pivot); C.bake(body, 14, true);
+    // 쓰러진 쪽: 몸통의 +Y를 dir 쪽 땅으로 눕힌다 (z축으로 -기울인 다음 y축으로 dir만큼 돌림)
     pivot.rotation.order = 'YXZ';
     pivot.rotation.y = -t.dir;
     return g;
+  }
+  // 누운 자리: 잘린 끝은 땅에 닿고 위쪽은 가지에 받쳐 조금 들린다. A = 그루터기에서 잘린 끝까지, H = 그 끝의 높이, a = 기운 각
+  const ease = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+  const layOf = (t) => { const n = t.st === 'down' ? t.next || 0 : 0, from = n * FOREST.logLen; return { A: from + FO.slip(t), H: rad(t, CUT_Y + 0.02 + from) * 0.97, a: Math.PI / 2 - Math.min(0.13, (t.sp === 'oak' ? 0.075 : 0.05) + n * 0.02) }; };
+  // 몸통 자리: 잘린 끝(높이 b0)이 (A, H)에 오게 놓는다
+  function place(u, a, A, H) {
+    const c = Math.cos(a), n = Math.sin(a), h = H - u.stH;
+    u.pivot.rotation.z = -a; u.body.position.set(A * c - h * n, A * n + h * c - u.stH - u.from, 0);
+  }
+  // 줄기 위 한 점의 세상 자리: y = 땅에서 잰 높이였던 자리, x·z = 줄기 안에서 비낀 만큼(x가 누웠을 때 아래쪽)
+  function onTrunk(t, u, y, x = 0, z = 0) {
+    const a = -u.pivot.rotation.z, c = Math.cos(a), n = Math.sin(a), px = u.body.position.x + x, py = u.body.position.y + y, along = px * c + py * n, ux = Math.cos(t.dir), uz = Math.sin(t.dir);
+    return { x: t.x + ux * along - uz * z, y: u.stH - px * n + py * c, z: t.z + uz * along + ux * z };
+  }
+  // 톱날이 닿을 자리: 지금까지 켠 깊이의 바닥, top = 줄기 윗면
+  function sawPoint(id) {
+    const g = trees.get(id), u = g && g.userData; if (!u || !u.cut) return null;
+    const q = u.cut, p = onTrunk(u.t, u, q.y, q.ox, q.oz), f = Math.min(1, (u.t.prog || 0) / FO.strokesFor(u.t, u.t.next)); p.top = p.y + q.r; p.y = p.top - 2 * q.r * f; return p;
+  }
+  // 발밑: 누운 줄기와 토막은 밟고 넘는다
+  function over(x, z) {
+    let h = 0; const add = (ax, az, dir, a0, a1, r, y) => { const ux = Math.cos(dir), uz = Math.sin(dir), vx = x - ax, vz = z - az, s = vx * ux + vz * uz, d = Math.hypot(vx * uz - vz * ux, Math.max(0, a0 - s, s - a1)); if (d < r + 0.2) h = Math.max(h, (y(s) + r) * (1 - ease((d - r * 0.4) / (r * 0.6 + 0.2)))); };
+    for (const g of trees.values()) { const u = g.userData, t = u.t; if (t.st !== 'down' || Math.hypot(t.x - x, t.z - z) > t.h) continue; const e = Math.PI / 2 + u.pivot.rotation.z, A = u.cur.A; add(t.x, t.z, t.dir, A, t.h * 0.62, rad(t, u.from + 1), (s) => u.cur.H + (s - A) * Math.tan(e)); }
+    for (const g of logs.values()) { const L = g.userData.log; add(L.x, L.z, L.rot, -L.len / 2, L.len / 2, L.dia / 2, () => L.dia / 2); }
+    return h;
   }
   function syncTrees(s, dt, cam, player) {
     const live = new Set();
@@ -206,20 +237,25 @@ export function createHomeScene(C) {
       live.add(t.id);
       let g = trees.get(t.id);
       const key = treeKey(t);
-      if (g && g.userData.key !== key) { root.remove(g); dispose(g); g = null; }
-      if (!g) { g = makeTree(t); trees.set(t.id, g); root.add(g); }
+      let was = null; if (g && g.userData.key !== key) { was = g.userData; root.remove(g); dispose(g); g = null; }
+      if (!g) {
+        g = makeTree(t); trees.set(t.id, g); root.add(g); const n = g.userData, p = was && was.cur;
+        // 토막이 떨어지면 남은 줄기의 끝이 땅으로 내려앉는다: 있던 자리에서 잇는다
+        if (n.pivot) { const d = p ? n.from - was.from : 0; n.goal = layOf(t); n.cur = p ? { a: p.a, A: p.A + d * Math.sin(p.a), H: p.H + d * Math.cos(p.a) } : { ...n.goal }; n.hit = was && was.st === 'fall' ? 0 : 9; if (d > 0) cutOff = { x: t.x + Math.cos(t.dir) * (p.A + d / 2), z: t.z + Math.sin(t.dir) * (p.A + d / 2), a: Math.PI / 2 - p.a, y: p.H + d / 2 * Math.cos(p.a) }; }
+        else if (p && was.st === 'down') { const d = FOREST.logLen; cutOff = { x: t.x + Math.cos(t.dir) * (p.A + d / 2), z: t.z + Math.sin(t.dir) * (p.A + d / 2), a: Math.PI / 2 - p.a, y: p.H + d / 2 * Math.cos(p.a) }; }
+      }
       const u = g.userData;
       u.t = t;
       if (u.pivot) {
-        const a = t.st === 'fall' ? FO.fallAngle(t.ft) : Math.PI / 2 - 0.035;
-        u.pivot.rotation.z = -a;
+        const G = u.goal, q = u.cur;
+        if (t.st === 'fall') { const a = Math.min(FO.fallAngle(t.ft), G.a), e = ease((a - 1.0) / (G.a - 1.0)); q.a = a; q.A = G.A * e; q.H = u.stH + (G.H - u.stH) * e; }      // 거의 누우면 밑동이 그루터기에서 미끄러져 떨어진다
+        else { const k = 1 - Math.exp(-12 * dt); q.a += (G.a - q.a) * k; q.A += (G.A - q.A) * k; q.H += (G.H - q.H) * k; u.hit += dt; }
+        place(u, q.a + (u.hit < 1.4 ? 0.011 * Math.exp(-3.6 * u.hit) * Math.sin(u.hit * 21) : 0), q.A, q.H);      // 땅을 치고 잠깐 출렁인다
         if (t.st === 'fall' && t.ft > FOREST.fallT - 0.06 && !u.thud) { u.thud = true; C.onTreeDown && C.onTreeDown(t); }
       }
       if (u.kerf) {
-        const sp = t.st === 'down' ? FO.strokesFor(t, t.next) : 1;
-        const f = Math.min(1, (t.prog || 0) / sp);
-        u.kerf.scale.y = 1 + f * 2;
-        u.kerf.position.z = u.kerfR * (1 - f * 1.6);
+        const f = Math.min(1, (t.prog || 0) / FO.strokesFor(t, t.next)), q = u.cut;
+        if (Math.abs(f - q.f) > 0.008) { q.f = f; u.kerf.visible = f > 0.01; const w = Math.acos(1 - 2 * f); u.kerf.geometry.dispose(); u.kerf.geometry = new THREE.CylinderGeometry(q.r + 0.0035, q.r + 0.0035, 0.007, 28, 1, true, Math.PI * 1.5 - w, w * 2); const d = u.dust[t.next]; d.visible = f > 0.04; d.scale.setScalar(0.25 + 0.75 * Math.cbrt(f)); }
       }
       const F = fade.get(t.id);
       if (F) {
@@ -230,7 +266,6 @@ export function createHomeScene(C) {
         const want = top && along > 2.2 && lat < 7.5 + along * 0.5 ? 0 : 1;
         F.opacity += (want - F.opacity) * Math.min(1, dt * 5);
         F.m.opacity = F.c.opacity = F.opacity;
-        F.m.alphaTest = 0.4 * Math.max(0.3, F.opacity);
         F.m.depthWrite = F.c.depthWrite = F.opacity > 0.95;
         F.c.visible = F.opacity > 0.9;
         if (u.top && u.hid !== F.opacity < 0.5) { u.hid = F.opacity < 0.5; u.top.traverse((o) => { if (o.isMesh && o.material !== F.m && o.material !== F.c) { o.userData.mat ||= o.material; o.material = u.hid ? ghost : o.userData.mat; } }); }
@@ -243,21 +278,23 @@ export function createHomeScene(C) {
   function logMesh(L) {
     const g = new THREE.Group();
     const r = L.dia / 2;
-    const c = mesh(new THREE.CylinderGeometry(r * 0.94, r, L.len, 16), [barkMat(L.sp), freshMat(), freshMat()]);
-    c.rotation.z = Math.PI / 2;
+    const c = mesh(barkUV(new THREE.CylinderGeometry(r * 0.94, r, L.len, 18), L.sp, L.dia, 10 + (L.id % 7) * 0.37), [barkMat(L.sp), freshMat(), freshMat()]);
+    c.rotation.z = -Math.PI / 2;      // 밑동 쪽이 굵다
     g.add(c);
     if (L.split) { const sp = mesh(new THREE.BoxGeometry(L.len * 0.6, r * 0.2, r * 1.6), freshMat(), -L.len * 0.15, r * 0.9, 0); g.add(sp); }
     return g;
   }
   const logs = new Map();
-  function syncLogs(s) {
+  function syncLogs(s, dt) {
     const live = new Set();
     for (const L of s.logs) {
       live.add(L.id);
-      if (logs.has(L.id)) continue;
-      const g = logMesh(L);
+      let g = logs.get(L.id);
+      if (g) { const u = g.userData; if (u.up > 0) { u.v += 9 * dt; u.up = Math.max(0, u.up - u.v * dt); g.position.y = L.dia / 2 + u.up; g.rotation.z = u.tilt * u.up / u.up0; } continue; }
+      g = logMesh(L);
       g.position.set(L.x, L.dia / 2, L.z);
-      g.rotation.y = -L.rot;
+      g.rotation.y = -L.rot; g.userData.log = L;
+      if (cutOff && Math.hypot(cutOff.x - L.x, cutOff.z - L.z) < 0.7) { const u = g.userData; u.up = u.up0 = Math.max(0.01, cutOff.y - L.dia / 2); u.v = 0; u.tilt = cutOff.a; g.position.y += u.up; g.rotation.z = u.tilt; }
       logs.set(L.id, g);
       root.add(g);
     }
@@ -295,7 +332,7 @@ export function createHomeScene(C) {
     const frac = (key) => (h && st && st.key === key && h.started ? prog.reduce((a, b) => a + b, 0) / (st.work * prog.length) : 0);
     const spotDone = (key, i) => h && st && st.key === key && h.started && prog[i] >= st.work;
     const postsRel = HO.postSpots().map((p) => ({ x: p.x - x, z: p.z - z }));
-    const earth = W('mud', 0x8a7a60, 0.6), hewn = W('cutwood', 0xd8c0a0, 1.6), bkM = barkMat('pine');
+    const earth = W('mud', 0x8a7a60, 0.6), hewn = W('cutwood', 0xd8c0a0, 1.6), bkM = W('bark', 0xb8aa98, 0.9);
     // 말뚝·줄 (땅을 사면)
     if (!h) {
       const sign = C.sign ? C.sign(`집터 · ${HOUSE.price}닢`) : null;
@@ -441,7 +478,7 @@ export function createHomeScene(C) {
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
     geo.setIndex(I);
-    return mesh(geo, C.folMat('fern', { sway: 0.04, color: 0xccc4a4 }), 0, 0, 0, false);
+    return mesh(geo, C.folMat('fern', { sway: 0.04, color: 0xa4ac78 }), 0, 0, 0, false);
   }
   // ---- 대장간 마당(쇠부리 가마·화덕·모루)·숯가마 ----
   // 빛깔이 열: 가마 불구멍·화덕 숯불·달군 쇠는 s.work.T 를 heatColor 로
@@ -526,7 +563,7 @@ export function createHomeScene(C) {
       sm.kSmoke = C.smokes([K.userData.vent], { color: 0xc4c0b8, thick: 0.52, rise: 3.4, wide: 1.7 }); g.add(sm.kSmoke.g);
       { const uv = K.userData.mouth.attributes.uv, P = K.userData.mouth.attributes.position; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 0.4 + 0.5, P.getY(i) / 0.36); }
       // 쌓은 나무: 아궁이 안에 켜켜이 보이고, 많을수록 옆에도 쌓인다 (300kg마다 한 무더기)
-      sm.kPile = new THREE.Group(); const kr = (a, b) => hash3(a, b, 5), bkP = barkMat('pine');
+      sm.kPile = new THREE.Group(); const kr = (a, b) => hash3(a, b, 5), bkP = W('bark', 0xb8aa98, 0.9);
       for (let q = 0; q < 3; q++) { const S = new THREE.Group(), L = q ? 0.62 : 0.30; (q ? [[0, 0], [1, 0], [2, 0], [3, 0], [0.5, 1], [1.5, 1], [2.5, 1], [1, 2], [2, 2]] : [[0, 0], [1, 0], [2, 0], [0.5, 1], [1.5, 1], [1, 2]]).forEach(([a, b], n) => { const rr = (q ? 0.062 : 0.052) * (0.9 + kr(n, q) * 0.24), x = (a - (q ? 1.5 : 1)) * (q ? 0.132 : 0.112), y = rr + b * (q ? 0.112 : 0.096), z = (kr(q, n) - 0.5) * 0.05, l = mesh(new THREE.CylinderGeometry(rr, rr * 1.05, L, 11, 1, true), bkP, x, y, z), c = mesh(new THREE.CircleGeometry(rr * 1.01, 11), freshMat(), x, y, z + L / 2 + 0.001, false); l.rotation.x = Math.PI / 2; S.add(l, c); }); S.position.set(...(q ? [q > 1 ? -1.02 : 1.02, 0, 1.12] : [0, 0.03, 1.10])); S.rotation.y = q ? (q > 1 ? 0.5 : -0.42) : 0; sm.kPile.add(C.bake(foldShadow(S))); }
       g.add(sm.kPile);
       // 다 구운 숯: 긁어낸 숯 토막 더미 (결 따라 갈라진 막대)
@@ -586,14 +623,14 @@ export function createHomeScene(C) {
       setHeat(sm.kDoor, lit && !ready ? 0.75 + Math.sin(smT * 3) * 0.08 : 0, 1);
       sm.kPile.visible = !!(k && !lit && k.kg > 0); if (sm.kPile.visible) sm.kPile.children.forEach((q, i) => { q.visible = k.kg > i * 300; });
       sm.kChar.visible = !!ready; sm.kSeal.visible = !!(lit && !ready);
-      sm.kSmoke.g.visible = !!(lit && !ready); if (sm.kSmoke.g.visible) sm.kSmoke.step(smT);
+      sm.kSmoke.g.visible = !!(lit && !ready); if (sm.kSmoke.g.visible) sm.kSmoke.step(smT, Math.min(1.25, C.lum() * 1.1));
     }
   }
   return {
-    root, reset, sledLogs, cutPoint, undergrowth, station,
+    root, reset, sledLogs, cutPoint, sawPoint, over, undergrowth, station,
     sync(s, dt, cam, near) {
       syncTrees(s, dt, cam, s.player);
-      syncLogs(s);
+      syncLogs(s, dt); cutOff = null;
       syncHouse(s, near);
       syncSmithy(s, dt);
     },

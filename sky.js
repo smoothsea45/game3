@@ -5,13 +5,13 @@ import * as THREE from 'three';
 const K = [
   [0, 0x060a16, 0x111a2c, 0x000000, 0x8fa8d8, 0.55, 0x5a6c96, 0x1c1c22, 0.50, 0x0f1626, 1.95, 0x26304a, 0x0c111e, 1],
   [4.6, 0x0a1224, 0x26304a, 0x241822, 0x8fa8d8, 0.45, 0x60729a, 0x1e1e24, 0.50, 0x1a2338, 1.90, 0x35415c, 0x121828, 1],
-  [5.8, 0x24406c, 0xb08874, 0xe07848, 0xff9a62, 0.5, 0x8494b4, 0x3a3230, 0.62, 0x7c7680, 1.52, 0xd89a84, 0x4a4c62, 0.55],
-  [6.8, 0x3c6698, 0xe8c09c, 0xffa860, 0xffb878, 2.0, 0xa8bad2, 0x5a4a3a, 0.70, 0xc0ae9c, 1.16, 0xffd8b4, 0x7a7c90, 0.10],
-  [8.6, 0x3a70b0, 0xc8d6de, 0xffd098, 0xffdcae, 3.0, 0xc6d0de, 0x74644c, 0.82, 0xb8c4cc, 1.0, 0xfff2e0, 0x8e98a8, 0],
-  [12.5, 0x2c64aa, 0xb6ccde, 0xffe8c4, 0xfff0d6, 3.4, 0xccd6e4, 0x7c6c54, 0.88, 0xb0c2d0, 0.96, 0xffffff, 0x94a0b2, 0],
-  [16, 0x3668a8, 0xc8d0d2, 0xffd49a, 0xffdcaa, 3.1, 0xc4cedc, 0x78664c, 0.82, 0xb8c0c4, 1.0, 0xfff0dc, 0x8c94a4, 0],
-  [18.2, 0x365888, 0xeebe8a, 0xff9c50, 0xffb06c, 2.3, 0xa0aeca, 0x5c4a3a, 0.68, 0xc4aa90, 1.20, 0xffd0a0, 0x747088, 0.06],
-  [19.3, 0x24386a, 0xd08060, 0xff6c38, 0xff8850, 0.8, 0x7c88ac, 0x40322e, 0.62, 0x8c7070, 1.58, 0xf09a78, 0x4a4462, 0.45],
+  [5.8, 0x24406c, 0xb08874, 0xe07848, 0xff9a62, 0.6, 0x8c98b4, 0x443a36, 0.74, 0x7c7680, 1.70, 0xd89a84, 0x4a4c62, 0.55],
+  [6.8, 0x4472a8, 0xecc6a2, 0xffa860, 0xffb878, 2.6, 0xb4bfd0, 0x66543f, 0.86, 0xc0ae9c, 1.44, 0xffd8b4, 0x7a7c90, 0.10],
+  [8.6, 0x4a84c6, 0xcedce6, 0xffd098, 0xffdcae, 3.4, 0xc6d0de, 0x74644c, 0.80, 0xb8c4cc, 1.24, 0xfff2e0, 0x8e98a8, 0],
+  [12.5, 0x3f7cc6, 0xbcd4e8, 0xffe8c4, 0xfff0d6, 3.9, 0xccd6e4, 0x7c6c54, 0.86, 0xb0c2d0, 1.24, 0xffffff, 0x94a0b2, 0],
+  [16, 0x4478ba, 0xced8dc, 0xffd49a, 0xffdcaa, 3.5, 0xc4cedc, 0x78664c, 0.80, 0xb8c0c4, 1.26, 0xfff0dc, 0x8c94a4, 0],
+  [18.2, 0x3c6096, 0xf0c290, 0xff9c50, 0xffa860, 3.2, 0xb6b4c6, 0x705a44, 0.98, 0xc8ab8c, 1.60, 0xffd0a0, 0x747088, 0.06],
+  [19.3, 0x24386a, 0xd08060, 0xff6c38, 0xff8850, 1.0, 0x8c8cae, 0x4c3a34, 0.82, 0x8c7070, 1.84, 0xf09a78, 0x4a4462, 0.45],
   [20.4, 0x101a38, 0x4a4258, 0x50282c, 0x8fa8d8, 0.4, 0x64749c, 0x24222a, 0.54, 0x2c2e46, 1.88, 0x545470, 0x1a1e34, 0.95],
   [24, 0x060a16, 0x111a2c, 0x000000, 0x8fa8d8, 0.55, 0x5a6c96, 0x1c1c22, 0.50, 0x0f1626, 1.95, 0x26304a, 0x0c111e, 1],
 ].map((k) => k.map((v, i) => ([1, 2, 3, 4, 6, 7, 9, 11, 12].includes(i) ? new THREE.Color(v) : v)));
@@ -36,6 +36,7 @@ export function createSky({ renderer, MOBILE }) {
     fragmentShader: `varying vec3 vD; uniform sampler2D uN; uniform float uT, night, cover, gray, haze, disc; uniform vec3 uSun, uMoon, zen, hor, glow, sunC, cl, cd, mnt, gnd;
       float n2(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return texture2D(uN, (i + f + 0.5) / 256.0).r; }
       float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < ${MOBILE ? 4 : 5}; i++) { s += a * n2(p); p = mat2(1.62, 1.18, -1.18, 1.62) * p + 11.3; a *= 0.5; } return s; }
+      float rdg(vec2 p, int n) { float s = 0.0, a = 0.55, w = 1.0; for (int i = 0; i < 5; i++) { if (i >= n) break; float k = 1.0 - abs(n2(p) * 2.0 - 1.0); k *= k; s += a * k * w; w = min(1.0, k * 1.7); p = mat2(1.62, 1.18, -1.18, 1.62) * p + 7.3; a *= 0.48; } return s; }      // 능선: 잡음이 꺾이는 자리가 날이 된다
       float hs(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       void main() {
         vec3 d = normalize(vD); float y = d.y, e = clamp(y, 0.0, 1.0), s = max(dot(d, uSun), 0.0);
@@ -54,15 +55,21 @@ export function createSky({ renderer, MOBILE }) {
           float c = smoothstep(th, th + 0.20, n), a2 = fbm(p * 1.15 + uSun.xz * 0.20) * 0.80 + b * 0.28, lit = clamp(0.62 + (n - a2) * 3.4 - max(0.0, n - th - 0.18) * 1.1, 0.0, 1.0);
           vec3 cc = mix(cd, cl, lit * (1.0 - gray * 0.65)); cc += g0 * pow(s, 7.0) * 0.42 * (1.0 - c * 0.45); col = mix(col, cc, c * smoothstep(0.01, 0.20, y) * 0.94);
         }
-        // 먼 산: 뒤로 갈수록 안개빛에 묻힌다
-        if (y < 0.36) {
-          vec2 a = normalize(d.xz + 1e-5); float hz = 0.86;
-          for (int i = 0; i < 3; i++) {
-            float f = float(i), k = fbm(a * (2.3 + f * 1.9) + f * 17.0), j = n2(a * (26.0 + f * 24.0) + f * 7.0), h = (0.235 - f * 0.070) * (0.35 + 1.05 * smoothstep(0.22, 0.75, k)) + j * (0.012 - f * 0.002);
-            float in_ = smoothstep(h + 0.0025, h - 0.0025, y); float sd = 0.78 + 0.44 * n2(a * (60.0 + f * 30.0) + y * (46.0 + 12.0 * f)), rim = clamp(dot(vec3(a.x, 0.0, a.y), uSun) * -0.35 + 0.75, 0.3, 1.1);
-            vec3 mc = mix(mnt * sd * rim * (1.0 - f * 0.14), mix(hor, zen, 0.10), clamp(hz + haze * 0.4, 0.0, 1.0)); if (i == 0) mc = mix(mc, mix(vec3(0.95, 0.97, 1.0) * dot(cl, vec3(0.34)), hor, 0.45), smoothstep(0.62, 0.95, y / max(h, 0.01)) * smoothstep(0.16, 0.22, h) * 0.85 * (1.0 - night * 0.7));
-            col = mix(col, mc, in_); hz -= 0.24;
+        // 먼 산: 앞산부터 그려 가린 뒷산은 셈하지 않는다. 뒤로 갈수록 안개빛에 묻히고, 가장 먼 높은 봉우리엔 골을 따라 눈이 남아 있다
+        if (y < 0.34) {
+          vec2 a = normalize(d.xz + 1e-5), st = uSun.xz - a * dot(uSun.xz, a); st /= max(length(st), 0.05); vec3 mc = vec3(0.0); float T = 1.0, face = clamp(0.62 - 0.38 * dot(a, normalize(uSun.xz + 1e-5)), 0.0, 1.0);      // 해를 등지고 보는 산일수록 밝다
+          for (int i = 2; i >= 0; i--) {
+            if (T < 0.01) break;
+            float f = float(i), en = 0.34 + 0.86 * smoothstep(0.24, 0.72, fbm(a * (1.5 + f * 0.7) + f * 17.0)), r = rdg(a * (3.1 + f * 2.0) + f * 9.0, ${MOBILE ? 4 : 5});
+            float h = (0.250 - f * 0.078) * en * mix(0.42 + 0.72 * r, 0.62 + 0.36 * r, f * 0.42) + n2(a * (150.0 + f * 90.0)) * 0.0024 * f, in_ = 1.0 - smoothstep(h - 0.0022, h + 0.0022, y); if (in_ < 0.004) continue;
+            // 산비탈: 능선과 골 (위로 갈수록 좁아지게 자리를 당긴다), 해 쪽 비탈이 밝다
+            float z = 11.0 + f * 7.0; vec2 q = a * (z - (h - y) * z * 1.5) + f * 5.0; float r0 = rdg(q, 3), r1 = rdg(q + st * 0.10, 3), lit = clamp(0.50 + (r0 - r1) * 2.6, 0.0, 1.0);
+            vec3 b = mnt * (0.62 + 0.62 * lit * face + 0.20 * n2(q * 9.0));
+            if (i < 2) { float up = y / 0.25 + (r0 - 0.5) * 0.20; b = mix(b, mnt.ggg * vec3(1.55, 1.50, 1.46) * (0.50 + 0.80 * lit * face), smoothstep(0.34, 0.52, up)); if (i == 0) b = mix(b, mnt.ggg * vec3(4.3, 4.5, 4.9) * (0.56 + 0.50 * lit * face), smoothstep(0.46, 0.62, up + (0.5 - lit) * 0.16) * smoothstep(0.30, 0.52, r0 + 0.12)); }
+            b = mix(b * (1.0 - f * 0.20), mix(hor, zen, 0.12), clamp(0.76 - f * 0.25 + haze * 0.4 - y * 0.5, 0.0, 1.0));
+            mc += T * in_ * b; T *= 1.0 - in_;
           }
+          col = col * T + mc;
         }
         col = mix(col, gnd, (1.0 - smoothstep(-0.10, 0.0, y))); gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -89,8 +96,9 @@ export function createSky({ renderer, MOBILE }) {
 
   // ---- 주변광 그림(반사·환경): 2시간마다 한 장씩, 처음 쓸 때 굽는다 ----
   const pm = new THREE.PMREMGenerator(renderer), envs = new Map(), es = new THREE.Scene(); let envKey = '', envTex = null; const probe = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), mat); probe.frustumCulled = false; es.add(probe);
+  // (천정의 푸른빛은 덜어 낸다: 눈은 그늘의 푸른빛에 적응한다). 한 번 구운 것은 쥐고 있다가 다시 쓴다
   function bakeEnv(key) {
-    if (envs.has(key)) return envs.get(key); const d0 = U.disc.value, z0 = L.zen.clone(), l0 = L.zen.r * 0.3 + L.zen.g * 0.59 + L.zen.b * 0.11; U.disc.value = 0; L.zen.lerp(gr.setRGB(l0 * 1.12, l0 * 1.08, l0), 0.45); const rt = pm.fromScene(es, 0.03, 0.1, 10); U.disc.value = d0; L.zen.copy(z0);      // 눈은 그늘의 푸른빛에 적응한다 envs.set(key, rt);
+    if (envs.has(key)) return envs.get(key); const d0 = U.disc.value, z0 = L.zen.clone(), l0 = L.zen.r * 0.3 + L.zen.g * 0.59 + L.zen.b * 0.11; U.disc.value = 0; L.zen.lerp(gr.setRGB(l0 * 1.12, l0 * 1.08, l0), 0.45); const rt = pm.fromScene(es, 0.03, 0.1, 10); U.disc.value = d0; L.zen.copy(z0); envs.set(key, rt);
     if (envs.size > 14) { const old = envs.keys().next().value; if (old !== key) { envs.get(old).dispose(); envs.delete(old); } } return rt;
   }
   const S = { root, L, rainK: 0, wet: 0, sunDir: new THREE.Vector3(), key: new THREE.Vector3(), env: null, dark: 0 };

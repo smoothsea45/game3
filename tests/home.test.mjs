@@ -127,6 +127,36 @@ test('누운 나무는 톱으로 켜서 토막을 낸다: 위로 갈수록 가�
   assert.ok(n2 > sp2.need * 2);
 });
 
+test('넘어진 줄기는 그루터기 앞에 눕고, 톱질은 톱 자국 옆에 줄기와 직각으로 서서 한다', () => {
+  const s = fresh(), t = felled(s);
+  s.trees = [t];
+  const sp = S.sawSpot(s, t), ux = Math.cos(t.dir), uz = Math.sin(t.dir);
+  assert.ok(FO.slip(t) > t.dia / 2, '밑동이 그루터기와 겹치지 않는다');
+  assert.ok(Math.abs(Math.hypot(sp.x - t.x, sp.z - t.z) - FOREST.logLen - FO.slip(t)) < 0.01);
+  for (const side of [1, -1]) {
+    s.player.x = sp.x - uz * side * 0.9 + ux * 0.4; s.player.z = sp.z + ux * side * 0.9 + uz * 0.4;
+    const st = S.sawStance(s, t), dx = st.x - sp.x, dz = st.z - sp.z;
+    assert.ok(Math.abs(dx * ux + dz * uz) < 1e-6, '톱 자국 바로 옆');
+    const lat = dz * ux - dx * uz;
+    assert.ok(Math.sign(lat) === side && Math.abs(lat) > 0.4 && Math.abs(lat) < 0.65, `지금 선 쪽 ${lat}`);
+    let n = 0;
+    while (!S.stepTo(s, st, 0.05) && n < 60) n++;
+    assert.ok(n > 0 && n < 60 && Math.hypot(s.player.x - st.x, s.player.z - st.z) < 0.03, `걸어가 선다 ${n}`);
+    assert.ok(Math.sin(s.player.face) * -dx + Math.cos(s.player.face) * -dz > 0.99 * Math.hypot(dx, dz), '줄기를 본다');
+  }
+});
+
+test('그루터기는 막고 누운 줄기는 넘어 다닌다. 물건에 끼면 빠져나온다', () => {
+  const s = fresh(), t = felled(s);
+  s.trees = [t];
+  assert.ok(S.blocked(s, t.x, t.z));
+  const m = FO.logPoint(t, 1);
+  assert.ok(!S.blocked(s, m.x, m.z));
+  s.player.x = t.x + 0.05; s.player.z = t.z;
+  for (let k = 0; k < 12; k++) S.move(s, 0, 1, 0.05);
+  assert.ok(!S.blocked(s, s.player.x, s.player.z), '걸어 나온다');
+});
+
 test('토막은 썰매에 힘닿는 만큼 실어 끌고 가 목재 마당에 판다', () => {
   const s = fresh(), t = felled(s);
   while (t.st === 'down') { const sp = S.sawSpot(s, t); s.player.x = sp.x; s.player.z = sp.z + 0.5; s.stamina = 900; S.sawStroke(s, t.id, 1); }

@@ -178,7 +178,7 @@ function solids(s) {
   for (const st of s.stations) if (st.r) out.push(st);
   if (s.where === 'village') {
     out.push(...VILLAGE.props);
-    for (const t of s.trees || []) if (t.st === 'up' || t.st === 'fall') out.push({ x: t.x, z: t.z, r: t.dia / 2 + 0.08 });
+    for (const t of s.trees || []) out.push({ x: t.x, z: t.z, r: t.dia / 2 + (t.st === 'up' || t.st === 'fall' ? 0.08 : 0.02) });      // 그루터기도 막는다. 누운 줄기는 넘어 다닌다
     // 세운 기둥
     if (s.house && s.house.stage >= 4) for (const p of HO.postSpots()) out.push({ x: p.x, z: p.z, r: 0.14 });
   }
@@ -202,6 +202,7 @@ export const blocked = (s, x, z) => blockedFor(s, x, z, RADIUS);
 // 벽·덩이에 미끄러지며 옮긴다
 function slide(s, body, mx, mz, rad) {
   let moved = false;
+  if (blockedFor(s, body.x, body.z, rad) && !hitsWall(s.map, body.x + mx, body.z + mz, rad)) { body.x += mx; body.z += mz; return true; }   // 어쩌다 물건에 끼었으면 빠져나온다
   if (!blockedFor(s, body.x + mx, body.z, rad)) { body.x += mx; moved = true; }
   if (!blockedFor(s, body.x, body.z + mz, rad)) { body.z += mz; moved = true; }
   return moved;
@@ -1179,6 +1180,21 @@ export function sawSpot(s, t) {
   const logs = FO.logsOf(t);
   if (t.next >= logs.length) return null;
   return { k: t.next, n: logs.length, ...FO.cutPoint(t, t.next), need: FO.strokesFor(t, t.next), prog: t.prog };
+}
+// 톱질하는 자세의 자리: 톱 자국 옆, 지금 선 쪽에서 줄기와 직각으로 선다
+export function sawStance(s, t) {
+  const sp = sawSpot(s, t);
+  if (!sp) return null;
+  const ux = Math.cos(t.dir), uz = Math.sin(t.dir), p = s.player;
+  const side = (p.z - sp.z) * ux - (p.x - sp.x) * uz >= 0 ? 1 : -1, d = FO.diaAt(t, (t.next + 1) * FOREST.logLen) / 2 + 0.36;
+  return { x: sp.x - uz * side * d, z: sp.z + ux * side * d, face: Math.atan2(uz * side, -ux * side) };
+}
+// 일할 자리로 걸음을 옮겨 선다 (막히면 그 자리에서). 다 왔으면 참
+export function stepTo(s, at, dt) {
+  const p = s.player, dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz), k = Math.min(1, SPEED * dt / Math.max(d, 1e-6));
+  if (d > 0.01) slide(s, p, dx * k, dz * k, RADIUS);
+  p.face = at.face;
+  return d <= 0.02;
 }
 // 톱질 자리 가까이 있는 누운 나무
 export function nearFallen(s) {

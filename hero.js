@@ -31,7 +31,7 @@ export function createHero({ scene, T, lamp }) {
     else if (a && a.kind === 'saw') { mode = 'saw'; kind = 'saw'; } else if (a && a.kind === 'heave') mode = 'heave'; else if (a && a.kind === 'pump') mode = 'pump'; else if (haul) mode = 'haul';
     else if (tool) { kind = tool; lv = tool === 'axe' ? (s.tools && s.tools.axe) || 1 : tool === 'pick' ? ui.pick || 1 : 1; mode = tool === 'saw' ? 'trail' : still && WAY[tool] ? tool : 'trail'; if (o.bare) { mode = 'none'; kind = null; } }
     else if (mine) { kind = 'pick'; lv = ui.pick || 1; mode = 'shoulder'; }
-    A.equip(kind, lv); A.heldLv = lv; A.setMode(mode); A.raiseTo = a && a.kind === 'ready' ? clamp(a.p ?? 1, 0, 1) : 0; if (a) { A.sawU = a.u ?? A.sawU; A.lift = a.kind === 'heave' ? a.p : a.kind === 'pump' ? a.p : 0; A.strain = a.strain || 0; }
+    A.equip(kind, lv); A.heldLv = lv; A.setMode(mode); A.raiseTo = a && a.kind === 'ready' ? clamp(a.p ?? 1, 0, 1) : 0; A.sawAt = a && a.at ? a.at : null; if (a) { A.sawU = a.u ?? A.sawU; A.lift = a.kind === 'heave' ? a.p : a.kind === 'pump' ? a.p : 0; A.strain = a.strain || 0; }
     dress(s, ui.pick || 1, !(mine && kind === 'pick'));
     // 등불: 굴속·밤에는 왼손에 든다 (두 손 일이면 허리에)
     const two = !['none', 'shoulder', 'trail'].includes(mode) || A.busy, lit = mine || (o.dark || 0) > 0.45, inHand = lit && !two && !s.dig; A.layer('lantern', inHand ? 1 : 0, 'armL'); wear.hand.visible = inHand; wear.belt.visible = !inHand; A.gripL = damp(A.gripL || 0, inHand ? 1 : 0, 8, dt);
