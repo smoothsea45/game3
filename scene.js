@@ -1337,7 +1337,7 @@ export function createScene(canvas) {
       const ringM = mesh(new THREE.TorusGeometry(0.03, 0.007, 6, 12), ironM(), 0, 0.0, 0.11); ringM.rotation.x = Math.PI / 2 + 0.42;
       t.add(stick, wrap, ringM, mesh(new THREE.BoxGeometry(0.02, 0.02, 0.12), ironM(), 0, -0.01, 0.045), mesh(new THREE.BoxGeometry(0.06, 0.12, 0.02), ironM(), 0, -0.02, -0.01));
       const f = makeFire(0.5, 1.5);
-      f.position.set(0, 0.2, 0.21); f.userData.off = [-sp.dx * 0.28, -sp.dz * 0.28];
+      f.position.set(0, 0.2, 0.21); f.userData.off = [-sp.dx * 0.62, -sp.dz * 0.62];
       t.add(f);
       g.add(t);
     }
@@ -1350,7 +1350,7 @@ export function createScene(canvas) {
     }
     // 종유석과 석순 (석회암 층)
     if (s.floor <= 12) {
-      const drip = stone(0xd0c2ae), geo0 = [0, 1, 2].map((k) => { const L = [0.34, 0.5, 0.24][k], pts = []; for (let i = 0; i <= 9; i++) { const t = i / 9; pts.push(new THREE.Vector2(0.002 + 0.055 * (1 - t) ** 1.7 * (1 + 0.16 * Math.sin(t * 17 + k)), -t * L)); } return new THREE.LatheGeometry(pts, 9); });
+      const drip = stone(0x9c8a76), geo0 = [0, 1, 2].map((k) => { const L = [0.34, 0.5, 0.24][k], pts = []; for (let i = 0; i <= 9; i++) { const t = i / 9; pts.push(new THREE.Vector2(0.002 + 0.055 * (1 - t) ** 1.7 * (1 + 0.16 * Math.sin(t * 17 + k)), -t * L)); } return new THREE.LatheGeometry(pts, 9); });
       for (let k = 0; k < 26; k++) {
         const x = 1 + r() * (w - 2), z = 1 + r() * (h - 2); if (cave.dist(x, z) > -0.5) continue;
         let y = 2.9; while (y > 1.2 && cave.solid(x, y, z)) y -= 0.04; if (y <= 1.45) continue;
@@ -1434,14 +1434,14 @@ export function createScene(canvas) {
     if (!ready) { renderer.setClearColor(0x050505); renderer.clear(); return; }
     if (!built) {
       built = true; keepModelGeometry();
-      digFace = createDigFace({ renderer, T, W, B, glowSprite, GradeShader, MOBILE, getEnv: () => envMine, lumpy, TP: (set, color, scale, o = {}, ns = 1) => triplanar(new THREE.MeshStandardMaterial({ color, roughness: 1, ...o }), T[set], scale, ns) });
+      digFace = createDigFace({ renderer, T, W, B, glowSprite, GradeShader, MOBILE, getEnv: () => envMine, lumpy, flame: () => new THREE.Mesh(flameGeo, flameMat), TP: (set, color, scale, o = {}, ns = 1) => triplanar(new THREE.MeshStandardMaterial({ color, roughness: 1, ...o }), T[set], scale, ns) });
       digFace.setOnImpact(digImpactFn);
       digFace.resize(canvas.clientWidth, canvas.clientHeight);
     }
     // 채굴 근접 화면
     if (ui.dig || digFace.active) {
       if (ui.dig && !digFace.active) digFace.start(ui.dig);
-      if (ui.dig || digFace.ending > 0) { nearU.value = 0; digFace.setPick(ui.pick || 1); digFace.render(ui.dig, dt); nearU.value = 1; return; }
+      if (ui.dig || digFace.ending > 0) { nearU.value = 0; flameU.value = time; digFace.setPick(ui.pick || 1); digFace.render(ui.dig, dt); nearU.value = 1; return; }
       digFace.stop();
     }
     // 벼리기 근접 화면 (처음 쓸 때 만든다)
@@ -1643,7 +1643,7 @@ export function createScene(canvas) {
   }
   Q.up = 0; quality('auto');
   resize();
-  return { los,
+  return { los, get info() { return renderer.info; }, _d: { scene, renderer, world: () => world, aura, gtao: () => gtao },
     render, resize, pick, project, onSwing, reveal, quality, autoRes, get res() { return Q.pr; },
     refresh: () => { worldKey = ''; },
     orbit: (dx, dy, k) => view.orbit(dx, dy, k),

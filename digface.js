@@ -76,7 +76,7 @@ function facets(seed) {
   return (x, y) => big(x, y) + small(x, y);
 }
 
-export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv, TP, lumpy }) {
+export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv, TP, lumpy, flame }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0c0b0b);
   scene.fog = new THREE.Fog(0x0c0b0b, 4.5, 9);
@@ -628,7 +628,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     const torchPost = mk(new THREE.CylinderGeometry(0.035, 0.05, 1.7, 8), W('bark', 0x8a7058, 1.4, {}, 1.2), -1.45, floorY + 0.85, 1.25);
     torchPost.rotation.z = 0.08;
     const torchHead = mk(new THREE.CylinderGeometry(0.06, 0.045, 0.16, 8), new THREE.MeshStandardMaterial({ color: 0x2a2018, roughness: 0.9 }), -1.52, floorY + 1.72, 1.25);
-    root.add(torchPost, torchHead);
+    root.add(torchPost, torchHead); if (flame) { const f = flame(); f.scale.setScalar(0.30); f.position.set(-1.525, floorY + 1.80, 1.25); f.renderOrder = 3; root.add(f); }
     // 캐는 면 (무더기 앞면)
     // 막장 면
     const geo = new THREE.PlaneGeometry(Wd + M * 2, Hd + M * 2, SX, SY);
