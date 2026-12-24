@@ -1210,10 +1210,10 @@ export function createScene(canvas) {
     scene.environment = envMine;
     scene.fog = new THREE.FogExp2(0x101216, 0.045);
     setEnvScale(0.25);
-    hemi.color.set(0x8090b0); hemi.groundColor.set(0x3e3428); hemi.intensity = 0.95;
+    hemi.color.set(0x8c98b0); hemi.groundColor.set(0x54483a); hemi.intensity = 1.6;
     sun.intensity = 0; sun.castShadow = false;
-    skyD.root.visible = false; sky0 = null; aura.intensity = 5.5; aura.castShadow = true; aura.visible = true; aura.distance = 16;
-    lampLight.intensity = 2.4;
+    skyD.root.visible = false; sky0 = null; aura.intensity = 4.4; aura.castShadow = true; aura.visible = true; aura.distance = 16;
+    lampLight.intensity = 1.1;
     for (const l of glowLights) l.visible = true;
     bloom.strength = 0.6; bloom.threshold = 0.75; bloom.radius = 0.6;
     grade.uniforms.vignette.value = 0.6; grade.uniforms.sat.value = 0.9;
@@ -1524,7 +1524,12 @@ export function createScene(canvas) {
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
     clearU.value = view.key && view.shot ? camera.position.distanceTo(view.key) - 0.16 : 0;
     if (view.key && view.shot) { const n = view.key, dd = tv2.copy(view.shot.pos).sub(n); dd.y = 0; dd.normalize(); aura.position.set(n.x + dd.x * 0.62 - dd.z * 0.42 * view.keySide, n.y + 0.30, n.z + dd.z * 0.62 + dd.x * 0.42 * view.keySide); aura.intensity = (mode === 'village' && sky0 ? 0.42 + 0.30 * sky0.dark : 0.6); aura.color.setHex(0xffe8cc); }
-    else if (aura.color.setHex(0xffd0a0), hero.lamp) aura.position.set(hero.lamp.x + tv.x * 0.12, Math.max(0.95, hero.lamp.y + 0.12), hero.lamp.z + tv.z * 0.12);
+    else if (aura.color.setHex(0xffd0a0), hero.lamp) {
+      // 등불 빛: 손에 든 등 자리에서 조금 물러나 어깨 위에 둔다 (벽이 하얗게 타지 않고 뒷모습도 보인다). 바위 속이면 머리 위로
+      const cx = Math.cos(view.yaw), cz = -Math.sin(view.yaw), bx = Math.sin(view.yaw), bz = Math.cos(view.yaw); let ax = p.x + (hero.lamp.x - p.x) * 0.45 - cx * 0.16 + bx * 0.24, az = p.z + (hero.lamp.z - p.z) * 0.45 - cz * 0.16 + bz * 0.24;
+      if (mode === 'mine' && cave && cave.solid(ax, 1.5, az)) { ax = p.x; az = p.z; }
+      aura.position.lerp(tv2.set(ax, 1.5, az), aura.position.distanceToSquared(tv2) > 4 ? 1 : 1 - Math.exp(-dt * 9));
+    }
 
     // 눈앞의 광맥: 등불에 광석 알갱이가 이따금 반짝인다
     glintT -= dt;

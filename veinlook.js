@@ -22,7 +22,7 @@ const blankTex = (THREE) => {
 export function faceUniforms(THREE) {
   return {
     uV1: { value: new THREE.Vector4() }, uV2: { value: new THREE.Vector4() }, uV3: { value: new THREE.Vector2() },
-    uBand: { value: new THREE.Color() }, uBand2: { value: new THREE.Color() }, uSpeck: { value: new THREE.Color() }, uMetal: { value: 1 }, uGlow: { value: 0 },
+    uBand: { value: new THREE.Color() }, uBand2: { value: new THREE.Color() }, uSpeck: { value: new THREE.Color() }, uMetal: { value: 1 }, uGlow: { value: 0 }, uRust: { value: new THREE.Vector4() },
     uHost: { value: new THREE.Color() }, uHostLook: { value: 0 }, uFW: { value: 2.8 }, uFH: { value: 2.1 }, uTint: { value: new THREE.Color(0xffffff) }, uHostMix: { value: 0.8 },
     // 조각 막장(광석): 금은 sim의 조각 경계를 그린 그림에서 읽는다
     uCrackOn: { value: 0 }, uCrackTex: { value: blankTex(THREE) }, uOre: { value: blankTex(THREE) }, uOreN: { value: blankTex(THREE) },
@@ -35,6 +35,7 @@ export function setFace(u, face, ore, hosts, fw, tex) {
   u.uV2.value.set(v.ph, v.hw, v.wa, v.wf);
   u.uV3.value.set(v.wp, 0);
   u.uBand.value.set(ore.band); u.uBand2.value.set(ore.band2); u.uSpeck.value.set(ore.speck);
+  if (ore.rust) { const c = u.uBand.value.clone().set(ore.rust[0]); u.uRust.value.set(c.r, c.g, c.b, ore.rust[1]); } else u.uRust.value.set(0.27, 0.17, 0.10, 0);
   u.uMetal.value = ore.metal ? 1 : 0; u.uGlow.value = ore.glow ? 1 : 0;
   u.uHost.value.set(h.color); u.uHostLook.value = HOSTLOOK[h.look] ?? 1;
   u.uFW.value = fw;
@@ -50,7 +51,7 @@ export function faceShader(m, u, key = 'tpface') {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = aFp; vCut = aCut; vCrack = aCrack; vVein = aVein; vTx = normalMatrix * vec3(1.0, 0.0, 0.0); vTy = normalMatrix * vec3(0.0, 1.0, 0.0);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform vec4 uV1; uniform vec4 uV2; uniform vec2 uV3; uniform vec3 uBand; uniform vec3 uBand2; uniform vec3 uSpeck; uniform float uMetal; uniform float uGlow;
+        uniform vec4 uV1; uniform vec4 uV2; uniform vec2 uV3; uniform vec3 uBand; uniform vec3 uBand2; uniform vec3 uSpeck; uniform float uMetal; uniform float uGlow; uniform vec4 uRust;
         uniform vec3 uHost; uniform float uHostLook; uniform float uFW; uniform float uFH; uniform vec3 uTint; uniform float uHostMix; uniform float uCrackOn; uniform sampler2D uCrackTex; uniform sampler2D uOre; uniform sampler2D uOreN;
         varying vec2 vFp; varying float vCut; varying float vCrack; varying float vVein; varying vec3 vTx; varying vec3 vTy;
         ` + VEIN_NOISE)
@@ -107,11 +108,17 @@ export function faceShader(m, u, key = 'tpface') {
         // 맥 둘레 모암: 어두운 접촉선과 열수에 물든 띠
         float halo = (1.0 - smoothstep(hw * 0.95, hw * 2.0, dd)) * (1.0 - vm) * vVein;
         diffuseColor.rgb *= 1.0 - 0.35 * halo * smoothstep(0.35, 0.7, fbm(fp * 14.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.17, 0.09) * (0.5 + texL), halo * oxk * (1.0 - fresh) * smoothstep(0.45, 0.7, fbm(fp * 6.0 + 4.0)) * 0.6);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.17, 0.09) * (0.5 + texL), halo * oxk * (1.0 - fresh) * smoothstep(0.45, 0.7, fbm(fp * 6.0 + 4.0)) * 0.35);
+        // 녹물: 맥에서 배어 나와 아래로 흘러내린 자국 (구리 = 푸른 녹, 철 = 붉은 녹, 금 = 누런 갈철). 옛 광부가 광맥을 찾던 표시
+        float below = fp.y - cy, dripN = vn(vec2(fp.x * 11.0, fp.y * 0.9 + 4.0)) * 0.7 + vn(vec2(fp.x * 27.0, fp.y * 1.7)) * 0.3;
+        float drip = step(0.0, below) * (1.0 - smoothstep(0.04, 0.35 + 0.6 * vn(vec2(fp.x * 7.0, 2.0)), below)) * smoothstep(0.44, 0.70, dripN);
+        float seep = (1.0 - smoothstep(hw * 0.7, hw * 2.8, dd)) * smoothstep(0.36, 0.58, fbm(fp * 6.5 + 4.0));
+        float rk = max(drip * 0.95, seep) * (1.0 - vm) * (1.0 - fresh) * uRust.w * (1.0 - smoothstep(0.0, 0.3, length(eo)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, uRust.rgb * (0.40 + 1.1 * texL), rk * 0.78);
         // 겉(풍화)은 먼지와 녹이 앉아 칙칙하고, 깨진 속살은 제 빛깔이 난다
         float dust = (1.0 - fresh) * (0.30 + 0.45 * smoothstep(0.35, 0.7, fbm(fp * 9.0 + 2.0)));
         vec3 vc = oreC * (0.95 + 0.6 * texL);
-        vc = mix(vc, mix(uHost * 0.55, vec3(0.27, 0.17, 0.10), oxk * 0.7) * (0.5 + texL), dust * (uGlow > 0.5 ? 0.35 : 0.6));
+        vc = mix(vc, mix(uHost * 0.55, mix(vec3(0.27, 0.17, 0.10), uRust.rgb, uRust.w * 0.8), oxk * 0.7) * (0.5 + texL), dust * (uGlow > 0.5 ? 0.35 : 0.6));
         float sp = oreN.b * (1.0 - dust * 0.8), vH = 1.0;
         diffuseColor.rgb = mix(diffuseColor.rgb, vc, vm);
         // 금: 곡괭이로 친 자리에 갈라진 선

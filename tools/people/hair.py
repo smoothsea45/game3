@@ -76,42 +76,6 @@ def lashes(m, H):
             for i in ids: a = math.atan2(m.v[i][2] - c[2], m.v[i][0] - c[0]); H.V.append(Vector(m.v[i])); H.N.append(Vector((0, -.6, .8 if k == 2 else -.2)).normalized()); H.UV.append(((7.03 + .94 * ((a / math.pi) % 1)) / COLS, 1 - (d[i] - lo) / (hi - lo) * .97 - .01))
             for q in fs: a = [at[i] for i in q]; H.T += [(a[0], a[1], a[2])] + ([(a[0], a[2], a[3])] if len(a) > 3 else [])
 
-def fringe(m, H, n=26, length=.05, width=.022, line=.062, grav=.25, side=.6, lift=.006, spread=.012, up=0.0, wave=False):
-    """앞머리·옆머리: 머리선을 따라 앞으로·옆으로 흘러내린다"""
-    for p, nr, (x, y, z) in scalp_points(m, n, lambda x, y, z: z > -.085 and line - spread + (-.045 if abs(x) > .055 else 0) * min(1, max(0, (abs(x) - .055) / .015)) < y < line + spread * 1.6, 11):
-        s = 1 if x > 0 else -1; d = Vector((s * side * min(1, abs(x) / .03 + .2), -.55 + abs(x) * 6, -.5 + up)); P, N = H.strand(p, nr, d, length * (.7 + .6 * H.rng.random()), 5, lift, grav); H.card(P, N, width * (.8 + .5 * H.rng.random()), int(H.rng.choice([4, 5] if wave else [0, 1, 2, 3])), .45)
-
-def mop(m, H, n=150, length=.10, width=.028, line=.060, lift=.014, grav=.30, part=0.0, back=.0, wave=False, nape=-.075, comb=(0, 0, 0)):
-    """온 머리: 정수리(가르마)에서 사방으로 흘러내리는 머리"""
-    f = skin.face_marks(m.raw); top = Vector((part, m.j['head-2'].y + .01, m.h))
-    def inside(x, y, z): hl = line - .055 * max(0, min(1, (abs(x) - .046) / .024)) - .010 * max(0, min(1, (abs(x) - .02) / .03)); return y > hl or (z < -.075 and y > nape)
-    for p, nr, (x, y, z) in sorted(scalp_points(m, n, inside, 5), key=lambda q: q[0].z):
-        d = p - top; d.z = 0; d = d.normalized() if d.length > .004 else Vector((0, 1, 0)); d = d + Vector(comb) + Vector((0, 0, -.25)) + nr * .15
-        if z > -.02 and y > .05: d = Vector((.9 if x > part else -.9, -.35 + back, -.15))
-        L = length * (.75 + .5 * H.rng.random()); P, N = H.strand(p, nr, d, L, 6, lift * (.5 + .8 * H.rng.random()), grav, .09); H.card(P, N, width * (.8 + .5 * H.rng.random()), int(H.rng.choice([4, 5, 0] if wave else [0, 1, 2, 3])), .5)
-
-def beard(m, H, n=90, length=.06, width=.024, chin=1.6, mous=26, lift=.008, wave=True, grav=.5, cheek=-.052):
-    """수염: 턱선·볼·콧수염. chin = 턱 끝 길이 배수"""
-    def zone(x, y, z): return y < cheek + .55 * max(0, .030 - abs(x)) * -1 and y > -.125 and z > -.085 and not (abs(x) < .030 and -.092 < y < -.060) and not (abs(x) < .020 and y > -.060)
-    for p, nr, (x, y, z) in sorted(scalp_points(m, n, zone, 7), key=lambda q: q[2][1]):
-        c = max(0, 1 - abs(x) / .045); L = length * (.45 + (chin - .45) * c ** 1.3) * (.8 + .4 * H.rng.random()); P, N = H.strand(p, nr, Vector((x * 4 * (1 - c), -.35, -1)), L, 6, lift, grav, .08); H.card(P, N, width * (.8 + .5 * H.rng.random()), int(H.rng.choice([4, 5] if wave else [0, 1, 2])), .35)
-    for i in range(mous):
-        s = 1 if i % 2 else -1; t = (i // 2 + .5) / (mous / 2); f = skin.face_marks(m.raw); x = s * (.002 + .018 * t) * f['kx']; y = float(np.interp(-.0565 - .003 * t, f['yc'], f['ys'])); h = H.tree.ray_cast(Vector((x, -1, y)), Vector((0, 1, 0)))
-        if h[0]: P, N = H.strand(h[0], h[1], Vector((s * 1.0, -.25, -.55)), (.022 + .018 * t) * (.8 + .5 * H.rng.random()), 4, .005, .25, .05); H.card(P, N, .013, int(H.rng.integers(0, 4)), .4)
-
-def spike(H, p, n, d, length, width, col=6):
-    """짧은 털 한 뭉치 (네모 한 장)"""
-    d = d.normalized(); side = d.cross(n); side = side.normalized() * width / 2 if side.length > 1e-5 else Vector((width / 2, 0, 0)); k = len(H.V); sh = .75 + .5 * H.rng.random()
-    for e, t in ((-1, 0), (1, 0), (1, 1), (-1, 1)): H.V.append(p + side * e + d * length * t + n * .002 * t); H.N.append((n + d * .3 * t).normalized()); H.UV.append(((col + .04 + .92 * (e + 1) / 2) / COLS, .995 - .985 * t)); H.C.append(sh * (.6 + .6 * t))
-    H.T += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
-
-def locks(m, H, n, flow, length, zone, width=.016, lift=.012, grav=.12, r0=.85, seg=5, taper=.14, wave=False, sway=.07, seed=21, order=True):
-    """머리 덩어리 겉에 흐르는 가는 머리채: flow(점, 법선, (x, y, z)) → 방향"""
-    R = scalp_points(m, n, zone, seed)
-    for p, nr, c in (sorted(R, key=lambda q: q[0].z) if order else R):
-        P, N = H.strand(p, nr, Vector(flow(p, nr, c)), length * (.65 + .7 * H.rng.random()), seg, lift * (.9 + .5 * H.rng.random() ** 2), grav, sway, r0); H.card(P, N, width * (.75 + .6 * H.rng.random()), int(H.rng.choice([4, 5] if wave else [0, 1, 2, 3])), taper, twist=float(H.rng.normal() * .25), root=.7 if r0 > .6 else .5)
-
-
 # ───────── 덩이 머리채: 가운데가 도톰한 다발을 결 따라 흘려 겹겹이 얹는다 (카드보다 단단하고 머리 같다)
 E5 = (-1, -.55, 0, .55, 1)
 class Tress(Cards):
@@ -141,14 +105,14 @@ class Tress(Cards):
             P.append(p.copy()); Ns.append((n * (.75 * on + .15) + Ns[-1] * (1 - .75 * on)).normalized())
             if hid or (stop and stop(p, s.mark(p))) or (i > 1 and n.z > .55 and p.z < s.chin): break      # 어깨에 닿으면 거기서 끝난다
         return P, Ns
-    def lock(s, P, Ns, width, thick, col, tip=.22, root=.62, belly=.28, twist=0.0, shade=1.0, dark=.55, vid=-1):
-        n = len(P); k0 = len(s.V)
+    def lock(s, P, Ns, width, thick, col, tip=.22, root=.62, belly=.28, twist=0.0, shade=1.0, dark=.55, vid=-1, E=E5):
+        n = len(P); k0 = len(s.V); sp = max(.38, min(1, sum((b - a).length for a, b in zip(P, P[1:])) / (width * 4.2)))      # 짧은 다발에는 그림의 끝쪽만 쓴다 (가닥이 눌려 뭉툭해지지 않게)
         for i, (p, nr) in enumerate(zip(P, Ns)):
             t = i / (n - 1); d = (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized(); side = d.cross(nr); side = side.normalized() if side.length > 1e-5 else Vector((1, 0, 0)); nr = side.cross(d).normalized(); a = twist * t; side, nr = side * math.cos(a) + nr * math.sin(a), nr * math.cos(a) - side * math.sin(a)
             b = min(1, t / belly); c = max(0, (t - belly) / (1 - belly)); w = width * ((root + (1 - root) * b * (2 - b)) if t < belly else 1 - (1 - tip) * c ** 1.7); h = thick * min(1, .35 + 2.6 * t) * (1 - .72 * c ** 1.6)
-            for e in E5: s.V.append(p + side * (w / 2 * e) + nr * h * (1 - e * e)); s.N.append((nr + side * (4 * e * h / w * .85)).normalized()); s.UV.append(((col + .015 + .97 * (e + 1) / 2) / COLS, 1 - t * .985 - .006)); s.C.append(shade * (dark + (1 - dark) * min(1, t * 3.2)) * (1 - .30 * e * e)); s.R.append(vid)
+            for e in E: s.V.append(p + side * (w / 2 * e) + nr * h * (1 - e * e)); s.N.append((nr + side * (4 * e * h / w * .85)).normalized()); s.UV.append(((col + .015 + .97 * (e + 1) / 2) / COLS, 1 - (1 - sp + sp * t) * .985 - .006)); s.C.append(shade * (dark + (1 - dark) * min(1, t * 3.2)) * (1 - .30 * e * e)); s.R.append(vid)
         for i in range(n - 1):
-            for e in range(4): a = k0 + i * 5 + e; s.T += [(a, a + 5, a + 6), (a, a + 6, a + 1)]
+            for e in range(len(E) - 1): a = k0 + i * len(E) + e; s.T += [(a, a + len(E), a + len(E) + 1), (a, a + len(E) + 1, a + 1)]
     def roots(s, fn, gap, seed=5, dense=14):
         """겉에 고르게 흩은 뿌리 자리"""
         L = scalp_points(s.m, 2600, fn, seed); K = []
@@ -184,14 +148,16 @@ def crop(m, H, line=.060, gap=.0215, length=.105, g=(0, .85, -.55), spread=1.2, 
             if any(abs(a) > (.096 if b > -.07 else .125) for a, b, _ in K) or (H.cover and g[1] <= .32 and len(P) < 5): continue      # 귀·모자 챙에 밀려 옆으로 뻗친 다발은 버린다
             H.lock(P, N, width * (.78 + .5 * H.rng.random()), thick * (.75 + .6 * H.rng.random()), H.col(wave), twist=float(H.rng.normal() * (.22 + curl)), shade=(.80 if layer == 0 and layers > 1 else 1.0) * (.86 + .28 * H.rng.random()))
 
-def whiskers(m, H, length=.040, chin=1.5, gap=.0112, lift=.0068, thick=.0024, width=.0150, cheek=-.050, low=-.128, wide=.068, wave=True, grav=.35, mous=.030, sway=.10, curl=.25):
-    """수염 다발: 볼·턱선은 아래로, 턱 끝은 길게. 콧수염은 인중에서 양옆 아래로. 뿌리의 몸 정점을 기억해 입이 움직이면 같이 움직인다"""
+def whiskers(m, H, length=.040, chin=1.5, gap=.0072, lift=.0026, thick=.0014, width=.0115, cheek=-.050, low=-.128, wide=.068, wave=True, grav=.35, mous=.030, sway=.07, curl=.18):
+    """수염 다발: 볼·턱선은 아래로, 턱 끝은 길게. 콧수염은 인중에서 양옆 아래로. 수염 덩어리(beardcap) 겉에 눕힌다. 뿌리의 몸 정점을 기억해 입이 움직이면 같이 움직인다"""
     from mathutils.kdtree import KDTree
     ids = [i for i in m.g['body'] if m.dom[i] in ('head', 'neck_01')]; kd = KDTree(len(ids)); [kd.insert(m.v[i], i) for i in ids]; kd.balance()
-    def zone(x, y, z): a = abs(x); top = cheek - max(0, .034 - a) * .75 if a > .012 else -.0905; return z > -.082 and low < y < top and a < wide and not (a < .026 and y > -.0885)
+    top = lambda a: cheek - max(0, .034 - a) * .75 if a > .012 else -.0905
+    def zone(x, y, z): a = abs(x); return z > -.068 and low < y < top(a) and a < wide and not (a < .026 and y > -.0885)
     fn = lambda p, n, k: Vector((-k[0] * 3.0, -.30, -1.0))
     for p, nr, (x, y, z) in sorted(H.roots(zone, gap, 7), key=lambda q: q[0].z):
-        c = max(0, 1 - abs(x) / .042); L = length * (.60 + (chin - .60) * c ** 1.2) * (.8 + .4 * H.rng.random()); P, N = H.flow(p, nr, fn, L, 5, lift * (.8 + .5 * H.rng.random()), .30, grav, .55, sway); H.lock(P, N, width * (.8 + .5 * H.rng.random()), thick * (.8 + .5 * H.rng.random()), 6 if not wave else H.col(True), tip=.18, twist=float(H.rng.normal() * curl), shade=.86 + .26 * H.rng.random(), dark=.80, vid=kd.find(p)[1])
+        a = abs(x); c = max(0, 1 - a / .042); e = max(0, min(1, (top(a) - y) / .016)); b = max(0, min(1, (z + .068) / .030)); k = (.45 + .55 * e) * (.50 + .50 * b)      # 볼 위쪽·턱 뒤쪽 가장자리는 짧고 가늘게
+        L = length * (.60 + (chin - .60) * c ** 1.2) * (.8 + .4 * H.rng.random()) * (.55 + .45 * k); P, N = H.flow(p, nr, fn, L, 4, lift * (.8 + .5 * H.rng.random()), .60, grav, .55, sway); H.lock(P, N, width * k * (.8 + .5 * H.rng.random()), thick * k * (.8 + .5 * H.rng.random()), 6 if not wave else H.col(True), tip=.12, twist=float(H.rng.normal() * curl), shade=.92 + .22 * H.rng.random(), dark=.90, vid=kd.find(p)[1], E=(-1, 0, 1))
     if not mous: return
     f = H.f; n = 7
     for row in range(2):
@@ -199,7 +165,7 @@ def whiskers(m, H, length=.040, chin=1.5, gap=.0112, lift=.0068, thick=.0024, wi
             for s_ in (1, -1):
                 t = (i + .5) / n; x = s_ * (.0015 + .0185 * t) * f['kx']; y = float(np.interp(-.0535 - .0028 * row - .004 * t, f['yc'], f['ys'])); h = H.tree.ray_cast(Vector((x, -1, y)), Vector((0, 1, 0)))
                 if h[0] is None: continue
-                P, N = H.flow(h[0], h[1], lambda p, n_, k: Vector((s_ * (.55 + .5 * t), -.10, -.62 - .4 * t)), mous * (.70 + .55 * t) * (.85 + .3 * H.rng.random()), 5, .0042 * (1 + .5 * row), .35, .10, .5, .05); H.lock(P, N, .0085 * (.85 + .4 * H.rng.random()), .0020, 6 if not wave else H.col(True), tip=.16, shade=.84 + .26 * H.rng.random(), dark=.80, vid=kd.find(h[0])[1])
+                P, N = H.flow(h[0], h[1], lambda p, n_, k: Vector((s_ * (.55 + .5 * t), -.10, -.62 - .4 * t)), mous * (.70 + .55 * t) * (.85 + .3 * H.rng.random()), 5, .0042 * (1 + .5 * row), .35, .10, .5, .05); H.lock(P, N, .0085 * (.85 + .4 * H.rng.random()), .0020, 6 if not wave else H.col(True), tip=.16, shade=.84 + .26 * H.rng.random(), dark=.80, vid=kd.find(h[0])[1], E=(-1, 0, 1))
 
 if __name__ == '__main__':
     import os; texture(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/people/hair.webp'))

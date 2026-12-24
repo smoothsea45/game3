@@ -136,7 +136,7 @@ export function loadPerson(name, { max = mobile ? 1024 : 2048, aux = max } = {})
       if (g.col != null) G.setAttribute('color', new THREE.BufferAttribute(sub(Uint8Array, g.col, g.n * 3), 3, true));
       if (g.name === 'hair') { const C = G.attributes.color.array; for (let i = 0; i < C.length; i += 3) { const l = (C[i] + C[i + 1] + C[i + 2]) / 765, k = 1 + 1.5 * Math.exp(-l / .035); for (let e = 0; e < 3; e++) C[i + e] = Math.min(255, C[i + e] * k + (e ? 0 : 1)); }      // 검은 머리도 빛 아래에서는 짙은 갈색으로 보인다
         // 머리채 면마다 따로 둥글어 국수처럼 보이지 않게, 법선을 머리 바깥쪽으로 고루 섞는다
-        const c = H.bones.find(b => b.n === 'head').at, k = H.h / 1.75, N = G.attributes.normal.array; for (let i = 0; i < g.n; i++) { const x = P[i * 3] - c[0], y = P[i * 3 + 1] - c[1] - .070 * k, z = P[i * 3 + 2] - c[2] - .012 * k, l = 1.15 / (Math.hypot(x, y, z) || 1); const nx = N[i * 3] * .7 + x * l, ny = N[i * 3 + 1] * .7 + y * l, nz = N[i * 3 + 2] * .7 + z * l, m = 1 / (Math.hypot(nx, ny, nz) || 1); N[i * 3] = nx * m; N[i * 3 + 1] = ny * m; N[i * 3 + 2] = nz * m; }
+        const c = H.bones.find(b => b.n === 'head').at, k = H.h / 1.75, N = G.attributes.normal.array; for (let i = 0; i < g.n; i++) { const x = P[i * 3] - c[0], y0 = P[i * 3 + 1] - c[1] - .070 * k, y = y0 < 0 ? y0 * .15 : y0, z = P[i * 3 + 2] - c[2] - .012 * k, l = 1.15 / (Math.hypot(x, y, z) || 1); const nx = N[i * 3] * .7 + x * l, ny = N[i * 3 + 1] * .7 + y * l, nz = N[i * 3 + 2] * .7 + z * l, m = 1 / (Math.hypot(nx, ny, nz) || 1); N[i * 3] = nx * m; N[i * 3 + 1] = ny * m; N[i * 3 + 2] = nz * m; }
       }
       G.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, H.h * .5, 0), H.h * .85); G.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -.2, -1), new THREE.Vector3(1, H.h + .3, 1)); geos[g.name] = { G, morph: g.morph && g.morph.map(x => x.n) };
     }
@@ -338,7 +338,8 @@ function hairMat() {
       // 가닥 끝을 여러 점 표본으로 부드럽게 (alpha to coverage)
       .replace('#include <alphatest_fragment>', 'diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 1e-3) + .5, 0., 1.) * smoothstep(-.03, .15, 1. - vMapUv.y + (hairX.b - .5) * .12); if (diffuseColor.a < .04) discard;')
       .replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, diffuseColor.a);')
-      .replace('#include <normal_fragment_maps>', `{ vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vMapUv), s1 = dFdy(vMapUv); vec3 a = cross(q1, normal), b = cross(normal, q0); vec3 tu = a * s0.x + b * s1.x, tv = a * s0.y + b * s1.y; float k = inversesqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-20)); hairT = normalize(tv * k + 1e-5); vec3 sd = normalize(tu * k + 1e-5); normal = normalize(normal + sd * (hairX.g - .5) * 1.1); }`)
+      .replace('#include <normal_fragment_maps>', `normal *= faceDirection;      // 머리채는 어느 면에서 보든 머리 바깥쪽 법선을 쓴다 (면의 앞뒤로 뒤집지 않는다)
+      { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vMapUv), s1 = dFdy(vMapUv); vec3 a = cross(q1, normal), b = cross(normal, q0); vec3 tu = a * s0.x + b * s1.x, tv = a * s0.y + b * s1.y; float k = inversesqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-20)); hairT = normalize(tv * k + 1e-5); vec3 sd = normalize(tu * k + 1e-5); normal = normalize(normal + sd * (hairX.g - .5) * 1.1); }`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
         void RE_Direct_Hair(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
           vec3 L = directLight.direction; float d = dot(geometryNormal, L), w = clamp((d + .30) / 1.30, 0., 1.);
@@ -349,7 +350,7 @@ function hairMat() {
         #undef RE_Direct
         #define RE_Direct RE_Direct_Hair`);
   };
-  m.customProgramCacheKey = () => 'folkhair3'; return m;
+  m.customProgramCacheKey = () => 'folkhair4'; return m;
 }
 export function hairTexture() { return hairTex; }
 function loadHair() {

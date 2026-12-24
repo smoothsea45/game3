@@ -39,8 +39,8 @@ export function buildCave(map, { faces = [], tall = [], seed = 1, fine = 0.2, ti
     if (d < 0 && y < 1.15) f = Math.min(f, d + 0.16);
     for (const q of faces) {
       const rx = x - q.x, rz = z - q.z, dn = rx * q.dx + rz * q.dz; if (dn < -0.9 || dn > 1.1) continue; const al = Math.abs(rx * q.dz - rz * q.dx); if (al > 1.45) continue;
-      const w = st(1.42, 0.98, al) * st(1.80, 1.44, y); if (w <= 0) continue;
-      const hole = st(0.86, 0.70, al) * st(1.24, 1.08, y), rim = 0.10 + (noise3(x * 1.9 + 7, y * 2.1, z * 1.9) - 0.5) * 0.16; f = f * (1 - w) + (dn - (rim + (0.46 - rim) * hole)) * w;       // 막장: 면 자리는 창처럼 비운다. 면의 가장자리가 이 둘레에 이어 붙는다 (scene makeNode)
+      const w = st(1.34, 0.84, al + (noise3(x * 1.4 + 3, y * 1.5 + sd, z * 1.4) - 0.5) * 0.5) * st(1.72, 1.22, y + (noise3(x * 1.5, 5.5, z * 1.5 + sd) - 0.5) * 0.6); if (w <= 0) continue;
+      const hole = st(0.86, 0.70, al) * st(1.24, 1.08, y), rim = 0.08 + (noise3(x * 1.9 + 7, y * 2.1, z * 1.9) - 0.5) * 0.30; f = f * (1 - w) + (dn - (rim + (0.46 - rim) * hole)) * w;       // 막장: 면 자리는 창처럼 비운다. 면의 가장자리가 이 둘레에 이어 붙는다 (scene makeNode)
     }
     return f;
   }
