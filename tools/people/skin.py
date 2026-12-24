@@ -84,7 +84,7 @@ def face_marks(v):
     q = v[mh.groups()['helper-l-eye']]; return dict(eyer=float(np.linalg.norm(q - e, axis=1).mean()), eye=e, nose=nose[1], lips=L[:, 1].mean(), chin=chin[1], lipx=L[:, 0].max(), top=b[:, 1].max(), neck=j['neck'], head=j['head'], kx=e[0] / .0311, k=(e[1] - L[:, 1].mean()) / .0759,
                 ys=[chin[1] - 1, chin[1], L[:, 1].mean(), nose[1], e[1], e[1] + 1], yc=[-1 - .0997, -.0997, -.0759, -.0399, 0, 1 / ((e[1] - L[:, 1].mean()) / .0759)])
 
-def paint_head(v, S=1536, tone=(.78, .585, .475), blush=.5, lips=(.66, .37, .34), brow=(.10, .07, .05), browt=1.0, browy=0.0, stubble=0.0, beard=(.12, .10, .09), age=.4, freckle=0.0, dirt=0.0, scalp=None, scalp_line=0.0, seed=1, eyeshade=.35, male=True):
+def paint_head(v, S=1536, tone=(.78, .585, .475), blush=.5, lips=(.66, .37, .34), brow=(.10, .07, .05), browt=1.0, browy=0.0, stubble=0.0, beard=(.12, .10, .09), age=.4, freckle=0.0, dirt=0.0, scalp=None, scalp_line=0.0, scalp_k=.72, seed=1, eyeshade=.35, male=True):
     """머리 조각: 색(sRGB 0~1), 울퉁불퉁(높이 mm쯤), 거칠기"""
     P, M = raster(v, S, HEAD); H, W = M.shape; f = face_marks(v); k, kx, e = f['k'], f['kx'], f['eye']; X, Y, Z = P[..., 0], P[..., 1], P[..., 2]; c = np.ones((H, W, 3)) * lin(tone); R = np.full((H, W), .52); B = np.zeros((H, W))
     um = UVMap(v, lambda i: v[i][1] > f['neck'][1] - .06 and abs(v[i][0]) < .12); yk = np.interp(Y, f['ys'], f['yc']); xk = X / kx; ax = np.abs(xk); zk = (Z - e[2]) / k      # 얼굴 자(canonical) 좌표
@@ -118,7 +118,7 @@ def paint_head(v, S=1536, tone=(.78, .585, .475), blush=.5, lips=(.66, .37, .34)
     if age > .6: q = sm(.13, .05, cells(P * 70, seed + 8)) * (fbm(P * 40, 2, seed + 12) > .0); c = mix(c, lin((.42, .27, .18)), q * .4 * (age - .5) * 2)
     R -= .10 * np.clip(pt(0, .045, .035, .02) + ns + ck * .5, 0, 1) * front; R += .05 * n2
     if scalp is not None:        # 머리털 자리: 정수리~뒤통수~관자놀이 (모자 밑으로 비치는 짧은 머리)
-        hl = yk - (.066 + scalp_line) + .055 * sm(.046, .070, ax) - .010 * sm(.02, .05, ax); back = sm(-.070, -.095, zk) * sm(-.075, -.050, yk); a = np.clip(sm(-.004, .010, hl + .004 * n1) + back, 0, 1); d = sm(.5, .15, cells(P * np.array([900, 420, 900]), seed + 6)); c = mix(c, lin(scalp) * (1 + .3 * n2[..., None]), np.clip(a * (.72 + .28 * d), 0, .97)); R = R + a * .12
+        hl = yk - (.066 + scalp_line) + .055 * sm(.046, .070, ax) - .010 * sm(.02, .05, ax); back = sm(-.070, -.095, zk) * sm(-.075, -.050, yk); a = np.clip(sm(-.004, .010, hl + .004 * n1) + back, 0, 1); d = sm(.5, .15, cells(P * np.array([900, 420, 900]), seed + 6)); c = mix(c, lin(scalp) * (1 + .3 * n2[..., None]), np.clip(a * (scalp_k + (1 - scalp_k) * d), 0, .97)); R = R + a * .12
     if dirt: a = sm(.05, .5, fbm(P * 38, 4, seed + 20)) * (.35 + .65 * np.clip(ck + pt(0, .05, .05, .03) + pt(.03, -.09, .03), 0, 1)); c = mix(c, lin((.16, .12, .09)), np.clip(a * dirt, 0, .7)); R += a * dirt * .2
     img = srgb(c)
     # 눈썹·속눈썹 줄: 가는 털을 한 올씩 (4배 크게 그려 줄인다)

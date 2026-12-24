@@ -3,17 +3,17 @@ import * as THREE from 'three';
 
 // 시각마다의 빛: 천정, 지평선, 해 둘레, 해(달)빛·세기, 위·아래 주변빛·세기, 안개, 노출, 구름 밝은 쪽·그늘, 어둠
 const K = [
-  [0, 0x060a16, 0x111a2c, 0x000000, 0x8fa8d8, 0.55, 0x5a6c96, 0x1c1c22, 0.50, 0x0f1626, 1.55, 0x26304a, 0x0c111e, 1],
-  [4.6, 0x0a1224, 0x26304a, 0x241822, 0x8fa8d8, 0.45, 0x60729a, 0x1e1e24, 0.50, 0x1a2338, 1.50, 0x35415c, 0x121828, 1],
-  [5.8, 0x24406c, 0xb08874, 0xe07848, 0xff9a62, 0.5, 0x8494b4, 0x3a3230, 0.62, 0x7c7680, 1.30, 0xd89a84, 0x4a4c62, 0.55],
-  [6.8, 0x3c6698, 0xe8c09c, 0xffa860, 0xffb878, 2.0, 0xa8bad2, 0x5a4a3a, 0.70, 0xc0ae9c, 1.10, 0xffd8b4, 0x7a7c90, 0.10],
+  [0, 0x060a16, 0x111a2c, 0x000000, 0x8fa8d8, 0.55, 0x5a6c96, 0x1c1c22, 0.50, 0x0f1626, 1.95, 0x26304a, 0x0c111e, 1],
+  [4.6, 0x0a1224, 0x26304a, 0x241822, 0x8fa8d8, 0.45, 0x60729a, 0x1e1e24, 0.50, 0x1a2338, 1.90, 0x35415c, 0x121828, 1],
+  [5.8, 0x24406c, 0xb08874, 0xe07848, 0xff9a62, 0.5, 0x8494b4, 0x3a3230, 0.62, 0x7c7680, 1.52, 0xd89a84, 0x4a4c62, 0.55],
+  [6.8, 0x3c6698, 0xe8c09c, 0xffa860, 0xffb878, 2.0, 0xa8bad2, 0x5a4a3a, 0.70, 0xc0ae9c, 1.16, 0xffd8b4, 0x7a7c90, 0.10],
   [8.6, 0x3a70b0, 0xc8d6de, 0xffd098, 0xffdcae, 3.0, 0xc6d0de, 0x74644c, 0.82, 0xb8c4cc, 1.0, 0xfff2e0, 0x8e98a8, 0],
   [12.5, 0x2c64aa, 0xb6ccde, 0xffe8c4, 0xfff0d6, 3.4, 0xccd6e4, 0x7c6c54, 0.88, 0xb0c2d0, 0.96, 0xffffff, 0x94a0b2, 0],
   [16, 0x3668a8, 0xc8d0d2, 0xffd49a, 0xffdcaa, 3.1, 0xc4cedc, 0x78664c, 0.82, 0xb8c0c4, 1.0, 0xfff0dc, 0x8c94a4, 0],
-  [18.2, 0x365888, 0xeebe8a, 0xff9c50, 0xffb06c, 2.3, 0xa0aeca, 0x5c4a3a, 0.68, 0xc4aa90, 1.10, 0xffd0a0, 0x747088, 0.06],
-  [19.3, 0x24386a, 0xd08060, 0xff6c38, 0xff8850, 0.8, 0x7c88ac, 0x40322e, 0.62, 0x8c7070, 1.28, 0xf09a78, 0x4a4462, 0.45],
-  [20.4, 0x101a38, 0x4a4258, 0x50282c, 0x8fa8d8, 0.4, 0x64749c, 0x24222a, 0.54, 0x2c2e46, 1.48, 0x545470, 0x1a1e34, 0.95],
-  [24, 0x060a16, 0x111a2c, 0x000000, 0x8fa8d8, 0.55, 0x5a6c96, 0x1c1c22, 0.50, 0x0f1626, 1.55, 0x26304a, 0x0c111e, 1],
+  [18.2, 0x365888, 0xeebe8a, 0xff9c50, 0xffb06c, 2.3, 0xa0aeca, 0x5c4a3a, 0.68, 0xc4aa90, 1.20, 0xffd0a0, 0x747088, 0.06],
+  [19.3, 0x24386a, 0xd08060, 0xff6c38, 0xff8850, 0.8, 0x7c88ac, 0x40322e, 0.62, 0x8c7070, 1.58, 0xf09a78, 0x4a4462, 0.45],
+  [20.4, 0x101a38, 0x4a4258, 0x50282c, 0x8fa8d8, 0.4, 0x64749c, 0x24222a, 0.54, 0x2c2e46, 1.88, 0x545470, 0x1a1e34, 0.95],
+  [24, 0x060a16, 0x111a2c, 0x000000, 0x8fa8d8, 0.55, 0x5a6c96, 0x1c1c22, 0.50, 0x0f1626, 1.95, 0x26304a, 0x0c111e, 1],
 ].map((k) => k.map((v, i) => ([1, 2, 3, 4, 6, 7, 9, 11, 12].includes(i) ? new THREE.Color(v) : v)));
 const NAMES = ['h', 'zen', 'hor', 'glow', 'sun', 'si', 'hs', 'hg', 'hi', 'fog', 'ex', 'cl', 'cd', 'dark'];
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -102,7 +102,7 @@ export function createSky({ renderer, MOBILE }) {
     // 흐림: 잿빛으로 가라앉고 해가 흐려진다
     const cov = w.cover ?? 0.35, g = Math.min(1, Math.max(0, (cov - 0.62) / 0.3)), mist = w.mist || 0; S.rainK += ((w.rain || 0) - S.rainK) * Math.min(1, dt * 0.6); S.wet += ((w.rain ? 1 : 0) - S.wet) * Math.min(1, dt * (w.rain ? 0.12 : 0.02)); U.gray.value = g; U.cover.value = cov;
     const mute = (c, k, m = 1) => { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; gr.setRGB(l * 0.96, l, l * 1.05); c.lerp(gr, k).multiplyScalar(m); };
-    mute(L.zen, g * 0.8, 1 + g * 0.9); mute(L.hor, g * 0.75, 1 - g * 0.18); mute(L.fog, g * 0.7, 1 - g * 0.12); mute(L.cl, g * 0.7, 1 - g * 0.34); mute(L.cd, g * 0.5, 1 - g * 0.18); mute(L.sun, g * 0.6); mute(L.hs, g * 0.5); L.si *= 1 - g * 0.78; L.hi *= 1 + g * 0.42; L.ex *= 1 + g * 0.06; L.hi *= 1.28; L.fogD = 0.0085 + g * 0.006 + (w.rain || 0) * 0.008 + mist * 0.050; L.fog.lerp(L.hor, 0.35);
+    mute(L.zen, g * 0.8, 1 + g * 0.9); mute(L.hor, g * 0.75, 1 - g * 0.18); mute(L.fog, g * 0.7, 1 - g * 0.12); mute(L.cl, g * 0.7, 1 - g * 0.34); mute(L.cd, g * 0.5, 1 - g * 0.18); mute(L.sun, g * 0.6); mute(L.hs, g * 0.5); L.si *= 1 - g * 0.78; L.hi *= 1 + g * 0.80; L.ex *= 1 + g * 0.10; L.hi *= 1.75; L.fogD = 0.0085 + g * 0.006 + (w.rain || 0) * 0.008 + mist * 0.050; L.fog.lerp(L.hor, 0.35);
     // 해·달 자리: 동(+x)에서 떠 남(+z)을 지나 서(-x)로
     const a = (h - 6) / 12.8 * Math.PI, sd = S.sunDir.set(Math.cos(a), Math.sin(a) * 1.05, 0.42 + 0.35 * Math.sin(a)).normalize(); U.uSun.value.copy(sd); const b = ((h + 24 - 19) % 24) / 11.5 * Math.PI, md = U.uMoon.value.set(Math.cos(b) * 0.9, Math.sin(b) * 0.85 + 0.12, 0.5).normalize();
     const day = sd.y > 0.0 && h > 5.6 && h < 19.6; S.key.copy(day ? sd : md); if (S.key.y < 0.16) { S.key.y = 0.16; S.key.normalize(); } if (!day && md.y < 0.05) L.si *= 0.3; S.dark = L.dark; S.night = !day;

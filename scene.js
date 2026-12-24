@@ -20,6 +20,7 @@ import { ITEMS, ORES, HOSTS, FACE, STONES, BLOCKS, HOUSE } from './data.mjs';
 import { createHomeScene } from './home-scene.js';
 import { createVillageKit } from './village.js';
 import { createDigFace } from './digface.js';
+import { createQuarry } from './quarry.js';
 import { createSmithFace } from './smithface.js';
 import { faceUniforms, setFace, faceShader } from './veinlook.js';
 import { oreTex, makeLumpModel, lumpMat, gemMat } from './orekit.js';
@@ -140,10 +141,10 @@ const PICK_COLORS = [0x6a6862, 0x85807a, 0x9aa2aa, 0xa4acb4, 0xb8c4d0];
 
 // 색보정: 살짝 채도 낮추기, 어두운 곳은 푸르게·밝은 곳은 따뜻하게, 비네트, 필름 입자
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.5 }, sat: { value: 0.9 } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.5 }, sat: { value: 0.9 }, gam: { value: 1.04 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float time; uniform float vignette; uniform float sat; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float time; uniform float vignette; uniform float sat; uniform float gam; varying vec2 vUv;
     float rand(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time) * 43758.5453); }
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
@@ -152,7 +153,7 @@ const GradeShader = {
       float sh = 1.0 - smoothstep(0.0, 0.3, l);
       c *= mix(vec3(1.0), vec3(0.9, 0.98, 1.1), sh * 0.5);
       c *= mix(vec3(1.0), vec3(1.06, 1.0, 0.9), smoothstep(0.4, 1.2, l));
-      c = pow(max(c, 0.0), vec3(1.04)) * 1.05;
+      c = pow(max(c, 0.0), vec3(gam)) * 1.05;   // gam < 1: 그늘을 들어 올린다
       float d = distance(vUv, vec2(0.5));
       c *= mix(1.0, smoothstep(0.85, 0.25, d), vignette);
       c += (rand(vUv * 731.0) - 0.5) * 0.01;
@@ -202,6 +203,15 @@ function triplanar(mat, set, scale, normalScale = 1, ao = 0.8) {
         nY = vec3(nY.xy + tpNW.xz, abs(nY.z) * tpNW.y);
         nZ = vec3(nZ.xy + tpNW.xy, abs(nZ.z) * tpNW.z);
         vec3 tpWN = normalize(nX.zyx * tpB.x + nY.xzy * tpB.y + nZ.xyz * tpB.z);
+        #ifdef USE_COLOR_ALPHA
+          // 떠낸 돌 면: 한 뼘 띠마다 비스듬한 곡괭이 자국이 나란하다 (정점 빛깔 a = 세기)
+          if (vColor.a > 0.02) {
+            vec3 tpAN = abs(tpNW), tpT = tpAN.x > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); vec2 tq = tpAN.x > 0.6 ? vTpPos.zy : tpAN.z > 0.6 ? vTpPos.xy : vTpPos.xz;
+            float tb = tq.y / 0.23 + sin(tq.x * 1.7) * 0.16, ti = floor(tb), tf = tb - ti, th = fract(sin(ti * 12.9898 + 4.1) * 43758.5453), sg = mod(ti, 2.0) * 2.0 - 1.0;
+            float tph = (tq.x + sg * tq.y * (0.55 + th * 0.35)) * (84.0 + th * 34.0) + sin(tq.x * 7.0 + th * 9.0) * 1.3, tw = fwidth(tph), ta = vColor.a * (1.0 - smoothstep(0.9, 2.8, tw)) * smoothstep(0.0, 0.10, tf) * smoothstep(1.0, 0.90, tf) * (0.45 + 0.55 * tpA.r);
+            tpWN = normalize(tpWN + tpT * cos(tph) * 0.62 * ta); diffuseColor.rgb *= 1.0 - 0.34 * ta * (0.5 - 0.5 * sin(tph));
+          }
+        #endif
         normal = normalize((viewMatrix * vec4(tpWN, 0.0)).xyz); tpGN = normalize((viewMatrix * vec4(tpNW, 0.0)).xyz);`)
       .replace('#include <lights_physical_pars_fragment>', TP_LIGHT);
   };
@@ -362,34 +372,39 @@ export function createScene(canvas) {
     m.userData.nf = 1;
     const prev = m.onBeforeCompile, k0 = m.customProgramCacheKey, own = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey');
     m.onBeforeCompile = (sh, r) => {
-      prev.call(m, sh, r); sh.uniforms.uNear = nearU; sh.uniforms.uClear = clearU; const fol = m.userData.fol ? 'if (uClear > 0.0 && length(vViewPosition) < uClear) discard;' : '';
+      prev.call(m, sh, r); sh.uniforms.uNear = nearU;
+      if (m.userData.sat && m.map) {   // 튀는 빛깔(나무껍질의 붉은·푸른 비늘)을 평균빛 쪽으로 모은다
+        sh.uniforms.uSat = { value: new THREE.Vector4(...m.userData.avg, m.userData.sat) };
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uSat;').replace('#include <map_fragment>', '#ifdef USE_MAP\n vec4 sT = texture2D(map, vMapUv); diffuseColor *= vec4(mix(vec3(dot(sT.rgb, vec3(0.2126, 0.7152, 0.0722))) * uSat.rgb, sT.rgb, uSat.a), sT.a);\n#endif');
+      } sh.uniforms.uClear = clearU; const fol = m.userData.fol ? 'if (uClear > 0.0 && length(vViewPosition) < uClear) discard;' : '';
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear; uniform float uClear;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         ${fol}
         if (uNear > 0.0) { float nd = length(vViewPosition); if (nd < 1.1 && smoothstep(0.42, 1.05, nd) < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) + 0.002) discard; }`);
     };
-    m.customProgramCacheKey = () => 'nf' + (m.userData.fol ? 'f' : '') + (own ? k0.call(m) : prev.toString().length);
+    m.customProgramCacheKey = () => 'nf' + (m.userData.fol ? 'f' : '') + (m.userData.sat && m.map ? 's' : '') + (own ? k0.call(m) : prev.toString().length);
     return m;
   }
   // 그냥 색
   const B = (color, o = {}) => memo('B' + color + JSON.stringify(o), () => nearFade(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o })));
   // 스캔 그림의 평균 빛(선형)과 밝기 몫: 준 빛깔이 곧 겉빛이 된다 (그림은 결만 준다)
   const TONE = { rockv: [0.230, 0.143, 0.082, 0.62], planks: [0.118, 0.072, 0.043, 0.95], bark: [0.136, 0.087, 0.052, 0.52], oak: [0.104, 0.080, 0.045, 0.45], cutwood: [0.148, 0.124, 0.097, 0.72], clay: [0.170, 0.102, 0.045, 0.74], shingle: [0.283, 0.241, 0.182, 0.55], tile: [0.152, 0.126, 0.081, 0.52], thatch: [0.091, 0.080, 0.067, 0.46], stonewall: [0.117, 0.060, 0.030, 0.56] };
-  const SAT = { stonewall: 0.5, rockv: 0.72, shingle: 0.75, tile: 0.8 };   // 돌마다 튀는 빛깔을 평균빛 쪽으로 모은다
+  const SAT = { stonewall: 0.5, rockv: 0.72, shingle: 0.75, tile: 0.8, bark: 0.36, oak: 0.5, planks: 0.8, cutwood: 0.8 };   // 돌마다 튀는 빛깔을 평균빛 쪽으로 모은다
   function tone(set, color) {
     const c = new THREE.Color(color), t = TONE[set]; if (!t) return c; const l = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722, m = (x, a) => (x * 0.78 + l * 0.22) * t[3] / a;
     return c.setRGB(m(c.r, t[0]), m(c.g, t[1]), m(c.b, t[2]), THREE.LinearSRGBColorSpace);
   }
+  const satOf = (m, set) => { const t = TONE[set]; if (SAT[set] && t) { const l = t[0] * 0.2126 + t[1] * 0.7152 + t[2] * 0.0722; m.userData.sat = SAT[set]; m.userData.avg = [t[0] / l, t[1] / l, t[2] / l]; } return m; };
   // UV로 입히는 질감 (인물 옷 등)
   const U = (set, color, o = {}, repeat = 1) => memo(`U${set}${color}${repeat}${JSON.stringify(o)}`, () => {
     const s = T[set];
     const c = (t) => { const x = t.clone(); x.repeat.set(repeat, repeat); x.needsUpdate = true; return x; };
-    return nearFade(new THREE.MeshStandardMaterial({ color: tone(set, color), map: c(s.diff), normalMap: c(s.nor), roughnessMap: c(s.arm), aoMap: c(s.arm), aoMapIntensity: 0.8, roughness: 1, ...o }));
+    return nearFade(satOf(new THREE.MeshStandardMaterial({ color: tone(set, color), map: c(s.diff), normalMap: c(s.nor), roughnessMap: c(s.arm), aoMap: c(s.arm), aoMapIntensity: 0.8, roughness: 1, ...o }), set));
   });
   // 나뭇결을 따라 입히는 목재 (mesh()가 grainUV로 결 방향을 잡는다)
   const G = (set, color, kind) => { const m = U(set, color, {}, 1.0001); m.userData.grain = kind; return m; };
   // 월드 좌표 질감 (바위·목재)
   const W = (set, color, scale = 0.7, o = {}, ns = 1) => memo(`W${set}${color}${scale}${ns}${JSON.stringify(o)}`, () => {
-    const m0 = new THREE.MeshStandardMaterial({ color: tone(set, color), roughness: 1, ...o }), t = TONE[set]; if (SAT[set]) { const l = t[0] * 0.2126 + t[1] * 0.7152 + t[2] * 0.0722; m0.userData.sat = SAT[set]; m0.userData.avg = [t[0] / l, t[1] / l, t[2] / l]; } const m = triplanar(m0, T[set], scale, ns); return o.vertexColors ? m : nearFade(m); });
+    const m = triplanar(satOf(new THREE.MeshStandardMaterial({ color: tone(set, color), roughness: 1, ...o }), set), T[set], scale, ns); return o.vertexColors ? m : nearFade(m); });
 
   let world = new THREE.Group();
   scene.add(world);
@@ -685,7 +700,8 @@ export function createScene(canvas) {
   T.rockv = T.rock;   // 바깥 바위: 같은 그림에서 붉은 기를 뺀다
   const stone = (c = 0xb0a898) => W('rockv', c, 0.45, {}, 1.4);
   // 숲·통나무·집 짓기
-  const home = createHomeScene({ THREE, mesh, W, B, U, lumpy, glow: glowSprite, FOL, sign: (t) => kit.stakeSign(t, 0.74), coals: (w, d, n) => kit.coalBed(w, d, n), folMat: (k, o) => kit.folMat(k, o), bake: (g) => kit.bake(g, 1e6, true), onTreeDown: (t) => treeDown(t) });
+  const home = createHomeScene({ THREE, mesh, W, B, U, lumpy, glow: glowSprite, FOL, sign: (t) => kit.stakeSign(t, 0.74), coals: (w, d, n) => kit.coalBed(w, d, n), house: (o) => kit.house(o), beam: () => kit.M.beam(), stoneWall: () => kit.M.wall(), plaster: (c) => kit.M.plaster(c), strut: (...a) => kit.strut(...a), stick: () => bark(0x9a8060), shaving: () => kit.M.cloth(0xe0c48c),
+    yard: (w, d) => [[kit.woodpile(1.1), w / 2 + 0.42, -0.3, Math.PI / 2], [model('barrel', 0.8), w / 2 - 0.35, d / 2 + 0.42, 0.4], [kit.sack(7, 0x9c8458), w / 2 - 0.85, d / 2 + 0.38, 1]], folMat: (k, o) => kit.folMat(k, o), bake: (g) => kit.bake(g, 1e6, true), onTreeDown: (t) => treeDown(t) });
   home.root.visible = false;
   scene.add(home.root);
   // 나무가 땅에 닿는다: 흙먼지·땅울림
@@ -925,7 +941,8 @@ export function createScene(canvas) {
         fire.add(lg);
       }
       // 솥걸이
-      for (const a of [0.5, 2.6, 4.7]) kit.strut(fire, v(Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62), v(0, 1.45, 0), 0.035, 0.035, bark(0x6a5848));
+      const hang = bark(0x6a5847); hang.userData.fol = 1;   // 대화 장면에서 얼굴 앞에 걸리면 걷는다 (nearFade)
+      for (const a of [0.5, 2.6, 4.7]) kit.strut(fire, v(Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62), v(0, 1.45, 0), 0.035, 0.035, hang);
       kit.cyl(fire, 0.007, 0.007, 0.74, 5, ironM(), 0, 1.06, 0);
       const pot = mesh(new THREE.SphereGeometry(0.2, 16, 10, 0, Math.PI * 2, Math.PI * 0.32, Math.PI * 0.68), W('metal', 0x3a3634, 1.5, { metalness: 0.7, side: THREE.DoubleSide }), 0, 0.585, 0); fire.add(pot);
       { const stew = mesh(new THREE.CircleGeometry(0.168, 20), W('mud', 0x9a6a3a, 2.4, { roughness: 0.35 }), 0, 0.625, 0, false); stew.rotation.x = -Math.PI / 2; fire.add(stew); const rim = mesh(new THREE.TorusGeometry(0.172, 0.010, 6, 26), ironM(), 0, 0.69, 0); rim.rotation.x = Math.PI / 2; fire.add(rim); }
@@ -963,22 +980,11 @@ export function createScene(canvas) {
       const ry = -Math.atan2(b.z - a.z, b.x - a.x);
       [[0.22, 0.42, 0.62, 0xe8e0d0], [0.5, 0.5, 0.5, 0x7a8a9a], [0.77, 0.36, 0.66, 0xc89a80]].forEach(([t, cw, ch, c]) => { const p = a.clone().lerp(b, t), G2 = new THREE.PlaneGeometry(cw, ch, 5, 4), P2 = G2.attributes.position; for (let i = 0; i < P2.count; i++) P2.setZ(i, Math.sin(P2.getX(i) * 11 + t * 9) * 0.03 * (0.5 - P2.getY(i) / ch)); G2.computeVertexNormals(); const m = mesh(G2, kit.M.cloth(c), p.x, p.y - ch / 2, p.z); m.rotation.y = ry; still.add(m); });
     }
-    // 채석장: 동쪽 끝 바위 벼랑 (채석 면 둘레는 그 돌 빛깔), 바닥에 떠 놓은 돌·부스러기
-    const cliffColor = (z) => HOSTS[z < 8.3 ? 'limestone' : z < 13.6 ? 'granite' : 'marble'].color;
-    for (let z = -1.5; z < h + 1.5; z += 1.3) {
-      const k = 1.6 + r() * 0.8;
-      const c = mesh(crag(k * 1.08, 700 + Math.round(z * 10), MOBILE ? 8 : 12), stone(cliffColor(z)));
-      c.position.set(44.6 + r() * 1.2, k * 0.8, z);
-      c.scale.set(1, 1.5 + r() * 0.5, 0.9);
-      g.add(c);
-    }
-    for (let i = 0; i < 26; i++) {
-      const x = 34 + r() * 8, z = 1 + r() * 18;
-      if (Math.abs(z - 11) < 1.2 || s.stations.some((st) => Math.hypot(st.x - x, st.z - z) < 1.8)) continue;
-      const big = r() < 0.35, sz = big ? 0.3 + r() * 0.3 : 0.06 + r() * 0.08;
-      const b = mesh(big ? new THREE.BoxGeometry(sz * 1.4, sz, sz) : lumpy(sz, 1, 900 + i, 0.3), stone(cliffColor(z)), x, big ? sz / 2 : sz * 0.5, z);
-      b.rotation.y = r() * 3;
-      g.add(b);
+    // 채석장: 동쪽 끝 벼랑을 층층이 떠낸 자리 (quarry.js)
+    {
+      const q = createQuarry({ mat: W('rockv', 0xffffff, 0.45, { vertexColors: true }, 1.4), n3, mobile: MOBILE, beds: s.stations.filter((st) => st.type === 'bed'), kit }), rope = kit.M.cloth(0x7a6a4c);
+      still.add(q.crane(41.55, 13.62, bark(0xa89478), ironM(), rope)); g.add(q.build()); still.add(q.ladder(v(41.9, 0, 8.55), v(43.35, 2.95, 8.3), wood(0x8a7050)));
+      const back = stone(0xa8a094); for (const [x, y, z, R0, sd] of [[48.6, 3.0, -2.2, 3.6, 1], [49.4, 3.6, 5.2, 3.9, 2], [49.0, 3.2, 12.6, 3.7, 3], [49.6, 3.5, 19.4, 4.0, 4], [44.8, 0.6, -4.4, 2.7, 5], [44.9, 0.5, 24.0, 2.6, 6]]) { const c = mesh(crag(R0, 700 + sd, MOBILE ? 9 : 13), back, x, y, z); c.scale.set(1, 0.8, 1); c.rotation.y = sd * 1.3; still.add(c); }
     }
     for (const [x, z] of [[33.5, 9.6], [33.5, 12.4], [10.2, VH - 0.2], [14.8, VH - 0.2]]) put(torchPost(), x, z);
     put(kit.fingerPost([['광산', Math.PI / 2, 1.24], ['채석장', 0, 1.08], ['숲', -Math.PI / 2, 0.92]]), 13.75, 12.55);
@@ -994,7 +1000,7 @@ export function createScene(canvas) {
     for (const st of s.stations) (['furnace', 'hearth', 'anvil', 'kiln', 'plot'].includes(st.type) ? g : still).add(makeStation(st, s));
     g.add(still);
     still.updateMatrixWorld(true);
-    { const pts = []; still.traverse((o) => { if (o.userData.smoke) pts.push(o.getWorldPosition(new THREE.Vector3())); }); smoke = kit.smokes(pts); g.add(smoke.g); }
+    { const pts = []; still.traverse((o) => { if (o.userData.smoke) pts.push(o.getWorldPosition(new THREE.Vector3())); }); if (s.house && s.house.done) pts.push(v(HOUSE.x + 0.30 * HOUSE.w, 4.5, HOUSE.z - 0.16 * HOUSE.d)); smoke = kit.smokes(pts); g.add(smoke.g); }
     kit.bake(still);
     sledG = makeSled();
     g.add(sledG);
@@ -1071,12 +1077,9 @@ export function createScene(canvas) {
     } else if (st.type === 'board') {
       g.add(kit.board());
     } else if (st.type === 'bed') {
-      // 채석 면: 벼랑을 반듯하게 떠 낸 자리 (서쪽을 본다)
-      const col = HOSTS[STONES[st.key].host].color;
-      g.add(mesh(new THREE.BoxGeometry(0.9, 2.6, 2.6, 4, 8, 8), stone(col), 1.25, 1.3, 0));
-      g.add(mesh(new THREE.BoxGeometry(1.4, 0.6, 2.8), stone(col), 1.6, 2.9, 0));
-      for (let k = 0; k < 3; k++) { const b = mesh(new THREE.BoxGeometry(0.5, 0.35, 0.4), stone(col), 0.2 + k * 0.1, 0.175 + (k === 2 ? 0.35 : 0), -1.4 + (k === 2 ? 0.05 : k * 0.55)); b.rotation.y = k * 0.3; g.add(b); }
-      g.add(mesh(new THREE.BoxGeometry(0.05, 0.05, 0.6), ironM(), 0.3, 0.03, 1.2));
+      // 채석 면(벼랑은 quarry.js): 지렛대와 쐐기
+      const lever = mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.05, 8), ironM(), 0.62, 0.46, 1.18); lever.rotation.z = -0.42; g.add(lever);
+      for (let k = 0; k < 4; k++) { const w = mesh(new THREE.BoxGeometry(0.03, 0.09, 0.045), ironM(), 0.3 + k * 0.05, 0.02, 1.32 + (k % 2) * 0.07); w.rotation.set(1.4, k * 0.8, 0); g.add(w); }
     } else if (st.type === 'mason') {
       // 석재 마당: 사 들인 돌 더미와 다듬는 받침
       const r = rng(77), keys = Object.keys(STONES);
@@ -1216,7 +1219,7 @@ export function createScene(canvas) {
     lampLight.intensity = 1.1;
     for (const l of glowLights) l.visible = true;
     bloom.strength = 0.6; bloom.threshold = 0.75; bloom.radius = 0.6;
-    grade.uniforms.vignette.value = 0.6; grade.uniforms.sat.value = 0.9;
+    grade.uniforms.vignette.value = 0.6; grade.uniforms.sat.value = 0.9; grade.uniforms.gam.value = 0.93;
     renderer.toneMappingExposure = 1.35;
 
     const near = (x, z) => {
@@ -1424,7 +1427,7 @@ export function createScene(canvas) {
     scene.fog.color.copy(L.fog); scene.fog.density = L.fogD; scene.environment = K.env; renderer.toneMappingExposure = L.ex;
     aimSun(K.key, camera.position.x + fx * SBOX * 0.72, camera.position.z + fz * SBOX * 0.72);
     kit.setHour(s.clock, K.dark); kit.wetU.value = K.wet; kit.rainU.value = K.rainK;
-    aura.intensity = hero.lit ? 3.2 : 0;
+    aura.intensity = hero.lit ? 3.2 : 0; grade.uniforms.gam.value = 0.86 + 0.10 * K.dark;
   }
 
   // ---- 매 프레임 ----
@@ -1482,13 +1485,14 @@ export function createScene(canvas) {
       if (n) { l.position.set(n.x, 0.8, n.z); l.color.set(ITEMS[ORES[n.type].item].color); }
     });
     const dk = mode === 'village' && sky0 ? Math.min(1, Math.max(0, (sky0.dark - 0.15) * 2.2)) : 1, burn = (f) => (f.obj.userData.on ? f.obj.userData.on(s) : true), nearF = fires.filter((f) => (!f.night || dk > 0.05) && burn(f)).sort((a, b) => d2(a) - d2(b));
+    const fk = mode === 'village' && sky0 ? 1.45 / Math.max(1.45, sky0.L.ex) : 1, kq = view.key && view.shot ? view.key : null;   // 밤에 노출이 오른 만큼, 대화하는 얼굴 곁에서는 더 줄인다
     fireLights.forEach((l, i) => {
       const f = nearF[i];
       if (!f) { l.intensity = 0; return; }
       const fl = 0.82 + Math.sin(time * 13 + f.phase) * 0.09 + Math.sin(time * 7.3 + f.phase * 2) * 0.09;
       l.intensity = 7 * f.power * f.size * fl * (f.night ? dk : 0.045 + 0.955 * dk);      // 한낮에는 불빛이 햇빛에 묻힌다
       l.distance = 6 + f.size * 3;
-      l.position.set(f.x, f.y + 0.15, f.z);
+      l.position.set(f.x, f.y + 0.15, f.z); l.intensity *= fk; if (kq) { const r2 = (f.x - kq.x) ** 2 + (f.z - kq.z) ** 2; if (r2 < 9) l.intensity *= 0.22 + 0.78 * r2 / 9; }
     });
     flameU.value = time; embersPts.material.opacity = 0.35 + 0.65 * dk;
     for (const f of fires) {
@@ -1523,7 +1527,7 @@ export function createScene(canvas) {
     tickPeople(dt);
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
     clearU.value = view.key && view.shot ? camera.position.distanceTo(view.key) - 0.16 : 0;
-    if (view.key && view.shot) { const n = view.key, dd = tv2.copy(view.shot.pos).sub(n); dd.y = 0; dd.normalize(); aura.position.set(n.x + dd.x * 0.62 - dd.z * 0.42 * view.keySide, n.y + 0.30, n.z + dd.z * 0.62 + dd.x * 0.42 * view.keySide); aura.intensity = (mode === 'village' && sky0 ? 0.42 + 0.30 * sky0.dark : 0.6); aura.color.setHex(0xffe8cc); }
+    if (view.key && view.shot) { const n = view.key, dd = tv2.copy(view.shot.pos).sub(n); dd.y = 0; dd.normalize(); aura.position.set(n.x + dd.x * 0.62 - dd.z * 0.42 * view.keySide, n.y + 0.30, n.z + dd.z * 0.62 + dd.x * 0.42 * view.keySide); aura.intensity = (mode === 'village' && sky0 ? 0.70 / sky0.L.ex + 0.06 * sky0.dark : 0.7); aura.color.setHex(0xffe8cc); }
     else if (aura.color.setHex(0xffd0a0), hero.lamp) {
       // 등불 빛: 손에 든 등 자리에서 조금 물러나 어깨 위에 둔다 (벽이 하얗게 타지 않고 뒷모습도 보인다). 바위 속이면 머리 위로
       const cx = Math.cos(view.yaw), cz = -Math.sin(view.yaw), bx = Math.sin(view.yaw), bz = Math.cos(view.yaw); let ax = p.x + (hero.lamp.x - p.x) * 0.45 - cx * 0.16 + bx * 0.24, az = p.z + (hero.lamp.z - p.z) * 0.45 - cz * 0.16 + bz * 0.24;

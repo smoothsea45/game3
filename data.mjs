@@ -218,12 +218,12 @@ export const HOUSE = {
   price: 1500,
   x: 19.6, z: 14.6, w: 4.2, d: 2.8,   // 마을 동남쪽 빈 땅, 남향(문이 +z)
   stages: [
-    { key: 'level', name: '터 다지기',        how: 'rhythm', work: 10, need: {},                       verb: '달구질' },
-    { key: 'base',  name: '기단·주춧돌 놓기', how: 'heave',  work: 6,  need: { stone: 900 },           verb: '돌 들어 놓기' },
-    { key: 'hew',   name: '기둥 다듬기',      how: 'swing',  work: 7,  need: { post: 6 }, tool: 'adze', verb: '자귀질' },
-    { key: 'frame', name: '기둥·보 세우기',   how: 'heave',  work: 8,  need: { beam: 3 },              verb: '들어 세우기' },
-    { key: 'roof',  name: '서까래·이엉 얹기', how: 'rhythm', work: 10, need: { pole: 8, thatch: 40 },  verb: '이엉 잇기' },
-    { key: 'wall',  name: '흙벽 바르기',      how: 'rhythm', work: 10, need: { clay: 30 },             verb: '흙 바르기' },
+    { key: 'level', name: '터 다지기',        how: 'rhythm', work: 5,  need: {},                       verb: '달구질' },
+    { key: 'base',  name: '기단·주춧돌 놓기', how: 'heave',  work: 4,  need: { stone: 900 },           verb: '돌 들어 놓기' },
+    { key: 'hew',   name: '기둥 다듬기',      how: 'swing',  work: 5,  need: { post: 6 }, tool: 'adze', verb: '자귀질' },
+    { key: 'frame', name: '기둥·보 세우기',   how: 'heave',  work: 5,  need: { beam: 3 },              verb: '들어 세우기' },
+    { key: 'roof',  name: '서까래·이엉 얹기', how: 'rhythm', work: 5,  need: { pole: 8, thatch: 40 },  verb: '이엉 잇기' },
+    { key: 'wall',  name: '흙벽 바르기',      how: 'rhythm', work: 5,  need: { clay: 30 },             verb: '흙 바르기' },
   ],
   cost: { rhythm: 1.6, swing: 3.5, heave: 5 },   // 일 한 번(양 1)에 드는 기력
   post: 0.2, beam: 0.24,                          // 기둥감·보감 통나무 지름(m) 이상

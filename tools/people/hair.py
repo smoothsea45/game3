@@ -146,7 +146,7 @@ def crop(m, H, line=.060, gap=.0215, length=.105, g=(0, .85, -.55), spread=1.2, 
             K = [H.mark(q) for q in P]
             if g[1] > .3 and any(q[2] > K[0][2] + .012 for q in K[1:]): continue      # 뒤로 넘긴 머리가 얼굴 앞으로 흘러내리지 않게
             if any(abs(a) > (.096 if b > -.07 else .125) for a, b, _ in K) or (H.cover and g[1] <= .32 and len(P) < 5): continue      # 귀·모자 챙에 밀려 옆으로 뻗친 다발은 버린다
-            H.lock(P, N, width * (.78 + .5 * H.rng.random()), thick * (.75 + .6 * H.rng.random()), H.col(wave), twist=float(H.rng.normal() * (.22 + curl)), shade=(.80 if layer == 0 and layers > 1 else 1.0) * (.86 + .28 * H.rng.random()))
+            H.lock(P, N, width * (.78 + .5 * H.rng.random()), thick * (.75 + .6 * H.rng.random()), H.col(wave), root=.62 if g[1] > .3 else .26, twist=float(H.rng.normal() * (.22 + curl)), shade=(.80 if layer == 0 and layers > 1 else 1.0) * (.86 + .28 * H.rng.random()))
 
 def whiskers(m, H, length=.040, chin=1.5, gap=.0072, lift=.0026, thick=.0014, width=.0115, cheek=-.050, low=-.128, wide=.068, wave=True, grav=.35, mous=.030, sway=.07, curl=.18):
     """수염 다발: 볼·턱선은 아래로, 턱 끝은 길게. 콧수염은 인중에서 양옆 아래로. 수염 덩어리(beardcap) 겉에 눕힌다. 뿌리의 몸 정점을 기억해 입이 움직이면 같이 움직인다"""

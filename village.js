@@ -62,7 +62,7 @@ export function createVillageKit(C) {
 
   // ---- 박공지붕 ----
   // 길이 L(x) · 폭 D(z) · 처마에서 용마루까지 rise. 널·기와는 단마다 아래 끝이 들려 겹치고, 이엉은 두툼하다. (0,0,0) = 벽 위 가운데
-  function roof(L, D, rise, kind = 'shingle', { over = 0.32, gable = 0.28, seed = 1, color } = {}) {
+  function roof(L, D, rise, kind = 'shingle', { over = 0.32, gable = 0.28, seed = 1, color, grow = 1 } = {}) {   // grow < 1: 이엉을 처마부터 이만큼만 이었다
     const g = new THREE.Group();
     const hd = D / 2, k = rise / hd, zE = hd + over, yE = -over * k, slope = Math.hypot(zE, rise - yE), X = L / 2 + gable;
     const mat = kind === 'tile' ? M.tile(color) : kind === 'thatch' ? M.thatch(color) : M.shingle(color);
@@ -88,7 +88,7 @@ export function createVillageKit(C) {
       if (kind === 'thatch') {
         const lift = (t) => th * (1 - 0.25 * t);
         row(0.03, 0.0, 0, th * 0.8, 0, th, 0.04);
-        for (let r = 0; r < rows; r++) { const a = r / rows, b = (r + 1) / rows; row(a, lift(a) + (r ? 0.03 : -0.02), b, lift(b), a * slope, b * slope, 0.05); }
+        for (let r = 0; r < rows * grow; r++) { const a = r / rows, b = (r + 1) / rows; row(a, lift(a) + (r ? 0.03 : -0.02), b, lift(b), a * slope, b * slope, 0.05); }
       } else {
         for (let r = 0; r < rows; r++) {
           const a = r / rows, b = Math.min(1, (r + 1.15) / rows);
@@ -98,13 +98,14 @@ export function createVillageKit(C) {
       }
       g.add(mesh(geoFrom(P, UV, I), mat));
       // 밑면
-      const a = at(-X, 0.01, 0), b = at(X, 0.01, 0), c = at(X, 1, 0), d = at(-X, 1, 0);
+      const tU = Math.min(1, Math.ceil(rows * grow) / rows), a = at(-X, 0.01, 0), b = at(X, 0.01, 0), c = at(X, tU, 0), d = at(-X, tU, 0);
       g.add(mesh(geoFrom([...a, ...b, ...c, ...d], [0, 0, 1, 0, 1, 1, 0, 1], s > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]), M.beam(0x4a3828)));
       // 박공널
       const bw = kind === 'thatch' ? 0.1 : 0.15;
       for (const x of [-X, X]) strut(g, V3(...at(x, 0, 0.0)), V3(...at(x, 1, 0.0)), 0.06, bw, M.beam());
     }
     // 용마루
+    if (grow < 1) return g;
     if (kind === 'thatch') {
       const r = mesh(new THREE.CylinderGeometry(0.17, 0.17, X * 2 + 0.04, 10, 8), mat, 0, rise + 0.12, 0);
       const p = r.geometry.attributes.position;
@@ -170,23 +171,22 @@ export function createVillageKit(C) {
   }
 
   // ---- 목골조 집 ---- 앞면이 +z. w(x)·d(z)·h 벽 높이(기단 위)
-  function house({ w = 3, d = 2.4, h = 1.7, rise = 1.35, kind = 'shingle', plaster = 0xf4e6cc, wall = 'plaster', seed = 1, door = 0, floors = 1, roofColor, shutter = 0x5a6a50, chim = [0.28, -0.2], flowers = true, base = 0.34 } = {}) {
-    const g = new THREE.Group(), r = rng(seed * 97 + 5);
+  function house({ w = 3, d = 2.4, h = 1.7, rise = 1.35, kind = 'shingle', plaster = 0xf4e6cc, wall = 'plaster', seed = 1, door = 0, floors = 1, roofColor, shutter = 0x5a6a50, chim = [0.28, -0.2], flowers = true, base = 0.34, parts = null, grow = 1 } = {}) {   // parts: 짓는 중이면 base·frame·roof·body·fit 가운데 다 된 것만
+    const g = new THREE.Group(), r = rng(seed * 97 + 5), on = (k) => !parts || parts.includes(k);
     const beam = M.beam(), body = wall === 'stone' ? M.wall(0xd0c4b0) : wall === 'plank' ? M.plank(0x8a7058) : M.plaster(plaster);
     const hd = d / 2, hw = w / 2, H = base + h;
     // 돌 기단: 띠 + 모서리·둘레에 튀어나온 돌
-    box(g, w + 0.16, base, d + 0.16, M.wall(), 0, base / 2, 0);
-    for (let i = 0; i < 22; i++) {
+    if (on('base')) box(g, w + 0.16, base, d + 0.16, M.wall(), 0, base / 2, 0);
+    if (on('base')) for (let i = 0; i < 22; i++) {
       const onX = r() < 0.6, a = (r() - 0.5) * (onX ? w : d), s = r() < 0.5 ? -1 : 1, z = 0.13 + r() * 0.1;
-      const q = mesh(lumpy(z, 1, seed * 50 + i, 0.25), W('rock', 0xb8ac9a, 0.6, {}, 1.2), onX ? a : s * (hw + 0.08), 0.06 + r() * 0.1, onX ? s * (hd + 0.08) : a);
+      const q = mesh(lumpy(z, 1, seed * 50 + i, 0.25), W('rockv', 0xb8ac9a, 0.6, {}, 1.2), onX ? a : s * (hw + 0.08), 0.06 + r() * 0.1, onX ? s * (hd + 0.08) : a);
       q.scale.set(1.2, 0.8, 1); g.add(q);
     }
     // 벽: 박공까지 이어진 다섯모 몸체
     const sh = new THREE.Shape(); sh.moveTo(-hd, 0); sh.lineTo(hd, 0); sh.lineTo(hd, h); sh.lineTo(0, h + rise - 0.04); sh.lineTo(-hd, h); sh.closePath();
-    const wg = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }); wg.translate(0, 0, -w / 2); wg.rotateY(-Math.PI / 2);
-    g.add(mesh(wg, body, 0, base, 0));
+    if (on('body')) { const wg = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }); wg.translate(0, 0, -w / 2); wg.rotateY(-Math.PI / 2); g.add(mesh(wg, body, 0, base, 0)); }
     const t = 0.13, o = 0.025;   // 각재 굵기·벽에서 나온 만큼
-    if (wall !== 'stone') {
+    if (wall !== 'stone' && on('frame')) {
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, t + 0.03, h, t + 0.03, beam, sx * (hw - t / 2 + o), base + h / 2, sz * (hd - t / 2 + o));
       const lv = [0.05, h - 0.05]; if (floors > 1) lv.push(h * 0.52); else lv.push(h * 0.42);
       for (const y of lv) for (const s of [-1, 1]) {
@@ -208,7 +208,8 @@ export function createVillageKit(C) {
       // 서까래 끝
       for (let x = -hw + 0.15; x <= hw; x += 0.38) for (const s of [-1, 1]) { const e = box(g, 0.07, 0.08, 0.42, beam, x, H - 0.13, s * (hd + 0.1)); e.rotation.x = s * Math.atan(rise / hd); }
     }
-    const rf = roof(w, d, rise, kind, { seed, color: roofColor }); rf.position.y = H; g.add(rf);
+    if (on('roof')) { const rf = roof(w, d, rise, kind, { seed, color: roofColor, grow }); rf.position.y = H; g.add(rf); }
+    if (!on('fit')) return g;
     // 문·창
     const zf = hd + o;
     doorAt(g, door, base, zf, 0, {});
@@ -789,7 +790,7 @@ export function createVillageKit(C) {
         // 풀빛: 넓은 얼룩(푸른 풀 ↔ 마른 풀)
         vec3 cA = texture2D(gA, ua).rgb; float gl = dot(cA, vec3(0.3, 0.6, 0.1));
         cA = mix(cA, vec3(gl), 0.35) * mix(vec3(0.54, 0.76, 0.27), vec3(0.88, 0.86, 0.40), clamp(n1 * 1.5 - 0.35 + (n2 - 0.5) * 0.35, 0.0, 1.0));
-        vec3 cB = texture2D(gB, ub).rgb; cB = mix(vec3(dot(cB, vec3(0.33))), cB, 0.6) * vec3(1.02, 0.9, 0.74);
+        vec3 cB = texture2D(gB, ub).rgb; cB = mix(vec3(dot(cB, vec3(0.33))), cB, 0.6) * vec3(1.74, 1.56, 1.32);
         vec3 cC = texture2D(gC, uc).rgb * vec3(0.92, 0.86, 0.78);
         vec3 gCol = mix(mix(cA, cB, wB), cC, wC); vec3 gArm = mix(mix(aA, aB, wB), aC, wC);
         // 비: 젖어 짙어지고, 낮은 자리엔 물이 고인다

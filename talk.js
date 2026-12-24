@@ -45,7 +45,9 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
 
   // ---- 카메라 ----
   // 얼굴에서 카메라까지 막는 것이 없는 거리 (한 장면에 한 번만 잰다)
-  const free = (A, pos) => { const L = A.distanceTo(pos), h = scene.los(A, pos); return h < L ? Math.max(0.40, h - 0.10) : 9; };
+  // 얼굴 가운데뿐 아니라 양 볼·가슴도 재서 가는 기둥이 얼굴에 걸치는 자리를 피한다
+  const q0 = new THREE.Vector3(), side0 = new THREE.Vector3();
+  const free = (A, pos) => { const L = A.distanceTo(pos); side0.copy(pos).sub(A).cross(UP).normalize(); let m = 9; for (const [u, v] of [[0, 0], [0.085, 0], [-0.085, 0], [0, -0.22]]) { q0.copy(A).addScaledVector(side0, u); q0.y += v; const h = scene.los(q0, pos); if (h < L) m = Math.min(m, Math.max(0.40, h - 0.10)); } return m; };
   const clip = (A, pos, m) => { d.copy(pos).sub(A); const L = d.length(); if (m < L) pos.copy(A).addScaledVector(d, m / L); };
   function heads() { const s = get(); if (!scene.hero.actor || !scene.folk.head(K.who, N)) return false; scene.hero.actor.bone('head').getWorldPosition(P); P.x = s.player.x; P.z = s.player.z; const q = scene.folk.list.find((o) => o.id === K.who); if (q) { N.x = N.x * 0.5 + q.x * 0.5; N.z = N.z * 0.5 + q.z * 0.5; } return true; }
   function pickSide() {
