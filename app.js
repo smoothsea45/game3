@@ -24,7 +24,7 @@ const $ = (id) => document.getElementById(id), wait = (ms) => new Promise((r) =>
 const QUICK = /[?&]play\b/.test(location.search), HOLD = /[?&]hold\b/.test(location.search);   // 확인용: 첫 화면을 건너뛴다 · 해상도를 붙박는다
 
 // ---- 저장 ----
-const fresh = () => ST.beginStory(S.createState((Math.random() * 1e9) >>> 0));
+const fresh = (seed) => ST.beginStory(S.createState(seed ?? ((Math.random() * 1e9) >>> 0)));
 function load() { try { const t = localStorage.getItem(SAVE_KEY); return t ? ST.adopt(S.deserialize(t)) : null; } catch { return null; } }
 let state = load(), saved = !!state; if (!state) state = fresh();
 let phase = 'load';   // load → title → play
@@ -282,7 +282,7 @@ function sledToggle() { const r = S.grabSled(state); if (r.ok) { if (r.held) tea
 function eatRice() { const r = S.eatRice(state); if (r.ok) { sfx.eat(); scene.interact('eat'); toast('주먹밥을 먹었다'); save(); } else toast(r.why === 'full' ? '배가 부르다' : '주먹밥이 없다. 해미나 누리에게 산다'); }
 
 // 갱·마을 사이를 오간다: 잠깐 어두워졌다가 밝아진다
-async function travel(fn, name, snd) { if (cineOn) return; cine(true); panels.close(); snd && snd(); await shell.fade(true, 320); fn(); save(); hud.refresh(); shell.say(name); await wait(QUICK ? 60 : 620); await shell.fade(false, 620); cine(false); if (state.where === 'mine') teach('mine', touchOn ? '벽에서 빛깔이 다른 자리가 광맥이다 · 다가가 곡괭이 버튼' : '벽에서 빛깔이 다른 자리가 광맥이다 · 다가가 누른다', 8); }
+async function travel(fn, name, snd) { if (cineOn) return; cine(true); panels.close(); snd && snd(); await shell.fade(true, 320); fn(); save(); hud.refresh(); shell.say(name); await settle(QUICK ? 60 : 620); await shell.fade(false, 620); cine(false); if (state.where === 'mine') teach('mine', touchOn ? '벽에서 빛깔이 다른 자리가 광맥이다 · 다가가 곡괭이 버튼' : '벽에서 빛깔이 다른 자리가 광맥이다 · 다가가 누른다', 8); }
 
 // 자고 일어나기
 async function sleep(note = '') {
@@ -338,8 +338,16 @@ async function roll() {
 
 // ---- 첫 화면·새로 시작 ----
 let demo = null, demoT = 0;
+/** 첫 화면 뒤에 보일 마을: 지금 놀이를 베껴 저녁으로 돌린다 */
+function showcase() {
+  const d = S.deserialize(S.serialize(state)); if (d.where !== 'village') { S.goVillage(d); d.visits++; } Object.assign(d, { clock: 17.3, day: 1, dig: null, work: null, sled: null });
+  if (d.story) d.story.flags = { ...d.story.flags, lamps: 1 }; return d;
+}
+// 새 곳을 다 짓고 한 번 그릴 때까지 (어둠 뒤에서 기다린다)
+const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+async function settle(least = 0) { const t0 = performance.now(); await nextFrame(); await nextFrame(); while (!scene.settled && performance.now() - t0 < 15000) await wait(30); const left = least - (performance.now() - t0); if (left > 0) await wait(left); }
 function toTitle() {
-  save(); lockOut(); relock = false; $('dim').style.opacity = 0; demo = S.deserialize(S.serialize(state)); if (demo.where !== 'village') { S.goVillage(demo); demo.visits++; } Object.assign(demo, { clock: 17.3, day: 1, dig: null, work: null, sled: null }); if (demo.story) demo.story.flags = { ...demo.story.flags, lamps: 1 }; demoT = 0; phase = 'title'; cine(false); hush = false;
+  save(); lockOut(); relock = false; $('dim').style.opacity = 0; demo = showcase(); demoT = 0; phase = 'title'; cine(false); hush = false;
   const st = saved ? state : null, items = [];
   if (st) items.push({ name: '이어 하기', sub: `${st.day}일째 · ${ST.stepOf(st).ch}장`, run: () => begin(false) });
   items.push({ name: st ? '새로 시작하기' : '시작하기', sub: '', run: () => { if (st && !sure) { sure = 1; const b = $('shell').querySelectorAll('nav button')[1]; b.innerHTML = '<b>정말 새로 시작할까</b><small>지금 이야기는 지워진다. 한 번 더</small>'; setTimeout(() => { sure = 0; }, 4000); return; } sure = 0; begin(true); } }, { name: '설정', run: () => panels.show('opt') }, { name: '만든 것들', run: showCredits });
@@ -349,13 +357,14 @@ let sure = 0;
 async function showCredits() { await shell.fade(true, 500); shell.shut(); phase = 'roll'; const end = shell.credits(CREDITS, 62); shell.fade(false, 500); await end; toTitle(); }
 async function begin(isNew) {
   unlock(); sfx.ok(); phase = 'cine'; cine(true); await shell.fade(true, 900); shell.shut(); $('dim').style.opacity = 0;
-  if (isNew) await intro(); else { phase = 'play'; hud.refresh(); await wait(350); await shell.fade(false, 1100); }
+  if (isNew) await intro(); else { phase = 'play'; hud.refresh(); await settle(350); await shell.fade(false, 1100); }
   cine(false); hud.refresh();
 }
 async function intro() {
-  state = fresh(); scene.refresh(); seen.clear(); opt.seen = {}; saveOpt(); const read = shell.letter(ST.LETTER); await shell.fade(false, 700); await read; await shell.fade(true, 900); phase = 'play'; saved = true; save();
+  state = fresh(saved ? undefined : state.seed); scene.refresh(); seen.clear();   // 처음 켠 사람은 첫 화면에 지어 둔 마을을 그대로 쓴다
+  opt.seen = {}; saveOpt(); const read = shell.letter(ST.LETTER); await shell.fade(false, 700); await read; await shell.fade(true, 900); phase = 'play'; saved = true; save();
   // 남문 뒤 높은 데서 마을을 내려다보다가 주인공 뒤로 내려앉는다
-  scene.rig.shot = { pos: { x: 13.7, y: 3.0, z: 25.4 }, look: { x: 11.9, y: 1.1, z: 8 }, fov: 47, k: 99, out: 0.42 }; await wait(900); shell.fade(false, 2400); await wait(1200); sfx.chapter(); shell.chapter(1, ST.CHAPTERS[1].name, ST.CHAPTERS[1].line); await wait(3600); scene.rig.shot = null; await wait(2500);
+  scene.rig.shot = { pos: { x: 13.7, y: 3.0, z: 25.4 }, look: { x: 11.9, y: 1.1, z: 8 }, fov: 47, k: 99, out: 0.42 }; await settle(900); shell.fade(false, 2400); await wait(1200); sfx.chapter(); shell.chapter(1, ST.CHAPTERS[1].name, ST.CHAPTERS[1].line); await wait(3600); scene.rig.shot = null; await wait(2500);
   teach('move', touchOn ? '왼쪽 막대로 걷는다 · 끝까지 밀면 달린다 · 화면을 끌면 둘러본다' : padOn ? '왼쪽 막대로 걷는다 · 오른쪽 막대로 둘러본다' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기 · <kbd>Shift</kbd> 달리기 · 화면을 누르면 마우스로 둘러본다', 9);
 }
 async function newGame() { if (state.dig) dig.stop(); phase = 'cine'; cine(true); await shell.fade(true, 700); await intro(); cine(false); hud.refresh(); }
@@ -419,8 +428,11 @@ let last = performance.now(), lastWhere = '', storyT = 0, seenT = 0, late = 0, w
 function frame(now) {
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; requestAnimationFrame(frame); if (!loadEl && !HOLD) scene.autoRes(raw);
   if (loadEl) {
-    $('loadbar').style.width = `${Math.round(scene.progress * 100)}%`;
-    if (scene.ready) { preload(); const el = loadEl; el.classList.add('done'); setTimeout(() => el.remove(), 900); loadEl = null; if (QUICK) { phase = 'play'; } else toTitle(); }
+    // 받기 → 마을 짓기 → 셰이더 만들기까지 마친 뒤에 막을 걷는다
+    $('loadbar').style.width = `${Math.round(scene.ready ? (scene.settled ? 100 : 94) : scene.progress * 90)}%`;
+    if (scene.ready) { if (!QUICK) demo ||= showcase(); scene.render(QUICK ? state : demo, dt, { title: !QUICK }); }
+    if (!scene.settled) return;
+    preload(); const el = loadEl; el.classList.add('done'); setTimeout(() => el.remove(), 900); loadEl = null; if (QUICK) phase = 'play'; else toTitle();
   }
   padTick(dt); shell.tick(dt);
   if (phase === 'title' || phase === 'roll') { demo.clock = 18.45 - 1.15 * Math.cos((demoT += dt) * 0.0165); hearing(demo, dt); scene.render(demo, dt, { title: true }); return; }

@@ -1071,6 +1071,9 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       camera.updateProjectionMatrix();
       fit();
     },
+    scene, camera,
+    /** 셰이더를 미리 만들 수 있게 면을 한 번 지어 둔다 */
+    prime(view) { build(view); fit(); face = null; },
     start(view) { camC.x = camC.y = panC.x = panC.y = 0; active = true; ending = 0; swing = tap = null; theta = HIT - 0.5; handsSnap = true; aim = null; face = null; build(view); fit(); shake = 0.2; },
     stop() { active = false; ending = 0; aim = null; },
     faceAt,

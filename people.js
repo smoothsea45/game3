@@ -113,7 +113,7 @@ function skinCloth(m, upm) {
         #undef RE_Direct
         #define RE_Direct RE_Direct_Folk`);
   };
-  m.customProgramCacheKey = () => 'folk' + upm; return m;
+  m.customProgramCacheKey = () => 'folk'; return m;
 }
 const SK0 = 55;               // 자락 뼈가 시작하는 번호 (몸 53 + 눈 2)
 const mobile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;

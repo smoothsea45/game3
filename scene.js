@@ -766,11 +766,9 @@ export function createScene(canvas) {
     const walk = (o) => { if (!o.visible) return; if (o.isMesh && !o.isInstancedMesh && !o.material.transparent && !o.userData.noAO) { castH.length = 0; o.raycast(caster, castH); for (const h of castH) if (h.distance < best) best = h.distance; } for (const c of o.children) walk(c); };
     walk(world); if (home.root.visible) walk(home.root); return best;
   }
-  function buildVillage(s) {
+  /** 바깥에 나왔을 때의 빛 갖추기 */
+  function openAir() {
     mode = 'village';
-    const g = new THREE.Group();
-    const { w, h } = s.map;
-    const cx = w / 2, cz = h / 2;
     // 하늘·해·안개 빛은 시각과 날씨를 따라 매 프레임 바뀐다 (daylight)
     scene.background = null; skyD.root.visible = true;
     scene.fog = new THREE.FogExp2(0xb8c0c8, 0.009);
@@ -781,6 +779,11 @@ export function createScene(canvas) {
     for (const l of glowLights) l.visible = false;
     bloom.strength = 0.3; bloom.threshold = 0.9; bloom.radius = 0.5;
     grade.uniforms.vignette.value = 0.3; grade.uniforms.sat.value = 1.05;
+  }
+  function buildVillage(s) {
+    const g = new THREE.Group();
+    const { w, h } = s.map;
+    const cx = w / 2, cz = h / 2;
     const r = rng(11);
     const still = new THREE.Group();   // 움직이지 않는 것: 끝에 한 번에 합친다
     const put = (o, x, z, ry = 0, y = 0) => { o.position.set(x, y, z); o.rotation.y = ry; still.add(o); return o; };
@@ -1395,24 +1398,42 @@ export function createScene(canvas) {
   let cave = null;
   function mineWorld(s) { return { ground: () => 0, solid: (x, y, z) => (cave ? cave.solid(x, y, z) : isWall(s.map, Math.floor(x), Math.floor(z))) }; }
 
+  // 지은 마을은 쥐고 있다가 광산에서 돌아오면 그대로 다시 쓴다 (다시 짓는 데 휴대폰에서 몇 초가 걸린다)
+  let town = null, homeSeed = null;
+  const drop = (w) => w.traverse((o) => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); });
   function rebuild(s) {
+    const vil = s.where === 'village', k = `${s.seed}:${!!(s.house && s.house.done)}`;
     scene.remove(world);
-    world.traverse((o) => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); });
+    if (sledG && sledG.userData.rope.parent) sledG.userData.rope.parent.remove(sledG.userData.rope);
+    if (town && town.world === world) Object.assign(town, { sledG, fires, lids, spinners, pulses, turning, smoke, musa, feastG }); else drop(world);
     for (const m of nodeMeshes.values()) scene.remove(m);
     nodeMeshes.clear();
     P.length = 0; SP.length = 0;
     for (const e of EM) e.life = 0;
-    if (sledG && sledG.userData.rope.parent) sledG.userData.rope.parent.remove(sledG.userData.rope);
     wallMesh = null; sledG = null; wallItems = []; fires = []; pendingFires = []; lids = []; spinners = []; pulses = [];
-    turning = []; smoke = null; musa = null; feastG = null;
-    home.reset();
-    home.root.visible = s.where === 'village';
-    world = s.where === 'village' ? buildVillage(s) : buildMine(s);
-    scene.add(world);
-    settleFires();
-    view.world(s.where === 'village' ? villageWorld(s) : mineWorld(s));
+    turning = []; smoke = null; musa = null; feastG = null; relicG = null;
+    if (homeSeed !== s.seed) { homeSeed = s.seed; home.reset(); }
+    home.root.visible = vil;
+    if (vil) openAir();
+    if (vil && town && town.k === k) { ({ world, sledG, fires, lids, spinners, pulses, turning, smoke, musa, feastG } = town); scene.add(world); }
+    else {
+      if (vil && town) { drop(town.world); town = null; }
+      world = vil ? buildVillage(s) : buildMine(s); scene.add(world); settleFires(); if (vil) town = { k, world };
+    }
+    view.world(vil ? villageWorld(s) : mineWorld(s));
     view.snap(s.player.x, s.player.z, s.player.face + Math.PI);
+    gateW = {};
   }
+
+  // ---- 셰이더 미리 만들기 ----
+  // 처음 보는 곳은 셰이더 수십 개를 만드느라 화면이 굳는다. 먼저 만들어 달라고 맡겨 두고, 다 될 때까지 앞 화면(대개 어둠)을 그대로 둔다
+  let gateW = {}; const gateD = {}, gateS = {};
+  function heat(sc, cam) {
+    const old = renderer.getRenderTarget(), list = []; let L = []; sc.traverseVisible((o) => { if (o.material && o.geometry) list.push(o); });
+    renderer.setRenderTarget(composer.readBuffer); try { L = [...renderer.compile({ traverse: (f) => list.forEach(f), traverseVisible() {} }, cam, sc)]; } catch (e) { console.warn(e); } renderer.setRenderTarget(old); return L;
+  }
+  const hot = (L) => { while (L.length) { const q = renderer.properties.get(L[L.length - 1]).currentProgram; if (q && !q.isReady()) return false; L.pop(); } return true; };
+  function gate(G, sc, cam) { if (G.ok) return true; const now = performance.now(); if (!G.L) { G.L = heat(sc, cam); G.t = now; } if (!hot(G.L) && now - G.t < 9000) return false; G.ok = true; G.L = null; return true; }
   // 불러온 모델 도형은 버리지 않는다 (여러 번 다시 씀)
   function keepModelGeometry() { for (const m of Object.values(MD)) m.traverse((o) => { if (o.isMesh) o.geometry.userData.keep = true; }); }
 
@@ -1443,6 +1464,7 @@ export function createScene(canvas) {
     // 채굴 근접 화면
     if (ui.dig || digFace.active) {
       if (ui.dig && !digFace.active) digFace.start(ui.dig);
+      if (ui.dig && !gate(ui.dig.face && ui.dig.face.q ? (gateD.q ||= {}) : (gateD.o ||= {}), digFace.scene, digFace.camera)) return;
       if (ui.dig || digFace.ending > 0) { nearU.value = 0; flameU.value = time; digFace.setPick(ui.pick || 1); digFace.render(ui.dig, dt); nearU.value = 1; return; }
       digFace.stop();
     }
@@ -1450,6 +1472,7 @@ export function createScene(canvas) {
     if (ui.smith || (smithFace && smithFace.active)) {
       if (!smithFace) { smithFace = createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv: () => envMine }); smithFace.resize(canvas.clientWidth, canvas.clientHeight); }
       if (ui.smith && !smithFace.active) smithFace.start();
+      if (ui.smith && !gate(gateS, smithFace.scene, smithFace.camera)) return;
       if (ui.smith || smithFace.ending > 0) { nearU.value = 0; smithFace.render(ui.smith, dt); nearU.value = 1; return; }
       smithFace.stop();
     }
@@ -1551,7 +1574,13 @@ export function createScene(canvas) {
     grade.uniforms.time.value = time % 100;
     // 휴대폰: 그림자 그림은 두 프레임에 한 번만 새로 그린다
     if (MOBILE) { shOdd = !shOdd; sun.shadow.autoUpdate = aura.shadow.autoUpdate = false; sun.shadow.needsUpdate = aura.shadow.needsUpdate = shOdd; }
-    composer.render(dt);
+    // 주인공을 불러온 뒤에 셰이더를 만든다 (늦으면 기다리지 않는다)
+    if (!gateW.ok) {
+      gateW.t0 ||= performance.now(); if (!hero.ready && performance.now() - gateW.t0 < 12000) return; if (!gate(gateW, scene, camera)) return;
+      // 갱에 들어설 때 채굴 화면 셰이더도 같이 만들어 둔다
+      if (mode === 'mine' && !gateD.o) { const n = s.nodes.find((q) => ORES[q.type]); if (n) { digFace.prime({ id: n.id, type: n.type, face: n.face || previewFace(n) }); gate(gateD.o = {}, digFace.scene, digFace.camera); } }
+    }
+    composer.render(dt); gateW.drawn = true;
   }
 
   // 캐낸 원석이 떠올라 빛난다 (등급 0~3)
@@ -1697,6 +1726,8 @@ export function createScene(canvas) {
     get digging() { return !!(digFace && digFace.active); },
     get yaw() { return view.yaw; },
     get ready() { return ready; },
+    /** 지금 곳을 다 지어 한 번 그렸나 (어둠을 걷어도 되나) */
+    get settled() { return !!(ready && worldKey && gateW.drawn); },
     get progress() { return progress; },
   };
 }

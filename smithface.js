@@ -201,7 +201,7 @@ float nn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     finish() { if (ending <= 0) { wet = false; ending = 0.9; } },
     start() { active = false; tap = null; ending = 0; dip = 0; },
     stop() { active = false; last = null; },
-    get active() { return active; }, get ending() { return ending; },
+    scene, camera, get active() { return active; }, get ending() { return ending; },
     // 화면 점 → 쇠의 자리(0~1). 쇠에서 멀면 near = false
     at(px, py, r) { v3.set(at.x - LEN / 2, topY, 0).project(camera); const a = v3.x; v3.set(at.x + LEN / 2, topY, 0).project(camera); const b = v3.x, yy = v3.y, nx = ((px - r.left) / r.width) * 2 - 1, ny = 1 - ((py - r.top) / r.height) * 2; return { x: (nx - a) / (b - a), near: Math.abs(ny - yy) < 0.3 }; },
     ratio(pr) { composer.setPixelRatio(pr); },
