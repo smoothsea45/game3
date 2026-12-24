@@ -1518,9 +1518,10 @@ export function createScene(canvas) {
     const { w, h } = s.map, box = [];
     for (const st of s.stations) if (st.hw) box.push([st.x, st.z, st.hw + 0.12, st.hd + 0.12, ...HOUSES[st.type]]);
     box.push([VILLAGE.props[0].x, VILLAGE.props[0].z, 1.95, 1.5, 2.7, 1.6], [VILLAGE.props[1].x, VILLAGE.props[1].z, 1.9, 1.45, 1.8, 1.5]);
+    { const b = s.stations.find((q) => q.type === 'board'); if (b) box.push([b.x, b.z, 0.68, 0.30, 1.25, 0.32]); }
     const fence = (x, z) => x > -0.05 && x < VW + 0.05 && z > -0.05 && z < VH - 0.6 && (x < 0.3 || x > VW - 0.3 || z < 0.3 || z > VH - 1) && !(Math.abs(x - 12.5) < 1.7 && z > 15) && !(x > 20 && Math.abs(z - 11.5) < 1.7);
     return {
-      ground: (x, z) => hillAt(x, z, w, h),
+      open: true, ground: (x, z) => hillAt(x, z, w, h),
       solid: (x, y, z) => {
         if (x > 43.3 && y < 4.5) return true;
         if (z < 1.35 && Math.abs(x - 12) < 6 && y < 5 - Math.abs(x - 12) * 0.5) return true;
@@ -1538,12 +1539,13 @@ export function createScene(canvas) {
   // 지은 마을은 쥐고 있다가 광산에서 돌아오면 그대로 다시 쓴다 (다시 짓는 데 휴대폰에서 몇 초가 걸린다)
   let town = null, homeSeed = null;
   const drop = (w) => w.traverse((o) => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); });
+  const dropNode = (m) => { scene.remove(m); drop(m); allMats.delete(m.userData.patch.material); };
   function rebuild(s) {
     const vil = s.where === 'village', k = `${s.seed}:${!!(s.house && s.house.done)}`;
     scene.remove(world);
     if (sledG && sledG.userData.rope.parent) sledG.userData.rope.parent.remove(sledG.userData.rope);
     if (town && town.world === world) Object.assign(town, { sledG, fires, lids, spinners, pulses, turning, smoke, musa, feastG }); else drop(world);
-    for (const m of nodeMeshes.values()) scene.remove(m);
+    for (const m of nodeMeshes.values()) dropNode(m);
     nodeMeshes.clear();
     P.length = 0; SP.length = 0;
     for (const e of EM) e.life = 0;
@@ -1634,7 +1636,7 @@ export function createScene(canvas) {
       m.scale.set(k + u.wobble * 0.12, k - u.wobble * 0.15, k + u.wobble * 0.12);
       m.rotation.z = Math.sin(time * 50) * u.wobble * 0.06;
     }
-    for (const [id, m] of nodeMeshes) if (!live.has(id)) { scene.remove(m); nodeMeshes.delete(id); }
+    for (const [id, m] of nodeMeshes) if (!live.has(id)) { dropNode(m); nodeMeshes.delete(id); }
 
     // 빛: 가까운 불에만 진짜 불빛을 준다 (보석은 스스로 빛나지 않는다. 등불을 받을 때 반짝일 뿐)
     const d2 = (o) => (o.x - p.x) ** 2 + (o.z - p.z) ** 2;

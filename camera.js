@@ -8,9 +8,9 @@ const EYE = 0.93;                         // 바라보는 높이: 주인공 어�
 export const VIEW = { min: 1.5, max: 6.5, near: 2.9 };
 
 export function createRig(camera, { solid = () => false, ground = () => 0 } = {}) {
-  const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9, calm: false, beside: null, shy: true };
+  const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9, calm: false, beside: null, shy: true, swing: 0, whisk: 0, sf: 1 };
   const d = new THREE.Vector3(), r = new THREE.Vector3(), s = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), m = new THREE.Matrix4(), sp = new THREE.Vector3(), sl = new THREE.Vector3();
-  let solidAt = solid, groundAt = ground, push = null;   // push(p): 벽에 바짝 붙은 카메라를 빈 쪽으로 부드럽게 민다
+  let solidAt = solid, groundAt = ground, push = null, open = false;   // push(p): 벽에 바짝 붙은 카메라를 빈 쪽으로 부드럽게 민다
   /** from에서 dir로 갈 수 있는 거리 (곁 여유 pad) */
   function free(from, dir, max, pad = 0.15) {
     const st = 0.09; r2.set(dir.z, 0, -dir.x); const l = r2.length(); if (l > 1e-3) r2.multiplyScalar(pad / l);
@@ -19,7 +19,7 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
   }
   const r2 = new THREE.Vector3();
   Object.defineProperty(R, 'solidAt', { get: () => solidAt });
-  R.world = (o) => { solidAt = o.solid || (() => false); groundAt = o.ground || (() => 0); push = o.push || null; };
+  R.world = (o) => { solidAt = o.solid || (() => false); groundAt = o.ground || (() => 0); push = o.push || null; open = !!o.open; R.swing = 0; };
   R.snap = (x, z, yaw = null) => { R.at.set(x, EYE, z); if (yaw != null) R.yaw = yaw; R.cut = R.dist = R.distT; R.fk = 0; };
   /** 손으로 돌리기 (px) */
   R.orbit = (dx, dy, k = 0.0052) => { R.yaw -= dx * k * R.sens; R.pitch = clamp(R.pitch + dy * k * 0.72 * R.sens * R.invert, -0.42, 1.25); R.quiet = 0; };
@@ -31,8 +31,13 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
     // 걷는 쪽으로 천천히 따라 돈다 (터치·게임패드: 손으로 돌리지 않을 때만)
     if (R.follow && !F && !R.shot && R.quiet > 0.9 && o.speed > 0.8) { const off = wrap(o.heading + Math.PI - R.yaw), a = Math.abs(off); if (a < 2.35) R.yaw += Math.sin(off) * Math.min(1, o.speed / 3) * 0.95 * dt; R.pitch = damp(R.pitch, 0.16, 0.5, dt); }
     // 사람 앞에 가만히 서면 그 사람이 내 등에 가리지 않게 천천히 돌아 선다 (손으로 돌리면 그만둔다)
+    // 바깥에서 멈춰 섰을 때 등 뒤가 막혀 있으면(게시판·집 벽) 트인 쪽으로 천천히 돌아 선다. 걷거나 손으로 돌리는 동안은 그대로 둔다
+    if (open && !F && !R.shot && R.quiet > 0.5 && o.speed < 0.5) {
+      R.whisk -= dt; if (R.whisk <= 0) { R.whisk = 0.12; const c0 = Math.cos(R.pitch), way = (a) => (d.set(Math.sin(R.yaw + a) * c0, Math.sin(R.pitch), Math.cos(R.yaw + a) * c0), free(R.at, d, R.distT)), g = Math.sign(R.swing) || 1; let to = 0; if (way(0) < R.distT * 0.6) for (const a of [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5]) if (way(a * g) > R.distT * 0.8) { to = a * g; break; } R.swing = to; }
+      if (R.swing) R.yaw += Math.sign(R.swing) * Math.min(Math.abs(R.swing) * 2.2 + 0.35, 1.5) * dt;
+    } else R.swing = 0;
     const B = R.beside; if (!B) R.shy = true; else if (R.quiet < 0.25) R.shy = false;
-    if (B && R.shy && !F && !R.shot && R.quiet > 0.5 && o.speed < 0.5) {
+    if (B && R.shy && !R.swing && !F && !R.shot && R.quiet > 0.5 && o.speed < 0.5) {
       const vx = B.x - o.x, vz = B.z - o.z, L = vx * Math.cos(R.yaw) - vz * Math.sin(R.yaw), W = -(vx * Math.sin(R.yaw) + vz * Math.cos(R.yaw)), D = Math.hypot(vx, vz), e = 1 - Math.exp(-2.4 * dt);
       if (W > 0.25 && L > -0.5) R.yaw += clamp(Math.asin(Math.min(0.92, 0.56 / Math.max(0.3, D))) - Math.atan2(L, W), 0, 0.8) * e; if (camera.aspect < 1) R.pitch += Math.max(0, 0.27 - R.pitch) * e;
     }
@@ -44,8 +49,10 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
     d.set(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c); r.set(Math.cos(yaw), 0, -Math.sin(yaw));
     q.copy(R.at); if (f && fk > 0) q.lerp(sp.set(f.x, f.y ?? 0.75, f.z), fk);
     const want = lerp(R.dist, f ? f.dist ?? 3.4 : 0, f ? fk : 0), sd = R.side * (1 - fk) * clamp((want - 0.7) / 1.2, 0, 1);
-    s.copy(q); if (sd > 0.02) s.addScaledVector(r, Math.min(sd, free(q, r, sd, 0.12)));
-    const lim = free(s, d, want); R.cut = lim < R.cut ? damp(R.cut, lim, 26, dt) : damp(R.cut, lim, 3.2, dt); if (R.cut > lim + 0.5) R.cut = lim + 0.5;
+    // 어깨 쪽으로 비킨 자리가 벽에 물려 막히면(가운데는 트였는데) 비킴을 거둔다
+    const room = (k) => { s.copy(q); const e = sd * k; if (e > 0.02) s.addScaledVector(r, Math.min(e, free(q, r, e, 0.12))); return free(s, d, want); };
+    { const l0 = room(R.sf); let to = R.sf; if (l0 < want * 0.95) { if (R.sf > 0 && free(q, d, want) > l0 * 1.2 + 0.05) to = 0; } else if (R.sf < 1 && room(Math.min(1, R.sf + 0.3)) >= want * 0.95) to = 1; R.sf = Math.abs(to - R.sf) < 0.01 ? to : damp(R.sf, to, 7, dt); }
+    const lim = room(R.sf); R.cut = lim < R.cut ? damp(R.cut, lim, 26, dt) : damp(R.cut, lim, 3.2, dt); if (R.cut > lim + 0.5) R.cut = lim + 0.5;
     p.copy(s).addScaledVector(d, R.cut); if (push) push(p); const gy = groundAt(p.x, p.z) + 0.2; if (p.y < gy) p.y = gy;
     look.copy(s); R.near = p.distanceTo(q);
     R.shake = Math.max(0, R.shake - dt * 3); const k = R.calm ? 0 : R.shake * 0.035; if (k > 0) { p.x += (Math.random() - 0.5) * k; p.y += (Math.random() - 0.5) * k; look.y += (Math.random() - 0.5) * k * 0.6; }

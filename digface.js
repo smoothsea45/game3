@@ -395,7 +395,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       if (u.t < 0.7) { u.v.y -= 4 * dt; g.position.addScaledVector(u.v, dt); }
       else { const e = Math.min(1, (u.t - 0.7) / 0.5); g.position.lerp(tmpV.set(camera.position.x, camera.position.y - 1.3, camera.position.z - 1.4), e * 0.25); g.scale.setScalar(Math.max(0.01, 1 - e)); }   // 아래 원석 줄로
       g.rotation.x += dt * 5; g.rotation.y += dt * 3;
-      if (u.t > 1.25) { scene.remove(g); nuggets.splice(i, 1); }
+      if (u.t > 1.25) { gone(g); nuggets.splice(i, 1); }
     }
   }
 
@@ -666,13 +666,13 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     if (onImpact) onImpact({ type: 'land' });
   }
 
+  // 다시 안 쓰는 모형: 화면에서 빼고 메모리에서도 지운다
+  const gone = (o) => { o.removeFromParent(); o.traverse((m) => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); }); };
+
   // ---- 한 막장 짓기 ----
   function build(view) {
     face = view.face; nodeId = view.id; oreType = view.type;
-    while (root.children.length) {
-      const c = root.children.pop();
-      c.traverse((o) => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); });
-    }
+    while (root.children.length) gone(root.children[root.children.length - 1]);
     for (const s of slabs) scene.remove(s.m);
     slabs.length = 0;
     d0 = face.d.slice();
@@ -833,7 +833,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     void o;
     return out;
   }
-  function dropGrains(i) { for (const m of grains[i] || []) root.remove(m); grains[i] = null; }
+  function dropGrains(i) { for (const m of grains[i] || []) gone(m); grains[i] = null; }
   // 원석 덩이: 모난 돌덩이에 광석이 박힌 모습(orekit). 순도가 낮을수록 모암이 많이 섞여 보인다
   function makeLump(L, i, o) {
     const r = rng(hash(nodeId, 733, i));
@@ -1065,7 +1065,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       if (!g) continue;
       burstChips(g.position.x, g.position.y, g.position.z + 0.02, o.speck, 14, 0.9, 0.5);
       spark(g.position.x, g.position.y, g.position.z + 0.03, o.speck, 4);
-      if (sh.gone) { root.remove(g); lumpMeshes[sh.i] = null; dropGrains(sh.i); }
+      if (sh.gone) { gone(g); lumpMeshes[sh.i] = null; dropGrains(sh.i); }
       else g.scale.setScalar(Math.cbrt(Math.max(0.05, L.w) / L.w0));
     }
     // 곡괭이에 들썩이는 덩이: 조금씩 바깥으로 비어져 나오고 둘레 바위가 부스러진다
