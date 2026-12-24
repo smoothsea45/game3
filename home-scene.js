@@ -61,7 +61,7 @@ export function createHomeScene(C) {
   // 밑동(도끼 자국): 원통 꼭짓점을 칸마다 현으로 잘라 안으로 민다. 파인 면은 갓 벤 나무 재질
   function baseGeo(t, y0, y1) {
     const R = t.dia / 2, seg = 28, hs = 16;
-    const g = new THREE.CylinderGeometry(R * 0.98, R * 1.06, y1 - y0, seg, hs, false);
+    const g = new THREE.CylinderGeometry(R * Math.pow(1 - y1 / t.h, 0.8), R * 1.06, y1 - y0, seg, hs, false);      // 위 끝 굵기 = 이어지는 줄기 굵기 (사이에 턱이 지지 않게)
     g.translate(0, (y0 + y1) / 2, 0);
     const p = g.attributes.position, cut = new Uint8Array(p.count);
     for (let i = 0; i < p.count; i++) {
@@ -82,6 +82,7 @@ export function createHomeScene(C) {
       }
       if (r < r0 - 0.002) { cut[i] = 1; const s = Math.max(0.002, r) / r0; p.setX(i, x * s); p.setZ(i, z * s); }
     }
+    if (t.sp === 'pine') bend(t, p);
     // 파인 꼭짓점이 든 삼각형은 둘째 묶음(속살 재질)으로
     const idx = g.index.array, a = [], b = [];
     for (let i = 0; i < idx.length; i += 3) (cut[idx[i]] || cut[idx[i + 1]] || cut[idx[i + 2]] ? b : a).push(idx[i], idx[i + 1], idx[i + 2]);
@@ -92,15 +93,13 @@ export function createHomeScene(C) {
     g.computeVertexNormals();
     return g;
   }
+  const bend = (t, p) => { const ph = (t.id % 7) * 0.9; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / t.h; p.setX(i, p.getX(i) + Math.sin(y * 3.5 + ph) * 0.18 * y); p.setZ(i, p.getZ(i) + Math.cos(y * 2.7 + ph) * 0.12 * y); } };
   // 줄기: 위로 갈수록 가늘다 (y0~y1), 소나무는 조금 굽는다
   function trunkGeo(t, y0, y1) {
     const r0 = t.dia / 2 * Math.pow(1 - y0 / t.h, 0.8), r1 = Math.max(0.03, t.dia / 2 * Math.pow(1 - y1 / t.h, 0.8));
-    const g = new THREE.CylinderGeometry(r1, r0, y1 - y0, 14, 6, false);
+    const g = new THREE.CylinderGeometry(r1, r0, y1 - y0, 28, 6, false);
     g.translate(0, (y0 + y1) / 2, 0);
-    if (t.sp === 'pine') {
-      const p = g.attributes.position, ph = (t.id % 7) * 0.9;
-      for (let i = 0; i < p.count; i++) { const y = p.getY(i) / t.h; p.setX(i, p.getX(i) + Math.sin(y * 3.5 + ph) * 0.18 * y); p.setZ(i, p.getZ(i) + Math.cos(y * 2.7 + ph) * 0.12 * y); }
-      g.computeVertexNormals();
+    if (t.sp === 'pine') { bend(t, g.attributes.position); g.computeVertexNormals();
     }
     return g;
   }

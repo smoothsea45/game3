@@ -164,6 +164,9 @@ const GradeShader = {
 // 불꽃은 점이 아니라 한 뼘 덩어리다: 코앞의 돌·옷이 하얗게 타지 않게 가까운 세기를 눅인다 (모든 점 조명)
 THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace('1.0 / max( pow( lightDistance, decayExponent ), 0.01 )', '1.0 / ( pow( lightDistance, decayExponent ) + 0.15 )');
 
+// 불 바로 곁 쇠붙이에서 한 화소가 터무니없이 밝아지면 번짐이 네모난 흰 덩이로 부풀린다: 물체 빛의 위를 자른다
+THREE.ShaderChunk.opaque_fragment = 'outgoingLight = min(outgoingLight, vec3(5.0));\n' + THREE.ShaderChunk.opaque_fragment;
+
 // 삼면 투영: 월드 좌표로 질감을 입혀 이음매·늘어짐이 없다 (바위·목재·흙)
 // 면이 빛을 등졌으면 법선 그림의 돌기만 밝아지지 않는다
 const TP_LIGHT = `vec3 tpGN;
@@ -302,6 +305,9 @@ export function createScene(canvas) {
     gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.5, thickness: 1.2, scale: 1.2, samples: 12 });
     gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
     gtao.blendIntensity = 0.9;
+    // 안개 속으로 멀어지면 구석 그늘도 옅어진다 (안 그러면 안개 낀 집 테두리에 검은 점선이 남는다)
+    gtao.gtaoMaterial.uniforms.uFogD = { value: 0 };
+    gtao.gtaoMaterial.fragmentShader = gtao.gtaoMaterial.fragmentShader.replace('uniform float scale;', 'uniform float scale; uniform float uFogD;').replace('ao = pow(ao, scale);', 'ao = pow(ao, scale); { float fz = viewPos.z * uFogD; ao = mix(1.0, ao, exp(-1.6 * fz * fz)); }');
     // 빛 번짐 판·불꽃·반투명은 그림자 계산에서 뺀다 (안 빼면 검은 네모가 생김)
     gtao.overrideVisibility = function () {
       const cache = this._visibilityCache;
@@ -637,7 +643,6 @@ export function createScene(canvas) {
   const emberGeo = new THREE.BufferGeometry();
   emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
   const embersPts = new THREE.Points(emberGeo, new THREE.PointsMaterial({ map: GLOW, color: new THREE.Color(0xff8a30).multiplyScalar(2.5), size: 0.034, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-  embersPts.material.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', '#include <logdepthbuf_vertex>\n float eK = smoothstep(0.9, 2.0, -mvPosition.z); gl_PointSize *= eK; if (eK < 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);'); };   // 카메라 코앞의 불티는 번쩍이는 네모가 되므로 걷는다
   embersPts.material.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', 'gl_PointSize = -mvPosition.z < 0.7 ? 0.0 : min(gl_PointSize, 9.0);\n#include <fog_vertex>'); };
   embersPts.frustumCulled = false;
   scene.add(embersPts);
@@ -1542,6 +1547,7 @@ export function createScene(canvas) {
       const w = I * (1 - share) * Math.min(1, (end - far[i]) / 3) * Math.min(1, Math.max(0, (44 - far[i]) / 8)); if (w > 0.03 && dk > 0.05 && tn < 10) { TOR.v.value[tn].set(f.x, f.y + 0.15, f.z, w); TOR.r.value[tn++] = 6 + f.size * 3; }
     });
     TOR.n.value = tn;
+    if (gtao) gtao.gtaoMaterial.uniforms.uFogD.value = scene.fog ? scene.fog.density : 0;
     if (lampGlass) lampGlass.emissiveIntensity = mode === 'mine' || !s.story || s.story.flags.lamps ? 1.5 * dk * fk : 0;
     flameU.value = time; embersPts.material.opacity = 0.35 + 0.65 * dk;
     for (const f of fires) {
