@@ -266,7 +266,7 @@ test('저장 15판 → 16판: 숯·금속·대장일 숙련이 생기고 숯가�
   delete s.skills.smith;
   s.trees.push({ id: 999, sp: 'pine', x: KILN.x + 0.5, z: KILN.z, dia: 0.3, h: 10, cuts: [], st: 'up' });
   const t = S.deserialize(JSON.stringify(s));
-  assert.equal(t.v, 16);
+  assert.equal(t.v, S.SAVE_V);
   assert.equal(t.charcoal, 0);
   assert.deepEqual(t.metal, {});
   assert.equal(t.skills.smith.lv, 1);

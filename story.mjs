@@ -1,0 +1,258 @@
+// story.mjs — 이야기·대화·일지·업적 (순수). 화면은 app.js·talk.js가 이 결과를 읽어 그린다
+import { FOOD, CLOCK, HOUSE, HUNGER } from './data.mjs';
+import { oreKg, takeOre, addLump } from './sim.mjs';
+import { FOLK, SPOT, present, whereIs } from './npc.mjs';
+
+export const LETTER = ['구름골의 범이 쓴다.', '가온이 떠난 지 열두 해다. 이제는 너에게 말해야겠다.', '상단이 네 아비 집을 치우겠다고 한다. 벽에는 아직 그 사람 곡괭이가 걸려 있다.', '늙은이 손으로는 더 못 막겠구나. 와서 네 눈으로 보고, 네가 정해라.', '길은 잊었겠지만, 산이 너를 기억할 게다.'];
+export const CHAPTERS = [null,
+  { name: '낡은 곡괭이', line: '산은 아직 살아 있다' },
+  { name: '불씨', line: '숯이 없으면 불이 없고, 불이 없으면 쇠도 없다' },
+  { name: '내 집', line: '굴뚝 하나가 느는 일' },
+  { name: '깊은 곳', line: '돌이 울면 무너지는 거야' },
+  { name: '무사등', line: '다 나올 때까지 끄지 않는 등' },
+  { name: '구름골의 하루', line: '' },
+];
+const F = (s) => s.story.flags, has = (s, k) => !!F(s)[k];
+const LOAN = 300, NEED = { char: 10, iron: 4, crystal: 3 };
+
+// ---- 이야기의 걸음 ---- who = 이야기할 사람, talk = 첫 마디, ok = 저절로 넘어가는 조건, st = 가리킬 곳
+export const STEPS = [
+  { id: 'maro1', ch: 1, goal: '촌장 마로와 이야기한다', who: 'maro', talk: 'maro1' },
+  { id: 'beom1', ch: 1, goal: '광산 앞의 범을 찾아간다', who: 'beom', talk: 'beom1' },
+  { id: 'mine1', ch: 1, goal: (s) => `구리 광맥을 캔다 (${oreKg(s, 'copper')} / 3kg)`, ok: (s) => oreKg(s, 'copper') >= 3 || s.stats.earned > 0, st: 'mine', ore: 'copper', tip: '벽에서 푸른 녹이 슨 자리를 찾는다. 같은 데를 거푸 치면 금이 이어진다' },
+  { id: 'nuri1', ch: 1, goal: '누리에게 원석을 보여 준다', who: 'nuri', talk: 'nuri1' },
+  { id: 'sell1', ch: 1, goal: '원석을 판다', ok: (s) => s.stats.earned > 0, who: 'nuri', st: 'shop' },
+  { id: 'haemi1', ch: 1, goal: '해미네 솥에서 배를 채운다', who: 'haemi', talk: 'haemi1' },
+  { id: 'sleep1', ch: 1, goal: '집에서 눈을 붙인다', ok: (s) => s.day > (F(s).d0 ?? s.day), st: 'home', enter: (s) => { F(s).d0 = s.day; } },
+  { id: 'dodam1', ch: 2, goal: '대장장이 도담을 만난다', who: 'dodam', talk: 'dodam1' },
+  { id: 'hansol1', ch: 2, goal: '나무꾼 한솔에게 벌목을 배운다', who: 'hansol', talk: 'hansol1' },
+  { id: 'fell1', ch: 2, goal: '숲에서 나무를 한 그루 넘긴다', ok: (s) => (s.stats.trees || 0) > 0, at: [12, 25], tip: '넘길 쪽을 먼저 굵기의 1/4쯤 파고, 반대쪽을 친다' },
+  { id: 'kiln1', ch: 2, goal: '토막을 숯가마에 쌓고 불을 지핀다', ok: (s) => !!(s.kiln && s.kiln.lit != null) || s.charcoal >= NEED.char, st: 'kiln', tip: '누운 나무를 톱으로 켜 썰매에 싣고 숯가마로 끈다' },
+  { id: 'char1', ch: 2, goal: (s) => `숯을 도담에게 가져간다 (${Math.min(NEED.char, s.charcoal)} / ${NEED.char}kg)`, who: 'dodam', talk: (s) => (s.charcoal >= NEED.char ? 'char1' : 'char0'), st: (s) => (s.charcoal >= NEED.char ? null : 'kiln'), tip: '숯은 하룻밤이 지나야 구워진다' },
+  { id: 'forge1', ch: 2, goal: '쇠부리로 쇠를 얻어 하나를 벼린다', ok: (s) => (s.stats.forged || 0) > 0, st: (s) => (Object.values(s.metal || {}).some((v) => v > 0.2) ? 'hearth' : 'furnace'), tip: '구리 원석이면 구리 대접, 철 원석이면 못이나 호미를 벼릴 수 있다' },
+  { id: 'dodam2', ch: 2, goal: '도담에게 벼린 것을 보인다', who: 'dodam', talk: 'dodam2' },
+  { id: 'maro2', ch: 2, goal: '마로에게 길등을 켜자고 한다', who: 'maro', talk: 'maro2' },
+  { id: 'garam1', ch: 3, goal: '상단 서기 가람과 이야기한다', who: 'garam', talk: 'garam1', enter: (s) => { s.story.garam = true; } },
+  { id: 'loan1', ch: 3, goal: (s) => `아버지의 빚을 갚는다 (${Math.min(LOAN, s.money)} / ${LOAN}닢)`, who: 'garam', talk: (s) => (s.money >= LOAN ? 'loan1' : 'loan0'), ok: (s) => s.story.loan <= 0 },
+  { id: 'plot1', ch: 3, goal: `집터를 산다 (${HOUSE.price.toLocaleString()}닢)`, ok: (s) => !!s.house, st: 'plot', enter: (s) => { s.story.garam = false; } },
+  { id: 'dolmi1', ch: 3, goal: '석공 돌미에게 돌 다루는 법을 듣는다', who: 'dolmi', talk: 'dolmi1' },
+  { id: 'build1', ch: 3, goal: (s) => (s.house && HOUSE.stages[s.house.stage] ? `집을 짓는다 · ${HOUSE.stages[s.house.stage].name}` : '집을 짓는다'), ok: (s) => !!(s.house && s.house.done), st: 'plot' },
+  { id: 'maro3', ch: 3, goal: '마로에게 집을 다 지었다고 알린다', who: 'maro', talk: 'maro3' },
+  { id: 'beom2', ch: 4, goal: '광산 앞에서 범의 이야기를 듣는다', who: 'beom', talk: 'beom2' },
+  { id: 'deep1', ch: 4, goal: (s) => `갱 5층까지 내려간다 (${Math.min(5, s.deepest)} / 5)`, ok: (s) => s.deepest >= 5, st: 'mine', down: true, tip: '깊을수록 돌이 단단하다. 좋은 곡괭이와 주먹밥을 챙긴다' },
+  { id: 'deep2', ch: 4, goal: '8층 무너진 갱에서 아버지의 등을 찾는다', ok: (s) => has(s, 'lamp'), st: 'mine', down: true, tip: '8층 어딘가, 버팀목이 부러진 막다른 곳' },
+  { id: 'beom3', ch: 4, goal: '범에게 등을 보여 준다', who: 'beom', talk: 'beom3' },
+  { id: 'dodam3', ch: 5, goal: '도담에게 등을 맡긴다', who: 'dodam', talk: 'dodam3' },
+  { id: 'mats1', ch: 5, goal: (s) => `쇠 ${NEED.iron}kg과 석영 ${NEED.crystal}kg을 도담에게 준다 (쇠 ${Math.min(NEED.iron, s.metal.iron || 0)} · 석영 ${Math.min(NEED.crystal, oreKg(s, 'crystal'))})`, who: 'dodam', talk: (s) => ((s.metal.iron || 0) >= NEED.iron && oreKg(s, 'crystal') >= NEED.crystal ? 'mats1' : 'mats0') },
+  { id: 'wait1', ch: 5, goal: '등이 다 되기를 하룻밤 기다린다', ok: (s) => s.day > (F(s).d5 ?? s.day), st: 'home', enter: (s) => { F(s).d5 = s.day; } },
+  { id: 'light1', ch: 5, goal: '해 질 녘, 광산 앞에서 무사등을 켠다', ok: (s) => has(s, 'lit'), at: [12.75, 4.7], tip: '저녁 6시부터 켤 수 있다' },
+  { id: 'free', ch: 6, goal: null },
+];
+const IDX = Object.fromEntries(STEPS.map((q, i) => [q.id, i]));
+export const stepOf = (s) => STEPS[s.story.step] || STEPS[STEPS.length - 1];
+export const isStep = (s, id) => stepOf(s).id === id;
+export const past = (s, id) => s.story.step > IDX[id];
+
+export function newStory() { return { step: 0, ch: 1, loan: LOAN, flags: {}, met: {}, heard: {}, side: {}, place: { maro: 'gate' }, garam: false, feats: [] }; }
+/** 새 놀이: 남문 앞, 이른 아침 */
+export function beginStory(s) { s.story = newStory(); Object.assign(s.player, { x: 12.45, z: 18.9, face: Math.PI }); return s; }
+
+function go(s, ev) {
+  const st = s.story, was = st.ch; st.step = Math.min(STEPS.length - 1, st.step + 1); const q = stepOf(s); st.ch = q.ch; if (q.enter) q.enter(s); if (st.place) st.place = {};
+  ev.push({ type: 'step', step: q }); if (q.ch !== was) ev.push({ type: 'chapter', ch: q.ch }); return ev;
+}
+/** 저절로 넘어가는 걸음을 넘긴다. 돌려줌: 일어난 일 [{ type: 'step' | 'chapter' | 'feat' }] */
+export function tickStory(s) {
+  const ev = []; if (!s.story) return ev; for (let i = 0; i < 8; i++) { const q = stepOf(s); if (!q.ok || !q.ok(s)) break; go(s, ev); }
+  for (const f of FEATS) if (!s.story.feats.includes(f.id) && f.ok(s)) { s.story.feats.push(f.id); ev.push({ type: 'feat', feat: f }); }
+  return ev;
+}
+export const goalText = (s) => { if (!s.story) return null; const g = stepOf(s).goal; return typeof g === 'function' ? g(s) : g; };
+
+/** 지금 갈 곳(나침반 표시): { x, z, who?, up?, down? } 또는 null */
+export function markOf(s) {
+  if (!s.story) return null; const q = stepOf(s), v = (x) => (typeof x === 'function' ? x(s) : x);
+  if (s.where === 'mine') {
+    const near = (L) => L.slice().sort((a, b) => Math.hypot(a.x - s.player.x, a.z - s.player.z) - Math.hypot(b.x - s.player.x, b.z - s.player.z))[0], st = (t) => s.stations.find((o) => o.type === t);
+    if (q.ore) return near(s.nodes.filter((n) => n.type === q.ore)) || st('down'); const rel = st('relic'); if (rel) return rel; if (q.down) return st('down'); if (q.goal && (q.who || q.st || q.at)) return st('up'); return null;
+  }
+  const w = v(q.st); if (q.at) return { x: q.at[0], z: q.at[1] }; if (w) return s.stations.find((o) => o.type === w) || null;
+  if (q.who) { const p = whereIs(s, q.who); return p ? { x: p.x, z: p.z, who: q.who, in: p.in } : null; } return null;
+}
+
+// ---- 덤 이야기 ----
+export const SIDES = {
+  horse: { name: '목각 말 바람이', who: 'bori', goal: (s) => (s.story.side.horse === 2 ? '보리에게 목각 말을 돌려준다' : '광산 상자에서 보리의 목각 말을 찾는다 (2층 아래)') },
+  quartz: { name: '맑은 돌', who: 'nuri', goal: (s) => `누리에게 석영 4kg을 가져다준다 (${Math.min(4, oreKg(s, 'crystal'))} / 4kg)` },
+  mill: { name: '맷돌감', who: 'haemi', goal: '화강암 한 덩이를 썰매로 해미네 솥까지 끌고 간다' },
+};
+export const openSides = (s) => Object.keys(SIDES).filter((k) => s.story.side[k] === 1 || s.story.side[k] === 2);
+/** 광산 상자를 열었을 때: 목각 말이 들어 있나 */
+export function chestFind(s) { if (s.story && s.story.side.horse === 1 && s.floor >= 2) { s.story.side.horse = 2; return '목각 말'; } return null; }
+const granite = (s) => { const q = s.sled; if (!q || q.kind !== 'stone' || q.stone !== 'granite') return false; const p = SPOT.pot; return Math.hypot(q.x - p[0], q.z - p[1]) < 4.5; };
+
+// ---- 하는 일 ---- 돌려줌: 알림 글(없으면 undefined) 또는 { panel } 같은 화면 일
+export const stewPrice = (s) => (s.story.side.mill === 3 ? 20 : FOOD.stew.price);
+const ACT = {
+  next: (s, ev) => { go(s, ev); }, flag: (s, ev, k) => { F(s)[k] = 1; }, side: (s, ev, k, n) => { s.story.side[k] = +n; ev.push({ type: 'side', key: k, n: +n }); },
+  rice: (s, ev, n) => { s.rice = Math.min(HUNGER.carry, s.rice + +n); return `주먹밥 +${n}`; }, coin: (s, ev, n) => { s.money += +n; return `+${n}닢`; },
+  tools: (s) => { s.tools.axe = Math.max(1, s.tools.axe); s.tools.saw = true; return '도끼와 톱을 얻었다'; },
+  meal: (s) => { s.full = 100; return '배가 든든하다'; }, stew: (s) => { const p = stewPrice(s); if (s.money < p) return '돈이 모자라다'; s.money -= p; s.full = Math.min(100, s.full + FOOD.stew.full); return `국밥 −${p}닢`; },
+  buyrice: (s) => { if (s.rice >= HUNGER.carry) return '더는 못 넣는다'; if (s.money < FOOD.rice.price) return '돈이 모자라다'; s.money -= FOOD.rice.price; s.rice++; return `주먹밥 −${FOOD.rice.price}닢`; },
+  char: (s) => { s.charcoal = Math.round((s.charcoal - NEED.char) * 10) / 10; F(s).fire = 1; return `숯 −${NEED.char}kg`; },
+  loan: (s) => { s.money -= LOAN; s.story.loan = 0; return `−${LOAN}닢 · 빚을 다 갚았다`; },
+  mats: (s) => { s.metal.iron = Math.round((s.metal.iron - NEED.iron) * 10) / 10; takeOre(s, 'crystal', NEED.crystal); return '쇠와 석영을 건넸다'; },
+  quartz: (s) => { takeOre(s, 'crystal', 4); s.money += 520; return '석영 −4kg · +520닢'; }, mill: (s) => { s.sled = null; return '화강암을 내려놓았다'; }, gift: (s) => { addLump(s, 'emerald', 0.4, 1); return '초록 돌 0.4kg'; },
+  panel: (s, ev, p) => { ev.push({ type: 'panel', panel: p }); }, party: (s, ev) => { s.clock = 18.6; s.story.place = { maro: 'p1', haemi: 'p2', dodam: 'p3', nuri: 'p4', bori: 'p5', beom: 'p6', hansol: 'p7', dolmi: 'p8' }; ev.push({ type: 'party' }); }, scatter: (s, ev) => { s.story.place = {}; ev.push({ type: 'scatter' }); },
+  gather: (s, ev) => { s.story.place = { beom: 'end4', maro: 'end3', dodam: 'end5', nuri: 'end2', haemi: 'end1', hansol: 'end8', dolmi: 'end6', bori: 'end10', f2: 'end9', f1: 'end7' }; ev.push({ type: 'gather' }); }, light: (s, ev) => { F(s).lit = 1; ev.push({ type: 'light' }); }, credits: (s, ev) => { s.story.place = {}; ev.push({ type: 'credits' }); },
+};
+// 집들이 자리: 새 집 앞마당
+Object.assign(SPOT, { p1: [18.2, 17.0, 0.6, 'arms'], p2: [18.9, 17.75, 1.2, 'stand'], p3: [20.9, 16.95, -0.7, 'arms'], p4: [21.3, 17.7, -1.3, 'stand'], p5: [19.4, 18.35, 2.4, 'play'], p6: [20.3, 18.5, -2.7, 'stand'], p7: [17.6, 17.9, 1.5, 'arms'], p8: [21.6, 18.4, -2.0, 'arms'] });
+
+// ---- 대화 ---- say: 차례로 나오는 말('나:'로 시작하면 내 말, '(…)'는 속말). opt: [글, 갈 곳, 하는 일, 조건]. act: 끝날 때 하는 일
+export const T = {
+  // 1장
+  maro1: { who: 'maro', say: ['거기 서 보게. …그 걸음걸이. 가온이 자식이로구먼.', '나는 촌장 마로일세. 자네가 요만할 때 보고 처음이야.', '먼 길 왔는데 좋은 소식을 먼저 못 전해 미안하네. 자네 아비 집은 상단 손에 넘어갔어.', '빚이 삼백 닢 남았고, 그 집에서 자려면 하루에 여든 닢을 내야 하네.'], opt: [['아버지가 왜 빚을 졌습니까?', 'maro1a'], ['마을이 조용하네요.', 'maro1b'], ['일할 데가 있을까요?', 'maro1c']] },
+  maro1a: { who: 'maro', say: ['갱이 무너지던 해에, 다친 사람들 약값을 제 이름으로 댔지. 그 빚이야.', '마을이 같이 갚아야 할 것을, 마을이 먼저 비어 버렸네.'], opt: [['마을이 조용하네요.', 'maro1b'], ['일할 데가 있을까요?', 'maro1c']] },
+  maro1b: { who: 'maro', say: ['예전에는 해만 지면 등불이 강처럼 흘렀네. 지금은 기름이 아까워 못 켜.', '그래도 남은 사람끼리 하루하루 넘기고 있지.'], opt: [['아버지가 왜 빚을 졌습니까?', 'maro1a'], ['일할 데가 있을까요?', 'maro1c']] },
+  maro1c: { who: 'maro', say: ['있지. 산은 아직 살아 있으니까.', '북쪽 광산 앞에 범이 앉아 있을 걸세. 자네 아비 짝패였지. 곡괭이질은 그 사람한테 배우게.'], act: 'next' },
+  beom1: { who: 'beom', say: ['…왔구나. 편지가 닿기는 닿았어.', '그 곡괭이, 벽에 걸려 있던 거지. 자루는 내가 두 번 갈았다. 날은 네 아비가 쓰던 그대로고.', '잘 들어라. 돌은 힘으로 깨는 게 아니다. 같은 데를 거푸 치면 금이 간다. 금이 이어지면 저절로 떨어져.', '힘은 칠 할쯤 찼을 때가 제일 좋다. 끝까지 치켜들면 손목만 상해.'], opt: [['그날 무슨 일이 있었습니까?', 'beom1a'], ['해 보겠습니다.', 'beom1b']] },
+  beom1a: { who: 'beom', say: ['아직은 아니다. 네가 산을 좀 알고 나면, 그때 하자.', '산을 모르는 사람한테 산 이야기를 하면 미움만 남거든.'], opt: [['해 보겠습니다.', 'beom1b']] },
+  beom1b: { who: 'beom', say: ['구리부터 캐라. 벽에 푸른 녹이 슨 자리가 구리 광맥이다.', '이것도 가져가고. 배가 꺼지면 팔이 먼저 안다.'], act: 'rice:2|next' },
+  nuri1: { who: 'nuri', say: ['어서 옵쇼! …어라, 처음 뵙는 얼굴인데 눈매가 낯이 익네요.', '누리라고 합니다. 이 마을에 하나 남은 장사꾼이죠. 하나뿐이라 제가 제일 쌉니다.', '오, 구리로군요. 돌이 덜 붙을수록 값을 더 쳐 드립니다. 깊이 박힌 놈이 대개 맑아요.'], opt: [['거래합시다.', null, 'next|panel:shop'], ['아버지를 아십니까?', 'nuri1a']] },
+  nuri1a: { who: 'nuri', say: ['가온 씨요? 깎아 달라는 말을 한 번도 안 하던 분이죠. 장사꾼은 그런 손님을 평생 못 잊습니다.'], opt: [['거래합시다.', null, 'next|panel:shop']] },
+  haemi1: { who: 'haemi', say: ['얼굴이 그게 뭐야. 밥은 먹고 다니는 거야?', '앉아. 첫 그릇은 그냥 주는 거야. 두 번째부터는 돈 받고.'], act: 'meal', go: 'haemi1a' },
+  haemi1a: { who: 'haemi', say: ['네 아버지도 여기서 먹었어. 꼭 그 자리에 앉아서.', '배가 고프면 팔에 힘이 안 들어가고, 자도 잔 것 같지가 않아. 그러니 꼬박꼬박 먹어.'], opt: [['잘 먹었습니다.', 'haemi1c', 'next'], ['그날 이야기를 들을 수 있을까요?', 'haemi1b']] },
+  haemi1b: { who: 'haemi', say: ['그건 범 영감한테 들어. 그 사람이 할 말이야.', '재촉하지는 말고. 열두 해를 삼킨 말이라 목에 걸려 있을 거야.'], opt: [['잘 먹었습니다.', 'haemi1c', 'next']] },
+  haemi1c: { who: 'haemi', say: ['그래. 오늘은 일찍 자. 첫날은 다들 욕심내다 앓아눕거든.'] },
+  // 2장
+  dodam1: { who: 'dodam', say: ['화덕? 식었어. 보면 알잖아.', '숯이 없어. 숯 굽던 집이 떠난 뒤로 불씨 살릴 일이 없었거든.', '쇠가 있어도 불이 없으면, 대장장이는 그냥 팔 굵은 사람이야.'], opt: [['제가 숯을 구해 오면요?', 'dodam1a'], ['다른 데서 사면 안 됩니까?', 'dodam1b']] },
+  dodam1b: { who: 'dodam', say: ['누리가 재를 섞어 파는 거? 그걸로는 못 하나도 못 벼려. 불이 안 올라가.'], opt: [['제가 숯을 구해 오면요?', 'dodam1a']] },
+  dodam1a: { who: 'dodam', say: ['…네가? 한 자루는 있어야 해. 열 킬로쯤.', '남문 밖 숲에 숯가마가 있어. 나무는 한솔한테 물어봐. 숲에 사는 사람이니까.'], act: 'next' },
+  hansol1: { who: 'hansol', say: ['어이, 조심! …아, 사람이네. 곰인 줄 알았잖아.', '숯? 도담이 시켰구나. 그 사람이 뭘 부탁하는 건 여름에 눈 오는 것보다 드문데.', '자, 내가 쓰던 도끼야. 톱도 가져가. 난 새로 장만했거든.'], act: 'tools', go: 'hansol1a' },
+  hansol1a: { who: 'hansol', say: ['넘길 쪽을 먼저 파. 굵기의 사분의 일쯤. 그다음 반대쪽을 치면 판 쪽으로 넘어가.', '거꾸로 하면? 그때는 나무가 고르지, 네가 고르는 게 아니야.', '넘어가기 시작하면 옆으로 비켜. 뒤도 말고, 옆으로.'], act: 'next' },
+  char0: { who: 'dodam', say: ['숯은? 가마는 하룻밤 걸려. 불 지피고, 자고 와.'] },
+  char1: { who: 'dodam', say: ['…소리부터 다르네. 부딪치면 쇳소리가 나는 게 잘 구운 숯이야.', '불 붙이는 거 볼래? 세 해 만이야.'], act: 'char', go: 'char1a' },
+  char1a: { who: 'dodam', say: ['밖에 있는 가마랑 화덕은 네가 써도 돼.', '쇠는 빛깔을 보고 치는 거야. 노랄 때 치고, 붉어지면 다시 넣어. 급하면 쇠가 갈라져.', '뭐든 하나 벼려 와. 못이든 대접이든. 그거 보고 네가 어떤 사람인지 정할게.'], act: 'next' },
+  dodam2: { who: 'dodam', say: ['어디 봐.', (s) => (bestQ(s) >= 2 ? '…손이 아버지를 닮았네. 그 사람도 쇠를 볼 줄 알았어.' : '울퉁불퉁하네. 그래도 버티겠어. 첫 물건은 다 그래.'), '심부름 하나만 더 해 줘. 길등에 쓸 고리를 벼려 놨거든.', '촌장한테 말해. 오늘 밤부터 켜자고. 불이 있는데 길이 어두우면 이상하잖아.'], act: 'coin:80|next' },
+  maro2: { who: 'maro', say: ['길등을? …허허. 도담이가 그랬단 말이지.', '기름은 내가 대겠네. 몇 해 만에 밤길이 밝겠구먼.', '자네가 오고 나서 굴뚝 연기가 하나 늘었어. 이런 건 늙은이 눈에 제일 먼저 보인다네.'], act: 'flag:lamps|next' },
+  // 3장
+  garam1: { who: 'garam', say: ['가온 씨 댁 되시지요. 상단 서기 가람입니다.', '장부대로 말씀드리겠습니다. 남은 빚이 삼백 닢, 이자는 없습니다. 제가 뺐습니다.', '고마워하실 일은 아닙니다. 계산이 복잡해서요.'], opt: [['지금 갚겠습니다. (300닢)', 'garam1b', 'loan|next', (s) => s.money >= LOAN], ['조금만 기다려 주십시오.', 'garam1a', 'next'], ['아버지를 아십니까?', 'garam1c']] },
+  garam1c: { who: 'garam', say: ['뵌 적은 없습니다. 다만 열두 해치 장부에 매달 같은 날 줄이 그어져 있더군요.', '돌아가신 분 이름으로 누가 다달이 갚아 온 겁니다. 다리를 저는 노인이라고만 적혀 있습니다.'], opt: [['지금 갚겠습니다. (300닢)', 'garam1b', 'loan|next', (s) => s.money >= LOAN], ['조금만 기다려 주십시오.', 'garam1a', 'next']] },
+  garam1a: { who: 'garam', say: ['마을에 머무는 동안은 기다리겠습니다. 낮에는 게시판 앞에 있습니다.'] },
+  garam1b: { who: 'garam', say: ['…받았습니다. 열두 해 된 장부를 오늘 닫는군요.', '한 말씀만 드리지요. 방세를 하루 여든 닢씩 내시느니, 집터를 사시는 편이 쌉니다. 제 장사에는 손해지만요.'] },
+  loan0: { who: 'garam', say: ['아직 모자라시군요. 괜찮습니다. 산이 도망가지는 않으니까요.'] },
+  loan1: { who: 'garam', say: ['준비되셨습니까.'], opt: [['여기 있습니다. (300닢)', 'garam1b', 'loan|next'], ['조금 뒤에요.', null]] },
+  dolmi1: { who: 'dolmi', say: ['돌이 필요하다고.', '화강암은 구멍을 내고 쐐기를 박아. 석회암은 홈을 파고. 돌마다 말이 달라.', '쐐기는 고르게 때려. 하나만 앞서가면 돌이 삐져서 엉뚱하게 갈라진다.', '동문 밖이야. 급하면 돌이 먼저 알아.'], act: 'next' },
+  maro3: { who: 'maro', say: ['굴뚝에 연기가 오르더군. 마을에 연기 하나 느는 게 얼마 만인지.', '집들이를 해야지! 다들 부르겠네. 오늘 저녁일세.'], act: 'party', go: 'party1' },
+  party1: { who: 'haemi', say: ['솥째 들고 왔어. 새집에는 첫 밥 냄새가 배어야 하거든.'], act: 'meal', go: 'party2' },
+  party2: { who: 'dodam', say: ['문고리. 내가 쳤어. 안 떨어질 거야.'], go: 'party3' },
+  party3: { who: 'nuri', say: ['저는 박수를 가져왔습니다! …농담이고요, 이건 덤입니다.'], act: 'coin:200', go: 'party4' },
+  party4: { who: 'bori', say: ['여기서 자고 가도 돼요? 저 코 안 골아요. 진짜예요.'], opt: [['그럼. 자리는 넉넉해.', 'party5'], ['어른들한테 허락 먼저 받고.', 'party5']] },
+  party5: { who: 'beom', say: ['…네 아비가 봤으면.', '내일 아침에 광산 앞으로 오너라. 이제 말할 때가 됐다.'], act: 'scatter|next' },
+  // 4장
+  beom2: { who: 'beom', say: ['앉아라. 오래된 이야기다.', '열두 해 전 가을에, 여덟째 층 큰 갱이 울었다. 돌이 울면 무너지는 거야.', '안에 열일곱이 있었다. 네 아비가 마지막 버팀목을 어깨로 받쳤다.', '열여섯이 나왔지. 나도 그중 하나다. 이 다리로.', '네 아비 등은 아직 거기 있을 게다. 사람은 못 데려와도, 등은 데려와야지.'], opt: [['왜 이제야 말씀하십니까?', 'beom2a'], ['빚을 갚아 온 게 어르신이지요?', 'beom2b', null, (s) => s.story.loan <= 0], ['제가 가겠습니다.', 'beom2c']] },
+  beom2a: { who: 'beom', say: ['네가 산을 미워할까 봐 그랬다. 산은 잘못이 없거든. 욕심을 부린 건 우리였어.'], opt: [['빚을 갚아 온 게 어르신이지요?', 'beom2b', null, (s) => s.story.loan <= 0], ['제가 가겠습니다.', 'beom2c']] },
+  beom2b: { who: 'beom', say: ['…서기 녀석이 쓸데없는 걸 적어 놨구나.', '목숨값을 닢으로 갚을 수야 있나. 그냥, 다달이 그 이름을 소리 내어 말하고 싶었던 게야.'], opt: [['제가 가겠습니다.', 'beom2c']] },
+  beom2c: { who: 'beom', say: ['서두르지 마라. 깊은 데서는 천천히 가는 놈이 제일 빨리 돌아온다.'], act: 'next' },
+  relic: { who: null, say: ['(무너진 돌 틈에 등 하나가 걸려 있다.)', '(버팀목에 닳은 자국이 있다. 어깨가 닿았을 높이다.)', '(심지는 다 타 버렸다. 끝까지 켜 두었던 것이다.)', '나: …이제 올라가요, 아버지.'], act: 'flag:lamp' },
+  beom3: { who: 'beom', say: ['…….', '그래. 이 흠집. 내가 떨어뜨려서 난 거다. 네 아비가 사흘을 놀렸지.', '옛날에는 광산 앞에 등을 하나 걸었다. 들어간 사람이 다 나올 때까지 끄지 않는 등이야. 무사등이라고 했다.', '그날 밤 뒤로는 아무도 못 켰다. 켜면, 영영 못 끌 테니까.'], opt: [['이제 켤 때가 됐습니다.', 'beom3a'], ['아버지는 끝까지 등을 켜 두셨어요.', 'beom3a']] },
+  beom3a: { who: 'beom', say: ['…도담한테 가 봐라. 이 등을 다시 짤 사람은 그 아이뿐이다.'], act: 'next' },
+  // 5장
+  dodam3: { who: 'dodam', say: ['이게 가온 아저씨 등이야?', '틀은 살릴 수 있어. 고리하고 지붕은 새로 쳐야 해.', '쇠 4킬로, 그리고 맑은 석영 3킬로. 유리 대신 얇게 갈아 끼울 거야. 석영은 안 깨지거든.'], act: 'next' },
+  mats0: { who: 'dodam', say: ['쇠 4킬로, 석영 3킬로. 석영은 5층 아래에서 나와. 정으로 살살 떼어 내.'] },
+  mats1: { who: 'dodam', say: ['됐어. 하룻밤만 줘.', '…아니, 안 도와줘도 돼. 이건 내가 하고 싶어.'], act: 'mats|next' },
+  lamp0: { who: null, say: ['(아직 해가 높다. 저녁 여섯 시가 지나면 켜자.)'] },
+  end1: { who: 'dodam', say: ['다 됐어. 심지는 네가 붙여.'], act: 'gather|light', go: 'end2' },
+  end2: { who: 'beom', say: ['가온아. 다들 나왔다.'], go: 'end3' },
+  end3: { who: 'maro', say: ['…이제는 꺼도 되겠구먼.'], go: 'end4' },
+  end4: { who: 'beom', say: ['아니, 켜 두자. 내일 들어갈 사람이 또 있으니까.'], go: 'end5' },
+  end5: { who: 'bori', say: ['저 불은 언제 꺼요?'], opt: [['다들 돌아오면.', null, 'credits']] },
+  // 덤 이야기
+  horse1: { who: 'bori', say: ['혹시 목각 말 못 봤어요? 이름이 바람이에요.', '광산 구경하다가… 아니, 구경 안 했어요. 그냥 말이 혼자 들어간 거예요.', '안에 있는 상자에 누가 넣어 놨을지도 몰라요.'], opt: [['찾아볼게.', null, 'side:horse:1'], ['혼자 들어가면 안 돼.', 'horse1a']] },
+  horse1a: { who: 'bori', say: ['알아요. 그래서 말만 들어간 거라니까요.'], opt: [['…찾아볼게.', null, 'side:horse:1']] },
+  horse2: { who: 'bori', say: ['바람이다! 코가 까매졌네. 고마워요!', '이거 드릴게요. 제 보물인데요, 물에 넣으면 더 초록색이에요.'], act: 'gift|side:horse:3' },
+  quartz1: { who: 'nuri', say: ['저, 큰 건수가 하나 있는데요. 읍내 안경장이가 맑은 석영을 찾습니다.', '4킬로만 모아 주시면 520닢. 상점 값보다 훨씬 좋죠. 제 몫은… 조금만 뗐습니다.'], opt: [['모아 보지요.', null, 'side:quartz:1'], ['생각해 보겠습니다.', null]] },
+  quartz2: { who: 'nuri', say: ['이야, 물방울 같네요! 이걸로 할머니들이 바늘귀를 꿰실 겁니다.'], act: 'quartz|side:quartz:3' },
+  mill1: { who: 'haemi', say: ['맷돌이 다 닳았어. 콩을 갈아도 콩이 그대로 나와.', '화강암 한 덩이만 끌어다 줄래? 돌미한테 쪼아 달라고 할게. 앞으로 국밥은 반값에 줄 테니까.'], opt: [['끌고 오겠습니다.', null, 'side:mill:1'], ['다음에요.', null]] },
+  mill2: { who: 'haemi', say: ['어이구, 이걸 혼자 끌고 왔어? 허리 부러지면 어쩌려고!', '약속은 약속이지. 국밥 반값. 평생이야.'], act: 'mill|side:mill:3' },
+};
+const bestQ = (s) => { let q = s.pickQ || 0; for (const a of Object.values(s.qual || {})) a.forEach((n, i) => { if (n > 0) q = Math.max(q, i); }); return q; };
+
+// ---- 잡담 ---- [말, 조건]
+const C = {
+  maro: [['아침마다 울타리를 한 바퀴 돈다네. 말뚝이 몇 개인지 이제 다 외웠어.'], ['비가 오면 무릎이 먼저 알지. 구름보다 빠르다네.', (s, w) => w.rain > 0.2], ['밤길에 등이 있으니 별이 덜 보여. 그래도 나는 등이 좋네.', (s) => has(s, 'lamps')], ['젊어서는 나도 광부였네. 사흘 만에 그만뒀지만.'], ['두레네가 돌아왔어. 밭에 사람이 있으니 허수아비도 덜 외로워 보이는구먼.', (s) => s.story.ch >= 3], ['의뢰 게시판도 가끔 봐 주게. 값은 상점보다 후하다네.']],
+  beom: [['깊은 데 구리가 맑다. 겉에 있는 건 빗물이 다 씻어 갔거든.'], ['보석은 곡괭이로 치지 마라. 바위만 걷어 내고 정으로 살살 해라.', (s) => s.deepest >= 5], ['갱에 들어가면 말수를 줄여라. 돌이 하는 말을 못 듣는다.'], ['다리? 비 오는 날만 빼면 멀쩡하다. 오늘은 안 멀쩡하고.', (s, w) => w.rain > 0.2], ['저 불 보이냐. 다들 나왔다는 뜻이다.', (s) => has(s, 'lit')]],
+  nuri: [['싸게 사서 비싸게 판다고들 하는데, 저는 비싸게 사서 더 비싸게 팝니다.'], ['비 오는 날은 손님이 없죠. 그래서 비 오는 날 오시는 분은 기억해 둡니다.', (s, w) => w.rain > 0.2], ['밤에는 문을 닫습니다. 어둠 속에서는 금이나 놋이나 똑같아 보이거든요.'], ['도담 씨 물건은 안 깎습니다. 깎았다가 망치를 본 적이 있어서요.', (s) => has(s, 'fire')]],
+  haemi: [['국물은 새벽부터 끓여. 급하게 끓이면 급한 맛이 나거든.'], ['한솔이는 세 그릇 먹고, 범 영감은 반 그릇 남겨. 솥이 하나라 다행이지.'], ['비 오는 날은 국밥이지. 맑은 날도 국밥이고.', (s, w) => w.rain > 0.2], ['보리 저 녀석, 뛰는 걸 보면 하루에 산을 두 번은 넘겠어.']],
+  dodam: [['쇠는 거짓말 안 해. 그래서 편해.'], ['망치는 팔로 치는 게 아니야. 떨어뜨리는 거지.'], ['불 좋다. 이 소리 그리웠어.', (s) => has(s, 'fire')], ['화덕이 식으니까 손도 식더라.', (s) => !has(s, 'fire')], ['네 곡괭이 날, 좀 무뎌졌어. 원석 좋은 거 있으면 가져와.']],
+  hansol: [['나무 넘어가는 소리 들어 봤어? 처음엔 한숨 쉬고, 그다음에 울어.'], ['그루터기에도 닷새면 새순이 나. 숲은 뒤끝이 없어.'], ['참나무 숯은 오래가고, 소나무 숯은 빨리 뜨거워. 사람이랑 똑같지.'], ['비 맞은 나무는 미끄러워. 오늘은 도끼를 꼭 쥐어.', (s, w) => w.rain > 0.2]],
+  dolmi: [['돌은 안 급해.'], ['대리석은 예쁘지. 예쁜 건 쉽게 깨지고.'], ['…말 많이 했네, 오늘.'], ['집 주춧돌, 봤다. 반듯하더라.', (s) => s.house && s.house.stage >= 2]],
+  bori: [['저 오늘 우물까지 숨 안 쉬고 뛰었어요!'], ['어른들은 왜 앉으면 “아이고” 해요?'], ['바람이가 그러는데요, 산속에 등이 하나 있대요.', (s) => s.story.side.horse === 3 && !has(s, 'lamp')], ['저 등 이름이 무사등이래요. 무사는 칼 쓰는 사람인 줄 알았어요.', (s) => has(s, 'lit')], ['비 웅덩이 세 개 밟았어요. 하나는 일부러 안 밟았어요.', (s, w) => w.rain > 0.1]],
+  garam: [['숫자는 사람을 속이지 않습니다. 사람이 숫자를 속이지요.'], ['이 마을 장부가 요즘 재미있습니다. 줄어드는 줄만 알았는데 늘더군요.', (s) => s.story.ch >= 4], ['해미 씨 국밥은 장부에 적기 곤란합니다. 값에 비해 너무 맛있어서요.']],
+  f2: [['이 풀은 멍든 데 붙이고, 저 풀은 마음 상한 데 달여 먹어.'], ['네 할머니한테 약초를 배웠지. 아직도 이름은 헷갈려.'], ['해 지면 이슬 맞지 말고 들어가.']],
+  f1: [['우물물이 다시 맑아졌어요. 광산에서 일하는 소리가 나면 꼭 이래요.'], ['돌아올까 말까 했는데, 밤에 등이 켜졌다는 말 듣고 짐 쌌어요.'], ['빨래는 바람 부는 날이 제일이죠.']],
+  m1: [['땅은 사람 떠난 걸 금방 알아요. 돌아온 것도 금방 알고요.'], ['호미 하나 벼려 주실래요? 돌을 치면 날이 도망가요.'], ['밀이 익으면 해미 씨가 떡을 찐대요. 그때는 꼭 오세요.']],
+  m2: [['문은 닫으려고 지키는 게 아닙니다. 돌아올 사람 때문에 지키는 거죠.'], ['밤에 숲에 가실 거면 등을 챙기십시오.'], ['오늘도 이상 없습니다. 이상 없는 게 제 일입니다.']],
+};
+const HELLO = {
+  maro: (h) => (h < 11 ? '일찍 나왔구먼.' : h < 18 ? '왔는가.' : '저녁은 들었나?'), beom: (h) => (h < 18 ? '왔느냐.' : '무사히 올라왔구나.'), nuri: () => '어서 옵쇼!', haemi: (h) => (h < 10 ? '아침은 먹었어?' : h < 18 ? '배고프지?' : '늦었네. 앉아.'), dodam: () => '왜.', hansol: () => '어이!', dolmi: () => '…음.', bori: () => '저 불렀어요?', garam: () => '안녕하십니까.', f2: () => '아이고, 젊은이.', f1: () => '안녕하세요!', m1: () => '아, 안녕하세요.', m2: () => '이상 없습니다.',
+};
+
+/** 이 사람과 말을 시작한다 → { who, key, node, i } (없으면 null) */
+export function startTalk(s, id, wx = { rain: 0 }) {
+  const q = stepOf(s), S = s.story; S.met[id] = 1; let key = null; const t = typeof q.talk === 'function' ? q.talk(s) : q.talk;
+  if (q.who === id && t) key = t;
+  else if (id === 'bori' && past(s, 'mine1') && !S.side.horse) key = 'horse1'; else if (id === 'bori' && S.side.horse === 2) key = 'horse2';
+  else if (id === 'nuri' && S.side.quartz === 1 && oreKg(s, 'crystal') >= 4) key = 'quartz2'; else if (id === 'nuri' && !S.side.quartz && S.ch >= 3 && s.deepest >= 5 && !has(s, 'askq')) { key = 'quartz1'; F(s).askq = 1; }
+  else if (id === 'haemi' && S.side.mill === 1 && granite(s)) key = 'mill2'; else if (id === 'haemi' && !S.side.mill && past(s, 'dolmi1') && !has(s, 'askm')) { key = 'mill1'; F(s).askm = 1; }
+  return { who: id, key: key || 'chat', node: key ? T[key] : chat(s, id, wx) };
+}
+/** 할 말이 따로 없을 때: 인사와 잡담, 그 사람이 하는 일 */
+function chat(s, id, wx) {
+  const L = (C[id] || [['…']]).filter(([, c]) => !c || c(s, wx)), n = s.story.heard[id] = (s.story.heard[id] || 0) + 1, line = L[(n + s.day) % L.length][0], h = s.clock, opt = [];
+  if (id === 'nuri') { opt.push(['거래합시다.', null, 'panel:shop']); if (s.story.ch >= 3 && s.deepest >= 5 && !s.story.side.quartz) opt.push(['좋은 일거리 있습니까?', 'quartz1']); }
+  if (id === 'haemi') { opt.push([`국밥 한 그릇 (${stewPrice(s)}닢)`, null, 'stew', (q) => q.full < 98], [`주먹밥 하나 (${FOOD.rice.price}닢)`, null, 'buyrice']); if (past(s, 'dolmi1') && !s.story.side.mill) opt.push(['도와드릴 일 있습니까?', 'mill1']); }
+  if (id === 'dodam') opt.push(['연장을 보고 싶어.', null, 'panel:smith']);
+  if (id === 'dolmi') opt.push(['돌을 팔겠습니다.', null, 'panel:mason']);
+  if (id === 'maro') opt.push(['의뢰가 있습니까?', null, 'panel:board']);
+  if (opt.length) opt.push(['다음에 봅시다.', null]);
+  return { who: id, say: [HELLO[id] ? HELLO[id](h) : '…', line], opt: opt.length ? opt : null };
+}
+export const nodeOf = (key) => T[key];
+export const lineOf = (s, l) => (typeof l === 'function' ? l(s) : l);
+export const optsOf = (s, node) => (node.opt || []).filter((o) => !o[3] || o[3](s));
+/** 하는 일 문자열을 푼다: 'rice:2|next' → { notes, ev } */
+export function runAct(s, act) {
+  const ev = [], notes = []; if (!act) return { ev, notes };
+  for (const a of act.split('|')) { const [k, ...p] = a.split(':'), r = ACT[k](s, ev, ...p); if (r) notes.push(r); } return { ev, notes };
+}
+/** 마디를 끝낸다(고른 말 i, 없으면 -1) → { next: 다음 마디 열쇠 | null, ev, notes } */
+export function endNode(s, node, i = -1) {
+  if (i >= 0) { const o = optsOf(s, node)[i], r = runAct(s, o[2]); return { next: o[1] || null, ...r }; }
+  const r = runAct(s, node.act); return { next: node.go || null, ...r };
+}
+/** 무사등을 켤 수 있는 자리·때 */
+export const lampReady = (s) => !!s.story && isStep(s, 'light1') && s.where === 'village' && Math.hypot(s.player.x - 12.75, s.player.z - 4.7) < 1.5;
+export const lampHour = (s) => s.clock >= 17.9;
+
+// ---- 업적 ----
+export const FEATS = [
+  { id: 'first', name: '첫 조각', desc: '광맥을 하나 캤다', ok: (s) => s.stats.mined >= 1 },
+  { id: 'timber', name: '넘어간다!', desc: '나무를 한 그루 넘겼다', ok: (s) => (s.stats.trees || 0) >= 1 },
+  { id: 'smith', name: '불을 다스리는 손', desc: '쇠를 하나 벼렸다', ok: (s) => (s.stats.forged || 0) >= 1 },
+  { id: 'fine', name: '눈에 띄는 솜씨', desc: '가장 좋은 품질로 벼렸다', ok: (s) => bestQ(s) >= 3 },
+  { id: 'stone', name: '돌과 말하는 법', desc: '돌 다섯 덩이를 떠서 팔았다', ok: (s) => (s.stats.stones || 0) >= 5 },
+  { id: 'debt', name: '닫힌 장부', desc: '아버지의 빚을 갚았다', ok: (s) => s.story.loan <= 0 },
+  { id: 'home', name: '내 집', desc: '집을 다 지었다', ok: (s) => !!(s.house && s.house.done) },
+  { id: 'd5', name: '다섯 길 아래', desc: '5층에 내려갔다', ok: (s) => s.deepest >= 5 },
+  { id: 'd10', name: '돌이 우는 곳', desc: '10층에 내려갔다', ok: (s) => s.deepest >= 10 },
+  { id: 'd18', name: '산의 뿌리', desc: '18층에 내려갔다', ok: (s) => s.deepest >= 18 },
+  { id: 'gem', name: '산의 눈', desc: '보석을 손에 넣었다', ok: (s) => ['emerald', 'ruby', 'sapphire', 'diamond'].some((k) => oreKg(s, k) > 0) },
+  { id: 'order', name: '믿을 만한 사람', desc: '의뢰 열 건을 마쳤다', ok: (s) => s.stats.orders >= 10 },
+  { id: 'rich', name: '넉넉한 살림', desc: '모두 1만 닢을 벌었다', ok: (s) => s.stats.earned >= 10000 },
+  { id: 'horse', name: '바람이의 귀가', desc: '보리의 목각 말을 찾아 주었다', ok: (s) => s.story.side.horse === 3 },
+  { id: 'night', name: '별을 본 사람', desc: '자정이 넘도록 깨어 있었다', ok: (s) => s.clock >= 24 },
+  { id: 'lamp', name: '무사등', desc: '광산 앞에 등을 켰다', ok: (s) => has(s, 'lit') },
+];
+export { FOLK, present, CLOCK };

@@ -5,6 +5,7 @@ import { ITEMS, ORES, HOSTS, PICKS, AXES, DIG, FACE, LIVING, FOOD, HUNGER, DEBT_
 const hint = (t) => `<details class="hint"><summary>설명</summary>${t}</details>`;
 import { MAT_NAME, missing } from './house.mjs';
 import { ic, lump, lumpName, rich, esc, gl, win, card, req } from './ui.js';
+import { createPad } from './pad.js';
 import { createLabor } from './labor.js';
 import { createForge } from './forge.js';
 import { createScene } from './scene.js';
@@ -106,7 +107,19 @@ let target = null;   // 캐려고 고른 덩이 id
 let walkTo = null;   // 걸어갈 땅 위치
 let stuck = 0;
 let panel = null;
-const stick = { x: 0, y: 0 };  // 터치 막대 (-1~1)
+const stick = { x: 0, y: 0, run: false };  // 터치 막대 (-1~1), 끝까지 밀면 달린다
+const pad = createPad();
+let padOn = false;             // 마지막으로 게임패드를 썼나
+// 마우스 시점: 화면을 누르면 마우스를 붙잡아 둘러본다. 근접 화면·패널에서는 놓았다가 돌아오면 다시 붙잡는다
+let lockWant = false, lockOff = 0;
+const locked = () => document.pointerLockElement === $('view');
+function lockOn() { const c = $('view'); if (touchOn || !c.requestPointerLock) return false; try { const p = c.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch { return false; } lockWant = true; return true; }
+function lockOut() { if (locked()) document.exitPointerLock(); }
+document.addEventListener('pointerlockchange', () => { if (locked()) lockAt = performance.now(); if (!locked() && !busyView()) { lockWant = false; lockOff = performance.now(); actionUp(); } });
+let lockAt = 0;   // 붙잡은 직후 튀는 첫 움직임은 버린다
+document.addEventListener('mousemove', (e) => { if (!locked() || performance.now() - lockAt < 90) return; padOn = false; scene.orbit(Math.max(-120, Math.min(120, e.movementX)), Math.max(-120, Math.min(120, e.movementY)), 0.0024); });
+// 마우스를 놓아야 하는 화면 (채굴·벼리기·패널)
+const busyView = () => !!(panel || state.dig || forge.smithing());
 
 addEventListener('keydown', (e) => {
   unlock();
@@ -116,6 +129,7 @@ addEventListener('keydown', (e) => {
   if (k === ' ') e.preventDefault();
   if (e.repeat) return;
   if (k === ' ') actionDown();
+  padOn = false;
   if (forge.smithing()) { keys.add(k); if (k === 'f') forge.turn(); if (k === 'r' || k === 'e') forge.carry(); return; }
   if (state.dig && (k === '1' || k === '2')) { if (k === '1' || gemFace) setTool(k === '1' ? 'pick' : 'chisel'); return; }
   keys.add(k);
@@ -141,6 +155,11 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
   unlock();
   if (e.pointerType === 'touch') showTouch();
+  // 돌아다닐 때 마우스: 처음 누르면 시점을 붙잡고, 붙잡은 뒤 왼쪽 단추 = 일
+  if (e.pointerType === 'mouse' && !busyView()) {
+    if (locked()) { if (e.button === 0) { ptrs.set(e.pointerId, { lock: true, button: 0, dragged: true }); actionDown(); } return; }
+    if (e.button === 0 && lockOn()) { ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, button: 0, dragged: true }); return; }
+  }
   canvas.setPointerCapture(e.pointerId);
   // 채굴 화면: 마우스·펜은 겨누고 누르기, 터치는 손가락으로 밀어 화면 옮기기(조준은 막대로)
   const digging = !!state.dig && e.button === 0 && ptrs.size === 0 && !panel && e.pointerType !== 'touch';
@@ -165,7 +184,7 @@ canvas.addEventListener('pointermove', (e) => {
     if (p) { p.x = e.clientX; p.y = e.clientY; }
     return;
   }
-  if (!p) return;
+  if (!p || p.lock || locked()) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.x = e.clientX; p.y = e.clientY;
   if (ptrs.size >= 2 && gesture) {
@@ -188,6 +207,7 @@ function endPointer(e) {
   const p = ptrs.get(e.pointerId);
   ptrs.delete(e.pointerId);
   if (ptrs.size < 2) gesture = null;
+  if (p && p.lock) { actionUp(); return; }
   if (p && p.smith) { if (p.press) actionUp(); return; }
   if (p && p.dig) { release(); if (e.pointerType === 'pen') aimPt = null; return; }
   if (p && p.digPan) return;
@@ -230,7 +250,7 @@ if (matchMedia('(pointer: coarse)').matches) showTouch();
     const d = Math.hypot(dx, dy);
     if (d > R) { dx *= R / d; dy *= R / d; }
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
-    stick.x = dx / R; stick.y = dy / R;
+    stick.x = dx / R; stick.y = dy / R; stick.run = d > R * 1.55; base.classList.toggle('run', stick.run);   // 손가락을 막대 밖까지 밀면 달린다
   };
   // 막대는 늘 제자리에 있다: 어디를 눌러도 눈에 보이는 막대의 가운데가 기준이다
   const grab = (el, e) => {
@@ -248,7 +268,7 @@ if (matchMedia('(pointer: coarse)').matches) showTouch();
   const zone = $('stickZone');
   zone.addEventListener('pointerdown', (e) => { if (!panel) grab(zone, e); });
   const move = (e) => { if (e.pointerId === id) set(e.clientX, e.clientY); };
-  const end = (e) => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; knob.style.transform = ''; base.classList.remove('on'); };
+  const end = (e) => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; stick.run = false; base.classList.remove('run'); knob.style.transform = ''; base.classList.remove('on'); };
   zone.addEventListener('pointermove', move);
   zone.addEventListener('pointerup', end);
   zone.addEventListener('pointercancel', end);
@@ -1105,7 +1125,21 @@ function tipText(s) {
   return `${how}. 파란 고리 구멍은 아래층. (최고 ${s.deepest}층)`;
 }
 
+// 게임패드: 막대와 단추를 키보드와 같은 일로 잇는다
+let runLatch = false;
+function padTick(dt) {
+  pad.read(); if (!pad.on) return; const any = Object.values(pad.now).some(Boolean) || pad.mx || pad.my || pad.lx || pad.ly; if (any) { padOn = true; unlock(); }
+  if (panel) { if (pad.down('back') || (pad.down('menu') && panel === 'menu')) closePanel(); return; }
+  if (state.dig) { const p = scene.digCursor && scene.digCursor(); void p; stick.x = pad.mx; stick.y = pad.my; if (pad.down('act')) press(); if (pad.up('act')) release(); if (pad.down('back')) stopDig(); if (pad.down('menu') && gemFace) setTool(tool === 'pick' ? 'chisel' : 'pick'); if (!pad.mx && !pad.my) stick.x = stick.y = 0; return; }
+  if (pad.lx || pad.ly) scene.orbit(pad.lx * Math.abs(pad.lx) * 640 * dt, pad.ly * Math.abs(pad.ly) * 460 * dt);
+  if (pad.down('act')) actionDown(); if (pad.up('act')) actionUp(); if (pad.down('use')) interact(); if (pad.down('menu')) openMenu('stat'); if (pad.down('rice')) eatRice(); if (pad.down('sled')) sledToggle(); if (pad.down('run')) runLatch = true;
+  if (pad.down('back') && forge.active()) forge.quit(); if (pad.held('up')) zoomBy(1 - dt); if (pad.held('down')) zoomBy(1 + dt);
+}
+
 // ---- 반복 ----
+// 주인공이 눈길을 줄 곳: 가까운 할 일
+const lookV = { x: 0, y: 0, z: 0 };
+function lookAt(s) { const st = S.nearStation(s); if (!st) return null; const n = Math.hypot(st.x - s.player.x, st.z - s.player.z); if (n < 0.5) return null; lookV.x = st.x; lookV.y = 0.9; lookV.z = st.z; return lookV; }
 let last = performance.now();
 let lastWhere = '';
 function frame(now) {
@@ -1117,6 +1151,7 @@ function frame(now) {
   if (where !== lastWhere) { lastWhere = where; floats.splice(0).forEach((f) => f.el.remove()); target = walkTo = null; }
 
   // 걷기: 키보드 > 터치 막대 > 고른 대상 > 고른 땅
+  padTick(dt);
   let dx = 0, dz = 0;
   if (!panel && !forge.smithing()) {
     if (keys.has('w') || keys.has('arrowup')) dz -= 1;
@@ -1127,8 +1162,13 @@ function frame(now) {
     if (keys.has('arrowright')) scene.orbit(300 * dt, 0);
     if (keys.has('q')) scene.orbit(-300 * dt, 0);
     if (keys.has('r')) scene.orbit(300 * dt, 0);
-    if (!dx && !dz && !s.dig && Math.hypot(stick.x, stick.y) > 0.15) { dx = stick.x; dz = stick.y; }
+if (!dx && !dz && !s.dig && Math.hypot(stick.x, stick.y) > 0.15) { dx = stick.x; dz = stick.y; }
+    if (!dx && !dz && !s.dig && (pad.mx || pad.my)) { dx = pad.mx; dz = pad.my; }
   }
+  if (!dx && !dz) runLatch = false;
+  // 근접 화면에서는 마우스를 놓고, 돌아오면 다시 붙잡는다
+  if (busyView()) lockOut(); else if (lockWant && !locked() && document.hasFocus() && performance.now() - lockOff > 1300) { lockOff = performance.now(); lockOn(); }
+  scene.rig.follow = touchOn || padOn;
   if (forge.smithing()) {
     if (!panel) S.workSlide(s, Math.max(-1, Math.min(1, (keys.has('a') || keys.has('arrowleft') ? -1 : 0) + (keys.has('d') || keys.has('arrowright') ? 1 : 0) + (Math.abs(stick.x) > 0.12 ? stick.x : 0))) * (s.work.stage === 'heat' ? -1 : 1), dt);
     dx = dz = 0; target = walkTo = null;
@@ -1137,8 +1177,8 @@ function frame(now) {
   if ((dx || dz) && s.dig) { stopDig(); toast('채굴을 멈췄다. 깎은 자리는 그대로 남는다'); }
   if (dx || dz) {
     const y = scene.yaw, c = Math.cos(y), sn = Math.sin(y);
-    const mag = Math.min(1, Math.hypot(dx, dz));
-    moving = S.move(s, dx * c + dz * sn, -dx * sn + dz * c, dt * mag);
+    const mag = Math.min(1, Math.hypot(dx, dz)) * (keys.has('control') || keys.has('alt') ? 0.38 : 1), run = mag > 0.9 && (keys.has('shift') || stick.run || runLatch);
+    if (!scene.hero.busy) moving = S.move(s, dx * c + dz * sn, -dx * sn + dz * c, dt * mag, run);
   } else if (target != null) {
     const o = s.nodes.find((x) => x.id === target);
     if (!o) target = null;
@@ -1156,7 +1196,7 @@ function frame(now) {
     const d = Math.hypot(walkTo.x - s.player.x, walkTo.z - s.player.z);
     if (d < 0.15) walkTo = null;
     else {
-      moving = S.move(s, walkTo.x - s.player.x, walkTo.z - s.player.z, Math.min(dt, d / 4.2));
+      moving = S.move(s, walkTo.x - s.player.x, walkTo.z - s.player.z, Math.min(dt, d / 3));
       stuck = moving ? 0 : stuck + dt;
       if (stuck > 0.3) walkTo = null;
     }
@@ -1177,7 +1217,7 @@ function frame(now) {
   for (const e of ev) {
     if (e.type === 'treeDown') { sfx.crash(); if (e.hit) { toast(`넘어가는 나무에 맞았다! 기력 -${300}`, 3000); sfx.no(); } }
   }
-  scene.render(s, dt, { smith: forge.smithing() ? s.work : null, dig: S.digView(s), moving, target: aim, targetOk: aimNode ? !S.canMine(s, aimNode) : true, walkTo, pick: s.pick, act: forge.active() ? forge.act() : labor.act(), spot: S.nearSpot(s) });
+  scene.render(s, dt, { smith: forge.smithing() ? s.work : null, dig: S.digView(s), moving, look: lookAt(s), target: aim, targetOk: aimNode ? !S.canMine(s, aimNode) : true, walkTo, pick: s.pick, act: forge.active() ? forge.act() : labor.act(), spot: S.nearSpot(s) });
 
   for (let i = floats.length - 1; i >= 0; i--) {
     const f = floats[i];

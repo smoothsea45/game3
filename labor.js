@@ -77,34 +77,43 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
   // ---- 도끼질 ----
   function fell(j, p) {
     const s = get(), t = S.treeById(s, j.id);
-    if (!t) return;
-    const r = S.fellSwing(s, j.id, p);
-    if (!r.ok) { if (r.why === 'cool') setTimeout(() => { if (!job) fell(j, p); }, Math.max(0, s.player.cool) * 1000 + 20); else why(r); return; }
-    scene.chop(scene.cutPoint(t, r.sector), 0xe8cf98, 4 + Math.round(p * 7));
-    sfx.chop(p, t.sp === 'oak');
-    if (r.skillUp) toast(`벌목 ${s.skills.fell.lv}레벨 — 도끼가 더 깊이 먹힌다`, 2200);
-    onLevelUp(r.levelUp);
-    if (r.fall) {
-      sfx.creak();
-      if (r.fall.toward) toast('우지끈 — 나무가 이쪽으로 기운다! 피해라!', 2600);
-      else if (r.fall.clean) setTimeout(() => toast('찍은 홈 쪽으로 넘어간다', 1800), 300);
-      else toast('홈 없이 베어 밑동이 쪼개지며 엉뚱한 쪽으로 넘어간다!', 2600);
-    }
+    if (!t || scene.hero.busy) return;
+    const c = S.fellSwing(s, j.id, p, true);
+    if (!c.ok) { if (c.why === 'cool') setTimeout(() => { if (!job) fell(j, p); }, Math.max(0, s.player.cool) * 1000 + 20); else why(c); return; }
+    face(t.x, t.z);
+    // 날이 닿는 순간에 깎인다
+    scene.chop(scene.cutPoint(t, c.sector), 0xe8cf98, 4 + Math.round(p * 7), () => {
+      const r = S.fellSwing(s, j.id, p);
+      if (!r.ok) return;
+      sfx.chop(p, t.sp === 'oak');
+      if (r.skillUp) toast(`벌목 ${s.skills.fell.lv}레벨 — 도끼가 더 깊이 먹힌다`, 2200);
+      onLevelUp(r.levelUp);
+      if (r.fall) {
+        sfx.creak();
+        if (r.fall.toward) toast('우지끈 — 나무가 이쪽으로 기운다! 피해라!', 2600);
+        else if (r.fall.clean) setTimeout(() => toast('찍은 홈 쪽으로 넘어간다', 1800), 300);
+        else toast('홈 없이 베어 밑동이 쪼개지며 엉뚱한 쪽으로 넘어간다!', 2600);
+      }
+    });
   }
 
   // ---- 자귀질 ----
   function hew(j, p) {
     const s = get();
     const q = p < SWEET[0] ? Math.max(0.15, (p / SWEET[0]) * 0.75) : p <= SWEET[1] ? 1 : Math.max(0.1, 1 - (p - SWEET[1]) * 7);
-    const r = S.buildWork(s, j.i, q);
-    if (!r.ok) { if (r.why === 'cool') return; why(r); return; }
-    s.player.cool = 0.7;
+    if (scene.hero.busy) return;
+    const c = S.buildWork(s, j.i, q, true);
+    if (!c.ok) { why(c); return; }
     const sp = S.houseSpots(s)[j.i] || HOUSE;
     face(sp.x, sp.z);
-    scene.chop({ x: sp.x, y: 0.35, z: sp.z }, 0xead6a8, q >= 1 ? 9 : 4);
-    sfx.chop(p, false);
-    if (q < 0.5) floatText(p < SWEET[0] ? '약하다' : '결이 뜯겼다', sp.x, sp.z, '#ff9070');
-    built(r);
+    scene.chop({ x: sp.x, y: 0.35, z: sp.z }, 0xead6a8, q >= 1 ? 9 : 4, () => {
+      const r = S.buildWork(s, j.i, q);
+      if (!r.ok) return;
+      s.player.cool = 0.4;
+      sfx.chop(p, false);
+      if (q < 0.5) floatText(p < SWEET[0] ? '약하다' : '결이 뜯겼다', sp.x, sp.z, '#ff9070');
+      built(r);
+    });
   }
 
   // ---- 박자 일 (톱질·달구질·이엉·흙벽) ----
@@ -144,7 +153,7 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
     if (!r.ok) { beat = null; why(r); return; }
     const sp = S.houseSpots(s)[w.i] || HOUSE;
     face(sp.x, sp.z);
-    if (w.st.key === 'level') { scene.chop({ x: sp.x, y: 0.05, z: sp.z }, 0x8a7458, 6); sfx.thud(); }
+    if (w.st.key === 'level') scene.chop({ x: sp.x, y: 0.03, z: sp.z }, 0x8a7458, 6, () => { sfx.thud(); scene.dust(sp.x, sp.z, 0x8a7458, 5); });
     else { scene.interact(); scene.dust(sp.x, sp.z, w.st.key === 'roof' ? 0xd8c080 : 0x9a7a58, 5); sfx.swish(); }
     if (q < 0.5) floatText('박자가 어긋났다', sp.x, sp.z, '#ff9070');
     built(r);
@@ -243,8 +252,9 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
     if (!w) return null;
     const tool = w.tool || 'none';
     if (job && job.how === 'heave') return { kind: 'heave', tool, hold: true, p: Math.min(1, (now - job.t0) / LIFT_T), strain: job.strain };
-    if (job) return { kind: 'ready', tool };
-    if (beat && beat.kind === 'saw') return { kind: 'saw', tool, u: Math.min(1, (now - beat.at) / 0.5) };
+    if (job) return { kind: 'ready', tool, p: power(job) };
+    if (beat && beat.kind === 'saw') return { kind: 'saw', tool, u: Math.min(1, (now - beat.at) / 0.62) };
+    if (beat && tool === 'tamp') return { kind: 'ready', tool, p: Math.min(1, Math.max(0, now - beat.at - 0.3) * 2.4) };   // 다시 들어 올려 다음 박자를 기다린다
     return { kind: null, tool };
   }
 

@@ -296,8 +296,8 @@ export function createHomeScene(C) {
     const stoneM = W('stonewall', 0xc8c0b0, 1.1), earth = W('mud', 0x8a7a60, 0.6), hewn = W('cutwood', 0xd8c0a0, 1.6), bkM = barkMat('pine');
     // 말뚝·줄 (땅을 사면)
     if (!h) {
-      const sign = C.sign ? C.sign('집터 💰' + HOUSE.price) : null;
-      if (sign) { sign.position.set(0, 1.6, d / 2 + 0.6); g.add(sign); }
+      const sign = C.sign ? C.sign(`집터 · ${HOUSE.price}닢`) : null;
+      if (sign) { sign.position.set(0, 0, d / 2 + 0.6); g.add(sign); }
     }
     for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.add(mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.6, 6), bkM, sx * (w / 2 + 0.5), 0.3, sz * (d / 2 + 0.5)));
     const rope = B(0xc8b088, { roughness: 1 });
@@ -496,10 +496,12 @@ export function createHomeScene(C) {
     g.userData = { bag, lid };
     return g;
   }
+  const hash3 = (a, b, c) => { const v = Math.sin(a * 12.9 + b * 78.2 + c * 37.7) * 43758.5; return v - Math.floor(v); };
   function station(st) {
     if (!['furnace', 'hearth', 'anvil', 'kiln'].includes(st.type)) return null;
     const g = new THREE.Group();
     g.position.set(st.x, 0, st.z);
+    if (st.type !== 'kiln') g.scale.setScalar(0.68);   // 사람 키에 맞춘 크기
     if (st.type === 'furnace') {
       // 쇠부리 가마: 흙으로 쌓은 둥근 굴뚝(1.4m). 아래 앞 불구멍에서 쇠똥(슬래그)을 빼고, 옆 풀무로 바람을 넣는다
       const shaft = mesh(new THREE.CylinderGeometry(0.3, 0.46, 1.4, 18, 4), earth(), 0, 0.7, 0);
@@ -526,10 +528,15 @@ export function createHomeScene(C) {
       for (let i = 0; i < 4; i++) g.add(mesh(lumpy(0.12 + i * 0.03, 1, 600 + i, 0.4), B(0x2a2420, { roughness: 0.6, metalness: 0.3 }), 0.55 + i * 0.12, 0.05, 0.35 - i * 0.15));
     } else if (st.type === 'hearth') {
       // 화덕: 돌로 쌓은 허리 높이 단, 위에 숯불. 뒤로 풀무
-      g.add(mesh(new THREE.BoxGeometry(0.95, 0.7, 0.75), stoneM(), 0, 0.35, 0));
-      sm.hCoal = mesh(new THREE.BoxGeometry(0.55, 0.06, 0.45), glowM(), 0, 0.72, 0, false);
+      // 막돌을 쌓은 단(모서리가 고르지 않다)과 가장자리 턱
+      for (let k = 0; k < 4; k++) for (const [n, L, a] of [[4, 0.95, 0], [3, 0.75, 1], [4, 0.95, 2], [3, 0.75, 3]]) for (let i = 0; i < n; i++) {
+        const h0 = hash3(k, i, a), w = L / n, off = (k % 2 ? 0.5 : 0) * w * 0.6, u = -L / 2 + w * (i + 0.5) + (i ? off * 0.3 : 0), D = a % 2 ? 0.475 : 0.375, q = mesh(new THREE.BoxGeometry(w * (0.94 + h0 * 0.1), 0.17, 0.16 + h0 * 0.05), stoneM(), 0, 0.09 + k * 0.172, 0);
+        const c = Math.cos(a * Math.PI / 2), z = Math.sin(a * Math.PI / 2); q.position.x = u * c + (D - 0.06) * z; q.position.z = -u * z + (D - 0.06) * c; q.rotation.y = a * Math.PI / 2 + (h0 - 0.5) * 0.08; g.add(q);
+      }
+      g.add(mesh(new THREE.BoxGeometry(0.80, 0.66, 0.60), B(0x2a2522, { roughness: 1 }), 0, 0.33, 0));
+      sm.hCoal = mesh(new THREE.BoxGeometry(0.55, 0.02, 0.42), glowM(), 0, 0.675, 0, false);
       g.add(sm.hCoal);
-      for (let i = 0; i < 9; i++) g.add(mesh(lumpy(0.05, 0, 700 + i, 0.4), B(0x1a1614, { roughness: 0.9 }), -0.2 + (i % 3) * 0.2, 0.76, -0.15 + Math.floor(i / 3) * 0.15, false));
+      if (C.coals) { const c = C.coals(0.60, 0.44, 77); c.position.y = 0.68; g.add(c); sm.hBed = c; }
       sm.hGlow = C.glow(0xff6a20, 1.2, 0);
       sm.hGlow.position.set(0, 0.95, 0);
       g.add(sm.hGlow);

@@ -1,0 +1,142 @@
+// actor.js — 연장 쥔 몸짓 (그리기만). 연장이 지나갈 길을 먼저 그리고 두 손이 자루를 따라 쥔다(IK).
+//   내려치기(pick·axe·adze·hammer·tamp): 맞는 자세에서 자루를 뒤로 젖힌 만큼이 치켜든 자세 → 치는 순간 날이 겨눈 점(target)에 닿는다
+//   어깨 메기·등짐·허리 등·톱질·들기·썰매 끌기
+// 좌표: 사람 앞 = +z, 왼쪽 = +x, 위 = +y (미터, 키 1.75m 기준 → 키에 맞춰 K배)
+import * as THREE from 'three';
+import { Person, SCALE, moves } from './people.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const M4 = new THREE.Matrix4(), T1 = V(), T2 = V(), T3 = V(), T4 = V(), T5 = V(), T6 = V(), T7 = V(), Q1 = Q(), Q2 = Q(), Q3 = Q();
+/** 자루 방향 u(+Y)·날 방향 b(-Z) → 회전 */
+export function toolQuat(u, b, out = Q()) { T1.copy(u).normalize(); T2.copy(b).addScaledVector(T1, -b.dot(T1)).normalize(); T3.crossVectors(T2, T1); T2.negate(); return out.setFromRotationMatrix(M4.makeBasis(T3, T1, T2)); }
+const pose = (g, u, b, r = null, l = null) => ({ g: V(...g), q: toolQuat(V(...u), V(...b)), r, l });
+/** 두 자세를 섞는다: 자리는 휜 길(c = 거쳐 가는 점)로 */
+function mix(a, b, t, out, c = null) {
+  if (c) { const s = 1 - t; out.g.set(0, 0, 0).addScaledVector(a.g, s * s).addScaledVector(c, 2 * s * t).addScaledVector(b.g, t * t); } else out.g.lerpVectors(a.g, b.g, t);
+  out.q.slerpQuaternions(a.q, b.q, t); out.r = a.r == null ? b.r : b.r == null ? a.r : lerp(a.r, b.r, t); out.l = a.l == null ? b.l : b.l == null ? a.l : lerp(a.l, b.l, t); return out;
+}
+const blank = () => ({ g: V(), q: Q(), r: .5, l: .06 });
+const put = (a, b) => { a.g.copy(b.g); a.q.copy(b.q); a.r = b.r; a.l = b.l; return a; };
+
+// 내려치는 연장: u·b = 맞는 순간 자루·날 방향, tip = 날끝(자루 따라·날 쪽), at = 겨눈 점이 없을 때 맞는 자리, top = 치켜든 아랫손 자리,
+// back = 젖히는 각, slide = 윗손이 자루에서 미끄러지는 자리[치켜듦, 맞음], guard = 준비 자세, clip/tau = 몸놀림(준비·치켜듦·맞음·되돌림의 때)
+const chop = { clip: 'chop', tau: [.50, .94, 1.13, 1.45] };
+export const WAY = {
+  pick: { u: [-.06, .50, .86], b: [0, -.86, .50], tip: [.69, .36], at: [0, .95, 1.02], top: [.03, 1.50, .27], via: [.02, 1.50, .62], back: 2.35, slide: [.50, .17], left: .05, guard: pose([.15, .90, .27], [-.52, .66, .54], [-.2, -.62, .76], .46, .05), twist: [-.30, .16], ...chop, T: .20 },
+  axe: { u: [-.10, -.40, .91], b: [.80, -.58, -.16], tip: [.73, .155], at: [0, .55, .98], top: [-.05, 1.40, .20], via: [-.02, 1.28, .60], back: 2.45, slide: [.50, .15], left: .04, guard: pose([.16, .86, .27], [-.55, .62, .56], [.55, -.35, .76], .46, .04), twist: [-.52, .26], ...chop, T: .20 },
+  adze: { u: [0, -.42, .91], b: [0, -.91, -.42], tip: [.59, .175], at: [0, .34, .70], top: [.04, 1.06, .30], via: [0, 1.0, .55], back: 1.45, slide: [.42, .22], left: .05, guard: pose([.08, .74, .28], [-.18, -.10, .96], [0, -.98, -.1], .36, .05), twist: [-.10, .05], clip: 'harvest', tau: [.44, .36, .56, .46], T: .16 },
+  hammer: { u: [.42, .02, .90], b: [0, -1, 0], tip: [.335, .08], at: [.02, .82, .56], top: [-.20, 1.30, .22], via: [-.16, 1.24, .40], back: 1.75, slide: [.045, .045], left: null, guard: pose([-.16, .98, .32], [.36, .10, .90], [0, -1, 0], .045, null), twist: [-.16, .10], clip: 'idle', tau: [0, 0, 0, 0], T: .15 },
+  tamp: { u: [0, -1, .03], b: [0, .03, 1], tip: [1.29, 0], at: [0, 0, .42], top: [0, 1.62, .38], via: null, back: 0, slide: [.14, .14], left: .42, guard: pose([0, 1.30, .40], [0, -1, .03], [0, 0, 1], .14, .42), twist: [0, 0], clip: 'idle', tau: [0, 0, 0, 0], T: .16, flip: true },
+  chisel: { u: [.30, .10, .95], b: [0, -1, .1], tip: [.29, .05], at: [.05, 1.02, .52], top: [-.18, 1.30, .28], via: null, back: 1.1, slide: [.04, .04], left: null, guard: pose([-.14, 1.06, .32], [.28, .2, .9], [0, -1, .2], .04, null), twist: [-.06, .04], clip: 'idle', tau: [0, 0, 0, 0], T: .13 },
+};
+// 가만히 지니는 자세 (가슴에 붙어 다닌다)
+const HOLD = {
+  shoulder: pose([-.185, 1.265, .215], [-.12, .70, -.70], [0, -.70, -.70], .10, null),
+  trail: pose([-.30, .84, .02], [.04, .12, .99], [0, -1, .1], .42, null),
+};
+const POLE = { r: V(-.75, -.62, -.22), l: V(.75, -.62, -.10) };
+
+export class Actor extends Person {
+  constructor(t, gear, o = {}) {
+    super(t, o); this.gear = gear; this.K = t.H.h / 1.75; this.kit = new Map(); this.held = null; this.heldK = ''; this.cur = blank(); this.from = blank(); this.goal = blank(); this.mixT = 1; this.gripW = 0; this.mode = 'none'; this.way = null; this.raise = 0; this.raiseTo = 0; this.st = -1; this.aim = null; this.hits = []; this.side = {}; this.wear = []; this.sway = [0, 0, 0, 0];
+    const off = (b) => this.off[this.bi[b]]; for (const s of 'lr') { const k = off(`middle_01_${s}`), i = off(`index_01_${s}`), p = off(`pinky_01_${s}`); this.side[s] = V(k.x * .90, k.y * .5 - .031, (i.z + p.z) * .5); }
+    this.chestAt = this.rest('spine_03'); this.fist = moves().clips.idle; this.act = (dt) => this.body(dt); this.ik = (dt) => this.hands(dt);
+  }
+  /** 공통 자세로 섰을 때 뼈 자리 (미터) */
+  rest(b) { let i = this.bi[b]; const v = V(); const par = this.t.H.bones; while (i >= 0) { v.add(this.off[i]); i = par[i].p; } return v; }
+  /** 손에 쥘 연장. 한 번 만든 모형은 되쓴다 */
+  equip(k, lv = 1) {
+    const key = k ? k + lv : ''; if (key === this.heldK) return; if (this.held) this.held.visible = false; this.heldK = key; this.heldKind = k; if (!k || k === 'none') { this.held = null; return; }
+    if (!this.kit.has(key)) { const g = this.gear.make(k, lv); g.traverse((o) => { if (o.isMesh) { o.castShadow = this.shadow !== false; o.frustumCulled = false; } }); this.fit.add(g); this.kit.set(key, g); } this.held = this.kit.get(key); this.held.visible = true; this.mixT = 1;
+  }
+  /** 뼈에 매단 물건 (등짐·허리 등·칼집): 공통 자세의 미터 자리로 준다 */
+  hang(bone, obj, at, rot = null, swing = null) { const b = this.bones[this.bi[bone]]; const r = this.rest(bone); obj.position.set(at[0] * this.K - r.x, at[1] * this.K - r.y, at[2] * this.K - r.z); if (rot) obj.rotation.set(...rot); b.add(obj); this.wear.push({ obj, swing, a: 0, v: 0, b: 0, w: 0, p: V(), on: false }); obj.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); return obj; }
+  /** 일 바꾸기: 'none' | 'shoulder' | 'trail' | 'saw' | 'heave' | 'haul' | WAY 열쇠 */
+  setMode(m) { if (m === this.mode) return; put(this.from, this.cur); this.mixT = this.gripW > .3 && (m !== 'none') ? 0 : 1; this.mode = m; this.way = WAY[m] || null; if (!this.way) { this.st = -1; this.raise = this.raiseTo = 0; } }
+  /** 내려친다. 맞는 순간까지 걸리는 초를 돌려준다 (at = 장면 좌표, 날끝이 닿을 자리) */
+  strike(at = null, onHit = null) {
+    const w = this.way; if (!w) { onHit && this.hits.push({ t: .2, f: onHit }); return .2; } if (at) this.aim = (this.aim || V()).copy(at); put(this.from, this.cur); this.st = 0; this.lead = this.raise < .55 ? .22 * (1 - this.raise / .55) : 0; const T = this.lead + w.T; onHit && this.hits.push({ t: T, f: onHit }); return T;
+  }
+  get busy() { return this.st >= 0; }
+
+  // ---- 연장이 지나가는 길 ----
+  hitPose(out) {
+    const w = this.way, u = T4.set(...w.u), b = T5.set(...w.b), at = T6.set(...w.at);
+    if (this.aim) { T7.copy(this.aim); this.fit.worldToLocal(T7).multiplyScalar(1 / this.K); const d = Math.hypot(T7.x, T7.z), far = clamp(d, at.z * .72, at.z * 1.18); T7.x *= far / (d || 1); T7.z *= far / (d || 1); T7.y = clamp(T7.y, Math.max(.0, at.y - .35), at.y + .45); at.copy(T7); }
+    toolQuat(u, b, out.q); u.normalize(); T7.copy(b).addScaledVector(u, -b.dot(u)).normalize(); out.g.copy(at).addScaledVector(u, -w.tip[0]).addScaledVector(T7, -w.tip[1]); out.r = w.slide[1]; out.l = w.left; return out;
+  }
+  topPose(hit, out) { const w = this.way; T4.set(0, 1, 0).applyQuaternion(hit.q); T5.set(0, 0, -1).applyQuaternion(hit.q); T6.crossVectors(T5, T4).normalize(); out.q.setFromAxisAngle(T6, w.back).multiply(hit.q); out.g.set(...w.top); out.r = w.slide[0]; out.l = w.left; return out; }
+  wayPose(dt, out) {
+    const w = this.way, hit = this.hit ||= blank(), top = this.top ||= blank(); this.hitPose(hit); this.topPose(hit, top); this.raise += clamp(this.raiseTo - this.raise, -dt * 3.2, dt * 3.4); const tau = w.tau; let r = ease(this.raise), tw = w.twist[0] * r, ti = lerp(tau[0], tau[1], r);
+    const up = (k, o) => mix(w.guard, top, k, o, T7.set((w.guard.g.x + top.g.x) / 2 - .03, Math.max(w.guard.g.y, top.g.y) * .92, .36));
+    if (this.st >= 0) {
+      this.st += dt; let t = this.st - this.lead;
+      if (t < 0) { const k = ease(this.st / this.lead); r = Math.max(r, .0) + (1 - r) * k * .75; up(r, out); mix(this.from, out, ease(this.st / this.lead * 2.2), out); this.peak = r; tw = w.twist[0] * r; ti = lerp(tau[0], tau[1], r); if (this.st - this.lead + dt >= 0) put(this.from, out); }
+      else if (t < w.T) { const s = t / w.T, k = Math.pow(s, 1.75); T4.set(0, 1, 0).applyQuaternion(hit.q); T5.set(0, 0, -1).applyQuaternion(hit.q); T6.crossVectors(T5, T4).normalize(); out.q.setFromAxisAngle(T6, w.back * (1 - k)).multiply(hit.q); const c = w.via ? T7.set(...w.via) : null; mix(top, hit, k, this.tmpP ||= blank(), c); out.g.copy(this.tmpP.g); out.r = lerp(w.slide[0], w.slide[1], ease(s)); out.l = w.left; mix(this.from, out, ease(s * 1.9), out); tw = lerp(w.twist[0], w.twist[1], k); ti = lerp(tau[1], tau[2], s); }
+      else {
+        t -= w.T; this.raise = 0; const stick = .09, pull = .42; put(out, hit); const vib = Math.exp(-t * 26) * Math.sin(t * 150) * .03; Q1.setFromAxisAngle(T4.set(1, 0, 0), vib); out.q.premultiply(Q1); tw = w.twist[1]; ti = tau[2];
+        if (t > stick) { const k = ease((t - stick) / pull); mix(hit, w.guard, k, out, T7.set((hit.g.x + w.guard.g.x) / 2, Math.max(hit.g.y, w.guard.g.y) + .04, Math.min(hit.g.z, w.guard.g.z) - .02)); tw = lerp(w.twist[1], 0, k); ti = lerp(tau[2], tau[3], k); if (k >= 1 || (this.raiseTo > 0 && k > .6)) { put(this.from, out); this.mixT = 0; this.st = -1; this.raise = 0; } }
+      }
+    } else up(r, out);
+    this.tw = tw; this.ti = ti; return out;
+  }
+
+  // ---- 몸 ----
+  /** 바탕 동작을 덮는 자세 */
+  overlay(k, t, w = 1) { const c = moves().clips[k]; if (!this.over || this.over.c !== c) this.over = { c, t, w: this.over ? this.over.w * .3 : 0, to: w }; this.over.t = t; this.over.to = w; }
+  body(dt) {
+    for (const h of this.hits) h.t -= dt; const due = this.hits.filter((h) => h.t <= 0); if (due.length) { this.hits = this.hits.filter((h) => h.t > 0); due.forEach((h) => h.f()); }
+    const m = this.mode, w = this.way; this.raiseTo ||= 0; if (this.mixT < 1) this.mixT = Math.min(1, this.mixT + dt / .24); const G = this.goal; let on = true, chest = false;
+    if (w) { this.wayPose(dt, G); this.overlay(w.clip, this.ti); if (this.tw) { this.add('spine_01', 0, this.tw * .3, 0); this.add('spine_02', 0, this.tw * .4, 0); this.add('spine_03', 0, this.tw * .3, 0); this.add('head', 0, -this.tw * .7, 0); } if (m === 'tamp') { const k = G.g.y - 1.30; this.add('spine_01', .16 - k * .5, 0, 0); this.add('spine_02', .08 - k * .3, 0, 0); } if (m === 'hammer' || m === 'chisel') { this.add('spine_01', .10, 0, 0); this.add('spine_02', .12, 0, 0); this.add('neck_01', .14, 0, 0); } }
+    else if (m === 'shoulder' || m === 'trail') { put(G, HOLD[m]); chest = m === 'shoulder'; if (this.over) this.over.to = 0; }
+    else if (m === 'saw') { const s = Math.sin((this.sawU || 0) * Math.PI * 2 - Math.PI / 2), a = this.aim ? this.fit.worldToLocal(T7.copy(this.aim)).multiplyScalar(1 / this.K) : T7.set(0, .36, .62); G.g.set(a.x - .02, a.y + .16, clamp(a.z, .5, .8) - .36 + s * .15); toolQuat(T4.set(.02, -.16, .98), T5.set(0, -1, -.16), G.q); G.r = .035; G.l = null; this.overlay('kneel', 2.3); this.add('spine_01', -.30 + s * .06, 0, 0); this.add('spine_02', -.24 + s * .05, -.06 * s, 0); this.add('neck_01', .10, 0, 0); }
+    else if (m === 'heave') { const p = clamp(this.lift || 0, 0, 1), k = p < .55 ? p / .55 : 1 - (p - .55) / .45 * .42, tr = (this.strain || 0) * .02 * Math.sin(this.time * 47) + (p > .55 ? .008 * Math.sin(this.time * 31) : 0); this.overlay('harvest', lerp(.20, .95, ease(k))); this.add('spine_01', tr, tr * .7, 0); this.add('spine_02', -tr, 0, tr); on = false; }
+    else if (m === 'pump') { const p = clamp(this.lift || 0, 0, 1); this.overlay('harvest', lerp(.12, .42, p)); this.add('spine_01', -.10 + p * .06, 0, 0); this.add('neck_01', -.12, 0, 0); on = false; }
+    else { on = false; if (this.over) this.over.to = 0; }
+    this.chest = chest; this.gripW = clamp(this.gripW + (on ? dt : -dt) * 6, 0, 1); this.lastOn = on;
+    // 매단 물건 흔들림 (진자)
+  }
+  /** 연장을 놓고 손을 붙인다 (뼈 자리가 정해진 뒤) */
+  hands(dt) {
+    const G = this.goal, C = this.cur, K = this.K; this.swingWear(dt);
+    if (this.mode === 'heave') { const p = clamp(this.lift || 0, 0, 1), h = p < .55 ? 0 : (p - .55) / .45 * .16; for (const s of 'lr') { const e = s === 'l' ? 1 : -1; this.free(s, T4.set(e * .21, .27 + h, .50), T5.set(-e * .5, -.3, .8), T6.set(0, .25, 1), ease(p * 2.4)); } return; }
+    if (this.mode === 'pump') { const p = clamp(this.lift || 0, 0, 1); for (const s of 'lr') { const e = s === 'l' ? 1 : -1; this.free(s, T4.set(e * .10, lerp(1.02, .74, p), lerp(.50, .54, p)), T5.set(-e * .8, -.2, .5), T6.set(-e * .1, .5, .8), 1); this.fingers(s, 1); } return; }
+    if (this.gripL > .02) this.fingers('l', this.gripL);
+    if (this.mode === 'haul') { this.chestPoint(T4.set(-.13, 1.29, .17), T7); this.free('r', T7, T5.set(.55, .5, .4), T6.set(.2, .9, -.3), 1, true); this.chestPoint(T4.set(-.05, 1.17, .235), T7); this.free('l', T7, T5.set(-.75, .15, .5), T6.set(-.2, .95, 0), 1, true); }
+    if (!this.held || this.gripW <= 0) { if (this.held && this.mode === 'none') this.held.visible = false; return; }
+    this.held.visible = true;
+    // 연장 자리 (장면 좌표가 아니라 사람 틀 미터): 가슴에 붙은 자세는 가슴을 따라간다
+    if (this.chest) { const b = this.bones[this.bi.spine_03]; M4.copy(this.fit.matrixWorld).invert().multiply(b.matrixWorld); T4.copy(G.g).multiplyScalar(K).sub(this.chestAt).applyMatrix4(M4); C.g.lerpVectors(this.from.g, T4.multiplyScalar(1 / K), ease(this.mixT)); b.getWorldQuaternion(Q1); this.fit.getWorldQuaternion(Q2).invert().multiply(Q1); Q3.copy(Q2).multiply(G.q); C.q.slerpQuaternions(this.from.q, Q3, ease(this.mixT)); C.r = lerp(this.from.r ?? G.r, G.r, ease(this.mixT)); C.l = G.l; }
+    else if (this.mixT < 1) mix(this.from, G, ease(this.mixT), C); else put(C, G);
+    if (G.l == null) C.l = null; this.held.position.copy(C.g).multiplyScalar(K); this.held.quaternion.copy(C.q); this.held.updateMatrixWorld(true);
+    const w = ease(this.gripW), flip = this.way && this.way.flip; this.onShaft('r', C.r, w, flip); if (C.l != null) this.onShaft('l', C.l, w * (this.lastOn ? 1 : 0), flip);
+    if (this.mode === 'saw') { const a = T4.copy(C.g).add(T5.set(.25, -.10, .42)); a.z = .62; a.y = Math.max(.2, C.g.y - .13); this.free('l', a, T5.set(-.25, -.35, .9), T6.set(-1, 0, .25), w); }
+  }
+  chestPoint(p, out) { const b = this.bones[this.bi.spine_03]; out.copy(p).multiplyScalar(this.K).sub(this.chestAt).applyMatrix4(b.matrixWorld); return out; }
+  /** 자루의 d(미터) 자리를 쥔다 */
+  onShaft(s, d, w, flip = false) {
+    const fq = this.fit.getWorldQuaternion(Q1), a = this.bones[this.bi[`upperarm_${s}`]], P = T4.set(0, d, 0); this.held.localToWorld(P); const u = T5.set(0, flip ? -1 : 1, 0).applyQuaternion(this.held.quaternion).applyQuaternion(fq); a.getWorldPosition(T6); const F = T6.sub(P).negate().normalize();
+    // 손가락 쪽: 팔에서 자루로 오는 방향을 자루에 수직으로, 손목은 조금만 꺾는다
+    const pole = T7.copy(POLE[s]).applyQuaternion(fq).normalize(); const e = F.dot(u), f0 = F.addScaledVector(u, -e); if (f0.lengthSq() < .02) f0.copy(pole).negate().addScaledVector(u, pole.dot(u)); f0.normalize(); const al = clamp(Math.asin(clamp(e, -1, 1)) * .55, -.42, .42), z = T1.copy(u).multiplyScalar(Math.cos(al)).addScaledVector(f0, -Math.sin(al)), f = T2.copy(f0).multiplyScalar(Math.cos(al)).addScaledVector(u, Math.sin(al));
+    this.place(s, P, z, f, pole, w); this.fingers(s, w);
+  }
+  /** 빈손을 사람 틀 자리(또는 장면 좌표)에: f 손가락 쪽, z 엄지 쪽 */
+  free(s, p, f, z, w, world = false) { const fq = this.fit.getWorldQuaternion(Q1); const P = T7.copy(p); if (!world) { P.multiplyScalar(this.K); this.fit.localToWorld(P); } const F = T2.copy(f).applyQuaternion(fq).normalize(), Zz = T1.copy(z).applyQuaternion(fq); Zz.addScaledVector(F, -Zz.dot(F)).normalize(); T4.copy(P); this.place(s, T4, Zz, F, T6.copy(POLE[s]).applyQuaternion(fq).normalize(), w, .5); }
+  place(s, P, z, f, pole, w, curl = 1) {
+    const x = T3.copy(f).multiplyScalar(s === 'r' ? -1 : 1); const y = T5.crossVectors(z, x); const q = Q3.setFromRotationMatrix(M4.makeBasis(x, y, z)); const c = this.side[s], S = this.fit.matrixWorld.getMaxScaleOnAxis(); P.addScaledVector(x, -c.x * S).addScaledVector(y, -c.y * S).addScaledVector(z, -c.z * S); this.reach(s, P, w, pole, q);
+  }
+  /** 손가락을 오므려 자루를 감싼다 */
+  fingers(s, w) {
+    const e = s === 'r' ? 1 : -1; for (const f of ['index', 'middle', 'ring', 'pinky']) [1.02, 1.28, .62].forEach((a, i) => { const b = this.bones[this.bi[`${f}_0${i + 1}_${s}`]]; if (b) { Q1.setFromAxisAngle(T1.set(0, 0, 1), e * a); b.quaternion.slerp(Q1, w); } });
+    const th = [[.10, .55, .55], [.0, .35, .35], [0, .1, .5]]; th.forEach((a, i) => { const b = this.bones[this.bi[`thumb_0${i + 1}_${s}`]]; if (b) { EU.set(a[0], -e * a[1], e * a[2] * .8); Q1.setFromEuler(EU); b.quaternion.slerp(Q1, w); } });
+  }
+  swingWear(dt) {
+    for (const x of this.wear) {
+      if (!x.swing) continue; const o = x.obj; o.parent.getWorldQuaternion(Q1); o.getWorldPosition(T1); if (!x.on) { x.p.copy(T1); x.on = true; x.vx = x.vz = 0; } const S = SCALE, ax = (T1.x - x.p.x) / Math.max(dt, .004) / S, az = (T1.z - x.p.z) / Math.max(dt, .004) / S; x.p.copy(T1); const fx = ax - x.vx, fz = az - x.vz; x.vx = ax; x.vz = az;
+      const L = x.swing, h = Math.min(dt, .033); x.w += (-9.8 / L * Math.sin(x.b) - fx / L * .25 / Math.max(h, .004) * h * 1.6 - x.w * 2.6) * h; x.v += (-9.8 / L * Math.sin(x.a) - fz / L * .25 / Math.max(h, .004) * h * 1.6 - x.v * 2.6) * h; x.b = clamp(x.b + x.w * h, -.7, .7); x.a = clamp(x.a + x.v * h, -.7, .7);
+      this.root.getWorldQuaternion(Q2); EU.set(-x.a, 0, x.b, 'XYZ'); Q3.setFromEuler(EU).multiply(Q2); o.quaternion.copy(Q1.invert().multiply(Q3)); o.updateMatrixWorld(true);
+    }
+  }
+}
+const EU = new THREE.Euler();

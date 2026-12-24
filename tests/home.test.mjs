@@ -254,7 +254,7 @@ test('14판 저장은 숲·연장·숙련을 붙여 불러온다', () => {
   for (const k of ['trees', 'logs', 'house', 'store', 'tools', 'skills']) delete s[k];
   s.sled = { stone: 'granite', size: 0, w: 100, value: 240, x: 30, z: 11, held: false };
   const t = S.deserialize(JSON.stringify(s));
-  assert.equal(t.v, 16);
+  assert.equal(t.v, S.SAVE_V);
   assert.ok(t.trees.length > 10 && t.tools.axe === 0 && t.skills.fell.lv === 1);
   assert.equal(t.sled.kind, 'stone');
 });

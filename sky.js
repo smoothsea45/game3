@@ -1,0 +1,116 @@
+// sky.js — 하늘·해·달·구름·먼 산·비 (그리기만): 시각(0~24시)과 날씨를 받아 빛·안개·주변광·노출을 정한다
+import * as THREE from 'three';
+
+// 시각마다의 빛: 천정, 지평선, 해 둘레, 해(달)빛·세기, 위·아래 주변빛·세기, 안개, 노출, 구름 밝은 쪽·그늘, 어둠
+const K = [
+  [0, 0x060a16, 0x111a2c, 0x000000, 0x8fa8d8, 0.55, 0x5a6c96, 0x1c1c22, 0.50, 0x0f1626, 1.55, 0x26304a, 0x0c111e, 1],
+  [4.6, 0x0a1224, 0x26304a, 0x241822, 0x8fa8d8, 0.45, 0x60729a, 0x1e1e24, 0.50, 0x1a2338, 1.50, 0x35415c, 0x121828, 1],
+  [5.8, 0x24406c, 0xb08874, 0xe07848, 0xff9a62, 0.5, 0x8494b4, 0x3a3230, 0.62, 0x7c7680, 1.30, 0xd89a84, 0x4a4c62, 0.55],
+  [6.8, 0x3c6698, 0xe8c09c, 0xffa860, 0xffb878, 2.0, 0xa8bad2, 0x5a4a3a, 0.70, 0xc0ae9c, 1.10, 0xffd8b4, 0x7a7c90, 0.10],
+  [8.6, 0x3a70b0, 0xc8d6de, 0xffd098, 0xffdcae, 3.0, 0xc6d0de, 0x74644c, 0.82, 0xb8c4cc, 1.0, 0xfff2e0, 0x8e98a8, 0],
+  [12.5, 0x2c64aa, 0xb6ccde, 0xffe8c4, 0xfff0d6, 3.4, 0xccd6e4, 0x7c6c54, 0.88, 0xb0c2d0, 0.96, 0xffffff, 0x94a0b2, 0],
+  [16, 0x3668a8, 0xc8d0d2, 0xffd49a, 0xffdcaa, 3.1, 0xc4cedc, 0x78664c, 0.82, 0xb8c0c4, 1.0, 0xfff0dc, 0x8c94a4, 0],
+  [18.2, 0x365888, 0xeebe8a, 0xff9c50, 0xffb06c, 2.3, 0xa0aeca, 0x5c4a3a, 0.68, 0xc4aa90, 1.10, 0xffd0a0, 0x747088, 0.06],
+  [19.3, 0x24386a, 0xd08060, 0xff6c38, 0xff8850, 0.8, 0x7c88ac, 0x40322e, 0.62, 0x8c7070, 1.28, 0xf09a78, 0x4a4462, 0.45],
+  [20.4, 0x101a38, 0x4a4258, 0x50282c, 0x8fa8d8, 0.4, 0x64749c, 0x24222a, 0.54, 0x2c2e46, 1.48, 0x545470, 0x1a1e34, 0.95],
+  [24, 0x060a16, 0x111a2c, 0x000000, 0x8fa8d8, 0.55, 0x5a6c96, 0x1c1c22, 0.50, 0x0f1626, 1.55, 0x26304a, 0x0c111e, 1],
+].map((k) => k.map((v, i) => ([1, 2, 3, 4, 6, 7, 9, 11, 12].includes(i) ? new THREE.Color(v) : v)));
+const NAMES = ['h', 'zen', 'hor', 'glow', 'sun', 'si', 'hs', 'hg', 'hi', 'fog', 'ex', 'cl', 'cd', 'dark'];
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function noiseTex() {
+  // 이어 붙는 부드러운 잡음 (R 값)
+  const S = 256, d = new Uint8Array(S * S), g = new Float32Array(S * S); let s = 7; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < g.length; i++) g[i] = rnd(); for (let i = 0; i < g.length; i++) d[i] = g[i] * 255;
+  const t = new THREE.DataTexture(d, S, S, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+
+export function createSky({ renderer, MOBILE }) {
+  const L = {}; for (const [i, n] of NAMES.entries()) L[n] = K[0][i] && K[0][i].isColor ? K[0][i].clone() : K[0][i];
+  const U = {
+    uN: { value: noiseTex() }, uT: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uMoon: { value: new THREE.Vector3(0, -1, 0) }, zen: { value: L.zen }, hor: { value: L.hor }, glow: { value: L.glow }, sunC: { value: L.sun }, cl: { value: L.cl }, cd: { value: L.cd },
+    mnt: { value: new THREE.Color() }, gnd: { value: new THREE.Color() }, night: { value: 0 }, cover: { value: 0.4 }, gray: { value: 0 }, haze: { value: 0 }, disc: { value: 1 },
+  };
+  const mat = new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); gl_Position = p.xyww; }',
+    fragmentShader: `varying vec3 vD; uniform sampler2D uN; uniform float uT, night, cover, gray, haze, disc; uniform vec3 uSun, uMoon, zen, hor, glow, sunC, cl, cd, mnt, gnd;
+      float n2(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return texture2D(uN, (i + f + 0.5) / 256.0).r; }
+      float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < ${MOBILE ? 4 : 5}; i++) { s += a * n2(p); p = mat2(1.62, 1.18, -1.18, 1.62) * p + 11.3; a *= 0.5; } return s; }
+      float hs(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      void main() {
+        vec3 d = normalize(vD); float y = d.y, e = clamp(y, 0.0, 1.0), s = max(dot(d, uSun), 0.0);
+        vec3 g0 = glow * (1.0 - gray * 0.85), col = mix(hor, zen, pow(e, 0.44));
+        col += g0 * (pow(s, 5.0) * 0.22 + pow(s, 36.0) * 0.5) * smoothstep(-0.12, 0.10, uSun.y + 0.08);
+        if (night > 0.02 && y > 0.0) {      // 별·은하수·달
+          vec3 q = d * 210.0, c = floor(q); float r = hs(c), tw = 0.7 + 0.3 * sin(uT * (2.0 + r * 5.0) + r * 60.0); float st = step(0.9935, r) * smoothstep(0.62, 0.05, length(fract(q) - 0.5)) * tw;
+          float mw = smoothstep(0.32, 0.0, abs(dot(d, normalize(vec3(0.62, 0.30, -0.72))))) * fbm(d.xz * 9.0 + d.y * 4.0);
+          col += night * (1.0 - gray) * smoothstep(0.0, 0.25, y) * (vec3(0.85, 0.92, 1.1) * st * (0.35 + 1.6 * fract(r * 911.0)) + vec3(0.10, 0.12, 0.19) * mw * 0.55);
+          float m = dot(d, uMoon), mr = acos(clamp(m, -1.0, 1.0)); vec3 mt = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0))); vec2 mp = vec2(dot(d, mt), dot(d, cross(mt, uMoon))) / 0.030;
+          float face = smoothstep(0.0300, 0.0285, mr); float sh = 0.72 + 0.28 * smoothstep(0.30, 0.62, fbm(mp * 1.7 + 4.0)); col = mix(col, vec3(1.25, 1.22, 1.12) * sh, face * (1.0 - gray * 0.92) * disc); col += night * vec3(0.30, 0.36, 0.50) * (pow(max(m, 0.0), 300.0) * 0.5 + pow(max(m, 0.0), 24.0) * 0.10) * (1.0 - gray * 0.7);
+        }
+        col += sunC * smoothstep(0.99962, 0.99985, s) * 9.0 * (1.0 - gray) * disc * step(0.0, y);
+        if (y > 0.004) {      // 구름: 해 쪽 두께를 재어 밝은 쪽과 그늘을 가른다
+          vec2 p = d.xz / (y + 0.16) * 1.05 + vec2(uT * 0.0045, uT * 0.0016); float a = fbm(p * 1.15), b = fbm(p * 3.6 + 5.0), n = a * 0.80 + b * 0.28, th = 0.86 - cover * 0.56;
+          float c = smoothstep(th, th + 0.20, n), a2 = fbm(p * 1.15 + uSun.xz * 0.20) * 0.80 + b * 0.28, lit = clamp(0.62 + (n - a2) * 3.4 - max(0.0, n - th - 0.18) * 1.1, 0.0, 1.0);
+          vec3 cc = mix(cd, cl, lit * (1.0 - gray * 0.65)); cc += g0 * pow(s, 7.0) * 0.42 * (1.0 - c * 0.45); col = mix(col, cc, c * smoothstep(0.01, 0.20, y) * 0.94);
+        }
+        // 먼 산: 뒤로 갈수록 안개빛에 묻힌다
+        if (y < 0.36) {
+          vec2 a = normalize(d.xz + 1e-5); float hz = 0.86;
+          for (int i = 0; i < 3; i++) {
+            float f = float(i), k = fbm(a * (2.3 + f * 1.9) + f * 17.0), j = n2(a * (26.0 + f * 24.0) + f * 7.0), h = (0.235 - f * 0.070) * (0.35 + 1.05 * smoothstep(0.22, 0.75, k)) + j * (0.012 - f * 0.002);
+            float in_ = smoothstep(h + 0.0025, h - 0.0025, y); float sd = 0.78 + 0.44 * n2(a * (60.0 + f * 30.0) + y * (46.0 + 12.0 * f)), rim = clamp(dot(vec3(a.x, 0.0, a.y), uSun) * -0.35 + 0.75, 0.3, 1.1);
+            vec3 mc = mix(mnt * sd * rim * (1.0 - f * 0.14), mix(hor, zen, 0.10), clamp(hz + haze * 0.4, 0.0, 1.0)); if (i == 0) mc = mix(mc, mix(vec3(0.95, 0.97, 1.0) * dot(cl, vec3(0.34)), hor, 0.45), smoothstep(0.62, 0.95, y / max(h, 0.01)) * smoothstep(0.16, 0.22, h) * 0.85 * (1.0 - night * 0.7));
+            col = mix(col, mc, in_); hz -= 0.24;
+          }
+        }
+        col = mix(col, gnd, smoothstep(0.0, -0.10, y)); gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), mat); dome.frustumCulled = false; dome.renderOrder = 900; dome.userData.noAO = true; dome.matrixAutoUpdate = false;
+  const root = new THREE.Group(); root.add(dome);
+
+  // ---- 비: 카메라 둘레 상자 안을 떨어지는 빗줄기 ----
+  const NR = MOBILE ? 700 : 1700, rp = new Float32Array(NR * 6), rs = new Float32Array(NR * 4); for (let i = 0; i < NR; i++) { const x = Math.random(), y = Math.random(), z = Math.random(), v = Math.random(); for (let j = 0; j < 2; j++) { rp.set([x, y, z], (i * 2 + j) * 3); rs.set([v, j], (i * 2 + j) * 2); } }
+  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3)); rg.setAttribute('aS', new THREE.BufferAttribute(rs, 2));
+  const RU = { uT: U.uT, uC: { value: new THREE.Vector3() }, k: { value: 0 }, c: { value: new THREE.Color(0x9fb0c4) } };
+  const rain = new THREE.LineSegments(rg, new THREE.ShaderMaterial({ uniforms: RU, transparent: true, depthWrite: false,
+    vertexShader: 'attribute vec2 aS; uniform float uT; uniform vec3 uC; varying float vA; void main() { vec3 B = vec3(13.0, 8.0, 13.0); vec3 p = position * B; p.y -= uT * (9.0 + aS.x * 4.0); p.x += uT * 0.8; p = mod(p - uC, B) - B * 0.5 + uC; p.y += aS.y * (0.26 + aS.x * 0.14); p.x -= aS.y * 0.03; vA = (0.35 + 0.65 * aS.x) * (1.0 - aS.y * 0.7) * smoothstep(0.3, 1.2, length(p - uC)) * step(0.02, p.y); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+    fragmentShader: 'uniform float k; uniform vec3 c; varying float vA; void main() { gl_FragColor = vec4(c, vA * k * 0.42); }' }));
+  rain.frustumCulled = false; rain.visible = false; rain.userData.noAO = true; root.add(rain);
+  // ---- 떠다니는 티끌(낮)과 반딧불(밤) ----
+  const NM = MOBILE ? 60 : 130, mp = new Float32Array(NM * 3), ms = new Float32Array(NM); for (let i = 0; i < NM; i++) { mp.set([Math.random(), Math.random(), Math.random()], i * 3); ms[i] = Math.random(); }
+  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('aS', new THREE.BufferAttribute(ms, 1)); const MU = { uT: U.uT, uC: RU.uC, day: { value: 1 }, fly: { value: 0 }, px: { value: 1 } };
+  const motes = new THREE.Points(mg, new THREE.ShaderMaterial({ uniforms: MU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'attribute float aS; uniform float uT, day, fly, px; uniform vec3 uC; varying vec4 vC; void main() { vec3 B = vec3(12.0, 3.0, 12.0), p = position * B; float t = uT * (0.10 + aS * 0.16) + aS * 40.0; p += vec3(sin(t * 1.7) * 0.9 + uT * 0.10, sin(t * 1.1 + 2.0) * 0.4, cos(t * 1.3) * 0.9); p.xz = mod(p.xz - uC.xz, B.xz) - B.xz * 0.5 + uC.xz; p.y = 0.15 + mod(p.y, 2.4); float bl = pow(max(0.0, sin(uT * (0.9 + aS) + aS * 50.0)), 5.0); vec4 v = viewMatrix * vec4(p, 1.0); float d = -v.z; vC = mix(vec4(1.0, 0.92, 0.74, 0.16 * day), vec4(0.75, 1.0, 0.32, bl * 1.3), step(0.001, fly) * step(aS, fly * 0.55)); if (fly > 0.0 && aS > fly * 0.55) vC.a *= day; vC.a *= smoothstep(0.35, 1.2, d) * smoothstep(7.0, 4.0, d); gl_PointSize = px * mix(3.2, 9.0, step(0.001, fly) * step(aS, fly * 0.55)) / max(d, 0.4) * 2.2; gl_Position = projectionMatrix * v; }',
+    fragmentShader: 'varying vec4 vC; void main() { float r = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vC.rgb, vC.a * smoothstep(0.5, 0.05, r)); }' }));
+  motes.frustumCulled = false; motes.userData.noAO = true; root.add(motes);
+
+  // ---- 주변광 그림(반사·환경): 2시간마다 한 장씩, 처음 쓸 때 굽는다 ----
+  const pm = new THREE.PMREMGenerator(renderer), envs = new Map(), es = new THREE.Scene(); let envKey = '', envTex = null; const probe = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), mat); probe.frustumCulled = false; es.add(probe);
+  function bakeEnv(key) {
+    if (envs.has(key)) return envs.get(key); const d0 = U.disc.value, z0 = L.zen.clone(), l0 = L.zen.r * 0.3 + L.zen.g * 0.59 + L.zen.b * 0.11; U.disc.value = 0; L.zen.lerp(gr.setRGB(l0 * 1.12, l0 * 1.08, l0), 0.45); const rt = pm.fromScene(es, 0.03, 0.1, 10); U.disc.value = d0; L.zen.copy(z0);      // 눈은 그늘의 푸른빛에 적응한다 envs.set(key, rt);
+    if (envs.size > 14) { const old = envs.keys().next().value; if (old !== key) { envs.get(old).dispose(); envs.delete(old); } } return rt;
+  }
+  const S = { root, L, rainK: 0, wet: 0, sunDir: new THREE.Vector3(), key: new THREE.Vector3(), env: null, dark: 0 };
+  const a0 = new THREE.Color(), gr = new THREE.Color();
+  /** 시각 h(0~24), 날씨 w = { cover, rain, mist } → 빛 값을 갱신한다 */
+  S.update = (dt, h, w = {}, cam = null) => {
+    h = ((h % 24) + 24) % 24; U.uT.value += dt; let i = 0; while (i < K.length - 2 && K[i + 1][0] <= h) i++; const A = K[i], B = K[i + 1], t = Math.min(1, Math.max(0, (h - A[0]) / (B[0] - A[0]))), u = t * t * (3 - 2 * t);
+    for (const [j, n] of NAMES.entries()) { if (A[j].isColor) L[n].copy(A[j]).lerp(B[j], u); else L[n] = lerp(A[j], B[j], u); }
+    // 흐림: 잿빛으로 가라앉고 해가 흐려진다
+    const cov = w.cover ?? 0.35, g = Math.min(1, Math.max(0, (cov - 0.62) / 0.3)), mist = w.mist || 0; S.rainK += ((w.rain || 0) - S.rainK) * Math.min(1, dt * 0.6); S.wet += ((w.rain ? 1 : 0) - S.wet) * Math.min(1, dt * (w.rain ? 0.12 : 0.02)); U.gray.value = g; U.cover.value = cov;
+    const mute = (c, k, m = 1) => { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; gr.setRGB(l * 0.96, l, l * 1.05); c.lerp(gr, k).multiplyScalar(m); };
+    mute(L.zen, g * 0.8, 1 + g * 0.9); mute(L.hor, g * 0.75, 1 - g * 0.18); mute(L.fog, g * 0.7, 1 - g * 0.12); mute(L.cl, g * 0.7, 1 - g * 0.34); mute(L.cd, g * 0.5, 1 - g * 0.18); mute(L.sun, g * 0.6); mute(L.hs, g * 0.5); L.si *= 1 - g * 0.78; L.hi *= 1 + g * 0.42; L.ex *= 1 + g * 0.06; L.hi *= 1.28; L.fogD = 0.0085 + g * 0.006 + (w.rain || 0) * 0.008 + mist * 0.050; L.fog.lerp(L.hor, 0.35);
+    // 해·달 자리: 동(+x)에서 떠 남(+z)을 지나 서(-x)로
+    const a = (h - 6) / 12.8 * Math.PI, sd = S.sunDir.set(Math.cos(a), Math.sin(a) * 1.05, 0.42 + 0.35 * Math.sin(a)).normalize(); U.uSun.value.copy(sd); const b = ((h + 24 - 19) % 24) / 11.5 * Math.PI, md = U.uMoon.value.set(Math.cos(b) * 0.9, Math.sin(b) * 0.85 + 0.12, 0.5).normalize();
+    const day = sd.y > 0.0 && h > 5.6 && h < 19.6; S.key.copy(day ? sd : md); if (S.key.y < 0.16) { S.key.y = 0.16; S.key.normalize(); } if (!day && md.y < 0.05) L.si *= 0.3; S.dark = L.dark; S.night = !day;
+    U.night.value = L.dark; U.haze.value = Math.min(1, mist + g * 0.4); a0.copy(L.hs).multiplyScalar(L.hi * 0.5).add(gr.copy(L.sun).multiplyScalar(L.si * 0.20)); U.mnt.value.setRGB(0.115, 0.150, 0.110).multiply(a0).multiplyScalar(1.6); U.gnd.value.setRGB(0.17, 0.155, 0.11).multiply(a0);
+    // 반사 그림
+    const q = Math.round(h / 1.5) % 16, ek = `${q}:${g > 0.5 ? 1 : 0}`; if (ek !== envKey) { envKey = ek; envTex = bakeEnv(ek).texture; } S.env = envTex;
+    rain.visible = S.rainK > 0.02; RU.k.value = S.rainK * (0.45 + 0.55 * (1 - L.dark)); if (cam) RU.uC.value.copy(cam.position); MU.day.value = (1 - L.dark) * (1 - g) * (sd.y > 0 ? 1 : 0); MU.fly.value = w.fly && L.dark > 0.6 && !w.rain ? w.fly : 0; MU.px.value = renderer.getPixelRatio() * 2;
+    return S;
+  };
+  return S;
+}

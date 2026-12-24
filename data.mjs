@@ -89,6 +89,7 @@ export const LIVING = { rent: 80, oil: 30 };
 export const FOOD = {
   home: { name: '집밥', price: 60, full: 50 },
   rice: { name: '주먹밥', price: 18, full: 15 },
+  stew: { name: '국밥', price: 40, full: 60 },              // 해미네 솥 (낮~저녁)
   own:  { name: '내 집 부엌 밥', price: 35, full: 50 },   // 내 집에서 지어 먹으면 싸다
 };
 export const HUNGER = {
@@ -126,7 +127,11 @@ export const QUARRY = {
 // 썰매: 혼자 끌 수 있는 무게는 숙련도(힘)만큼. 무거울수록 느리고 1m마다 기력이 든다
 // (현실: 마른 땅 나무 썰매는 무게의 0.3~0.5배 힘이 들어 수백 kg은 여럿이나 굴림목·소가 끌었다 — 혼자 끄는 건 게임 편의)
 export const SLED = { cap0: 280, capLv: 45, perKgM: 0.012, rope: 1.5, grab: 2.0 };
-export const SPEED = 4.2;         // 걸음(칸/초)
+export const SPEED = 3.0;         // 잰걸음(칸/초, 1칸 ≈ 1.6m → 4.8m/초)
+export const RUN = 4.4;           // 달리기
+// 하루 시계: 게임 한 시간 = 실제 hour초. wake 기상, late에 멈춤(잠들어야 다음 날), 가게는 open~close시
+export const CLOCK = { hour: 70, start: 7.4, wake: 7, late: 25.5, open: 6, close: 22 };
+export const RUN_COST = 0.15;     // 달릴 때 한 칸마다 드는 기력
 export const REACH = 1.5;         // 곡괭이가 닿는 거리
 export const RADIUS = 0.3;        // 광부 몸 반지름
 export const NODE_RADIUS = 0.42;  // 광석 덩이 반지름

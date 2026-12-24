@@ -1,22 +1,23 @@
 // 의식주 — 광산 규칙 (순수: DOM·Three.js 없음)
 import {
-  ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, REACH, RADIUS, NODE_RADIUS, CHECKPOINT, LIVING, FOOD, HUNGER, DEBT_RATE, START_MONEY, STONES, BLOCKS, QUARRY, SLED,
+  ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, RUN, RUN_COST, REACH, RADIUS, NODE_RADIUS, CHECKPOINT, LIVING, FOOD, HUNGER, DEBT_RATE, START_MONEY, STONES, BLOCKS, QUARRY, SLED,
   xpNeed, levelBonus, depthScale, TREES, FOREST, AXES, TOOLS, SKILLS, skillNeed, skillBonus, HOUSE, SUPPLY,
-  KILN, SMITHY, METALS, SMELT, FORGE, QUALITY, IRONBAR, RECIPES, CHARCOAL,
-} from './data.mjs';
-import { VILLAGE, genFloor, hash, isWall, rng, oreTable } from './world.mjs';
+  KILN, SMITHY, METALS, SMELT, FORGE, QUALITY, IRONBAR, RECIPES, CHARCOAL, CLOCK } from './data.mjs';
+import { VILLAGE, genFloor, hash, isWall, openDir, rng, oreTable } from './world.mjs';
 import * as FO from './forest.mjs';
 import * as HO from './house.mjs';
 import { LZ, NL, layerT, layerG, fragKey, cellOf, fragState, layerAt, fragDepth, fragPoly, fragTough } from './frag.mjs';
 
+export const SAVE_V = 17;   // 저장 판
 export function createState(seed = 1) {
   const s = {
-    v: 16,
+    v: SAVE_V,
     dig: null,
     seed: seed >>> 0,
     roll: 0,
     money: START_MONEY,
     day: 1,
+    clock: CLOCK.start,   // 시각(시). 자정을 넘기면 24 + 시
     debt: 0,
     full: HUNGER.start,   // 배 부른 정도 0~100
     rice: 0,              // 들고 다니는 주먹밥
@@ -81,7 +82,7 @@ export function addLump(s, item, w, p) {
   return L;
 }
 // 광물 kg만큼 덩이에서 떼어 쓴다: 순도 높은 덩이부터, 마지막 덩이는 쓴 만큼 줄어든다
-function takeOre(s, item, kg) {
+export function takeOre(s, item, kg) {
   let need = kg;
   for (const L of s.ores.filter((q) => q.item === item).sort((a, b) => b.p - a.p)) {
     if (need <= 1e-9) break;
@@ -133,7 +134,8 @@ export function enterFloor(s, floor) {
   s.map = f.map;
   s.stations = f.stations;
   s.nodes = f.nodes.map((n) => ({ ...n, id: s.nextId++, fl: floor }));
-  Object.assign(s.player, { x: f.spawn.x, z: f.spawn.z, face: 0, cool: 0 });
+  const look = openDir(f.map, f.spawn.x, f.spawn.z);   // 트인 쪽을 보고 선다
+  Object.assign(s.player, { x: f.spawn.x, z: f.spawn.z, face: Math.atan2(look[0], look[1]), cool: 0 });
 }
 
 export function enterMine(s, floor = 1) {
@@ -194,12 +196,13 @@ function slide(s, body, mx, mz, rad) {
   return moved;
 }
 
-export function move(s, dx, dz, dt) {
+export function move(s, dx, dz, dt, run = false) {
   const len = Math.hypot(dx, dz);
   if (len < 1e-6) return false;
   const p = s.player;
   const sl = hauling(s) ? s.sled : null;
-  let step = Math.min(SPEED * dt, 0.3);
+  const fast = run && !sl && s.stamina > 5 && s.full > 0;   // 달리기: 짐을 끌거나 지치고 굶었으면 못 뛴다
+  let step = Math.min((fast ? RUN : SPEED) * dt, 0.3);
   if (sl) {
     // 썰매를 끌면 무게만큼 느려지고 1m마다 기력이 든다. 기력이 모자라면 꿈쩍도 안 한다
     step *= sledSpeedK(s);
@@ -210,6 +213,7 @@ export function move(s, dx, dz, dt) {
   p.face = Math.atan2(mx, mz);
   const x0 = p.x, z0 = p.z;
   const moved = slide(s, p, mx, mz, RADIUS);
+  if (fast && moved) spend(s, RUN_COST * step);
   if (sl && moved) {
     spend(s, sl.w * SLED.perKgM * Math.hypot(p.x - x0, p.z - z0));
     // 썰매는 밧줄 길이만큼 뒤에서 따라온다
@@ -942,12 +946,32 @@ export function rest(s) {
   s.money -= r.repaid; s.debt -= r.repaid;
   r.debt = s.debt;
   s.day += 1;
+  s.clock = CLOCK.wake;
   s.stamina = Math.round(maxStamina(s) * r.rest);
   // 그루터기 자리에 새 나무가 선다 (게임 편의). 숲에 흩어진 지 오래된 토막은 그대로 둔다
   s.trees = s.trees.map((t) => (t.st === 'stump' && s.day - t.day >= FOREST.regrow ? FO.makeTree(t.id, t.x, t.z, hash(s.seed, t.id, s.day)) : t));
   s.full = r4(Math.max(0, s.full - HUNGER.night));
   r.full = s.full;
   return r;
+}
+
+// ---- 시계·날씨 ----
+/** 시간이 흐른다. 깊은 밤(late)에서 멈춘다: 자야 다음 날이 온다 (벌은 없다) */
+export function passTime(s, dt) { s.clock = Math.min(CLOCK.late, s.clock + dt / CLOCK.hour); }
+/** 가게 문이 열려 있나 (상점·대장간·석재 마당). 나머지는 늘 쓴다 */
+export const isOpen = (s, type) => !['shop', 'smith', 'mason'].includes(type) || (s.clock >= CLOCK.open && s.clock < CLOCK.close);
+export const clockText = (s) => { const m = Math.floor((s.clock % 24) * 6) * 10; return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+const ramp = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** 그날 날씨 { kind, cover 구름, rain 비, mist 안개 }: 씨앗과 날짜로 정해진다. 첫날은 맑다 */
+export function weatherOf(seed, day, hour) {
+  const r = rng(hash(seed, day, 4242)), k = day <= 1 ? 0 : r(), dawn = 1 - ramp(6.5, 9, hour);
+  if (k < 0.52) return { kind: '맑음', cover: 0.44 + r() * 0.14, rain: 0, mist: 0.16 * dawn };
+  if (k < 0.72) return { kind: '흐림', cover: 0.72 + r() * 0.12, rain: 0, mist: 0.10 * dawn };
+  if (k < 0.88) {
+    const a = 7 + r() * 9, b = a + 3 + r() * 5, on = ramp(a, a + 0.5, hour) * (1 - ramp(b, b + 0.7, hour));
+    return { kind: on > 0.3 ? '비' : '흐림', cover: 0.62 + 0.32 * Math.max(on, ramp(a - 2, a, hour) * (1 - ramp(b, b + 3, hour))), rain: on, mist: 0.12 * dawn + 0.08 * on };
+  }
+  return { kind: dawn > 0.35 ? '안개' : '맑음', cover: 0.55, rain: 0, mist: 0.12 + 0.62 * (1 - ramp(7.5, 11.5, hour)) };
 }
 
 export function openChest(s, st) {
@@ -1102,7 +1126,8 @@ export function nearTree(s, st = 'up') {
   return best;
 }
 // 도끼질: 선 쪽 줄기가 파인다. 힘은 0~1 (치켜든 만큼)
-export function fellSwing(s, id, power) {
+// dry = 되는지만 본다 (휘두르기 시작할 때 묻고, 날이 닿는 순간에 진짜로 부른다)
+export function fellSwing(s, id, power, dry = false) {
   const t = treeById(s, id);
   if (!t || t.st !== 'up' || s.where !== 'village') return { ok: false, why: 'none' };
   const ax = axeOf(s);
@@ -1111,6 +1136,7 @@ export function fellSwing(s, id, power) {
   if (s.player.cool > 0) return { ok: false, why: 'cool' };
   const cost = FOREST.swingCost[0] + (FOREST.swingCost[1] - FOREST.swingCost[0]) * power;
   if (s.stamina < cost) return { ok: false, why: 'tired' };
+  if (dry) return { ok: true, dry, tree: t, sector: FO.sectorOf(t, s.player.x, s.player.z) };
   spend(s, cost);
   s.player.cool = FOREST.cool;
   s.player.face = Math.atan2(t.x - s.player.x, t.z - s.player.z);
@@ -1249,7 +1275,7 @@ export function nearSpot(s) {
   return best;
 }
 // 집 짓는 일 한 번: q = 잘한 정도(0~1). 기력은 잘하든 못하든 든다
-export function buildWork(s, i, q) {
+export function buildWork(s, i, q, dry = false) {
   const h = s.house, st = houseStage(s);
   if (!st || h.done) return { ok: false, why: 'none' };
   const sp = HO.spotsOf(st.key)[i];
@@ -1258,6 +1284,7 @@ export function buildWork(s, i, q) {
   if (!h.started) {
     const miss = HO.missing(h, st);
     if (Object.keys(miss).length) return { ok: false, why: 'mats', miss };
+    if (dry) return { ok: true, dry };
     HO.consume(h, st);
     h.started = true;
     h.prog = HO.spotsOf(st.key).map(() => 0);
@@ -1265,6 +1292,7 @@ export function buildWork(s, i, q) {
   if ((h.prog[i] || 0) >= st.work) return { ok: false, why: 'done' };
   const cost = HOUSE.cost[st.how];
   if (s.stamina < cost) return { ok: false, why: 'tired' };
+  if (dry) return { ok: true, dry };
   spend(s, cost);
   const gain = Math.max(0, Math.min(1, q)) * skillOf(s, 'carp').work * hungerK(s);
   h.prog[i] = r4(Math.min(st.work, (h.prog[i] || 0) + gain));
@@ -1580,6 +1608,7 @@ function finishForge(s, quench, did) {
   if (g.pick) { s.pickQ = g.pick >= s.pick ? q : s.pickQ; s.pick = Math.max(s.pick, g.pick); }
   if (g.axe) s.tools.axe = Math.max(s.tools.axe, g.axe);
   if (R.sell) { s.goods[w.key] = (s.goods[w.key] || 0) + 1; s.qual = s.qual || {}; (s.qual[w.key] = s.qual[w.key] || [0, 0, 0, 0])[q]++; }
+  s.stats.forged = (s.stats.forged || 0) + 1;
   s.work = null;
   return { ok: true, did, done: w.key, q, quench, levelUp: gainXp(s, Math.round(4 + R.hits / 2)), skillUp: gainSkill(s, 'smith', (1 + R.hits * 0.12) * (1 + q * 0.2)) };
 }
@@ -1638,7 +1667,7 @@ function fixWork(s) {
 export const serialize = (s) => JSON.stringify(s);
 export function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || !s.player || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(s.v)) throw new Error('지원하지 않는 저장');
+  if (!s || !s.player || !(Number.isInteger(s.v) && s.v >= 1 && s.v <= SAVE_V)) throw new Error('지원하지 않는 저장');
   if (s.v < 11 && !s.inv) s.inv = {};
   if (s.v === 1) {
     // 1판: 레벨·의뢰가 없다
@@ -1730,6 +1759,11 @@ export function deserialize(text) {
     s.trees = s.trees.filter((t) => !FO.nearKiln(t.x, t.z));
     s.logs = s.logs.filter((L) => !FO.nearKiln(L.x, L.z));
     s.v = 16;
+  }
+  if (s.v === 16) {
+    // 17판: 하루 시계
+    s.clock = CLOCK.start;
+    s.v = 17;
   }
   // 마을 지도는 저장하지 않은 최신 것으로 (채석장이 붙었다)
   if (s.where === 'village') {
