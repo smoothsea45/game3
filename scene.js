@@ -366,6 +366,7 @@ export function createScene(canvas) {
   const cache = new Map();
   const memo = (key, make) => { if (!cache.has(key)) cache.set(key, track(make())); return cache.get(key); };
   // 카메라 코앞의 기둥·짐·나뭇가지는 점점이 걷힌다 (uNear: 근접 화면을 그릴 때는 끈다)
+  let relicG = null;   // 8층 무너진 갱의 등
   const nearU = { value: 1 }, clearU = { value: 0 };   // clearU: 이야기 화면에서 얼굴보다 앞에 있는 풀·잎은 걷는다 (그 거리)
   function nearFade(m) {
     if (!m || !m.isMeshStandardMaterial || m.userData.nf) return m;
@@ -1169,8 +1170,9 @@ export function createScene(canvas) {
       bar(1.15, 0.13, -0.46, 0.52, -0.14, 0.12, 0.2, 0.10); bar(0.9, 0.13, 0.44, 0.34, -0.06, 0.5, 0.4, -0.72); bar(1.35, 0.14, 0.02, 0.60, -0.20, 0.1, 0.1, 1.12);
       for (let i = 0; i < 5; i++) { const q = mesh(new THREE.ConeGeometry(0.016 + r() * 0.012, 0.13 + r() * 0.1, 4), wd, -0.52 + r() * 0.12, 1.08 + r() * 0.05, -0.08 + r() * 0.08); q.rotation.set(r() - 0.5, r() * 6, r() - 0.5); h0.add(q); }
       for (let i = 0; i < 17; i++) { const R0 = 0.07 + r() * r() * 0.2, q = mesh(lumpy(R0, 2, 700 + i, 0.3), stone(0x8a8076), (r() - 0.5) * 1.35, R0 * 0.45, -0.34 + r() * 0.42 + (i % 4 === 0 ? 0.18 : 0)); q.rotation.set(r() * 6, r() * 6, 0); h0.add(q); }
-      const l = model('lantern', 0.46); l.position.set(0.08, 0.045, 0.24); l.rotation.set(0.1, 0.7, 1.18); h0.add(l);
-      const gl0 = glowSprite(0xffc070, 0.34, 0.34); gl0.position.set(0.10, 0.17, 0.26); h0.add(gl0); pulses.push(gl0);
+      // 돌 틈에 기댄 등. 멀리서도 눈에 띄게 유리가 옅게 반짝인다 (심지는 다 탔다)
+      const l = model('lantern', 0.44); l.position.set(0.10, 0.015, 0.25); l.rotation.set(-0.30, 0.55, 0.34, 'YXZ'); h0.add(l);
+      const gl0 = glowSprite(0xffc070, 0.16, 0.22); gl0.position.set(0.08, 0.22, 0.33); h0.add(gl0); pulses.push(gl0); relicG = { l, gl0 };
       return g;
     } else if (st.type === 'chest') {
       const wd = wood(0x8a6a50), iron = ironM();
@@ -1523,6 +1525,8 @@ export function createScene(canvas) {
     tickPeople(dt);
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
     clearU.value = view.key && view.shot ? camera.position.distanceTo(view.key) - 0.16 : 0;
+    nearU.value = view.shot ? 0 : 1;   // 정해진 장면에서는 코앞의 것도 또렷이
+    if (relicG) { const got = !!(s.story && s.story.flags.lamp); relicG.l.visible = !got; relicG.gl0.visible = !got && !view.shot; }
     if (view.key && view.shot) { const n = view.key, dd = tv2.copy(view.shot.pos).sub(n); dd.y = 0; dd.normalize(); aura.position.set(n.x + dd.x * 0.62 - dd.z * 0.42 * view.keySide, n.y + 0.30, n.z + dd.z * 0.62 + dd.x * 0.42 * view.keySide); aura.intensity = mode === 'village' && sky0 ? (0.66 + 0.30 * Math.min(1, sky0.dark * 3)) / renderer.toneMappingExposure : 0.7; aura.color.setHex(0xffe8cc); }
     else if (aura.color.setHex(0xffd0a0), hero.lamp) {
       // 등불 빛: 손에 든 등 자리에서 조금 물러나 어깨 위에 둔다 (벽이 하얗게 타지 않고 뒷모습도 보인다). 바위 속이면 머리 위로

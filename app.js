@@ -4,6 +4,7 @@ import { Vector3 } from 'three';
 import * as S from './sim.mjs';
 import * as ST from './story.mjs';
 import * as N from './npc.mjs';
+import { wallDir } from './world.mjs';
 import { ITEMS, ORES, STONES, SLED, HOUSE } from './data.mjs';
 import { ic, rich, esc, gl } from './ui.js';
 import { createPad } from './pad.js';
@@ -262,7 +263,7 @@ function useStation(st) {
   dig.stop(); target = walkTo = null; const s = state;
   if (st.type === 'up') { travel(() => S.goVillage(s), '구름골', sfx.climb); return; }
   if (st.type === 'down') { travel(() => S.descend(s), `갱 ${s.floor + 1}층`, sfx.descend); return; }
-  if (st.type === 'relic') { open({ who: null, key: 'relic' }); return; }
+  if (st.type === 'relic') { open({ who: null, key: 'relic' }); relicShot(s, st); return; }
   if (st.type === 'chest') {
     const r = S.openChest(s, st); if (!r.ok) return; scene.interact('open'); sfx.door(); sfx.coin(); const got = ST.chestFind(s);
     floatText(`+${r.money}닢`, st.x, st.z, '#ffe08a', true); toast(`궤짝: ${r.money}닢${Object.keys(r.items).length ? ` · ${Object.entries(r.items).map(([k, n]) => `${ITEMS[k].name} ${n}`).join(', ')}` : ''}${got ? ` · ${got}` : ''}`, 3000); onLevelUp(r.levelUp); save(); return;
@@ -338,7 +339,7 @@ async function roll() {
 // ---- 첫 화면·새로 시작 ----
 let demo = null, demoT = 0;
 function toTitle() {
-  save(); lockOut(); relock = false; $('dim').style.opacity = 0; demo = S.deserialize(S.serialize(state)); if (demo.where !== 'village') { S.goVillage(demo); demo.visits++; } Object.assign(demo, { clock: 18.15, day: 1, dig: null, work: null, sled: null }); if (demo.story) demo.story.flags = { ...demo.story.flags, lamps: 1 }; demoT = 0; phase = 'title'; cine(false); hush = false;
+  save(); lockOut(); relock = false; $('dim').style.opacity = 0; demo = S.deserialize(S.serialize(state)); if (demo.where !== 'village') { S.goVillage(demo); demo.visits++; } Object.assign(demo, { clock: 17.3, day: 1, dig: null, work: null, sled: null }); if (demo.story) demo.story.flags = { ...demo.story.flags, lamps: 1 }; demoT = 0; phase = 'title'; cine(false); hush = false;
   const st = saved ? state : null, items = [];
   if (st) items.push({ name: '이어 하기', sub: `${st.day}일째 · ${ST.stepOf(st).ch}장`, run: () => begin(false) });
   items.push({ name: st ? '새로 시작하기' : '시작하기', sub: '', run: () => { if (st && !sure) { sure = 1; const b = $('shell').querySelectorAll('nav button')[1]; b.innerHTML = '<b>정말 새로 시작할까</b><small>지금 이야기는 지워진다. 한 번 더</small>'; setTimeout(() => { sure = 0; }, 4000); return; } sure = 0; begin(true); } }, { name: '설정', run: () => panels.show('opt') }, { name: '만든 것들', run: showCredits });
@@ -401,6 +402,12 @@ function padTick(dt) {
 }
 
 // ---- 반복 ----
+// 무너진 갱의 등을 들여다본다: 등과 주인공 사이, 비스듬히 낮은 자리
+function relicShot(s, st) {
+  const d = wallDir(s.map, st) || [0, -1], a = Math.atan2(-d[0], -d[1]), c = Math.cos(a), n = Math.sin(a), L = new Vector3(st.x + 0.08 * c + 0.27 * n, 0.17, st.z - 0.08 * n + 0.27 * c), at = Math.atan2(s.player.x - L.x, s.player.z - L.z); let best = null;
+  for (const k of [0.75, -0.75, 1.15, -1.15]) { const p = new Vector3(L.x + Math.sin(at + k) * 0.74, 0.40, L.z + Math.cos(at + k) * 0.74), f = scene.los(L, p); if (!best || f > best.f + 0.02) best = { f, p }; }
+  scene.rig.key = L; scene.rig.keySide = 1; scene.rig.shot = { pos: best.p, look: new Vector3(L.x, 0.15, L.z), fov: 38, k: 99, cut: true };
+}
 const lookV = new Vector3();
 // 주인공이 눈길을 줄 곳: 곁의 사람, 없으면 가까운 할 일
 function lookAt(s) {
@@ -416,7 +423,7 @@ function frame(now) {
     if (scene.ready) { preload(); const el = loadEl; el.classList.add('done'); setTimeout(() => el.remove(), 900); loadEl = null; if (QUICK) { phase = 'play'; } else toTitle(); }
   }
   padTick(dt); shell.tick(dt);
-  if (phase === 'title' || phase === 'roll') { demo.clock += dt / 110; if (demo.clock > 19.7) demo.clock = 17.2; hearing(demo, dt); scene.render(demo, dt, { title: true }); return; }
+  if (phase === 'title' || phase === 'roll') { demo.clock = 18.45 - 1.15 * Math.cos((demoT += dt) * 0.0165); hearing(demo, dt); scene.render(demo, dt, { title: true }); return; }
   const s = state, free = phase === 'play' && !panels.open && !talk.on && !cineOn, ev = S.tick(s, dt) || [];
   const where = `${s.where}:${s.floor}:${s.visits}`; if (where !== lastWhere) { lastWhere = where; floats.splice(0).forEach((f) => f.el.remove()); target = walkTo = null; }
   if (phase === 'play' && !panels.open && !talk.on) S.passTime(s, dt);

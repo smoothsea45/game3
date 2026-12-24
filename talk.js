@@ -55,10 +55,10 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
     for (const k of [1, -1]) { side = k; over(p0, l0); const a = Math.min(free(N, p0), N.distanceTo(p0)); close(p0, l0); const b = Math.min(free(N, p0), N.distanceTo(p0)), v = a + b * 1.5 + (k > 0 ? 0.02 : 0); if (v > best) { best = v; w = k; } if (a > 1.2 && b > 0.7) break; } side = w; own = o;
   }
   // 어깨 너머
-  function over(pos, look) { d.copy(N).sub(P); d.y = 0; const L = d.length() || 1; d.multiplyScalar(1 / L); r.crossVectors(d, UP).normalize(); pos.copy(P).addScaledVector(d, Math.max(-0.42, L - 1.22)).addScaledVector(r, 0.34 * side); pos.y = P.y + 0.10; look.copy(N).addScaledVector(r, 0.10 * side); look.y = N.y + 0.005; }
+  function over(pos, look) { d.copy(N).sub(P); d.y = 0; const L = d.length() || 1; d.multiplyScalar(1 / L); r.crossVectors(d, UP).normalize(); pos.copy(P).addScaledVector(d, Math.max(-0.42, L - 1.12)).addScaledVector(r, 0.34 * side); pos.y = P.y + 0.10; look.copy(N).addScaledVector(r, 0.10 * side); look.y = N.y + 0.005; }
   // 얼굴
   function close(pos, look, k) { d.copy(P).sub(N); d.y = 0; d.normalize(); r.crossVectors(d, UP).normalize(); const a = own ? -1 : 1, A = own ? P : N, f = own ? -1 : 1; pos.copy(A).addScaledVector(d, f * (k || 0.74)).addScaledVector(r, -0.26 * side * a); pos.y = A.y + 0.035; look.copy(A); look.y = A.y + 0.012; }
-  function frame() { shotKey = choices.length ? 'opt' : own ? `own` : line === 0 && !choices.length ? 'over' : line % 3 === 2 ? 'over' : 'near'; }
+  function frame() { const S0 = get().story, set = !!(S0 && S0.place && S0.place[K.who]); shotKey = choices.length ? 'opt' : own ? 'own' : line % 3 === (set ? 1 : 0) && !(line && set) ? 'over' : 'near'; }   // 여럿이 모인 자리(set)에서는 말하는 얼굴만 가까이
   let shown = '', drift = 0, lim = 9;
   function camera(dt) {
     if (!heads()) return; drift += dt; const k = shotKey, A = k === 'own' ? P : N, wide = k === 'over' || k === 'opt', fresh = k !== shown || !scene.rig.shot; if (fresh) { shot.cut = !!scene.rig.shot && still > 0.4; shown = k; drift = 0; }

@@ -33,7 +33,7 @@ export const WAY = {
 };
 // 가만히 지니는 자세 (가슴에 붙어 다닌다)
 const HOLD = {
-  shoulder: pose([-.185, 1.265, .215], [-.12, .70, -.70], [0, -.70, -.70], .10, null),
+  shoulder: pose([-.160, 1.150, .335], [-.10, .70, -.70], [0, -.70, -.70], .10, null),
   trail: pose([-.30, .84, .02], [.04, .12, .99], [0, -1, .1], .42, null),
 };
 // 때에 따라 움직이는 쥔 자세: 자루 자리를 정하고, 가슴에 붙는 자세면 true
@@ -45,6 +45,7 @@ const LIVE = {
   cup: (a, G) => { const c = (a.time * .11 + a.t0) % 1, k = ease(c < .72 ? 0 : c < .80 ? (c - .72) / .08 : c < .90 ? 1 : (1 - c) / .10); G.g.set(lerp(-.15, -.02, k), lerp(1.06, 1.475, k), lerp(.31, .20, k)); toolQuat(T4.set(0, 1, lerp(0, -.55, k)), T5.set(0, 0, 1), G.q); G.r = 0; G.l = null; a.add('neck_01', -.10 * k, 0, 0); a.add('head', -.14 * k, 0, 0); return true; },
 };
 const POLE = { r: V(-.75, -.62, -.22), l: V(.75, -.62, -.10) };
+const TUCK = V(-.22, -.92, -.30);   // 어깨에 멜 때는 팔꿈치를 옆구리에 붙인다
 
 export class Actor extends Person {
   constructor(t, gear, o = {}) {
@@ -130,7 +131,7 @@ export class Actor extends Person {
   onShaft(s, d, w, flip = false) {
     const fq = this.fit.getWorldQuaternion(Q1), a = this.bones[this.bi[`upperarm_${s}`]], P = T4.set(0, d, 0); this.held.localToWorld(P); const u = T5.set(0, flip ? -1 : 1, 0).applyQuaternion(this.held.quaternion).applyQuaternion(fq); a.getWorldPosition(T6); const F = T6.sub(P).negate().normalize();
     // 손가락 쪽: 팔에서 자루로 오는 방향을 자루에 수직으로, 손목은 조금만 꺾는다
-    const pole = T7.copy(POLE[s]).applyQuaternion(fq).normalize(); const e = F.dot(u), f0 = F.addScaledVector(u, -e); if (f0.lengthSq() < .02) f0.copy(pole).negate().addScaledVector(u, pole.dot(u)); f0.normalize(); const al = clamp(Math.asin(clamp(e, -1, 1)) * .55, -.42, .42), z = T1.copy(u).multiplyScalar(Math.cos(al)).addScaledVector(f0, -Math.sin(al)), f = T2.copy(f0).multiplyScalar(Math.cos(al)).addScaledVector(u, Math.sin(al));
+    const pole = T7.copy(s === 'r' && this.chest ? TUCK : POLE[s]).applyQuaternion(fq).normalize(); const e = F.dot(u), f0 = F.addScaledVector(u, -e); if (f0.lengthSq() < .02) f0.copy(pole).negate().addScaledVector(u, pole.dot(u)); f0.normalize(); const al = clamp(Math.asin(clamp(e, -1, 1)) * .55, -.42, .42), z = T1.copy(u).multiplyScalar(Math.cos(al)).addScaledVector(f0, -Math.sin(al)), f = T2.copy(f0).multiplyScalar(Math.cos(al)).addScaledVector(u, Math.sin(al));
     this.place(s, P, z, f, pole, w); this.fingers(s, w);
   }
   /** 빈손을 사람 틀 자리(또는 장면 좌표)에: f 손가락 쪽, z 엄지 쪽 */
