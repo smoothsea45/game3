@@ -105,12 +105,12 @@ class Tress(Cards):
             P.append(p.copy()); Ns.append((n * (.75 * on + .15) + Ns[-1] * (1 - .75 * on)).normalized())
             if hid or (stop and stop(p, s.mark(p))) or (i > 1 and n.z > .55 and p.z < s.chin): break      # 어깨에 닿으면 거기서 끝난다
         return P, Ns
-    def lock(s, P, Ns, width, thick, col, tip=.22, root=.62, belly=.28, twist=0.0, shade=1.0, dark=.55, vid=-1, E=E5):
+    def lock(s, P, Ns, width, thick, col, tip=.22, root=.62, belly=.28, twist=0.0, shade=1.0, dark=.55, vid=-1, E=E5, flip=False):
         n = len(P); k0 = len(s.V); sp = max(.38, min(1, sum((b - a).length for a, b in zip(P, P[1:])) / (width * 4.2)))      # 짧은 다발에는 그림의 끝쪽만 쓴다 (가닥이 눌려 뭉툭해지지 않게)
         for i, (p, nr) in enumerate(zip(P, Ns)):
             t = i / (n - 1); d = (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized(); side = d.cross(nr); side = side.normalized() if side.length > 1e-5 else Vector((1, 0, 0)); nr = side.cross(d).normalized(); a = twist * t; side, nr = side * math.cos(a) + nr * math.sin(a), nr * math.cos(a) - side * math.sin(a)
             b = min(1, t / belly); c = max(0, (t - belly) / (1 - belly)); w = width * ((root + (1 - root) * b * (2 - b)) if t < belly else 1 - (1 - tip) * c ** 1.7); h = thick * min(1, .35 + 2.6 * t) * (1 - .72 * c ** 1.6)
-            for e in E: s.V.append(p + side * (w / 2 * e) + nr * h * (1 - e * e)); s.N.append((nr + side * (4 * e * h / w * .85)).normalized()); s.UV.append(((col + .015 + .97 * (e + 1) / 2) / COLS, 1 - (1 - sp + sp * t) * .985 - .006)); s.C.append(shade * (dark + (1 - dark) * min(1, t * 3.2)) * (1 - .30 * e * e)); s.R.append(vid)
+            for e in E: s.V.append(p + side * (w / 2 * e) + nr * h * (1 - e * e)); s.N.append((nr + side * (4 * e * h / w * .85)).normalized()); s.UV.append(((col + .015 + .97 * (e + 1) / 2) / COLS, 1 - ((1 - sp * t) if flip else (1 - sp + sp * t)) * .985 - .006)); s.C.append(shade * (dark + (1 - dark) * min(1, t * 3.2)) * (1 - .30 * e * e)); s.R.append(vid)
         for i in range(n - 1):
             for e in range(len(E) - 1): a = k0 + i * len(E) + e; s.T += [(a, a + len(E), a + len(E) + 1), (a, a + len(E) + 1, a + 1)]
     def roots(s, fn, gap, seed=5, dense=14):
@@ -132,21 +132,27 @@ def hairline(line, side=.052, ear=-.012):
 def crop(m, H, line=.060, gap=.0215, length=.105, g=(0, .85, -.55), spread=1.2, lift=.011, thick=.0048, width=.030, grav=.30, wave=False, part=None, below=None, layers=2, sway=.05, stiff=.42, seed=5, zone=None, vary=.35, curl=0.0, face=None, whorl=None):
     """머리 전체를 머리채로 덮는다. g = 빗은 쪽(고른 방향, 겉면에 눕힌다). part = 가르마 x 자리(양옆으로 가른다). below = 이보다 내려가면 멈춘다(바가지 머리)"""
     hl = zone or hairline(line); inside = hl if face is None else (lambda x, y, z: hl(x, y, z) and z < face)      # face: 모자 밑 앞머리는 심지 않는다 (이 깊이보다 뒤만)
+    up = g[1] > .3
     def fn(p, n, k):
         x, y, z = k; s_ = 1 if x > (part or 0) else -1; q = Vector(g) + Vector((x * spread * 6, 0, 0))
         if g[1] > .3: q.z += 1.7 * max(0, min(1, (z + .085) / .06)) * max(0, min(1, (y - line + .045) / .03)); q.x *= 1 - .7 * max(0, min(1, (z + .085) / .06))      # 넘긴 머리: 앞머리선은 위로 섰다가 뒤로 눕는다
+        if up and z < -.052 and y < .030: q = Vector((-s_ * .10, .30, 1.15))      # 올린 머리: 목덜미에서 위로 빗어 올린다
         if whorl is not None: d = Vector((p.x, p.y - m.j['head-2'].y - whorl, 0)); q = q + d * (1.5 * max(0, n.z) ** .7 / max(d.length, .004))      # 가마에서 사방으로
         if part is not None: q = q + Vector((s_ * .9 * max(0, min(1, (y - .01) / .05)), 0, 0))
         return q
-    for layer in range(layers):
-        R = sorted(H.roots(inside, gap * (1 + .12 * (layers - 1 - layer)), seed + layer), key=lambda q: (q[0].z + q[0].y * -.35 * (1 if g[1] > .3 else 0)) * (1 if g[1] > .3 else 1))
+    # 넘긴 머리: 숱 많은 다발은 머리선에서 조금 물러나 시작하고, 머리선에는 끝이 풀린 잔머리를 얹어 이마로 자연스레 사라진다
+    off = lambda a, b=None: (lambda x, y, z: inside(x, y - a, z) and (b is None or not inside(x, y - b, z)))
+    zones = [(inside, gap * (1 + .12 * (layers - 1 - k)), 0) for k in range(layers)] if not up else [(off(.012), gap * (1 + .12 * (layers - 1 - k)), 0) for k in range(layers)] + [(off(.003, .019), .0082, 1), (off(-.002, .010), .0060, 2)]
+    for layer, (zn, gp, wisp) in enumerate(zones):
+        R = sorted(H.roots(zn, gp, seed + layer), key=lambda q: (q[0].z + q[0].y * -.35 * (1 if up else 0)) * (1 if up else 1))
         for p, nr, k in R:
-            L = length(k) if callable(length) else length; L *= 1 - vary / 2 + vary * H.rng.random(); up = lift * (.55 + .45 * layer) * (.8 + .5 * H.rng.random()); P, N = H.flow(p, nr, fn, L, 6, up, .40, grav, stiff, sway, (lambda q, kk: below(kk)) if below else None)
+            L = length(k) if callable(length) else length; L *= (1, .85, .55)[wisp] * (1 - vary / 2 + vary * H.rng.random()); lf = lift * ((.55 + .45 * layer) if not wisp else (1.0, 1.25)[wisp - 1]) * (.8 + .5 * H.rng.random()); P, N = H.flow(p, nr, fn, L, 6, lf, .40, grav, stiff, sway, (lambda q, kk: below(kk)) if below else None)
             if len(P) < 3: continue
             K = [H.mark(q) for q in P]
-            if g[1] > .3 and any(q[2] > K[0][2] + .012 for q in K[1:]): continue      # 뒤로 넘긴 머리가 얼굴 앞으로 흘러내리지 않게
+            if up and any(t.ray_cast(q + n * .001, -n, .045)[0] is not None for q, n in zip(P, N) for t in getattr(H, 'caps', [])): continue      # 두건 겉으로 삐져나온 다발
+            if up and any(q[2] > K[0][2] + .012 for q in K[1:]): continue      # 뒤로 넘긴 머리가 얼굴 앞으로 흘러내리지 않게
             if any(abs(a) > (.096 if b > -.07 else .125) for a, b, _ in K) or (H.cover and g[1] <= .32 and len(P) < 5): continue      # 귀·모자 챙에 밀려 옆으로 뻗친 다발은 버린다
-            H.lock(P, N, width * (.78 + .5 * H.rng.random()), thick * (.75 + .6 * H.rng.random()), H.col(wave), root=.62 if g[1] > .3 else .26, twist=float(H.rng.normal() * (.22 + curl)), shade=(.80 if layer == 0 and layers > 1 else 1.0) * (.86 + .28 * H.rng.random()))
+            H.lock(P, N, width * (1, .56, .42)[wisp] * (.78 + .5 * H.rng.random()), thick * (1, .7, .4)[wisp] * (.75 + .6 * H.rng.random()), H.col(wave), flip=wisp == 2, dark=(.60 if up else .55, .66, .85)[wisp], root=(.34 if up else .26, .22, .70)[wisp], twist=float(H.rng.normal() * (.22 + curl)) * (.4 if up else 1), shade=(.80 if layer == 0 and layers > 1 else 1.0) * (.86 + .28 * H.rng.random()))
 
 def whiskers(m, H, length=.040, chin=1.5, gap=.0072, lift=.0026, thick=.0014, width=.0115, cheek=-.050, low=-.128, wide=.068, wave=True, grav=.35, mous=.030, sway=.07, curl=.18):
     """수염 다발: 볼·턱선은 아래로, 턱 끝은 길게. 콧수염은 인중에서 양옆 아래로. 수염 덩어리(beardcap) 겉에 눕힌다. 뿌리의 몸 정점을 기억해 입이 움직이면 같이 움직인다"""

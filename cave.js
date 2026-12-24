@@ -40,7 +40,7 @@ export function buildCave(map, { faces = [], tall = [], seed = 1, fine = 0.2, ti
     for (const q of faces) {
       const rx = x - q.x, rz = z - q.z, dn = rx * q.dx + rz * q.dz; if (dn < -0.9 || dn > 1.1) continue; const al = Math.abs(rx * q.dz - rz * q.dx); if (al > 1.45) continue;
       const w = st(1.34, 0.84, al + (noise3(x * 1.4 + 3, y * 1.5 + sd, z * 1.4) - 0.5) * 0.5) * st(1.72, 1.22, y + (noise3(x * 1.5, 5.5, z * 1.5 + sd) - 0.5) * 0.6); if (w <= 0) continue;
-      const hole = st(0.86, 0.70, al) * st(1.24, 1.08, y), rim = 0.08 + (noise3(x * 1.9 + 7, y * 2.1, z * 1.9) - 0.5) * 0.30; f = f * (1 - w) + (dn - (rim + (0.46 - rim) * hole)) * w;       // 막장: 면 자리는 창처럼 비운다. 면의 가장자리가 이 둘레에 이어 붙는다 (scene makeNode)
+      const hole = st(0.80, 0.64, al) * st(1.17, 1.02, y), rim = 0.08 + (noise3(x * 1.9 + 7, y * 2.1, z * 1.9) - 0.5) * 0.30; f = f * (1 - w) + (dn - (rim + (0.46 - rim) * hole)) * w;       // 막장: 면 자리는 창처럼 비운다. 면의 가장자리가 이 둘레에 이어 붙는다 (scene makeNode)
     }
     return f;
   }
@@ -68,7 +68,11 @@ export function buildCave(map, { faces = [], tall = [], seed = 1, fine = 0.2, ti
     C[q * 3] = tint[0] * g * damp; C[q * 3 + 1] = tint[1] * g * damp; C[q * 3 + 2] = tint[2] * g * damp;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(C, 3)); geo.computeBoundingSphere();
-  /** 벽 쪽(dx,dz)으로 나아가 굴 겉에 닿는 거리 (막장 구멍은 메운 셈 친다) */
-  const reach = (q, al, y) => { const ox = q.x + q.dz * al, oz = q.z - q.dx * al; let hit = null; for (let t = -0.55; t < 0.9; t += 0.08) { if (field(ox + q.dx * t, y, oz + q.dz * t) > 0) { hit = t; break; } } if (hit === null) return null; let lo = hit - 0.08, hi = hit; for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (field(ox + q.dx * m, y, oz + q.dz * m) > 0) hi = m; else lo = m; } return hi; };
+  /** 벽 쪽(dx,dz)으로 나아가 굴 겉에 닿는 거리 (막장 구멍은 메운 셈 친다). 벽 경계(0.05)에 가장 가까운 겉을 고른다. 온통 바위 속이면 0.12(묻힘), 모서리 너머 빈 곳이면 0.9 */
+  const reach = (q, al, y) => {
+    const ox = q.x + q.dz * al, oz = q.z - q.dx * al, f = (t) => field(ox + q.dx * t, y, oz + q.dz * t); let best = null, a = f(-0.6), open = a <= 0;
+    for (let t = -0.52; t < 0.92; t += 0.08) { const v = f(t); if (a <= 0 && v > 0 && (best === null || Math.abs(t - 0.09) < Math.abs(best - 0.09))) best = t; if (v <= 0) open = true; a = v; }
+    if (best === null) return open ? 0.9 : 0.12; let lo = best - 0.08, hi = best; for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (f(m) > 0) hi = m; else lo = m; } return hi;
+  };
   return { geo, reach, solid: (x, y, z) => y > TOP - 0.1 || field(x, y, z, false) > -0.06, top: (x, z) => roof(x, z, W2.at(x, z)), field, dist: W2.at };
 }

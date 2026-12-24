@@ -3,6 +3,7 @@
 // 벼리기는 가까이 보기(smithface.js): 막대·끌기로 쇠(화덕)·망치(모루) 자리를 옮기고, 뒤집기·화덕↔모루 버튼이 따로 있다. 열 막대 없이 쇠 빛깔을 본다
 import * as S from './sim.mjs';
 import { SMITHY, METALS, RECIPES, FORGE, QUALITY, heatColor } from './data.mjs';
+import { ic } from './ui.js';
 
 const hex = (T) => '#' + heatColor(T).toString(16).padStart(6, '0');
 const TMAX = 1.1, pc = (T) => `${Math.max(0, Math.min(100, ((T - 0.2) / (TMAX - 0.2)) * 100))}%`;
@@ -131,7 +132,7 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
     el.fpct.textContent = `${Math.round(S.forgeProg(w) * 100)}%`;
     el.fprog.style.width = `${S.forgeProg(w) * 100}%`;
     el.smFlip.hidden = st !== 'strike'; el.smMove.hidden = !['heat', 'strike'].includes(st);
-    el.smMove.querySelector('small').textContent = st === 'heat' ? '모루로' : '화덕으로';
+    { const k = st === 'heat' ? 'anvil' : 'fire'; if (el.smMove.dataset.k !== k) { el.smMove.dataset.k = k; el.smMove.querySelector('span').innerHTML = ic(k); el.smMove.querySelector('small').textContent = k === 'anvil' ? '모루로' : '화덕으로'; } }
     el.smFlip.classList.toggle('now', flipNow); el.smMove.classList.toggle('now', go);
     const guide = { cold: '화덕에 불부터 지피자', heat: burn ? '흰 불똥 — 쇠가 탄다! 모루로' : ready ? '고루 노랗다 — 모루로!' : hi > FORGE.ready && hi - lo > 0.12 ? '덜 단 쪽을 불 가운데로 밀자' : w.on ? '달아오른다…' : '꾹 눌러 풀무질하자',
       strike: cold ? '굳었다 — 화덕으로' : flipNow ? '이쪽은 됐다 — 뒤집자' : '자리를 옮겨 가며 두드리자', quench: w.T > FORGE.quench[1] ? '앵두빛까지 식기를…' : '지금! 물에 담그자' }[st];

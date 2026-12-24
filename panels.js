@@ -31,7 +31,7 @@ export function createPanels(A) {
   }
   function restItems(s) {
     const out = [];
-    if (s.rice) out.push({ key: 'rice', icon: 'rice', n: s.rice, tier: 0, name: FOOD.rice.name, desc: `배 +${FOOD.rice.full}`, act: '<button id="eatNow" class="big prim">먹기</button>' });
+    if (s.rice) out.push({ key: 'rice', icon: 'rice', n: s.rice, tier: 0, name: FOOD.rice.name, desc: `배 +${FOOD.rice.full}`, act: `<button id="eatNow" class="big prim" ${s.full < 99.5 ? '' : 'disabled'}>먹기</button>` });
     if (s.story && s.story.side.horse === 2) out.push({ key: 'horse', icon: 'log', n: 1, tier: 0, name: '목각 말 바람이', desc: '보리가 찾던 말. 코가 까매졌다' });
     if (s.story && s.story.flags.lamp && !s.story.flags.lit) out.push({ key: 'relic', icon: 'lamp', n: 1, tier: 0, name: '아버지의 등', desc: '옆에 난 흠집. 심지는 끝까지 탔다' });
     if (s.charcoal) out.push({ key: 'char', icon: 'charcoal', n: s.charcoal, unit: 'kg', tier: 0, name: '숯', desc: '쇠부리와 화덕에 쓴다' });
@@ -116,7 +116,7 @@ export function createPanels(A) {
       (s.sled && s.sled.kind === 'logs' ? card({ icon: 'sled', name: `${cargoName(s.sled)} <em>${s.sled.w}kg</em>`, chips: S.sledAtKiln(s) ? '' : req(false, '가마 곁까지 끌고 오자'), btn: `<button id="loadKiln" ${S.sledAtKiln(s) && !lit ? '' : 'disabled'}>쌓기</button>` }) : '') +
       hint(`통나무를 썰매째 끌고 와 쌓고 불을 지핀다. 나무 무게의 ${Math.round(KILN.yield * 100)}%가 숯이 된다. 쇠부리·화덕에 쓴다.`) });
   }
-  const mealCard = (s, F) => card({ icon: 'meal', name: F.name, meta: `배 ${Math.round(s.full)} → <b class="up">${Math.min(100, Math.round(s.full + F.full))}</b>`, chips: pct(s.full, 100, 'green'), btn: `<button id="eatHome" class="prim" ${s.money >= F.price && s.full < 100 ? '' : 'disabled'}>먹기 💰${F.price}</button>` });
+  const mealCard = (s, F) => card({ icon: 'meal', name: F.name, meta: `배 ${Math.round(s.full)} → <b class="up">${Math.min(100, Math.round(s.full + F.full))}</b>`, chips: pct(s.full, 100, 'green'), btn: `<button id="eatHome" class="prim" ${s.money >= F.price && s.full < 99.5 ? '' : 'disabled'}>먹기 💰${F.price}</button>` });
   function homePanel(s) {
     const cost = S.livingCost(s);
     return win({ icon: 'moon', title: '아버지의 옛집', sub: `${s.day}일째 · ${S.clockText(s)}`, purse: purse(s), body: `<div class="cards">${

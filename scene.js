@@ -161,6 +161,9 @@ const GradeShader = {
     }`,
 };
 
+// 불꽃은 점이 아니라 한 뼘 덩어리다: 코앞의 돌·옷이 하얗게 타지 않게 가까운 세기를 눅인다 (모든 점 조명)
+THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace('1.0 / max( pow( lightDistance, decayExponent ), 0.01 )', '1.0 / ( pow( lightDistance, decayExponent ) + 0.15 )');
+
 // 삼면 투영: 월드 좌표로 질감을 입혀 이음매·늘어짐이 없다 (바위·목재·흙)
 // 면이 빛을 등졌으면 법선 그림의 돌기만 밝아지지 않는다
 const TP_LIGHT = `vec3 tpGN;
@@ -218,9 +221,37 @@ function triplanar(mat, set, scale, normalScale = 1, ao = 0.8) {
   mat.customProgramCacheKey = () => 'tp';
   return mat;
 }
+// 먼 불빛: 진짜 불빛(fireLights 3~4개)을 받지 못한 불은 조각 셰이더에서 값싸게 셈해 둘레를 밝힌다 (윤기·그림자 없음). 낮에는 uTorN = 0이라 값이 들지 않는다
+const TOR = { n: { value: 0 }, v: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) }, r: { value: new Float32Array(10) }, c: { value: new THREE.Color(0xffa35c) } };
+function farGlow(sh) {
+  if (sh.fragmentShader.includes('uTorN')) return;
+  sh.uniforms.uTorN = TOR.n; sh.uniforms.uTor = TOR.v; sh.uniforms.uTorR = TOR.r; sh.uniforms.uTorC = TOR.c;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGlP; varying vec3 vGlN;').replace('#include <project_vertex>', `#include <project_vertex>
+    { vec4 gp = vec4(transformed, 1.0); vec3 gn = objectNormal;
+    #ifdef USE_INSTANCING
+      gp = instanceMatrix * gp; gn = mat3(instanceMatrix) * gn;
+    #endif
+    vGlP = (modelMatrix * gp).xyz; vGlN = mat3(modelMatrix) * gn; }`);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform int uTorN; uniform vec4 uTor[10]; uniform float uTorR[10]; uniform vec3 uTorC; varying vec3 vGlP; varying vec3 vGlN;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    if (uTorN > 0) {
+      vec3 gN = normalize(vGlN); float gE = 0.0;
+      #ifdef DOUBLE_SIDED
+        if (!gl_FrontFacing) gN = -gN;
+      #endif
+      for (int i = 0; i < 10; i++) { if (i >= uTorN) break; vec3 gL = uTor[i].xyz - vGlP; float gD = length(gL), gR = gD / uTorR[i]; if (gR < 1.0) { float gA = 1.0 - gR * gR * gR * gR; gE += uTor[i].w * gA * gA * max(0.0, dot(gN, gL) / gD) / (pow(gD, 1.5) + 0.15); } }
+      totalEmissiveRadiance += diffuseColor.rgb * (1.0 - metalnessFactor * 0.85) * uTorC * gE * 0.3183;
+    }`);
+}
+function torch(m) {
+  if (!m || !m.isMeshStandardMaterial || m.userData.tor === m.uuid) return m; m.userData.tor = m.uuid;
+  const prev = m.onBeforeCompile, k0 = m.customProgramCacheKey, own = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey');
+  m.onBeforeCompile = (sh, r) => { prev.call(m, sh, r); farGlow(sh); };
+  m.customProgramCacheKey = () => 'g' + (own ? k0.call(m) : prev.toString().length);
+  if (m.version) m.needsUpdate = true; return m;
+}
 // 땅: 위에서 내려 찍은 두 질감을 섞는다 (aSplat 0 = A, 1 = B)
 function terrain(mat, A, B, scale, normalScale = 1) {
-  mat.userData.tr = { tA: { value: A.diff }, tAN: { value: A.nor }, tAA: { value: A.arm }, tB: { value: B.diff }, tBN: { value: B.nor }, tBA: { value: B.arm }, tScale: { value: scale }, tNS: { value: normalScale } };
+  mat.userData.tr = { tA: { value: A.diff }, tAN: { value: A.nor }, tAA: { value: A.arm }, tB: { value: B.diff }, tBN: { value: B.nor }, tBA: { value: B.arm }, tScale: { value: scale }, tNS: { value: normalScale }, tSat: { value: 1 } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, mat.userData.tr);
     sh.vertexShader = sh.vertexShader
@@ -229,12 +260,12 @@ function terrain(mat, A, B, scale, normalScale = 1) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying float vSplat; varying vec2 vTrUv;
-        uniform sampler2D tA; uniform sampler2D tAN; uniform sampler2D tAA; uniform sampler2D tB; uniform sampler2D tBN; uniform sampler2D tBA; uniform float tScale; uniform float tNS;`)
+        uniform sampler2D tA; uniform sampler2D tAN; uniform sampler2D tAA; uniform sampler2D tB; uniform sampler2D tBN; uniform sampler2D tBA; uniform float tScale; uniform float tNS; uniform float tSat;`)
       .replace('#include <map_fragment>', `
         vec2 trUv = vTrUv * tScale;
         vec4 trAA = texture2D(tAA, trUv), trBA = texture2D(tBA, trUv * 1.3);
         float trH = clamp((vSplat - 0.5) * 3.0 + (trBA.r - trAA.r) * 1.5 + 0.5, 0.0, 1.0);
-        diffuseColor *= mix(texture2D(tA, trUv), texture2D(tB, trUv * 1.3), trH);
+        vec4 trC = mix(texture2D(tA, trUv), texture2D(tB, trUv * 1.3), trH); diffuseColor *= vec4(mix(vec3(dot(trC.rgb, vec3(0.2126, 0.7152, 0.0722))), trC.rgb, tSat), trC.a);
         vec4 trArm = mix(trAA, trBA, trH);
         diffuseColor.rgb *= mix(1.0, trArm.r, 0.8);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * trArm.g;')
@@ -312,10 +343,10 @@ export function createScene(canvas) {
   const lampLight = new THREE.PointLight(0xffa860, 0, 5.5, 1.6);
   aura.shadow.camera.near = 0.2;
   scene.add(hemi, sun, sun.target, aura);
-  const glowLights = Array.from({ length: MOBILE ? 1 : 3 }, () => { const l = new THREE.PointLight(0xffffff, 0, 4.5, 1.6); scene.add(l); return l; });
   const fireLights = Array.from({ length: MOBILE ? 3 : 4 }, () => { const l = new THREE.PointLight(0xffa35c, 0, 9, 1.5); scene.add(l); return l; });
 
   // ---- 소재 불러오기 ----
+  let lampGlass = null;   // 등불 유리: 등이 켜졌을 때만 속에서 빛난다
   const T = {}, MD = {};
   let envVillage = null, envMine = null;
   let progress = 0, ready = false;
@@ -340,7 +371,7 @@ export function createScene(canvas) {
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = o.receiveShadow = true;
-        for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = ANISO; track(m); }
+        for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = ANISO; if (/lantern.*glass/.test(m.name)) { m.color.set(0x4a3524); m.emissive.set(0xff8f38); m.emissiveIntensity = 0; m.roughness = 0.4; lampGlass = m; } track(m); }
       });
       MD[k] = g.scene;
     });
@@ -364,7 +395,7 @@ export function createScene(canvas) {
   function track(m, env = 1) { m.userData.env = m.userData.env ?? env; allMats.add(m); return m; }
   function setEnvScale(k) { for (const m of allMats) m.envMapIntensity = m.userData.env * k; }
   const cache = new Map();
-  const memo = (key, make) => { if (!cache.has(key)) cache.set(key, track(make())); return cache.get(key); };
+  const memo = (key, make) => { if (!cache.has(key)) cache.set(key, torch(track(make()))); return cache.get(key); };
   // 카메라 코앞의 기둥·짐·나뭇가지는 점점이 걷힌다 (uNear: 근접 화면을 그릴 때는 끈다)
   let relicG = null;   // 8층 무너진 갱의 등
   const nearU = { value: 1 }, clearU = { value: 0 };   // clearU: 이야기 화면에서 얼굴보다 앞에 있는 풀·잎은 걷는다 (그 거리)
@@ -489,7 +520,7 @@ export function createScene(canvas) {
   // ---- 광석 덩이 ----
   // 광석 덩이 = 통바위 벽에 드러난 광맥 면. 채굴 화면과 같은 막장(previewFace: 광맥·모암·무른 광물)을 작게 그린다
   const NICHE = 0.66;   // 광맥 면은 벽 안쪽으로 파고든 막장(벽 경계 0.5 + 0.16)
-  const wallTint = new THREE.Color(0xc8b8a8);
+  const wallTint = new THREE.Color(0xc8b8a8), STRATA = [[0xc8b8a8, 0xd8c8b8, 1, 2.6], [0xcdc8be, 0xcdc6bb, 0.5, 3.0], [0xb4bfd0, 0xb8c0ce, 0.2, 3.7], [0x9eaea9, 0xa6b1ad, 0.25, 3.8]]; let wallSat = 1;
   const PS = 0.42, PM = 0.7, PX = MOBILE ? 36 : 48, PY = MOBILE ? 28 : 36;   // 축척, 면 둘레(면 좌표 m), 그물
   // skin: 면 둘레가 이어 붙을 굴 겉 (정점마다 벽 쪽 거리, 없으면 뒤로 휘어 묻힌다)
   function patchAttrs(geo, f, skin = null) {
@@ -520,7 +551,6 @@ export function createScene(canvas) {
     const o = ORES[n.type];
     const item = ITEMS[o.item];
     const g = new THREE.Group();
-    let halo = null;
     const f = n.face && n.face.lumps ? n.face : previewFace(n);
     let dir = map ? wallDir(map, n) : null;
     const lone = !dir;
@@ -539,17 +569,20 @@ export function createScene(canvas) {
         const ix = i % (PX + 1), iy = (i / (PX + 1)) | 0, x = (ix / PX) * (Wd + 2 * PM) - PM, y = (iy / PY) * (Hd + 2 * PM) - PM; if (x >= 0 && x <= Wd && y >= 0 && y <= Hd) continue;
         // 구멍 바깥 가장자리의 벽을 잰다 (구멍 안쪽이면 바깥으로 밀어 잰다)
         const lx = (x - Wd / 2) * PS, ly = (Hd - y) * PS + 0.1, sx = Math.abs(lx) > 0.5 ? Math.sign(lx) * Math.max(Math.abs(lx), 0.90) : lx, sy = ly > 1.0 ? Math.max(ly, 1.28) : Math.max(ly, 0.05), hole = Math.abs(sx) < 0.88 && sy < 1.26;
-        const t = hole ? null : cave.reach(q, -sx, sy); if (t !== null) skin[i] = 0.16 - t - (Math.abs(lx) > 0.80 || ly > 1.2 ? 0.035 : 0);
+        const t = hole ? null : cave.reach(q, -sx, sy); if (t !== null) skin[i] = 0.16 - t - (Math.abs(lx) > 0.78 || ly > 1.17 ? 0.045 : 0);
       }
+      // 면에서 둘레로 넘어가는 띠를 고르게 편다 (정점마다 잰 값이 튀어 주름치마처럼 접히지 않게). 맨 바깥 두 줄은 둘레를 따라서만 고른다
+      const W1 = PX + 1; for (let r = 0; r < 10; r++) { const old = skin.slice(); for (let i = 0; i < N; i++) { if (Number.isNaN(old[i])) continue; const ix = i % W1, iy = (i / W1) | 0, sd = Math.min(ix, PX - ix), rim = Math.min(sd, iy), k = rim < 2 ? 0.45 : Math.min(1, (rim - 1) / 3) * 0.7, along = rim < 2 ? (sd < 2 && iy < 2 ? null : iy < 2 ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]]) : [[-1, 0], [1, 0], [0, -1], [0, 1]]; if (!along) continue; let a = 0, m = 0; for (const [u, v] of along) { const x = ix + u, y = iy + v; if (x < 0 || y < 0 || x > PX || y > PY) continue; const q0 = old[y * W1 + x]; if (!Number.isNaN(q0)) { a += q0; m++; } } if (m) skin[i] = old[i] * (1 - k) + a / m * k; } }
     }
     patchAttrs(geo, f, skin);
     const mat = triplanar(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, vertexColors: true }), T.rock, 0.45, 1.4);
+    mat.userData.tp.tpSat.value = wallSat;
     mat.userData.face = faceUniforms(THREE);
     setFace(mat.userData.face, f, o, HOSTS, FACE.w, oreTex(n.type, ANISO));
     const fu = mat.userData.face;
     fu.uFH.value = FACE.h; fu.uHostMix.value = 0.22; fu.uTint.value.copy(wallTint);
     faceShader(mat, fu, 'tpfaceW');
-    track(mat, 1);
+    torch(track(mat, 1));
     const patch = mesh(geo, mat);
     g.add(patch);
     if (lone) {
@@ -558,15 +591,10 @@ export function createScene(canvas) {
       pillar.scale.set(1.25, 2.1, 0.8);
       g.add(pillar);
     }
-    if (o.glow || n.big) {
-      halo = glowSprite(item.color, n.big ? 1.8 : 1.1, 0.2);
-      halo.position.set(0, 0.6, 0.3);
-      g.add(halo);
-    }
     const cx = Math.floor(n.x) + 0.5, cz = Math.floor(n.z) + 0.5;
     g.position.set(cx + dir[0] * (lone ? 0 : NICHE), 0, cz + dir[1] * (lone ? 0 : NICHE));
     g.rotation.y = Math.atan2(-dir[0], -dir[1]);
-    g.userData = { nodeId: n.id, wobble: 0, maxHp: n.hp, size: n.big ? 1.3 : 1, patch, skin, f, nug: [], oreMat: null, halo, glow0: 0, open: 0, shown: -1, key: f.rem };
+    g.userData = { nodeId: n.id, wobble: 0, maxHp: n.hp, size: n.big ? 1.3 : 1, patch, skin, f, nug: [], oreMat: null, open: 0, shown: -1, key: f.rem };
     return g;
   }
 
@@ -609,6 +637,7 @@ export function createScene(canvas) {
   const emberGeo = new THREE.BufferGeometry();
   emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
   const embersPts = new THREE.Points(emberGeo, new THREE.PointsMaterial({ map: GLOW, color: new THREE.Color(0xff8a30).multiplyScalar(2.5), size: 0.034, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  embersPts.material.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', '#include <logdepthbuf_vertex>\n float eK = smoothstep(0.9, 2.0, -mvPosition.z); gl_PointSize *= eK; if (eK < 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);'); };   // 카메라 코앞의 불티는 번쩍이는 네모가 되므로 걷는다
   embersPts.material.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', 'gl_PointSize = -mvPosition.z < 0.7 ? 0.0 : min(gl_PointSize, 9.0);\n#include <fog_vertex>'); };
   embersPts.frustumCulled = false;
   scene.add(embersPts);
@@ -776,7 +805,6 @@ export function createScene(canvas) {
     sun.castShadow = true;
     aura.intensity = 0; aura.castShadow = false; aura.visible = true; aura.distance = 7;
     lampLight.intensity = 0;
-    for (const l of glowLights) l.visible = false;
     bloom.strength = 0.3; bloom.threshold = 0.9; bloom.radius = 0.5;
     grade.uniforms.vignette.value = 0.3; grade.uniforms.sat.value = 1.05;
   }
@@ -1208,18 +1236,18 @@ export function createScene(canvas) {
     const g = new THREE.Group();
     const { w, h } = s.map;
     const r = rng(hash(s.visits, s.floor));
-    const deep = Math.min(1, s.floor / 20);
+    // 깊이마다 바위가 다르다: 1~5층 누런 석회암 → 6~10 잿빛 → 11~15 푸른 잿빛 화강암 → 16~ 검푸른 바위(킴벌라이트 곁). [벽 빛깔, 바닥 빛깔, 채도, 둘레 밝기]
+    const [rockC, floorC, rockSat, sky] = STRATA[Math.min(3, Math.floor((s.floor - 1) / 5))];
     scene.background = new THREE.Color(0x0c0d10);
     scene.environment = envMine;
-    scene.fog = new THREE.FogExp2(0x101216, 0.045);
+    scene.fog = new THREE.FogExp2(0x15151a, 0.040);
     setEnvScale(0.25);
-    hemi.color.set(0x8c98b0); hemi.groundColor.set(0x54483a); hemi.intensity = 1.6;
+    hemi.color.set(0x93998f); hemi.groundColor.set(0x5e5040); hemi.intensity = sky;
     sun.intensity = 0; sun.castShadow = false;
-    skyD.root.visible = false; sky0 = null; aura.intensity = 4.4; aura.castShadow = true; aura.visible = true; aura.distance = 16;
+    skyD.root.visible = false; sky0 = null; aura.intensity = 5.6; aura.castShadow = true; aura.visible = true; aura.distance = 16;
     lampLight.intensity = 1.1;
-    for (const l of glowLights) l.visible = true;
     bloom.strength = 0.6; bloom.threshold = 0.75; bloom.radius = 0.6;
-    grade.uniforms.vignette.value = 0.6; grade.uniforms.sat.value = 0.9; grade.uniforms.gam.value = 0.93;
+    grade.uniforms.vignette.value = 0.6; grade.uniforms.sat.value = 0.9; grade.uniforms.gam.value = 0.90;
     renderer.toneMappingExposure = 1.35;
 
     const near = (x, z) => {
@@ -1237,7 +1265,7 @@ export function createScene(canvas) {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const colors = [], splat = new Float32Array(pos.count);
-    const tint = new THREE.Color(0xd8c8b8).lerp(new THREE.Color(0xa8acc0), deep), c = new THREE.Color();
+    const tint = new THREE.Color(floorC), c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) + w / 2, z = pos.getZ(i) + h / 2;
       const nd = near(x, z);
@@ -1261,12 +1289,12 @@ export function createScene(canvas) {
       }
     }
     geo.computeVertexNormals();
-    const floorMat = track(terrain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), T.trail, T.rock, 0.45, 1.3), 1);
+    const floorMat = track(terrain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), T.trail, T.rock, 0.45, 1.3), 1); floorMat.userData.tr.tSat.value = rockSat;
     g.add(mesh(geo, floorMat, w / 2, 0, h / 2, false));
 
     // 굴: 칸 지도를 따라 깎인 통바위 한 덩어리(벽·천장, cave.js). 광맥 면 자리는 막장으로 비워 둔다
-    const base = new THREE.Color(0xc8b8a8).lerp(new THREE.Color(0xa0a4b8), deep);
-    wallTint.copy(base);
+    const base = new THREE.Color(rockC);
+    wallTint.copy(base); wallSat = rockSat;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p3 = new THREE.Vector3(), col = new THREE.Color();
     {
       const faces = [];
@@ -1275,7 +1303,7 @@ export function createScene(canvas) {
         if (d) faces.push({ x: Math.floor(n.x) + 0.5 + d[0] * 0.5, z: Math.floor(n.z) + 0.5 + d[1] * 0.5, dx: d[0], dz: d[1] });
       }
       cave = buildCave(s.map, { faces, tall: s.stations.filter((st) => st.type === 'up').map((st) => ({ x: st.x, z: st.z, r: 0.75 })), seed: hash(s.seed || 1, s.floor), fine: MOBILE ? 0.2 : 0.16, tint: [base.r, base.g, base.b] });
-      const walls = mesh(cave.geo, W('rock', 0xffffff, 0.45, { vertexColors: true }, 1.5), 0, 0, 0, false);
+      const wm = W('rock', 0xffffff, 0.45, { vertexColors: true }, 1.5), walls = mesh(cave.geo, wm, 0, 0, 0, false); wm.userData.tp.tpSat.value = rockSat;
       wallMesh = walls;
       wallItems = [];
       g.add(walls);
@@ -1396,7 +1424,9 @@ export function createScene(canvas) {
     };
   }
   let cave = null;
-  function mineWorld(s) { return { ground: () => 0, solid: (x, y, z) => (cave ? cave.solid(x, y, z) : isWall(s.map, Math.floor(x), Math.floor(z))) }; }
+  // 카메라: 벽에서 반 걸음(0.32) 떨어지게 민다 — 바짝 붙으면 바위 그림이 늘어지고 광맥 면이 종잇장처럼 보인다
+  const offWall = (p) => { if (!cave) return; for (let i = 0; i < 3; i++) { const F = cave.field, over = F(p.x, p.y, p.z, false) + 0.32; if (over <= 0) return; const e = 0.07, gx = F(p.x + e, p.y, p.z, false) - F(p.x - e, p.y, p.z, false), gz = F(p.x, p.y, p.z + e, false) - F(p.x, p.y, p.z - e, false), l = Math.hypot(gx, gz); if (l < 1e-3) return; const m = Math.min(over, 0.2); p.x -= gx / l * m; p.z -= gz / l * m; } };
+  function mineWorld(s) { return { ground: () => 0, push: offWall, solid: (x, y, z) => (cave ? cave.solid(x, y, z) : isWall(s.map, Math.floor(x), Math.floor(z))) }; }
 
   // 지은 마을은 쥐고 있다가 광산에서 돌아오면 그대로 다시 쓴다 (다시 짓는 데 휴대폰에서 몇 초가 걸린다)
   let town = null, homeSeed = null;
@@ -1418,7 +1448,7 @@ export function createScene(canvas) {
     if (vil && town && town.k === k) { ({ world, sledG, fires, lids, spinners, pulses, turning, smoke, musa, feastG } = town); scene.add(world); }
     else {
       if (vil && town) { drop(town.world); town = null; }
-      world = vil ? buildVillage(s) : buildMine(s); scene.add(world); settleFires(); if (vil) town = { k, world };
+      world = vil ? buildVillage(s) : buildMine(s); world.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) torch(m); }); scene.add(world); settleFires(); if (vil) town = { k, world };
     }
     view.world(vil ? villageWorld(s) : mineWorld(s));
     view.snap(s.player.x, s.player.z, s.player.face + Math.PI);
@@ -1465,7 +1495,7 @@ export function createScene(canvas) {
     if (ui.dig || digFace.active) {
       if (ui.dig && !digFace.active) digFace.start(ui.dig);
       if (ui.dig && !gate(ui.dig.face && ui.dig.face.q ? (gateD.q ||= {}) : (gateD.o ||= {}), digFace.scene, digFace.camera)) return;
-      if (ui.dig || digFace.ending > 0) { nearU.value = 0; flameU.value = time; digFace.setPick(ui.pick || 1); digFace.render(ui.dig, dt); nearU.value = 1; return; }
+      if (ui.dig || digFace.ending > 0) { nearU.value = 0; TOR.n.value = 0; flameU.value = time; digFace.setPick(ui.pick || 1); digFace.render(ui.dig, dt); nearU.value = 1; return; }
       digFace.stop();
     }
     // 벼리기 근접 화면 (처음 쓸 때 만든다)
@@ -1473,7 +1503,7 @@ export function createScene(canvas) {
       if (!smithFace) { smithFace = createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv: () => envMine }); smithFace.resize(canvas.clientWidth, canvas.clientHeight); }
       if (ui.smith && !smithFace.active) smithFace.start();
       if (ui.smith && !gate(gateS, smithFace.scene, smithFace.camera)) return;
-      if (ui.smith || smithFace.ending > 0) { nearU.value = 0; smithFace.render(ui.smith, dt); nearU.value = 1; return; }
+      if (ui.smith || smithFace.ending > 0) { nearU.value = 0; TOR.n.value = 0; smithFace.render(ui.smith, dt); nearU.value = 1; return; }
       smithFace.stop();
     }
     lastS = s; const key = `${s.where}:${s.floor}:${s.visits}`;
@@ -1497,24 +1527,22 @@ export function createScene(canvas) {
     }
     for (const [id, m] of nodeMeshes) if (!live.has(id)) { scene.remove(m); nodeMeshes.delete(id); }
 
-    // 빛: 가까운 불·빛나는 광석에만 실제 빛을 준다
+    // 빛: 가까운 불에만 진짜 불빛을 준다 (보석은 스스로 빛나지 않는다. 등불을 받을 때 반짝일 뿐)
     const d2 = (o) => (o.x - p.x) ** 2 + (o.z - p.z) ** 2;
-    const glows = s.nodes.filter((n) => ORES[n.type].glow || n.big).sort((a, b) => d2(a) - d2(b));
-    glowLights.forEach((l, i) => {
-      const n = glows[i];
-      l.intensity = n ? 2.5 + Math.sin(time * 2 + i) * 0.5 : 0;
-      if (n) { l.position.set(n.x, 0.8, n.z); l.color.set(ITEMS[ORES[n.type].item].color); }
-    });
     const dk = mode === 'village' && sky0 ? Math.min(1, Math.max(0, (sky0.dark - 0.15) * 2.2)) : 1, burn = (f) => (f.obj.userData.on ? f.obj.userData.on(s) : true), nearF = fires.filter((f) => (!f.night || dk > 0.05) && burn(f)).sort((a, b) => d2(a) - d2(b));
     const fk = mode === 'village' && sky0 ? 1.45 / Math.max(1.45, sky0.L.ex) : 1, kq = view.key && view.shot ? view.key : null;   // 밤에 노출이 오른 만큼, 대화하는 얼굴 곁에서는 더 줄인다
-    fireLights.forEach((l, i) => {
-      const f = nearF[i];
-      if (!f) { l.intensity = 0; return; }
-      const fl = 0.82 + Math.sin(time * 13 + f.phase) * 0.09 + Math.sin(time * 7.3 + f.phase * 2) * 0.09;
-      l.intensity = 7 * f.power * f.size * fl * (f.night ? dk : 0.045 + 0.955 * dk);      // 한낮에는 불빛이 햇빛에 묻힌다
-      l.distance = 6 + f.size * 3;
-      l.position.set(f.x, f.y + 0.15, f.z); l.intensity *= fk; if (kq) { const D = Math.max(0.35, Math.hypot(f.x - kq.x, f.y + 0.15 - kq.y, f.z - kq.z)); l.intensity = Math.min(l.intensity, 0.55 / renderer.toneMappingExposure * D ** 1.5); }
+    // 가까운 불에는 진짜 불빛을, 그 밖의 불에는 셰이더 불빛을 준다. 차례가 바뀌는 자리에서는 둘을 섞어 불빛이 튀지 않는다
+    const NL = fireLights.length, far = nearF.map((f) => Math.sqrt(d2(f))), lim = nearF.length > NL ? far[NL] : 1e9, end = nearF.length > NL + 9 ? far[NL + 9] : 1e9; let tn = 0;
+    fireLights.forEach((l, i) => { if (!nearF[i]) l.intensity = 0; });
+    nearF.forEach((f, i) => {
+      const fl = 0.82 + Math.sin(time * 13 + f.phase) * 0.09 + Math.sin(time * 7.3 + f.phase * 2) * 0.09, share = i < NL ? Math.min(1, (lim - far[i]) / 1.6) : 0;
+      let I = 7 * f.power * f.size * fl * (f.night ? dk : 0.045 + 0.955 * dk) * fk;      // 한낮에는 불빛이 햇빛에 묻힌다
+      if (kq) { const D = Math.max(0.35, Math.hypot(f.x - kq.x, f.y + 0.15 - kq.y, f.z - kq.z)); I = Math.min(I, 0.55 / renderer.toneMappingExposure * D ** 1.5); }
+      if (i < NL) { const l = fireLights[i]; l.distance = 6 + f.size * 3; l.position.set(f.x, f.y + 0.15, f.z); l.intensity = I * share; }
+      const w = I * (1 - share) * Math.min(1, (end - far[i]) / 3) * Math.min(1, Math.max(0, (44 - far[i]) / 8)); if (w > 0.03 && dk > 0.05 && tn < 10) { TOR.v.value[tn].set(f.x, f.y + 0.15, f.z, w); TOR.r.value[tn++] = 6 + f.size * 3; }
     });
+    TOR.n.value = tn;
+    if (lampGlass) lampGlass.emissiveIntensity = mode === 'mine' || !s.story || s.story.flags.lamps ? 1.5 * dk * fk : 0;
     flameU.value = time; embersPts.material.opacity = 0.35 + 0.65 * dk;
     for (const f of fires) {
       const k = 0.85 + Math.sin(time * 15 + f.phase) * 0.1 + Math.sin(time * 23 + f.phase) * 0.05;
@@ -1560,7 +1588,7 @@ export function createScene(canvas) {
 
     // 눈앞의 광맥: 등불에 광석 알갱이가 이따금 반짝인다
     glintT -= dt;
-    if (glintT <= 0) { glintT = 0.16 + Math.random() * 0.3; const near = s.nodes.filter((n) => d2(n) < 9); const n = near[Math.floor(Math.random() * near.length)]; if (n) glintAt(nodeMeshes.get(n.id), n.id === ui.target ? 1 : 0.6); }
+    if (glintT <= 0) { glintT = 0.16 + Math.random() * 0.3; const near = s.nodes.filter((n) => d2(n) < (ORES[n.type].glow ? 42 : 9)); const n = near[Math.floor(Math.random() * near.length)]; if (n && ORES[n.type].glow) glintT *= 0.5; if (n) glintAt(nodeMeshes.get(n.id), n.id === ui.target ? 1 : 0.6); }
     for (const q of glints) { if (q.userData.t <= 0) continue; q.userData.t -= dt * 2.6; const k = Math.max(0, Math.sin(Math.max(0, q.userData.t) * Math.PI)); q.visible = q.userData.t > 0; q.material.opacity = k * 0.95; q.scale.setScalar((0.05 + 0.10 * k) * q.userData.k); q.material.rotation = q.userData.t * 1.2; }
     marker.visible = !!ui.walkTo;
     if (ui.walkTo) marker.position.set(ui.walkTo.x, 0.04, ui.walkTo.z);

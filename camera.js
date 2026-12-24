@@ -10,7 +10,7 @@ export const VIEW = { min: 1.5, max: 6.5, near: 2.9 };
 export function createRig(camera, { solid = () => false, ground = () => 0 } = {}) {
   const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9, calm: false };
   const d = new THREE.Vector3(), r = new THREE.Vector3(), s = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), m = new THREE.Matrix4(), sp = new THREE.Vector3(), sl = new THREE.Vector3();
-  let solidAt = solid, groundAt = ground;
+  let solidAt = solid, groundAt = ground, push = null;   // push(p): 벽에 바짝 붙은 카메라를 빈 쪽으로 부드럽게 민다
   /** from에서 dir로 갈 수 있는 거리 (곁 여유 pad) */
   function free(from, dir, max, pad = 0.15) {
     const st = 0.09; r2.set(dir.z, 0, -dir.x); const l = r2.length(); if (l > 1e-3) r2.multiplyScalar(pad / l);
@@ -19,7 +19,7 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
   }
   const r2 = new THREE.Vector3();
   Object.defineProperty(R, 'solidAt', { get: () => solidAt });
-  R.world = (o) => { solidAt = o.solid || (() => false); groundAt = o.ground || (() => 0); };
+  R.world = (o) => { solidAt = o.solid || (() => false); groundAt = o.ground || (() => 0); push = o.push || null; };
   R.snap = (x, z, yaw = null) => { R.at.set(x, EYE, z); if (yaw != null) R.yaw = yaw; R.cut = R.dist = R.distT; R.fk = 0; };
   /** 손으로 돌리기 (px) */
   R.orbit = (dx, dy, k = 0.0052) => { R.yaw -= dx * k * R.sens; R.pitch = clamp(R.pitch + dy * k * 0.72 * R.sens * R.invert, -0.42, 1.25); R.quiet = 0; };
@@ -40,7 +40,7 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
     const want = lerp(R.dist, f ? f.dist ?? 3.4 : 0, f ? fk : 0), sd = R.side * (1 - fk) * clamp((want - 0.7) / 1.2, 0, 1);
     s.copy(q); if (sd > 0.02) s.addScaledVector(r, Math.min(sd, free(q, r, sd, 0.12)));
     const lim = free(s, d, want); R.cut = lim < R.cut ? damp(R.cut, lim, 26, dt) : damp(R.cut, lim, 3.2, dt); if (R.cut > lim + 0.5) R.cut = lim + 0.5;
-    p.copy(s).addScaledVector(d, R.cut); const gy = groundAt(p.x, p.z) + 0.2; if (p.y < gy) p.y = gy;
+    p.copy(s).addScaledVector(d, R.cut); if (push) push(p); const gy = groundAt(p.x, p.z) + 0.2; if (p.y < gy) p.y = gy;
     look.copy(s); R.near = p.distanceTo(q);
     R.shake = Math.max(0, R.shake - dt * 3); const k = R.calm ? 0 : R.shake * 0.035; if (k > 0) { p.x += (Math.random() - 0.5) * k; p.y += (Math.random() - 0.5) * k; look.y += (Math.random() - 0.5) * k * 0.6; }
     m.lookAt(p, look, up); qa.setFromRotationMatrix(m);
