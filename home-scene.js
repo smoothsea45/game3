@@ -4,6 +4,7 @@ import { TREES, FOREST, HOUSE, SMITHY, KILN, METALS, heatColor } from './data.mj
 import * as FO from './forest.mjs';
 import * as HO from './house.mjs';
 import { rng, hash } from './world.mjs';
+import { makeAnvil, makeStump, makeForgeHammer, makeTongs, makeBellows, makeBloomery } from './forgekit.js';
 
 export function createHomeScene(C) {
   const { THREE, mesh, W, B, U, lumpy } = C;
@@ -446,16 +447,7 @@ export function createHomeScene(C) {
   const glowM = () => new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false });
   const earth = () => W('clay', 0x8a6a4a, 1);
   const stoneM = () => W('stonewall', 0x9a9284, 1);
-  function bellowsMesh() {
-    const g = new THREE.Group();
-    const bag = mesh(new THREE.BoxGeometry(0.5, 0.22, 0.38), U('leather', 0x5a3a24), 0, 0.2, 0);
-    g.add(mesh(new THREE.BoxGeometry(0.56, 0.05, 0.42), W('planks', 0x7a5a40, 1), 0, 0.06, 0), bag);
-    const lid = mesh(new THREE.BoxGeometry(0.56, 0.04, 0.42), W('planks', 0x7a5a40, 1), 0, 0.33, 0);
-    g.add(lid);
-    g.add(mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.5, 6), W('metal', 0x5a5650, 1), 0.4, 0.18, 0).rotateZ(Math.PI / 2));
-    g.userData = { bag, lid };
-    return g;
-  }
+  const bellowsMesh = () => makeBellows({ W });
   const hash3 = (a, b, c) => { const v = Math.sin(a * 12.9 + b * 78.2 + c * 37.7) * 43758.5; return v - Math.floor(v); };
   function station(st) {
     if (!['furnace', 'hearth', 'anvil', 'kiln'].includes(st.type)) return null;
@@ -463,29 +455,31 @@ export function createHomeScene(C) {
     g.position.set(st.x, 0, st.z);
     if (st.type !== 'kiln') g.scale.setScalar(0.68);   // 사람 키에 맞춘 크기
     if (st.type === 'furnace') {
-      // 쇠부리 가마: 흙으로 쌓은 둥근 굴뚝(1.4m). 아래 앞 불구멍에서 쇠똥(슬래그)을 빼고, 옆 풀무로 바람을 넣는다
-      const shaft = mesh(new THREE.CylinderGeometry(0.3, 0.46, 1.4, 18, 4), earth(), 0, 0.7, 0);
-      const p = shaft.geometry.attributes.position;
-      for (let i = 0; i < p.count; i++) { const k = 1 + Math.sin(p.getY(i) * 9 + Math.atan2(p.getZ(i), p.getX(i)) * 3) * 0.03; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
-      shaft.geometry.computeVertexNormals();
-      g.add(shaft);
-      sm.fTop = mesh(new THREE.CircleGeometry(0.2, 16), glowM(), 0, 1.405, 0, false);
+      // 쇠부리 가마(1.4m): 아래 앞 불구멍에서 쇠똥(슬래그)을 빼고, 옆 풀무로 바람을 넣는다
+      const F = makeBloomery({ W, stoneM: stoneM() }); g.add(F);
+      sm.fTop = mesh(new THREE.CircleGeometry(0.215, 20), glowM(), 0, 1.33, 0, false);
       sm.fTop.rotation.x = -Math.PI / 2;
-      sm.fMouth = mesh(new THREE.CircleGeometry(0.12, 12), glowM(), 0, 0.22, 0.44, false);
-      sm.fMouth.rotation.x = -0.25;
+      sm.fMouth = mesh(F.userData.mouth, glowM(), 0, 0.015, 0.462, false);
+      {      // 불구멍 안: 가운데 아래가 가장 뜨겁고 숯덩이 사이로 빛이 샌다
+        const c = document.createElement('canvas'), g2 = c.getContext('2d'), r = rng(9), uv = F.userData.mouth.attributes.uv, P = F.userData.mouth.attributes.position; c.width = 96; c.height = 112; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 0.25 + 0.5, P.getY(i) / 0.295);
+        const q = g2.createRadialGradient(48, 84, 6, 48, 78, 74); q.addColorStop(0, '#fff'); q.addColorStop(0.35, '#c9c9c9'); q.addColorStop(0.7, '#5a5a5a'); q.addColorStop(1, '#141414'); g2.fillStyle = q; g2.fillRect(0, 0, 96, 112);
+        for (let i = 0; i < 46; i++) { const x = r() * 96, y = 40 + r() * 72, k = 5 + r() * 9; g2.fillStyle = `rgba(20,20,20,${0.25 + r() * 0.5})`; g2.beginPath(); for (let a = 0; a < 7; a++) g2.lineTo(x + Math.cos(a * 0.9) * k * (0.7 + r() * 0.5), y + Math.sin(a * 0.9) * k * (0.6 + r() * 0.4)); g2.fill(); }
+        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; sm.fMouth.material.map = t;
+      }
       g.add(sm.fTop, sm.fMouth);
+      { const f = C.makeFire(1.25, 1.1); f.position.y = 1.30; f.userData.on = (s) => !!(s.work && s.work.kind === 'smelt' && s.work.T > 0.42); g.add(f); }      // 불이 오르면 아가리로 불길이 솟는다
       sm.fGlow = C.glow(0xff7a30, 1.6, 0);
       sm.fGlow.position.set(0, 1.5, 0);
       g.add(sm.fGlow);
       sm.fBel = bellowsMesh();
-      sm.fBel.position.set(-0.85, 0, 0.1);
+      sm.fBel.position.set(-1.06, 0.06, 0.05);
       g.add(sm.fBel);
       // 쇠똥 빼기: 불구멍에서 앞으로 흘러 굳는 붉은 쇳물
       sm.fSlag = mesh(new THREE.CircleGeometry(0.26, 18), glowM(), 0, 0.02, 0.78, false);
       sm.fSlag.rotation.x = -Math.PI / 2; sm.fSlag.visible = false;
       g.add(sm.fSlag);
       // 쇠똥 더미
-      for (let i = 0; i < 4; i++) g.add(mesh(lumpy(0.12 + i * 0.03, 1, 600 + i, 0.4), B(0x2a2420, { roughness: 0.6, metalness: 0.3 }), 0.55 + i * 0.12, 0.05, 0.35 - i * 0.15));
+      for (let i = 0; i < 7; i++) g.add(mesh(lumpy(0.10 + (i % 3) * 0.025, 2, 600 + i, 0.4), W('rock', [0x6a5a4e, 0x57504c, 0x74584a][i % 3], 1.6), 0.60 + (i % 3) * 0.13 + (i > 3 ? 0.05 : 0), i > 4 ? 0.14 : 0.04, 0.38 - Math.floor(i / 2) * 0.17));
     } else if (st.type === 'hearth') {
       // 화덕: 돌로 쌓은 허리 높이 단, 위에 숯불. 뒤로 풀무
       // 막돌을 쌓은 단(모서리가 고르지 않다)과 가장자리 턱
@@ -510,16 +504,12 @@ export function createHomeScene(C) {
       g.add(tub);
       g.add(mesh(new THREE.CircleGeometry(0.2, 14), B(0x1a2a30, { roughness: 0.1, metalness: 0.2 }), 0.75, 0.34, 0.2, false).rotateX(-Math.PI / 2));
     } else if (st.type === 'anvil') {
-      // 모루: 통나무 받침 위 쇳덩이와 뿔
-      g.add(mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.5, 14), W('bark', 0x8a6a50, 1), 0, 0.25, 0));
-      const iron = W('metal', 0xa8a49c, 1.5, { metalness: 0.35 });      // 쇠는 비칠 것이 어두우면 새까맣게 나온다: 바탕빛을 준다
-      g.add(mesh(new THREE.BoxGeometry(0.42, 0.2, 0.2), iron, 0, 0.6, 0));
-      const horn = mesh(new THREE.ConeGeometry(0.075, 0.24, 10), iron, 0.32, 0.64, 0);
-      horn.rotation.z = -Math.PI / 2;
-      g.add(horn);
+      // 모루: 통나무 받침에 꺾쇠로 문 뿔 달린 모루, 얼굴 위에 뉘어 둔 망치와 집게
+      for (const q of [makeStump(W('bark', 0x9a8468, 1.3)), makeAnvil()]) { q.position.y = 0.64; g.add(q); }
+      { const h = makeForgeHammer(C.T, 0); h.rotation.set(0, 0.5, Math.PI / 2); h.position.set(0.21, 0.665, -0.02); sm.rest = h; g.add(h); const t = makeTongs(); t.rotation.set(1.18, 0.5, 0.10); t.position.set(0.34, 0.52, 0.30); g.add(t); }
       // 벼리는 쇠: 마디 다섯까지. 두꺼운 마디가 맞을수록 납작하고 넓게 펴지고, 망치 밑으로 밀려 다닌다
       sm.pieceAnvil = new THREE.Group();
-      sm.pieceAnvil.position.set(0, 0.7, 0);
+      sm.pieceAnvil.position.set(0, 0.64, 0);
       const hotM = new THREE.MeshStandardMaterial({ color: 0x2a2624, metalness: 0.7, roughness: 0.5, emissive: 0x000000 });
       sm.pieceAnvil.material = hotM;
       for (let i = 0; i < 5; i++) { const b = mesh(new THREE.BoxGeometry(1, 1, 1), hotM, 0, 0, 0); sm.pieceAnvil.add(b); }
@@ -587,7 +577,7 @@ export function createHomeScene(C) {
       } }
     }
     // 풀무: 바람을 밀 때 뚜껑이 내려간다 (불이 셀수록 자주 움직인 것처럼)
-    for (const b of [sm.fBel, sm.hBel]) if (b) { const u = b.userData, run = w && w.on && (w.kind === 'smelt') === (b === sm.fBel), k = run ? 0.5 + 0.5 * Math.sin(smT * 10.1) : 1; u.lid.position.y = 0.2 + 0.13 * k; u.bag.scale.y = 0.4 + 0.6 * k; }
+    for (const b of [sm.fBel, sm.hBel]) if (b) { const run = w && w.on && (w.kind === 'smelt') === (b === sm.fBel); b.userData.set(run ? 0.5 + 0.5 * Math.sin(smT * 10.1) : 0.35); }
     if (sm.kDoor) {
       const k = s.kiln, lit = k && k.lit != null, ready = lit && s.day > k.lit;
       setHeat(sm.kDoor, lit && !ready ? 0.75 + Math.sin(smT * 3) * 0.08 : 0, 1);

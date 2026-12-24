@@ -4,7 +4,7 @@ import sys, os, time, json, math, struct; sys.path.insert(0, os.path.dirname(os.
 import bpy, bmesh, numpy as np
 from mathutils import Vector, Matrix
 from mathutils.kdtree import KDTree
-import mh, wear, skin
+import mh, wear, skin, pack
 from wear import *
 
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.environ.get('OUT', os.path.join(HERE, '../../assets/people')); TEX = os.environ.get('PH', 'ph'); TMP = os.environ.get('TMPD', __import__('tempfile').gettempdir())
@@ -52,7 +52,7 @@ class Mat:
         s.l(s.rou, s.pb.inputs['Roughness'])
         if s.nrm: s.l(s.nrm, s.pb.inputs['Normal'])
         s.pb.inputs['Metallic'].default_value = 1 if s.kind > .9 else 0
-        ao = s.n('ShaderNodeAmbientOcclusion', samples=16); ao.inputs['Distance'].default_value = .14; s.ao = ao; c = s.n('ShaderNodeCombineColor'); s.l(s.math('ADD', s.math('MULTIPLY', s.math('POWER', ao.outputs['AO'], 1.15), .74), .26), c.inputs[0]); s.l(s.rou, c.inputs[1]); c.inputs[2].default_value = s.kind; s.orm = c.outputs[0]
+        ao = s.n('ShaderNodeAmbientOcclusion', samples=16); ao.inputs['Distance'].default_value = .14; s.ao = ao; c = s.n('ShaderNodeCombineColor'); s.l(s.math('ADD', s.math('MULTIPLY', s.math('POWER', ao.outputs['AO'], 1.15), .74), .26), c.inputs[0]); s.l(s.rou, c.inputs[1]); c.inputs[2].default_value = s.kind; getattr(s, 'kindn', None) and s.l(s.kindn, c.inputs[2]); s.orm = c.outputs[0]
         # 색에도 틈 그늘을 조금 (빛 없이도 결이 살게)
         ao2 = s.n('ShaderNodeAmbientOcclusion', samples=8); ao2.inputs['Distance'].default_value = .02; s.albo = s.mix(s.mix(s.alb, (.50, .44, .40), 1.0, 'MULTIPLY'), s.alb, s.ramp(ao2.outputs['AO'], .15, .95)); s.show('pb'); return s
     def show(s, k):
@@ -103,9 +103,15 @@ def hairgain(c):
     """어두운 머리는 그림 색보다 밝게 (실제 갈색 머리 반사율은 0.05~0.1)"""
     l = float(np.dot(lin3(c)[:3], (.3, .59, .11))); return 1 + 1.6 * math.exp(-l / .06)
 
-def strandmat(color, seed=0, around=70, along=2.2):
-    """머리털 덩어리(모자처럼 씌운 면): UV의 v를 따라 흐르는 가닥"""
-    m = Mat('머리'); u = m.n('ShaderNodeUVMap', uv_map='UVMap'); mp = m.n('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (around, along, 1); m.l(u.outputs[0], mp.inputs[0]); x = m.n('ShaderNodeTexNoise'); x.inputs['Scale'].default_value = 3.2; x.inputs['Detail'].default_value = 5; x.inputs['Roughness'].default_value = .62; x.inputs['Distortion'].default_value = .4; m.l(mp.outputs[0], x.inputs['Vector']); h = x.outputs[0]; g = hairgain(color); c = m.mix(m.mix(lin3(color), (.35 * g, .33 * g, .32 * g), 1.0, 'MULTIPLY'), m.mix(lin3(color), (1.35 * g, 1.3 * g, 1.25 * g), 1.0, 'MULTIPLY'), m.ramp(h, .30, .72)); m.alb = c; m.rou = .84; m.nrm = m.bump(h, .004); m.kind = .33; return m.finish()
+def strandmat(color, seed=0, around=70, along=2.2, flesh=None):
+    """머리털 덩어리(모자처럼 씌운 면): UV의 v를 따라 흐르는 가닥. flesh = 살 재질: 가장자리로 갈수록 올이 성겨지며 같은 얼굴 그림이 드러난다"""
+    m = Mat('머리'); u = m.n('ShaderNodeUVMap', uv_map='UVMap'); mp = m.n('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (around, along, 1); m.l(u.outputs[0], mp.inputs[0]); x = m.n('ShaderNodeTexNoise'); x.inputs['Scale'].default_value = 3.2; x.inputs['Detail'].default_value = 5; x.inputs['Roughness'].default_value = .62; x.inputs['Distortion'].default_value = .4; m.l(mp.outputs[0], x.inputs['Vector']); h = x.outputs[0]; g = hairgain(color); c = m.mix(m.mix(lin3(color), (.35 * g, .33 * g, .32 * g), 1.0, 'MULTIPLY'), m.mix(lin3(color), (1.35 * g, 1.3 * g, 1.25 * g), 1.0, 'MULTIPLY'), m.ramp(h, .30, .72)); m.rou = .84; H = h
+    if flesh:
+        def pic(im): t = m.n('ShaderNodeTexImage', image=im, interpolation='Cubic'); q = m.n('ShaderNodeUVMap', uv_map='skin'); m.l(q.outputs[0], t.inputs[0]); return t.outputs[0]
+        k = m.ramp(m.math('ADD', m.math('DIVIDE', m.attr('inside'), .010), m.math('MULTIPLY', m.math('SUBTRACT', h, .5), 2.2)), .40, .80); c = m.mix(pic(flesh.ims[0]), c, k); H = m.math('ADD', m.math('MULTIPLY', h, k), m.math('MULTIPLY', m.math('MULTIPLY', pic(flesh.ims[1]), .275), m.math('SUBTRACT', 1, k))); m.rou = m.math('ADD', m.math('MULTIPLY', k, .84), m.math('MULTIPLY', pic(flesh.ims[2]), m.math('SUBTRACT', 1, k))); m.kindn = m.math('MULTIPLY', k, .33)
+    m.alb = c; m.nrm = m.bump(H, .004); m.kind = .33; m.finish()
+    if flesh: [setattr(q, 'only_local', True) for q in m.t.nodes if q.type == 'AMBIENT_OCCLUSION']      # 얼굴이 수염 가장자리에 그늘을 지우지 않게
+    return m
 
 def metal(tint=(.42, .40, .38), rough=.42, seed=0, rust=.3):
     m = Mat('쇠'); v = m.noise(60, 5, .65, seed); c = m.mix(lin3(tint), m.mix(lin3(tint), (.35, .30, .28), 1.0, 'MULTIPLY'), m.ramp(v, .45, .7)); r = m.math('MULTIPLY', m.ramp(m.noise(30, 5, .7, seed + 2), .55, .68), rust); m.alb = m.mix(c, lin3((.30, .15, .08)), r); m.rou = m.math('ADD', rough, m.math('MULTIPLY', r, .4)); m.nrm = m.bump(v, .0008); m.kind = 1; return m.finish()
@@ -115,14 +121,14 @@ def wood(tint=(.36, .25, .16), rough=.7, seed=0):
 
 def flesh(C, B, R, S, seed=0):
     """피부 그림(UVMap = MakeHuman 자리)"""
-    m = Mat('살'); q = []
+    m = Mat('살'); q = []; m.ims = []
     for nm, a, non in (('c', C, False), ('b', np.repeat(np.clip(B[..., None] * 1.5 + .5, 0, 1), 3, 2), True), ('r', np.repeat(R[..., None], 3, 2), True)):
-        im = bpy.data.images.new(f'skin_{nm}', S, S, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; x = np.ones((S, S, 4), np.float32); x[..., :3] = skin.lin(a) if nm == 'c' else a; im.pixels.foreach_set(x[::-1].ravel()); im.update(); t = m.n('ShaderNodeTexImage', image=im, interpolation='Cubic'); u = m.n('ShaderNodeUVMap', uv_map='UVMap'); m.l(u.outputs[0], t.inputs[0]); q.append(t.outputs[0])
+        im = bpy.data.images.new(f'skin_{nm}', S, S, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; x = np.ones((S, S, 4), np.float32); x[..., :3] = skin.lin(a) if nm == 'c' else a; im.pixels.foreach_set(x[::-1].ravel()); im.update(); m.ims.append(im); t = m.n('ShaderNodeTexImage', image=im, interpolation='Cubic'); u = m.n('ShaderNodeUVMap', uv_map='UVMap'); m.l(u.outputs[0], t.inputs[0]); q.append(t.outputs[0])
     m.alb = q[0]; m.rou = q[2]; m.nrm = m.bump(q[1], .0011); m.kind = 0; f = m.finish(); f.pb.inputs['Subsurface Weight'].default_value = .12; f.pb.inputs['Subsurface Radius'].default_value = (.012, .005, .003); f.pb.inputs['Subsurface Scale'].default_value = 1; return f
 
 def picture(arr, rough=.1, kind=0.0):
     """작은 그림 한 장 (눈알 등): UVMap 그대로"""
-    m = Mat('그림'); H, W = arr.shape[:2]; im = bpy.data.images.new('pic', W, H, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; x = np.ones((H, W, 4), np.float32); x[..., :3] = skin.lin(arr); im.pixels.foreach_set(x[::-1].ravel()); im.update(); t = m.n('ShaderNodeTexImage', image=im); u = m.n('ShaderNodeUVMap', uv_map='UVMap'); m.l(u.outputs[0], t.inputs[0]); m.alb = t.outputs[0]; m.rou = rough; m.kind = kind; return m.finish()
+    m = Mat('그림'); H, W = arr.shape[:2]; im = bpy.data.images.new('pic', W, H, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; x = np.ones((H, W, 4), np.float32); x[..., :3] = skin.lin(arr); im.pixels.foreach_set(x[::-1].ravel()); im.update(); t = m.n('ShaderNodeTexImage', image=im); u = m.n('ShaderNodeUVMap', uv_map='UVMap'); m.l(u.outputs[0], t.inputs[0]); m.alb = t.outputs[0]; m.rou = rough; m.kind = kind; f = m.finish(); f.albo = f.alb; return f      # 눈: 눈꺼풀 그늘은 실시간 셰이더가 준다 (그림에 구우면 흰자가 갈색으로 죽는다)
 
 def plain(color, rough=.6, kind=.33): m = Mat('민무늬'); c = m.n('ShaderNodeRGB'); c.outputs[0].default_value = (*lin3(color), 1); m.alb = c.outputs[0]; m.rou = rough; m.kind = kind; return m.finish()
 
@@ -168,7 +174,7 @@ WIDE = ('tunic', 'surcoat', 'vest', 'cape', 'hood')      # 주름이 깊은 옷:
 NSK = 12         # 자락 뼈 줄 수
 class Person:
     def __init__(s, name, body, draft=False):
-        s.name = name; s.draft = draft; bpy.ops.wm.read_factory_settings(use_empty=True); s.m = Man(**body); s.parts = []; s.hair = []; s.chains = None
+        s.name = name; s.draft = draft; bpy.ops.wm.read_factory_settings(use_empty=True); s.m = Man(**body); s.parts = []; s.hair = []; s.chains = None; s.fine = False; s.seed = sum(map(ord, name)) % 97
     def add(s, *a, **k): p = Part(*a, **k); s.parts.append(p); return p
 
     # 뼈대: 자리 + 쉬는 회전(공통 자세로 맞추는 회전의 역)
@@ -319,7 +325,7 @@ class Person:
         mesh('far', t2.reshape(-1, 3), u2.reshape(-1, 2), r2.reshape(-1, 3), v2, s.J[near], s.WW[near], c2.reshape(-1, 3))
         if s.chains: H['skirt'] = {'n': NSK, 'k': s.sk[2], 'r': s.legr(), 'end': [Y(np.array(c[-1])).round(4).tolist() for c in s.chains]}
         uvw = np.array([[uv[t] for t in tri] for tri in T[~hd][::7]]); e1, e2 = uvw[:, 1] - uvw[:, 0], uvw[:, 2] - uvw[:, 0]; pw = s.V[vi[T[~hd][::7]]]; ar = np.linalg.norm(np.cross(pw[:, 1] - pw[:, 0], pw[:, 2] - pw[:, 0]), axis=1).sum(); H['upm'] = round(float(math.sqrt(np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]).sum() / ar)), 4)     # 1미터가 그림에서 차지하는 폭
-        H['size'] = size; js = json.dumps(H, separators=(',', ':'), ensure_ascii=False).encode(); js += b' ' * (-len(js) % 4); open(f'{OUT}/{s.name}.bin', 'wb').write(struct.pack('<I', len(js)) + js + blob); print(s.name, [(m['name'], m['n'], m['tri']) for m in H['meshes']], len(blob) // 1024, 'KB', '뼈', len(s.bones))
+        H['size'] = size; js = json.dumps(H, separators=(',', ':'), ensure_ascii=False).encode(); js += b' ' * (-len(js) % 4); open(f'{OUT}/{s.name}.bin', 'wb').write(pack.pack(struct.pack('<I', len(js)) + js + blob)); print(s.name, [(m['name'], m['n'], m['tri']) for m in H['meshes']], len(blob) // 1024, 'KB', '뼈', len(s.bones))
 
     def morphs(s, MI):
         """표정: 눈 감기·입 벌림·웃음·찡그림·눈썹 올림 (얼굴 단위 자료를 얼굴 크기에 맞춰)"""
@@ -333,7 +339,7 @@ class Person:
 
 def fill(img, M):
     """밀고 당기기(push-pull): 빈칸을 둘레 색으로 메운다"""
-    if min(M.shape) <= 2: return np.where(M[..., None], img, (img * M[..., None]).sum((0, 1)) / max(1, M.sum()))
+    if min(M.shape) <= 3: return np.where(M[..., None], img, (img * M[..., None]).sum((0, 1)) / max(1, M.sum()))
     h, w = M.shape; f = M[..., None].astype(np.float32); s = (img * f).reshape(h // 2, 2, w // 2, 2, -1).sum((1, 3)); n = f.reshape(h // 2, 2, w // 2, 2, 1).sum((1, 3)); lo = fill(s / np.maximum(n, 1e-6), n[..., 0] > 0); return np.where(M[..., None], img, lo.repeat(2, 0).repeat(2, 1))
 
 def merge(L):
@@ -357,7 +363,7 @@ def eyeballs(m, color=(.24, .14, .08)):
 
 def run(name, draft=False, shot=False):
     sys.stdout.reconfigure(line_buffering=True)
-    import folk; t0 = time.time(); R = folk.FOLK[name]; s = Person(name, R['body'], draft); folk.dress(s, R); wear.cull(s.parts, keep=('eyes', 'buckle', 'tongue', 'tail')); print('입힘', round(time.time() - t0, 1)); size = R.get('size', 1024) // (2 if draft else 1); s.rig(); folk.grow(s, R); s.hair += [C.mesh(s, weigh=lambda V: s.weigh(Part('trim', None, None, None, skirt=1.0 if s.chains else None), V, None)) for C in getattr(s, 'late', [])]; s.assemble(size); print('펴기', round(time.time() - t0, 1)); s.bake(size); print('굽기', round(time.time() - t0, 1)); s.export(size, True); print('끝', round(time.time() - t0, 1))
+    import folk; t0 = time.time(); R = folk.FOLK[name]; s = Person(name, R['body'], draft); folk.dress(s, R); wear.cull(s.parts, keep=('eyes', 'buckle', 'tongue', 'tail')); print('입힘', round(time.time() - t0, 1)); size = R.get('size', 1536) // (2 if draft else 1); s.rig(); folk.grow(s, R); s.hair += [C.mesh(s, weigh=lambda V: s.weigh(Part('trim', None, None, None, skirt=1.0 if s.chains else None), V, None)) for C in getattr(s, 'late', [])]; s.assemble(size); print('펴기', round(time.time() - t0, 1)); s.bake(size); print('굽기', round(time.time() - t0, 1)); s.export(size, True); print('끝', round(time.time() - t0, 1))
     if shot:
         sys.path.insert(0, os.environ.get('REND', '.')); import rend
         for o in s.bk: o.hide_render = True

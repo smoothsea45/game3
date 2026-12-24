@@ -33,7 +33,7 @@ export function createDigplay(A) {
   D.forget = () => { warned = null; };
   D.start = (id = null) => {
     const s = A.s, r = S.beginDig(s, id);
-    if (r.type === 'miss') { if (s.where === 'mine') { scene.onSwing({ type: 'miss' }); sfx.swish(); } return r; }
+    if (r.type === 'miss') { if (s.where === 'mine') { sfx.swish(); } return r; }
     if (refuse(r)) return r;
     warned = null;
     if (r.type === 'start') {
@@ -145,7 +145,7 @@ export function createDigplay(A) {
     if (!hold || hold.kind !== 'chisel' || !s.dig || !aimPt) return;
     const now = performance.now();
     if (now < hold.next || s.player.cool > 0) return;
-    hold.next = now + DIG.chiselCool * 1000;
+    hold.next = now + levelBonus(s.level).chiselCool * 1000;   // 박자도 숙련도를 따라 빨라진다
     // 정: 힘을 주지 않는다. 손 떨림만(숙련도), 곡괭이 무게·힘과 무관
     const ck = chiselSway(), t = toolPt || aimPt;
     const r = S.digChisel(s, t.x + swayOff[0] * ck, t.y + swayOff[1] * ck);
@@ -201,7 +201,7 @@ export function createDigplay(A) {
     // 막대로 조준을 옮긴다: 살짝 기울이면 천천히, 끝까지 밀면 빠르게
     const v = S.digView(s);
     if (v) syncGem(v);
-    if (A.sticky() && v && !aimPt) aimPt = { x: FACE.w / 2, y: v.face.vein.y0 };
+    if (A.sticky() && v && !aimPt) { const q = v.face.q; aimPt = q ? { x: (q.x0 + q.x1) / 2, y: q.y0 } : { x: FACE.w / 2, y: v.face.vein.y0 }; }      // 채석은 먹줄 윗변에서 시작
     // 숙련될수록 막대로 빠르고 곱게 옮긴다. 정은 섬세한 일이라 더 천천히·곱게(살짝 기울이면 아주 조금)
     const sm = Math.hypot(stick.x, stick.y);
     if (aimPt && sm > 0.08) {
@@ -267,6 +267,7 @@ export function createDigplay(A) {
   let digKey = '';
   function ui() {
     const v = S.digView(A.s), el = $('dig'), on = !!v && !A.hidden(), touch = A.touch();
+    document.body.classList.toggle('digend', !v && scene.digEnding);   // 떨어진 것을 보는 동안은 조작판·표시를 걷는다
     if (on !== !el.hidden) { el.hidden = !on; document.body.classList.toggle('digging', on); if (!on) { aimPt = null; toolPt = null; hold = null; } }
     if (!on) { digKey = ''; return; }
     if (v.quarry) { quarryUI(v); return; }

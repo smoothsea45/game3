@@ -24,7 +24,7 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
   /** 손으로 돌리기 (px) */
   R.orbit = (dx, dy, k = 0.0052) => { R.yaw -= dx * k * R.sens; R.pitch = clamp(R.pitch + dy * k * 0.72 * R.sens * R.invert, -0.42, 1.25); R.quiet = 0; };
   R.zoom = (f) => { R.distT = clamp(R.distT * f, VIEW.min, VIEW.max); };
-  R.resize = (w, h) => { camera.aspect = w / h; R.fovT = w < h ? 64 : 52; R.sideT = w < h ? 0.16 : 0.27; };
+  R.resize = (w, h) => { camera.aspect = w / h; R.fovT = w < h ? 64 : 52; R.sideT = w < h ? 0.16 : 0.27; R.besideT = w < h ? 0.24 : 0.12; };
   /** 매 프레임. o = { x, y, z, heading, speed, lift } */
   R.update = (dt, o) => {
     dt = Math.min(dt, 0.05); R.quiet += dt; const F = R.focus;
@@ -34,7 +34,7 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
     if (Math.hypot(R.at.x - o.x, R.at.z - o.z) > 3) R.at.set(o.x, EYE + (o.y || 0), o.z);
     R.fk = clamp(R.fk + (F ? dt : -dt) * 1.9, 0, 1); if (F) R.f0 = F; const fk = smooth(R.fk), f = R.f0;
     const yaw = f ? R.yaw + wrap(f.yaw - R.yaw) * fk : R.yaw, pitch = lerp(R.pitch, f ? f.pitch ?? 0.36 : 0, f ? fk : 0), c = Math.cos(pitch);
-    R.dist = damp(R.dist, R.distT, 8, dt); R.side = damp(R.side, R.sideT, 5, dt);
+    R.dist = damp(R.dist, R.distT, 8, dt); R.side = damp(R.side, R.sideT + (R.beside ? R.besideT : 0), R.beside ? 2.6 : 5, dt);   // 사람 곁에 서면(beside) 옆으로 비켜 내 등에 가리지 않게 보인다
     d.set(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c); r.set(Math.cos(yaw), 0, -Math.sin(yaw));
     q.copy(R.at); if (f && fk > 0) q.lerp(sp.set(f.x, f.y ?? 0.75, f.z), fk);
     const want = lerp(R.dist, f ? f.dist ?? 3.4 : 0, f ? fk : 0), sd = R.side * (1 - fk) * clamp((want - 0.7) / 1.2, 0, 1);

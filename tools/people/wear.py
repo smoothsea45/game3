@@ -144,6 +144,38 @@ def subdivided(o, levels=2, name='_hi'):
     hi = o.copy(); hi.data = o.data.copy(); hi.name = o.name + name; link(hi); s = hi.modifiers.new('sub', 'SUBSURF'); s.levels = s.render_levels = levels; apply(hi, 'sub')
     hi.data.polygons.foreach_set('use_smooth', [True] * len(hi.data.polygons)); return hi
 
+def folds(o, m, belt=None, amp=1.0, sleeve=1.0, body=1.0, skirt=0.0, seed=0, close=0.0):
+    """천 주름을 새긴다(고해상 사본): 겨드랑이에서 뻗는 당김 주름 · 팔오금과 소매 끝에 몰린 주름 · 허리띠 위로 부푼 주름.
+    시뮬레이션만으로는 큰 자락 주름만 남아 솜인형처럼 매끈해 보인다. 골은 좁고 등은 둥글게, 세기는 군데군데 다르게"""
+    import skin
+    me = o.data; n = len(me.vertices); co = np.empty(n * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3); nr = np.empty(n * 3); me.vertices.foreach_get('normal', nr); nr = nr.reshape(-1, 3); sm = skin.sm; fbm = skin.fbm
+    ridge = lambda x: np.abs(np.sin(np.pi * x)) ** .72 - .62          # 둥근 등, 좁은 골
+    brk = sm(-.30, .35, fbm(co * 15 + 13, 2, seed + 8))          # 주름이 이어지다 끊기다
+    w1 = fbm(co * 9, 3, seed + 1); w2 = fbm(co * 9 + 31, 3, seed + 2); spot = sm(-.35, .45, fbm(co * 7 + 77, 2, seed + 3)); h = np.zeros(n); sh = m.j['l-shoulder']; onarm = np.zeros(n)
+    for s in (1, -1):
+        a, e, w = [np.array(p) for p in arm(m, s)]; L1, L2 = np.linalg.norm(e - a), np.linalg.norm(w - e); d1, d2 = (e - a) / L1, (w - e) / L2; t1 = np.clip((co - a) @ d1 / L1, -.2, 1); t2 = np.clip((co - e) @ d2 / L2, 0, 1.2); q1 = co - a - np.outer(t1 * L1, d1); q2 = co - e - np.outer(t2 * L2, d2); r1, r2 = np.linalg.norm(q1, axis=1), np.linalg.norm(q2, axis=1); k = r2 < r1
+        S = np.where(k, L1 + t2 * L2, t1 * L1); q = np.where(k[:, None], q2, q1); d = np.where(k[:, None], d2, d1); u = np.array([0, -1., 0]) - d * (d @ np.array([0, -1., 0]))[:, None]; u /= np.linalg.norm(u, axis=1, keepdims=True); v = np.cross(d, u); th = np.arctan2((q * v).sum(1), (q * u).sum(1)) * s; r = np.minimum(r1, r2)
+        on = sm(sh.x - .015, sh.x + .045, co[:, 0] * s) * (r < .17) * sm(-.02, .04, S); onarm = np.maximum(onarm, on); inner = .5 + .5 * np.cos(th - .35)      # 0 = 팔 앞쪽(오금)
+        if close and (on > .5).any(): end = S[on > .5].max(); on = on * sm(end - .012, end - .012 - close, S)
+        el = np.exp(-((S - L1 + .004) / .058) ** 2); x = S / .034 + .30 * np.sin(th + .6) + .55 * w1; h += on * sleeve * el * (.0100 * ridge(x) * (.16 + .84 * inner) * (.35 + .65 * brk))          # 팔오금에 접힌 주름
+        sp = np.exp(-((S - L1 * .50) / .080) ** 2); x = S / .060 + th / np.pi * 1.0 + .60 * w2; h += on * sleeve * sp * .0068 * ridge(x) * (.12 + .88 * brk)                      # 위팔을 감아 도는 당김
+        fo = sm(L1 + .045, L1 + .10, S); x = S / .040 - th / np.pi * .5 + .55 * w1; h += on * sleeve * fo * .0062 * ridge(x) * (.15 + .85 * brk)          # 팔뚝에 밀려 쌓인 주름
+        # 겨드랑이 앞뒤로 눌려 접힌 세로 주름 (팔이 몸통에 붙는 자리)
+        dx = np.abs(co[:, 0]) - (sh.x - .030); off = 1 - sm(sh.x - .005, sh.x + .045, co[:, 0] * s); z0 = a[2]; h += (co[:, 0] * s > 0) * off * body * .0075 * ridge(dx / .030 + .45 * w1 + (co[:, 2] - z0) * 2.2) * np.exp(-(dx / .042) ** 2) * sm(z0 + .015, z0 - .06, co[:, 2]) * sm(z0 - .30, z0 - .12, co[:, 2]) * (.45 + .55 * spot)
+    if belt is not None:      # 어깨에서 띠까지 늘어진 넓은 세로 주름: 띠에 가까울수록 깊다
+        c0 = co.mean(0); th0 = np.arctan2(co[:, 0], -(co[:, 1] - sh.y)); down = np.clip((sh.z - .02 - co[:, 2]) / max(.05, sh.z - .02 - belt), 0, 1) ** 1.3 * sm(belt - .01, belt + .02, co[:, 2]); h += (1 - onarm) * body * down * .0062 * ridge(th0 * 2.7 + .80 * w1 + .35 * w2) * (.40 + .60 * spot)
+    if belt is not None:
+        c = co[np.abs(co[:, 2] - belt) < .02].mean(0) if (np.abs(co[:, 2] - belt) < .02).any() else co.mean(0); th = np.arctan2(co[:, 0] - c[0], -(co[:, 1] - c[1])); dz = co[:, 2] - belt; tors = 1 - onarm
+        up = sm(.008, .026, dz) * np.exp(-np.clip(dz - .02, 0, 1) / .055); h += tors * body * up * .0058 * ridge(th * 5.4 + .9 * w1) * (.35 + .65 * spot); h += tors * body * np.exp(-((dz - .040) / .022) ** 2) * .0050          # 띠 위로 부푼 천
+        dn = sm(-.010, -.030, dz) * np.exp(-np.clip(-dz - .03, 0, 1) / .11); h += tors * dn * .0050 * ridge(th * 6.4 + 1.5 * w2)          # 띠 밑으로 모인 잔주름
+        if skirt: h += tors * sm(-.06, -.16, dz) * skirt * .0040 * ridge(th * 5.2 + 1.5 * w1) * spot
+    h += (fbm(co * np.array([26, 26, 11]), 3, seed + 5) * .0011 + fbm(co * 60, 2, seed + 6) * .00035)          # 잔 울퉁불퉁
+    edge = np.ones(n); bm = bmesh.new(); bm.from_mesh(me); near = {v.index for v in bm.verts if v.is_boundary}
+    for step in range(3):
+        for i in near: edge[i] = min(edge[i], step / 3)
+        bm.verts.ensure_lookup_table(); near = {e.other_vert(bm.verts[i]).index for i in near for e in bm.verts[i].link_edges} - near
+    bm.free(); co = co + nr * (h * amp * edge)[:, None]; me.vertices.foreach_set('co', co.ravel()); me.update()
+
 def settle(lo, hi, k=1.0):
     """성긴 옷본의 정점을 주름 진 사본의 같은 정점 자리로 (나눈 그물은 원래 정점이 앞에 온다)"""
     for i, v in enumerate(lo.data.vertices): v.co = v.co.lerp(hi.data.vertices[i].co, k)
@@ -229,7 +261,7 @@ def headshell(m, gap=0.012):
     """머리 둘레를 재는 자: 눈·입 안쪽을 뺀 머리·목 나무"""
     return m.bvh(('body', 'helper-tights'))
 
-def hood(m, col, name='hood', cape=0.30, gap=0.016, open_=0.115, peak=0.03, frames=26, sub=2, nu=30, nv=22, bend=2.5, slack=0.035, back=0.0, neckloose=0.02, only_cape=False):
+def hood(m, col, name='hood', cape=0.30, gap=0.016, open_=0.115, peak=0.03, frames=26, sub=2, nu=30, nv=22, bend=2.5, slack=0.035, back=0.0, neckloose=0.02, only_cape=False, low=0.0):
     """두건(고깔 두건 + 어깨 덮개). 얼굴 구멍에서 뒤로 넘어가 목을 지나 어깨 자락으로 이어지는 통"""
     j = m.j; tree = headshell(m); ch = j['jaw']; top = m.h; hd = j['head']
     pivot = Vector((0, j['jaw'].y + 0.045, j['neck'].z + 0.035)); center0 = Vector((0, j['head-2'].y, j['l-eye'].z - 0.01))
@@ -277,7 +309,10 @@ def hood(m, col, name='hood', cape=0.30, gap=0.016, open_=0.115, peak=0.03, fram
             s = cape * t; out = min(s, wide + 0.1) * (0.82 if abs(d.x) > 0.5 else 0.6); drop = (s ** 1.25) * (0.8 if abs(d.x) > 0.5 else 1.0) * 0.9
             row.append(Vector((p.x + d.x * out, p.y + d.y * out, p.z - drop + 0.012)))
         V.append(row)
-    if only_cape: V = V[NA - 1:]
+    if only_cape:
+        V = V[NA - 1:]
+        for r in range(min(5, len(V))):      # low: 앞 깃을 낮춘다 (긴 턱·수염이 깃에 파묻히지 않게)
+            for i, p in enumerate(V[r]): k = low * max(0, math.cos(2 * math.pi * i / nu)) ** 1.5 * (1 - r / 5); p.z -= k; p.y -= k * .55
     vs = [[bm.verts.new(p) for p in r] for r in V]
     for v in bm.verts: v[lay] = -1
     for A, Bb in zip(vs, vs[1:]):
@@ -418,24 +453,43 @@ def rim(P, C, steps):
     for o, d in steps: out.append([p + (Vector((p.x - C.x, p.y - C.y, 0)).normalized()) * (o if not callable(o) else o(k / len(last))) + Vector((0, 0, -d if not callable(d) else -d(k / len(last)))) for k, p in enumerate(last)])
     return out
 
-def kerchief(m, col, front=58, side=100, back=124, gap=.012, tail=.17, sub=2, slack=.05):
+def kerchief(m, col, front=58, side=100, back=124, gap=.012, tail=.092, sub=2, slack=.05):
     """머릿수건: 이마에서 뒷목까지 감싸고 뒤에 자락이 늘어진다"""
     P, C, _ = skull(m, front, side, back, gap, 8, 28, 14); o = shellmesh('kerchief', P); bm = bmesh.new(); bm.from_mesh(o.data); lay = bm.verts.layers.int['mh']; bm.verts.ensure_lookup_table(); n = 28; last = [bm.verts[1 + 7 * n + k] for k in range(n)]; ks = list(range(10, 19)); ring = [last[k] for k in ks]; b = C.y + .11
     for r in range(1, 6):
         t = r / 5; nr = []
         for i, v in enumerate([last[k] for k in ks]):
-            x = (i / 8 * 2 - 1); w = bm.verts.new((v.co.x * (1 - .35 * t) + x * .012 * t, v.co.y + .012 * t + .02 * t * (1 - abs(x)), v.co.z - tail * t * (1 - .55 * abs(x) ** 1.5))); w[lay] = -1; nr.append(w)
+            x = (i / 8 * 2 - 1); w = bm.verts.new((v.co.x * (1 - .35 * t) + x * .012 * t, v.co.y + .034 * t + .012 * t * (1 - abs(x)), v.co.z - tail * t * (1 - .55 * abs(x) ** 1.5))); w[lay] = -1; nr.append(w)
         for i in range(8): bm.faces.new((ring[i], nr[i], nr[i + 1], ring[i + 1]))
         ring = nr
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); pin = {v.index: 1.0 for v in o.data.vertices if v.co.y < C.y + .02 or v.co.z > m.j['l-eye'].z + .02}
     hi = cloth(o, col, frames=22, sub=sub, loose=slack, pin=pin, bend=.6, tens=14); settle(o, hi); return o, hi
+
+def rollrim(P, C, wide=.0085, tall=.0165, lift=.55, seed=0):
+    """모자 끝을 둥글게 말아 올린 테 (성긴 것, 고운 것)"""
+    import skin
+    ring = P[-1]; n = len(ring); L = []
+    for sub_, N in ((1, 8), (3, 18)):
+        pts = []
+        for i in range(n * sub_):
+            t = i / sub_; a = int(t); f = t - a; p0, p1, p2, p3 = (ring[(a + d) % n] for d in (-1, 0, 1, 2)); pts.append(.5 * ((2 * p1) + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f ** 3))
+        bm = bmesh.new(); R = []
+        for i, p in enumerate(pts):
+            o = Vector((p.x - C.x, p.y - C.y, 0)).normalized(); w = float(skin.fbm(np.array([[p.x * 14, p.y * 14, seed]]), 2, seed)[0]); row = []
+            for k in range(N): f = 2 * math.pi * k / N; row.append(bm.verts.new(p + o * (wide * (math.cos(f) + lift) * (1 + .20 * w)) + Vector((0, 0, tall * (math.sin(f) + .62) * (1 + .16 * w) + .0030 * w))))
+            R.append(row)
+        for i in range(len(R)):
+            A, B2 = R[i], R[(i + 1) % len(R)]
+            for k in range(N): bm.faces.new((A[k], B2[k], B2[(k + 1) % N], A[(k + 1) % N]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); L.append(new_obj('hatrim', bm))
+    return L
 
 def felt_hat(m, crown=.075, brim=.055, gap=.012, droop=.012, curl=.0, tip=0.0, front=66, side=88, back=98):
     """둥근 털모자: 머리통 + 챙"""
     P, C, _ = skull(m, front, side, back, gap, 7, 28, 10)
     for i, r in enumerate(P):
         k = max(0, 1 - i / 5)
-        for q, p in enumerate(r): r[q] = p + Vector((0, .012 * k + tip * k * k * .5, crown * .35 * k ** .7 + tip * k * k))
+        for q, p in enumerate(r): r[q] = p + Vector((0, .012 * k + tip * k * k * .5, crown * (.34 * k ** .8 - .13 * k ** 5) + tip * k * k))
     return shellmesh('hat', P, True, rim(P, C, [(.006, .004), (brim * .35, -.002 + droop * .1 - curl * .3), (brim * .7, droop * .5 - curl * .6), (brim, droop - curl), (brim * .98, droop - curl + .006), (brim * .5, droop * .4 - curl * .4 + .007), (.004, .010)])), C
 
 def torso_shell(m, name, top=None, bottom=0.0, gap=.03, open_=.03, armhole=.0, rows=0, flare=.012, col=None, sub=2, slack=.05, frames=22, bend=.8, neck=.02, sleeve=None):
@@ -485,7 +539,7 @@ def iron(objs, z1, z0, half=62, deep=.012, rest=.026, side=.45):
     """깊은 치마 주름을 다린다: 각도마다 둘레를 재어 고르게 편 뒤, 그보다 deep(앞)·rest(둘레) 넘게 꺼진 주름을 끌어낸다"""
     n = 96; zs = np.arange(z0 - .01, z1 + .02, .02); hi = objs[-1]; soften(hi, z1, 36 if len(hi.data.vertices) > 9000 else 14)
     if len(objs) > 1: settle(objs[0], hi)
-    t = BVHTree.FromPolygons([tuple(v.co) for v in hi.data.vertices], [tuple(p.vertices) for p in hi.data.polygons]); V = np.array([tuple(v.co) for v in hi.data.vertices]); V = V[(V[:, 2] < z1) & (V[:, 2] > z0)]; cy = float((V[:, 1].min() + V[:, 1].max()) / 2); R = np.zeros((len(zs), n))
+    t = BVHTree.FromPolygons([tuple(v.co) for v in hi.data.vertices], [tuple(p.vertices) for p in hi.data.polygons if p.center.z < z1 + .06 and abs(p.center.x) < .36]); V = np.array([tuple(v.co) for v in hi.data.vertices]); V = V[(V[:, 2] < z1) & (V[:, 2] > z0) & (np.abs(V[:, 0]) < .36)]; cy = float((V[:, 1].min() + V[:, 1].max()) / 2); R = np.zeros((len(zs), n))
     for k, z in enumerate(zs):
         for i in range(n):
             a = 2 * math.pi * i / n; d = Vector((math.sin(a), -math.cos(a), 0)); h = t.ray_cast(Vector((0, cy, float(z))) + d * .8, -d, .8); R[k, i] = .8 - (h[0] - Vector((0, cy, float(z))) - d * .8).length if h[0] else 0
@@ -498,7 +552,7 @@ def iron(objs, z1, z0, half=62, deep=.012, rest=.026, side=.45):
     for _ in range(4): S[1:-1] = (S[:-2] + 2 * S[1:-1] + S[2:]) / 4
     for o in objs:
         for v in o.data.vertices:
-            if not z0 - .03 < v.co.z < z1: continue
+            if not z0 - .03 < v.co.z < z1 or abs(v.co.x) > .40: continue
             x, y = v.co.x, v.co.y - cy; r = math.hypot(x, y)
             if r < 1e-4: continue
             a = math.atan2(x, -y); u = (a / (2 * math.pi) % 1) * n; i = int(u) % n; f = u - int(u); w = min(max((v.co.z - zs[0]) / .02, 0), len(zs) - 1.001); k = int(w); g = w - k; ii = (i + 1) % n
@@ -512,12 +566,138 @@ def front_apron(m, objs, top, length, width=8.5, bib=None, gap=.008, n=13, rows=
     bm = bmesh.new(); L = []; zs = [top - length * r / (rows - 1) for r in range(rows)]; c0 = 24 if back else 0
     if bib: zs = [bib - (bib - top) * r / 5 for r in range(5)] + zs
     for z in zs:
-        Q, N = ring_at(objs, z, 48, .5); t = max(0, (top - z) / length); w = width * (1 - .22 * (1 - min(1, t * 6))) if z <= top else width * .52 + width * .30 * (1 - (z - top) / max(.01, (bib or top) - top)) ** 1.5; row = []
+        t = max(0, (top - z) / length); Q, N = ring_at(objs, z, 48, .25 + .25 * min(1, t * 1.5)); w = width * (1 - .22 * (1 - min(1, t * 6))) if z <= top else width * .52 + width * .30 * (1 - (z - top) / max(.01, (bib or top) - top)) ** 1.5; row = []
         for i in range(n): a = (c0 + (i / (n - 1) * 2 - 1) * w) % 48; k = int(a) % 48; f = a - int(a); p = Q[k].lerp(Q[(k + 1) % 48], f); o = N[k].lerp(N[(k + 1) % 48], f).normalized(); row.append(bm.verts.new(p + o * (gap + flare * t)))
         L.append(row)
     for A, C in zip(L, L[1:]):
         for i in range(n - 1): bm.faces.new((A[i], C[i], C[i + 1], A[i + 1]))
     return new_obj('apron', bm)
+
+def ring_over(objs, z, n, r, half, tilt=0.0):
+    """띠가 지나는 고리: 띠 너비 안에서 가장 바깥 겉을 지나고, 팽팽하게 당겨 오목한 데를 건너뛴다"""
+    P, O = ring_at(objs, z, n, r, tilt=tilt); R = np.array([math.hypot(p.x, p.y) for p in P])
+    for dz in (-half, -half / 2, half / 2, half): R = np.maximum(R, [math.hypot(p.x, p.y) for p in ring_at(objs, z + dz, n, r, tilt=tilt)[0]])
+    c = math.cos(2 * math.pi / n)
+    for _ in range(n * 6): a, b = np.roll(R, 1), np.roll(R, -1); R = np.maximum(R, 2 * a * b * c / (a + b))
+    Q = [Vector((p.x, p.y, 0)).normalized() * q + Vector((0, 0, p.z)) for p, q in zip(P, R)]
+    return Q, [(Vector((0, 0, 1)).cross(Q[i - 1] - Q[(i + 1) % n])).normalized() for i in range(n)]
+
+def cinch(objs, belt, deep=.007, half=.024):
+    """띠 두른 자리는 조인다 (주름이 띠를 뚫고 나오지 않게)"""
+    for o in objs:
+        V = [v for v in o.data.vertices if abs(v.co.z - belt) < half * 2.2 and abs(v.co.x) < .34]
+        if not V: continue
+        cx, cy = sum(v.co.x for v in V) / len(V), sum(v.co.y for v in V) / len(V)
+        for v in V:
+            d = Vector((v.co.x - cx, v.co.y - cy, 0)); r = d.length
+            if r > .02: v.co -= d / r * deep * math.exp(-((v.co.z - belt) / half) ** 2)
+        o.data.update()
+
+def treeof(o): return BVHTree.FromPolygons([tuple(v.co) for v in o.data.vertices], [tuple(p.vertices) for p in o.data.polygons])
+
+def sweep(name, paths, r, N=4, cap=True):
+    """줄(점들)을 따라 가는 관: 끈·실·술. paths = [[점…]…], r = 굵기 또는 r(t)"""
+    bm = bmesh.new()
+    for P in paths:
+        R = []; ref = None
+        for i, p in enumerate(P):
+            d = (P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]).normalized(); a = d.cross(ref) if ref else d.cross(Vector((0, 1, 0)) if abs(d.y) < .8 else Vector((1, 0, 0))); a.normalize(); b = d.cross(a); ref = b; q = r(i / (len(P) - 1)) if callable(r) else r
+            R.append([bm.verts.new(p + (a * math.cos(2 * math.pi * k / N) + b * math.sin(2 * math.pi * k / N)) * q) for k in range(N)])
+        for A, C in zip(R, R[1:]):
+            for k in range(N): bm.faces.new((A[k], A[(k + 1) % N], C[(k + 1) % N], C[k]))
+        if cap: bm.faces.new(R[0][::-1]); bm.faces.new(R[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return new_obj(name, bm)
+
+def smooth_path(P, n):
+    """점 몇 개 → 부드러운 n점 줄 (Catmull-Rom)"""
+    out = []; m_ = len(P) - 1
+    for i in range(n):
+        x = i / (n - 1) * m_; k = min(m_ - 1, int(x)); f = x - k; a, b, c, d = P[max(0, k - 1)], P[k], P[k + 1], P[min(m_, k + 2)]; out.append(.5 * ((2 * b) + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - 3 * c + d - a) * f ** 3))
+    return out
+
+def collar(m, neck=0.0, up=.014, vneck=.45, gap=.0045, pleat=.0017, sub=3):
+    """속옷(아마 셔츠) 깃: 웃옷 목둘레 위로 조금 보이는 띠. 끈으로 조인 잔주름 → (성긴 것, 고운 것)"""
+    n = m.j['neck']; d = Vector((0, -vneck, 1)).normalized(); p0 = Vector((0, n.y - .02, n.z - .005 - neck))
+    bm = from_groups(m, 'smock', ('body',), lambda f, c: all(m.dom[i] in ('head', 'neck_01') or m.dom[i][:5] in ('spine', 'clavi', 'upper') for i in f) and c.z > n.z - .12 and abs(c.x) < .17)
+    bisect(bm, p0 + d * up, d); bisect(bm, p0 - d * .040, -d)
+    for v in [v for v in bm.verts if not v.link_faces]: bm.verts.remove(v)
+    push(bm, lambda v: gap); lo = new_obj('smock', bm); hi = subdivided(lo, sub); c = sum((v.co for v in hi.data.vertices), Vector()) / len(hi.data.vertices)
+    for v in hi.data.vertices:
+        t = up - (v.co - p0).dot(d); th = math.atan2(v.co.x - c.x, -(v.co.y - c.y)); band = max(0, 1 - max(0, t - .0035) / .0012) if t < .0047 else 0
+        v.co += v.normal * (band * .0014 + (1 - band) * pleat * (abs(math.sin(th * 34 + 1.4 * math.sin(th * 5))) ** .7 - .4))
+    hi.data.update(); return lo, hi
+
+def front_of(objs):
+    """앞에서 보아 가장 앞에 나온 겉 (성긴 옷·고운 옷 가운데)"""
+    T = [treeof(o) for o in objs]
+    def at(x, z, off=0.0): h = [t.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))[0] for t in T]; h = [q.y for q in h if q]; return Vector((x, (min(h) if h else -.12) - off, z))
+    return at
+
+def lacing(m, objs, z0, z1, rows=7, half=.011, hang_=.07):
+    """앞섶: 벌어진 틈(strip)·접힌 섶 가장자리(hem)·엇갈린 끈(cord). objs = 웃옷(성긴 것, 고운 것). → {이름: (성긴 것, 고운 것)}"""
+    at = front_of(objs)
+    wd = lambda f: half * (1 - .72 * f ** 1.5); zz = lambda f: z0 + (z1 - z0) * f; out = {}
+    def strip(n, k):
+        bm = bmesh.new(); L = [[bm.verts.new(at(wd(i / n) * (j / k * 2 - 1), zz(i / n), .0030)) for j in range(k + 1)] for i in range(n + 1)]
+        for A, C in zip(L, L[1:]):
+            for j in range(k): bm.faces.new((A[j], C[j], C[j + 1], A[j + 1]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o = new_obj('slit', bm)
+        if sum(p.normal.y for p in o.data.polygons) > 0: o.data.flip_normals()
+        return o
+    out['slit'] = (strip(rows * 3, 2), strip(rows * 6, 6))
+    side = lambda s_, n: [at(s_ * (wd(i / n) + .0016), zz(i / n), .0022) for i in range(n + 1)]
+    out['slithem'] = (sweep('slithem', [side(1, rows * 2), side(-1, rows * 2)], .0034, 4), sweep('slithem_hi', [smooth_path(side(1, rows * 2), rows * 8), smooth_path(side(-1, rows * 2), rows * 8)], .0033, 10))
+    P = []; f = lambda i: (i + .35) / rows
+    for i in range(rows - 1):
+        for s_ in (1, -1): a, b = at(s_ * (wd(f(i)) + .0055), zz(f(i)), .0036), at(-s_ * (wd(f(i + 1)) + .0055), zz(f(i + 1)), .0036); c = at(0, (a.z + b.z) / 2, .0066 + .0022 * (s_ > 0)); P.append([a, c, b])
+    top = f(0)
+    for s_ in (1, -1):      # 위에서 매어 늘어뜨린 끈 끝
+        a = at(s_ * (wd(top) + .0055), zz(top), .0036); q = [a, at(s_ * .004, zz(top) + .001, .0092), at(-s_ * .006, zz(top) - .010, .0078)]; k = [q[-1]] + [at(-s_ * (.008 + .010 * g), zz(top) - .010 - hang_ * (.8 if s_ > 0 else 1.0) * g, .0066) for g in (.35, .7, 1.0)]; P.append(q); P.append(k)
+    out['lace'] = (sweep('lace', P, .0019, 3), sweep('lace_hi', [smooth_path(q, 14) for q in P], .0017, 8)); return out
+
+def cuff(m, lo, back=.030, thick=.0065, front=.010, sub=2):
+    """걷어 접은 소매 끝: 웃옷 소매 고리를 감싸는 도톰한 띠 둘 → (성긴 것, 고운 것)"""
+    src = bmesh.new(); src.from_mesh(lo.data); src.normal_update(); bm = bmesh.new()
+    for L in loops_of(src):
+        c = sum((v.co for v in L), Vector()) / len(L)
+        if abs(c.x) < .20: continue
+        s_ = 1 if c.x > 0 else -1; a, e, w = arm(m, s_); d = ((w - e) if (c - e).dot(w - e) > 0 else (e - a)).normalized(); R = []; prof = [(-back * .7, .0005), (-back, thick * .75), (-back * .55, thick), (-.002, thick * 1.05), (front, thick * .70), (front * .9, -.0010), (-.006, -.0040)]
+        for v in L: o = v.co - c; o -= d * o.dot(d); o.normalize(); R.append([bm.verts.new(v.co + d * x + o * y) for x, y in prof])
+        for i in range(len(R)):
+            for k in range(len(prof) - 1): bm.faces.new((R[i][k], R[(i + 1) % len(R)][k], R[(i + 1) % len(R)][k + 1], R[i][k + 1]))
+    src.free(); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); q = new_obj('cuff', bm); hi = subdivided(q, sub + 1); settle(q, hi)
+    import skin
+    n = len(hi.data.vertices); co = np.array([tuple(v.co) for v in hi.data.vertices]); nr = np.array([tuple(v.normal) for v in hi.data.vertices]); w1 = skin.fbm(co * 14, 3, 5)
+    for s_ in (1, -1):
+        a, e, w = [np.array(x) for x in arm(m, s_)]; d = (w - e) / np.linalg.norm(w - e); k = co[:, 0] * s_ > 0; z = (co - e) @ d; r = co - e - np.outer(z, d); u = np.array([0, -1., 0]); u = u - d * (d @ u); u /= np.linalg.norm(u); v = np.cross(d, u); th = np.arctan2(r @ v, r @ u); co[k] += (nr * (.0019 * (np.abs(np.sin(np.pi * (z / .0125 + th / np.pi * 1.0 + 1.1 * w1))) ** .7 - .5))[:, None])[k]
+    hi.data.vertices.foreach_set('co', co.ravel()); hi.data.update(); return q, hi
+
+def buttons(m, objs, z0, z1, n=8, r=.0052):
+    at = front_of(objs); L = []
+    for lv in (1, 3):
+        bm = bmesh.new()
+        for i in range(n):
+            h = at(0, z0 + (z1 - z0) * i / (n - 1)); q = bmesh.ops.create_icosphere(bm, subdivisions=lv, radius=r); [setattr(v, 'co', Vector((v.co.x, v.co.y * .72, v.co.z)) + h + Vector((0, -r * .45, 0))) for v in q['verts']]
+        L.append(new_obj('buttons', bm))
+    return L
+
+def knot(K, r=.0135, seed=0):
+    """매듭: 천을 감아 묶은 혹 (성긴 것, 고운 것)"""
+    import skin
+    L = []
+    for u, v in ((8, 5), (40, 24)):
+        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=r)
+        for q in bm.verts:
+            p = np.array(q.co) / r; w = float(skin.fbm(p[None] * 1.6 + seed, 2, seed)[0]); h = .10 * (abs(math.sin(4.2 * (p[2] * 1.2 + p[0] * .8 + .6 * w))) ** .6 - .5) if v > 6 else 0
+            q.co = Vector((p[0] * 1.35, p[1] * .72, p[2] * 1.05)) * r * (1 + h) + Vector(K)
+        L.append(new_obj('knot', bm))
+    return L
+
+def gather(o, K, n=13, amp=.0075, near=.075, base=.0026, seed=0):
+    """매듭(K)으로 모이는 주름: 머릿수건"""
+    import skin
+    me = o.data; N = len(me.vertices); co = np.empty(N * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3); nr = np.empty(N * 3); me.vertices.foreach_get('normal', nr); nr = nr.reshape(-1, 3); D = co - np.array(K); r = np.linalg.norm(D, axis=1); ph = np.arctan2(D[:, 0], D[:, 2]); w = skin.fbm(co * 13, 3, seed); sp = skin.sm(-.4, .4, skin.fbm(co * 17 + 9, 2, seed + 2))
+    h = (np.abs(np.sin(np.pi * (ph / (2 * np.pi) * n + .8 * w))) ** .72 - .6) * (base + amp * np.exp(-np.clip(r - .03, 0, 1) / near)) * (.45 + .55 * sp) + skin.fbm(co * 45, 3, seed + 4) * .0006; co += nr * h[:, None]; me.vertices.foreach_set('co', co.ravel()); me.update()
 
 def wraps(o, m, turns=9, z0=.09, z1=.42, deep=.0035):
     """각반: 다리에 비스듬히 감은 띠 (고해상 면을 켜켜이 밀어 만든다)"""

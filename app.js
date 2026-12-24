@@ -60,8 +60,8 @@ function floatText(text, x, z, color = '#fff', big = false) {
   const el = document.createElement('div'); el.className = 'float' + (big ? ' big' : ''); el.innerHTML = rich(esc(text)); el.style.color = color; $('floats').append(el); floats.push({ el, x, y: 1.2, z, life: 1.3 });
 }
 // 처음 하는 일만 한 번씩 알려 준다 (이 기기에서 본 것은 다시 안 나온다)
-let tutT = 0, tutId = '';
-function teach(id, text, secs = 7) { if (opt.seen[id]) return false; opt.seen[id] = 1; try { localStorage.setItem(OPT_KEY, JSON.stringify(opt)); } catch { /* 무시 */ } tutId = id; tutT = secs; const el = $('tut'); el.innerHTML = rich(text); el.classList.remove('off'); return true; }
+let tutT = 0, tutId = '', tutAt = null;   // tutAt: 알려 준 자리(채굴·대장일·걷기). 자리를 뜨면 지운다
+function teach(id, text, secs = 7) { if (opt.seen[id]) return false; opt.seen[id] = 1; try { localStorage.setItem(OPT_KEY, JSON.stringify(opt)); } catch { /* 무시 */ } tutId = id; tutT = secs; tutAt = null; const el = $('tut'); el.innerHTML = rich(text); el.classList.remove('off'); return true; }
 const featQ = [];
 function feat(f) { const el = document.createElement('div'); el.className = 'feat'; el.innerHTML = `${ic('scroll')}<div><small>이룬 일</small><b>${f.name}</b><span>${f.desc}</span></div>`; $('feats').append(el); setTimeout(() => el.remove(), 5400); sfx.feat(); }
 function onLevelUp(ups) { if (!ups) return; sfx.level(); scene.levelUp(state.player.x, state.player.z); setTimeout(() => toast(`숙련도 ${state.level} — 기력과 손끝이 나아졌다`, 2600), 300); }
@@ -176,6 +176,7 @@ canvas.addEventListener('pointerup', endPointer); canvas.addEventListener('point
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(Math.exp(clamp(e.deltaY / 300, -1, 1) * 0.5)); }, { passive: false });
 // 곡괭이가 바위에 박히는 순간: 소리와 손 떨림(진동)을 화면과 맞춘다
 scene.digOnImpact((r) => {
+  if (r.type === 'land') { sfx.land(); if (padOn) pad.buzz(160, 0.9); else if (navigator.vibrate) try { navigator.vibrate([90, 40, 30]); } catch { /* 무시 */ } return; }   // 떠낸 돌이 바닥에 떨어졌다
   sfx.strike(r.power, r.quarry ? (STONES[r.node.stone] && !STONES[r.node.stone].soft ? 3 : 1) : ORES[r.node.type].tier, r.veinHit);
   if (r.veinHit && r.cracked) setTimeout(() => sfx.rockCrack(), 40);
   if (r.chunks && r.chunks.length) sfx.slab(Math.max(...r.chunks.map((c) => c.r)) + Math.min(0.03, r.chunks.length * 0.004));
@@ -436,7 +437,7 @@ function frame(now) {
   }
   padTick(dt); shell.tick(dt);
   if (phase === 'title' || phase === 'roll') { demo.clock = 18.45 - 1.15 * Math.cos((demoT += dt) * 0.0165); hearing(demo, dt); scene.render(demo, dt, { title: true }); return; }
-  const s = state, free = phase === 'play' && !panels.open && !talk.on && !cineOn, ev = S.tick(s, dt) || [];
+  const s = state, free = phase === 'play' && !panels.open && !talk.on && !cineOn && !scene.digEnding, ev = S.tick(s, dt) || [];
   const where = `${s.where}:${s.floor}:${s.visits}`; if (where !== lastWhere) { lastWhere = where; floats.splice(0).forEach((f) => f.el.remove()); target = walkTo = null; }
   if (phase === 'play' && !panels.open && !talk.on) S.passTime(s, dt);
   if (s.clock >= 23.8 && late !== s.day && free) { late = s.day; toast('밤이 깊었다. 눈을 붙이자', 3000); }
@@ -474,6 +475,7 @@ function frame(now) {
   hearing(s, dt); talk.tick(dt); list = uses(s); drawUses();
 
   const aim = target ?? (S.targetNode(s)?.id ?? null), aimNode = aim != null && s.nodes.find((n) => n.id === aim);
+  scene.rig.beside = free && s.where === 'village' && !s.dig && !!N.nearFolk(s, 1.8);
   dig.tick(dt, now / 1000); labor.tick(dt, moving); forge.events(ev); forge.tick(panels.open ? 0 : dt);
   for (const e of ev) if (e.type === 'treeDown') { sfx.crash(); if (e.hit) { toast('넘어가는 나무에 맞았다', 3000); sfx.no(); } }
   scene.render(s, dt, { smith: forge.smithing() ? s.work : null, dig: S.digView(s), moving, look: lookAt(s), talk: talk.on ? talk.who || true : null, target: aim, targetOk: aimNode ? !S.canMine(s, aimNode) : true, walkTo, pick: s.pick, act: talk.on ? null : forge.active() ? forge.act() : labor.act(), spot: S.nearSpot(s) });
@@ -482,6 +484,7 @@ function frame(now) {
     const f = floats[i]; f.life -= dt; f.y += dt * 0.9; const p = scene.project(f.x, f.y, f.z); f.el.style.left = `${p.x}px`; f.el.style.top = `${p.y}px`; f.el.style.opacity = p.front ? Math.min(1, f.life * 2) : 0;
     if (f.life <= 0) { f.el.remove(); floats.splice(i, 1); }
   }
+  if (tutT > 0) { const at = s.dig ? 'dig' : document.body.classList.contains('smithing') ? 'smith' : 'walk'; if (tutAt == null) tutAt = at; else if (tutAt !== at) { tutT = 0; $('tut').classList.add('off'); } }
   if (tutT > 0 && free) { tutT -= dt; if (tutT <= 0) $('tut').classList.add('off'); }
   if (phase === 'play') { const q = ST.stepOf(s), g = ST.goalText(s); hud.update(s, { mark: ST.markOf(s), goal: g, chapter: g ? `${q.ch}장 · ${ST.CHAPTERS[q.ch].name}` : '', tip: q.tip || '', dt, quiet: talk.on || cineOn || !!s.dig || !!panels.open }); }
 }

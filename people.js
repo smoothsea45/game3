@@ -7,10 +7,29 @@ const BASE = new URL('./assets/people/', import.meta.url);
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t);
 
+// ───────── 눌러 담은 파일 풀기 (tools/people/pack.py)
+const grab = async (name) => {
+  const r = await fetch(new URL(name, BASE)); if (!r.ok) throw new Error(name); const b = await r.arrayBuffer(), u = new Uint8Array(b); if (u[0] !== 0x1f || u[1] !== 0x8b) return b;
+  let o; if (typeof DecompressionStream !== 'undefined') o = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  else { const { gunzipSync } = await import('./vendor/addons/libs/fflate.module.js'), q = gunzipSync(u); o = q.buffer.slice(q.byteOffset, q.byteOffset + q.byteLength); }
+  o.folded = true; return o;      // folded: unpack으로 되돌려야 할 것 (안 누른 옛 파일은 그대로 읽는다)
+};
+// 꼭짓점마다 앞 꼭짓점과의 차이를 바이트 층으로 나눠 둔 것을 제자리에서 되돌린다
+function unpack(buf, H, at0) {
+  const un = (at, n, c, el) => {
+    const s = new Uint8Array(buf.slice(at0 + at, at0 + at + n * c * el)), o = new (el === 1 ? Uint8Array : el === 2 ? Uint16Array : Uint32Array)(buf, at0 + at, n * c);
+    for (let j = 0; j < c; j++) for (let i = 0, k = j * n, v = 0; i < n; i++, k++) { let z = s[k]; for (let e = 1; e < el; e++) z |= s[k + e * c * n] << (8 * e); v += (z >>> 1) ^ -(z & 1); o[i * c + j] = v; }
+  };
+  for (const g of H.meshes) {
+    un(g.pos, g.n, 3, 2); un(g.nor, g.n, 3, 1); un(g.uv, g.n, 2, 2); un(g.j, g.n, 4, 1); un(g.w, g.n, 4, 1); un(g.idx, g.tri, 3, g.wide ? 4 : 2);
+    if (g.col != null) un(g.col, g.n, 3, 1); for (const m of g.morph || []) un(m.at, g.n, 3, 1);
+  }
+}
+
 // ───────── 동작 묶음
 let M = null, movesP = null;
 export function loadMoves() {
-  return movesP ||= Promise.all([fetch(new URL('moves.json', BASE)).then(r => r.json()), fetch(new URL('moves.bin', BASE)).then(r => r.arrayBuffer())]).then(([H, buf]) => {
+  return movesP ||= Promise.all([fetch(new URL('moves.json', BASE)).then(r => r.json()), grab('moves.bin')]).then(([H, buf]) => {
     const nb = H.bones.length, clips = {};
     for (const [k, c] of Object.entries(H.clips)) {
       const p = new Int16Array(buf, c.at, c.n * 3); let at = c.at + c.n * 6; const q = [];
@@ -70,7 +89,9 @@ function maskOf(name) {
 }
 
 // ───────── 모델
-const shared = { uTime: { value: 0 }, uWeave: { value: null }, uSkin: { value: 1 } };
+const shared = { uTime: { value: 0 }, uWeave: { value: null }, uPore: { value: null }, uSkin: { value: 1 }, uRim: { value: new THREE.Vector3() }, uRimD: { value: new THREE.Vector3(0, 0, -1) } };
+/** 대화 장면의 뒷빛: c = 빛깔×세기 (0이면 끔), d = 빛이 오는 쪽(카메라 좌표) */
+export const rimLight = { c: shared.uRim.value, d: shared.uRimD.value };
 /** 천 짜임 결(법선) 그림: 가까이서 실이 보이게 (모든 천이 같이 쓴다) */
 function weaveTex() {
   if (shared.uWeave.value) return shared.uWeave.value;
@@ -79,10 +100,21 @@ function weaveTex() {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const at = (a, b) => h[((b + S) % S) * S + (a + S) % S], dx = at(x + 1, y) - at(x - 1, y), dy = at(x, y + 1) - at(x, y - 1), o = (y * S + x) * 4; im.data[o] = 128 - dx * 105; im.data[o + 1] = 128 + dy * 105; im.data[o + 2] = h[y * S + x] * 255; im.data[o + 3] = 255; }
   g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return shared.uWeave.value = t;
 }
+/** 살결 그림: 법선 RG · 모공 B (얼굴을 가까이 볼 때 밀랍처럼 매끈하지 않게) */
+function poreTex() {
+  if (shared.uPore.value) return shared.uPore.value;
+  const S = 256, h = new Float32Array(S * S), c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), im = g.createImageData(S, S), n = 26, px = [], R = (i) => { const x = Math.sin(i * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
+  for (let i = 0; i < n * n; i++) px.push([(i % n + .15 + .7 * R(i)) / n, (Math.floor(i / n) + .15 + .7 * R(i + 9001)) / n, .55 + .9 * R(i + 77)]);
+  // 모공 사이 가느다란 살금 = 가장 가까운 두 점까지 거리의 차
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const u = x / S, v = y / S, ci = Math.floor(u * n), cj = Math.floor(v * n); let a = 9, b = 9, w = 1; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const q = px[((cj + dj + n) % n) * n + (ci + di + n) % n]; let dx = Math.abs(q[0] - u), dy = Math.abs(q[1] - v); dx = Math.min(dx, 1 - dx); dy = Math.min(dy, 1 - dy); const d = Math.hypot(dx * 1.25, dy) * n; if (d < a) { b = a; a = d; w = q[2]; } else if (d < b) b = d; }
+    h[y * S + x] = Math.min(1, (b - a) * 2.6) * .55 + .45 * Math.min(1, Math.max(0, a / (.30 * w))) ; }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const at = (a, b) => h[((b + S) % S) * S + (a + S) % S], dx = at(x + 1, y) - at(x - 1, y), dy = at(x, y + 1) - at(x, y - 1), o = (y * S + x) * 4; im.data[o] = 128 - dx * 150; im.data[o + 1] = 128 + dy * 150; im.data[o + 2] = h[y * S + x] * 255; im.data[o + 3] = 255; }
+  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return shared.uPore.value = t;
+}
 /** 갈래 그림(B): 피부 0 · 가죽 .33 · 천 .66 · 쇠 1 에 따라 다르게 빛난다 */
 function skinCloth(m, upm) {
-  weaveTex(); const legU = m.userData.leg = { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }; m.onBeforeCompile = s => {
-    s.uniforms.uWeave = shared.uWeave; s.uniforms.uWk = { value: 1 / (upm * .0085) }; s.uniforms.uLeg = legU;
+  weaveTex(); poreTex(); const legU = m.userData.leg = { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }; m.onBeforeCompile = s => {
+    s.uniforms.uWeave = shared.uWeave; s.uniforms.uPore = shared.uPore; s.uniforms.uRim = shared.uRim; s.uniforms.uRimD = shared.uRimD; s.uniforms.uWk = { value: 1 / (upm * .0085) }; s.uniforms.uLeg = legU;
     // 자락(sk 뼈가 붙은 정점)은 다리 통(캡슐 넷) 밖으로 밀려난다: 깊은 주름 골도 허벅지에 뚫리지 않고 다리 위에 눌려 걸친다
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uLeg[8];').replace('#include <skinning_vertex>', `#include <skinning_vertex>
       #ifdef USE_SKINNING
@@ -92,13 +124,23 @@ function skinCloth(m, upm) {
             float R = mix(uLeg[i * 2].w, uLeg[i * 2 + 1].w, t) + keep, al = dot(w, N), lt = length(w - N * al); float top = lt < R * .8 ? sqrt(R * R - lt * lt) : R * .6 - (lt - R * .8) * 1.333; transformed += N * max(0., top - al) * soft * (1.0 - smoothstep(1.9, 2.6, lt / R)); } } }
       #endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D uWeave; uniform float uWk; float gKind = .66; float gSkin = 0., gCloth = 0.;`)
-      .replace('#include <roughnessmap_fragment>', `vec4 texelK = texture2D(roughnessMap, vRoughnessMapUv); float roughnessFactor = roughness * texelK.g; gKind = texelK.b; gSkin = 1. - smoothstep(.10, .24, gKind); gCloth = smoothstep(.46, .60, gKind) * (1. - smoothstep(.74, .86, gKind));`)
+      uniform sampler2D uWeave, uPore; uniform float uWk; uniform vec3 uRim, uRimD; float gKind = .66; float gSkin = 0., gCloth = 0., gEye = 0.;`)
+      .replace('#include <roughnessmap_fragment>', `vec4 texelK = texture2D(roughnessMap, vRoughnessMapUv); float roughnessFactor = roughness * texelK.g; gKind = texelK.b; gSkin = 1. - smoothstep(.10, .24, gKind); gEye = gSkin * (1. - smoothstep(.11, .20, texelK.g)); gSkin *= 1. - gEye; gCloth = smoothstep(.46, .60, gKind) * (1. - smoothstep(.74, .86, gKind));`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = smoothstep(.84, .95, gKind);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         #ifdef USE_NORMALMAP_TANGENTSPACE
-        { vec3 wv = texture2D(uWeave, vNormalMapUv * uWk).xyz; float wf = gCloth * .55; normal = normalize(normal + tbn * vec3((wv.xy - .5) * wf, 0.)); diffuseColor.rgb *= mix(1., .80 + .30 * wv.z, gCloth * .8); }
+        { vec3 wv = texture2D(uWeave, vNormalMapUv * uWk).xyz; float wf = gCloth * .55; normal = normalize(normal + tbn * vec3((wv.xy - .5) * wf, 0.)); diffuseColor.rgb *= mix(1., .80 + .30 * wv.z, gCloth * .8);
+          vec3 pv = texture2D(uPore, vNormalMapUv * uWk * .30).xyz; normal = normalize(normal + tbn * vec3((pv.xy - .5) * gSkin * .55, 0.)); diffuseColor.rgb *= mix(1., .90 + .13 * pv.z, gSkin); roughnessFactor = mix(roughnessFactor, roughnessFactor * (1.14 - .24 * pv.z), gSkin); }
         #endif`)
+      // 눈: 눈꺼풀 그늘은 옅게, 까만자위 위에는 늘 빛 한 점이 맺힌다 (둘레 밝기만큼) → 살아 있는 눈
+      .replace('#include <aomap_fragment>', '#ifdef USE_AOMAP\n float aoKeep = texture2D(aoMap, vAoMapUv).r; reflectedLight.indirectDiffuse *= mix(1., mix(1., 1. / max(aoKeep, .2), .62), gEye);\n #endif\n#include <aomap_fragment>')
+      .replace('#include <opaque_fragment>', `{ vec3 vv = normalize(vViewPosition), rr = reflect(-vv, normal); vec3 am = vec3(.25);
+        #if NUM_HEMI_LIGHTS > 0
+          am = hemisphereLights[0].skyColor * .30 + hemisphereLights[0].groundColor * .10;
+        #endif
+        float c1 = smoothstep(.950, .982, dot(rr, normalize(vec3(-.42, .52, .74)))), c2 = smoothstep(.90, .99, dot(rr, normalize(vec3(.55, -.25, .80)))) * .16; outgoingLight += gEye * (c1 + c2) * (am + .04);
+        float nv = max(0., dot(normal, vv)), rf = pow(max(0., 1. - nv), 2.4) * smoothstep(.0, .13, nv) * 1.1 * smoothstep(-.15, .65, dot(normal, uRimD)); outgoingLight += uRim * rf * (.30 + 1.1 * diffuseColor.rgb) * (1. - gEye); }
+        #include <opaque_fragment>`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
         // 살: 빛이 번져 그늘 경계가 붉게 풀린다 / 천: 보풀에 빛이 걸린다
         void RE_Direct_Folk(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
@@ -125,8 +167,8 @@ function tex(url, srgb, max) {
 const templates = new Map(); let hairTex = null, hairP = null;
 /** 사람 모델 한 벌 (여럿이 나눠 쓴다) */
 export function loadPerson(name, { max = mobile ? 1024 : 2048, aux = max } = {}) {
-  if (!templates.has(name)) templates.set(name, Promise.all([fetch(new URL(`${name}.bin`, BASE)).then(r => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); }), ...['c', 'n', 'm'].map(k => tex(new URL(`${name}_${k}.webp`, BASE), k === 'c', k === 'c' ? max : aux)), loadMoves(), loadHair()]).then(([buf, c, n, m]) => {
-    const hl = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), at0 = 4 + hl, geos = {};
+  if (!templates.has(name)) templates.set(name, Promise.all([grab(`${name}.bin`), ...['c', 'n', 'm'].map(k => tex(new URL(`${name}_${k}.webp`, BASE), k === 'c', k === 'c' ? max : aux)), loadMoves(), loadHair()]).then(([buf, c, n, m]) => {
+    const hl = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), at0 = 4 + hl, geos = {}; if (buf.folded) unpack(buf, H, at0);
     for (const g of H.meshes) {
       const G = new THREE.BufferGeometry(), sub = (T, at, len) => new T(buf.slice(at0 + at, at0 + at + len * T.BYTES_PER_ELEMENT)), p = sub(Uint16Array, g.pos, g.n * 3), P = new Float32Array(g.n * 3);
       for (let i = 0; i < p.length; i++) P[i] = g.lo[i % 3] + p[i] / 65535 * (g.hi[i % 3] - g.lo[i % 3]);
@@ -337,7 +379,7 @@ function hairMat() {
       .replace('#include <map_fragment>', 'hairX = texture2D(map, vMapUv); diffuseColor.a *= hairX.a; diffuseColor.rgb *= .16 + 1.25 * hairX.r;')
       // 가닥 끝을 여러 점 표본으로 부드럽게 (alpha to coverage)
       .replace('#include <alphatest_fragment>', 'diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 1e-3) + .5, 0., 1.) * smoothstep(-.03, .15, 1. - vMapUv.y + (hairX.b - .5) * .12); if (diffuseColor.a < .04) discard;')
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor = vec4(outgoingLight, diffuseColor.a);')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor = vec4(outgoingLight, diffuseColor.a > .98 ? 1.0 + 1.0 / gl_FragCoord.w : diffuseColor.a);')
       .replace('#include <normal_fragment_maps>', `normal *= faceDirection;      // 머리채는 어느 면에서 보든 머리 바깥쪽 법선을 쓴다 (면의 앞뒤로 뒤집지 않는다)
       { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vMapUv), s1 = dFdy(vMapUv); vec3 a = cross(q1, normal), b = cross(normal, q0); vec3 tu = a * s0.x + b * s1.x, tv = a * s0.y + b * s1.y; float k = inversesqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-20)); hairT = normalize(tv * k + 1e-5); vec3 sd = normalize(tu * k + 1e-5); normal = normalize(normal + sd * (hairX.g - .5) * 1.1); }`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>

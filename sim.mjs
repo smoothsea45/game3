@@ -699,7 +699,7 @@ export function quarryFace(stone, size, seed) {
   const q = { stone, size, x0, x1, y0, y1, need: r4(Math.min(0.4, B.d * 0.8)), phase: S0.soft ? 'cut' : 'drill', chips: 0, holes: [], wedges: [] };
   if (!S0.soft) {
     // 구멍 자리: 위 변과 양옆 변을 따라 고르게, 테두리 바로 바깥
-    const o = 0.02, line = (ax, ay, bx, by) => { const L = Math.hypot(bx - ax, by - ay), n = Math.max(2, Math.round(L / QUARRY.holeGap)); for (let k = 0; k <= n; k++) q.holes.push({ x: r4(ax + (bx - ax) * k / n), y: r4(ay + (by - ay) * k / n), d: 0 }); };
+    const o = 0.02, line = (ax, ay, bx, by) => { const L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(L / QUARRY.holeGap)); for (let k = 0; k <= n; k++) q.holes.push({ x: r4(ax + (bx - ax) * k / n), y: r4(ay + (by - ay) * k / n), d: 0 }); };
     line(x0 - o, y0 - o, x1 + o, y0 - o);
     line(x0 - o, y0 - o + QUARRY.holeGap, x0 - o, y1);
     line(x1 + o, y0 - o + QUARRY.holeGap, x1 + o, y1);
@@ -801,7 +801,7 @@ function quarryChisel(s, x, y) {
   if (s.player.cool > 0) return { type: 'cool' };
   if (s.stamina < DIG.chiselCost) return { type: 'tired', node: n };
   const f = n.face, q = f.q, host = HOSTS[f.host];
-  s.player.cool = DIG.chiselCool;
+  s.player.cool = levelBonus(s.level).chiselCool;   // 숙련될수록 망치질이 빠르다 (보석 막장과 같게)
   spend(s, DIG.chiselCost);
   s.stats.swings += 1;
   const res = { type: 'hit', tool: 'chisel', node: n, x, y, removed: 0, veinHit: false, quarry: true };
@@ -810,7 +810,7 @@ function quarryChisel(s, x, y) {
     // 구멍 뚫기: 정 끝이 구멍 자리에 닿아야 들어간다 (빗나가면 겉만 긁힌다)
     const h = near(q.holes);
     if (!h) { res.miss = true; return res; }
-    const a = 0.0075 * levelBonus(s.level).chisel * hungerK(s) / host.hard;
+    const a = 0.0115 * levelBonus(s.level).chisel * hungerK(s) / host.hard;
     const before = h.d;
     h.d = r4(Math.min(QUARRY.holeDepth, h.d + a));
     res.removed = (h.d - before) * 8;

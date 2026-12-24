@@ -7,10 +7,11 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { heatColor, FORGE } from './data.mjs';
-import { brokenGeo, objTri } from './orekit.js';
+import { brokenGeo } from './orekit.js';
+import { NOISE, steelMat, makeAnvil, makeStump, makeForgeHammer, makeTongs, makeHearth, makeClutter, coalMat, emberBed } from './forgekit.js';
 
 const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), bump = (t, c, w) => Math.exp(-(((t - c) / w) ** 2));
-const LEN = 0.56, NX = 56, NR = 10;
+const LEN = 0.56, NX = 88, NR = 10;
 // 다 벼린 꼴: t(0~1) → w 반너비, h 반두께, z 가운데 휨
 const pickEnd = (t) => ({ w: 0.007 + 0.019 * Math.pow(1 - Math.abs(2 * t - 1), 0.6), h: 0.006 + 0.014 * (1 - Math.abs(2 * t - 1)), z: 0.075 * (2 * t - 1) ** 2 });
 const SHAPE = {
@@ -22,7 +23,7 @@ const SHAPE = {
   bowl: (t) => ({ w: 0.012 + 0.15 * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)), h: 0.005, z: 0 }),
 };
 
-export function createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv }) {
+export function createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv, flame }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x1a1410); scene.fog = new THREE.Fog(0x1a1410, 3.4, 8);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.03, 20);
@@ -33,37 +34,30 @@ export function createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBIL
 
   const add = (geo, mat, x = 0, y = 0, z = 0, p = scene) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; p.add(m); return m; };
   const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
-  scene.add(new THREE.HemisphereLight(0xf2ead8, 0x6a543e, 1.25));
-  const key = new THREE.DirectionalLight(0xfff0d8, 2.1); key.position.set(-1.6, 2.6, 1.5); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.004;
+  scene.add(new THREE.HemisphereLight(0xe8e6e0, 0x5a4632, 0.85));
+  const back = new THREE.DirectionalLight(0xb4c8e0, 1.1); back.position.set(1.5, 1.2, -1.9); scene.add(back, back.target);      // 트인 앞마당 쪽에서 드는 서늘한 빛
+  const key = new THREE.DirectionalLight(0xfff0d8, 2.5); key.position.set(-1.6, 2.6, 1.5); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.004;
   Object.assign(key.shadow.camera, { left: -0.9, right: 0.9, top: 0.9, bottom: -0.9, near: 0.5, far: 6 }); scene.add(key, key.target);
   const fireL = new THREE.PointLight(0xff8030, 0, 3.2, 1.6), ironL = new THREE.PointLight(0xffa040, 0, 1.3, 0.9); scene.add(fireL, ironL);
 
   // 자리: 화덕(왼쪽) · 모루(가운데) · 물통(오른쪽). y = 0이 일하는 높이
   const HX = -1.5, TX = 1.15;
-  add(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), W('rock', 0x8a7c6c, 1.1), 0, -0.62, 0).castShadow = false;
-  add(new THREE.PlaneGeometry(9, 3.4), W('rock', 0xa08a74, 1), 0, 0.9, -1.5).castShadow = false;
-  // 모루: 통나무 받침, 허리가 잘록한 몸통, 윗판, 뿔
-  const steel = std(0x77746f, { metalness: 0.65, roughness: 0.5, normalMap: T.metal.nor, normalScale: new THREE.Vector2(0.5, 0.5) }), face = std(0xb4b1aa, { metalness: 0.7, roughness: 0.36, normalMap: T.metal.nor, normalScale: new THREE.Vector2(0.25, 0.25) });
-  add(new THREE.CylinderGeometry(0.29, 0.33, 0.36, 22), W('bark', 0xa08060, 1.4), 0, -0.44, 0);
-  add(new THREE.CylinderGeometry(0.288, 0.288, 0.006, 22), W('cutwood', 0xc09a70, 2), 0, -0.258, 0);
-  { const s = new THREE.Shape(); [[-0.24, -0.255], [0.24, -0.255], [0.22, -0.21], [0.12, -0.17], [0.11, -0.12], [0.2, -0.085], [0.34, -0.075], [0.34, -0.012], [-0.32, -0.012], [-0.32, -0.07], [-0.13, -0.11], [-0.12, -0.17], [-0.22, -0.21]].forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
-    add(new THREE.ExtrudeGeometry(s, { depth: 0.17, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2 }), steel, 0, 0, -0.085);
-    add(new THREE.BoxGeometry(0.665, 0.013, 0.186), face, 0.01, -0.0065, 0);
-    const horn = add(new THREE.ConeGeometry(0.075, 0.3, 20), steel, -0.465, -0.055, 0); horn.rotation.z = Math.PI / 2; horn.scale.z = 1.05; }
-  // 화덕: 돌 테두리 안 숯불
-  const stone = W('rock', 0xb09a86, 1.6);
-  for (const [w, d, x, z] of [[1.0, 0.16, 0, -0.34], [1.0, 0.12, 0, 0.3], [0.14, 0.6, -0.46, 0], [0.14, 0.6, 0.46, 0]]) add(new THREE.BoxGeometry(w, 0.62, d, 1, 1, 1), stone, HX + x, -0.285, z);
-  add(new THREE.BoxGeometry(0.9, 0.5, 0.6), std(0x120d0a), HX, -0.34, 0);
-  const NC = 230, coalGeo = brokenGeo(5, { detail: 1, cuts: 9, rough: 0.16, min: 0.5 }), coalM = std(0xffffff, { roughness: 0.95 }), coals = new THREE.InstancedMesh(coalGeo, coalM, NC), cAt = [];
-  coalM.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', 'vec3 hot = vColor; diffuseColor.rgb = vec3(0.035, 0.03, 0.028);').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += hot;'); };
+  add(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), W('cobble', 0x8c8074, 0.95), 0, -0.62, 0).castShadow = false;
+  add(new THREE.PlaneGeometry(9, 3.4), W('stonewall', 0x9a8c7c, 0.62), 0, 0.9, -1.5).castShadow = false;
+  const steel = steelMat({ color: 0x5a5651, rough: 0.55, rust: 0.4 });
+  scene.add(makeAnvil(), makeStump(W('oak', 0x9a8068, 1.5)));
+  const hearth = makeHearth(W('rock', 0xa8998a, 1.5), std(0x120d0a)); hearth.position.x = HX; scene.add(hearth);
+  const NC = MOBILE ? 260 : 380, coalGeo = brokenGeo(5, { detail: MOBILE ? 1 : 2, cuts: 11, rough: 0.12, min: 0.5 }), coalM = coalMat(), coals = new THREE.InstancedMesh(coalGeo, coalM, NC), cAt = [];
+  const bed = emberBed(0.80, 0.52); bed.position.set(HX, -0.092, 0); scene.add(bed); scene.add(makeClutter({ T, W, coalGeo, cM: coalM }));
+  const flames = flame ? Array.from({ length: 7 }, (_, i) => { const f = flame(); f.position.set(HX + [-0.25, -0.14, -0.03, 0.08, 0.20, 0.29, -0.31][i], -0.062, [-0.13, -0.17, -0.15, -0.18, -0.14, -0.10, -0.04][i]); f.renderOrder = 5; scene.add(f); return f; }) : [];
   { const o = new THREE.Object3D(), rnd = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
-    for (let i = 0; i < NC; i++) { const x = (rnd(i, 1) - 0.5) * 0.78, z = (rnd(i, 2) - 0.5) * 0.46 - 0.01, d = Math.hypot(x / 0.3, z / 0.22); cAt.push({ x, z, d, ph: rnd(i, 3) * 9 }); o.position.set(HX + x, -0.075 + rnd(i, 4) * 0.035 - 0.012 * d, z); o.rotation.set(rnd(i, 5) * 6, rnd(i, 6) * 6, 0); o.scale.setScalar(0.02 + rnd(i, 7) * 0.016); o.updateMatrix(); coals.setMatrixAt(i, o.matrix); coals.setColorAt(i, new THREE.Color(0, 0, 0)); } }
+    for (let i = 0; i < NC; i++) { const x = (rnd(i, 1) - 0.5) * 0.78, z = (rnd(i, 2) - 0.5) * 0.46 - 0.01, d = Math.hypot(x / 0.3, z / 0.22); cAt.push({ x, z, d, ph: rnd(i, 3) * 9 }); o.position.set(HX + x, -0.078 + rnd(i, 4) * 0.040 - 0.010 * d, z); o.rotation.set(rnd(i, 5) * 6, rnd(i, 6) * 6, 0); o.scale.setScalar(0.019 + rnd(i, 7) ** 1.5 * 0.024); o.updateMatrix(); coals.setMatrixAt(i, o.matrix); coals.setColorAt(i, new THREE.Color(0, 0, 0)); } }
   coals.receiveShadow = true; coals.frustumCulled = false; scene.add(coals);
   const glow = glowSprite(0xff7a28, 1, 0); glow.position.set(HX, 0.02, 0); scene.add(glow);
   // 물통
   add(new THREE.CylinderGeometry(0.36, 0.32, 0.5, 26, 1, true), Object.assign(W('planks', 0xa07c58, 1.6), { side: THREE.DoubleSide }), TX, -0.3, 0);
   for (const y of [-0.12, -0.42]) { const h = add(new THREE.TorusGeometry(y > -0.3 ? 0.352 : 0.332, 0.01, 6, 40), steel, TX, y, 0); h.rotation.x = Math.PI / 2; }
-  const water = add(new THREE.CircleGeometry(0.345, 32), std(0x2a3430, { roughness: 0.08, metalness: 0.1 }), TX, -0.13, 0); water.rotation.x = -Math.PI / 2;
+  const water = add(new THREE.CircleGeometry(0.345, 32), std(0x141a19, { roughness: 0.05, metalness: 0.0 }), TX, -0.13, 0); water.rotation.x = -Math.PI / 2;
 
   // ---- 벼리는 쇠: 마디 두께를 이은 한 덩어리 ----
   const root = new THREE.Group(), iron = new THREE.Group(); scene.add(root); root.add(iron);
@@ -77,9 +71,7 @@ export function createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBIL
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vO;
-float hh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-float nn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0.0, 1.0);
-  return mix(mix(mix(hh(i), hh(i + e.yxx), f.x), mix(hh(i + e.xyx), hh(i + e.yyx), f.x), f.y), mix(mix(hh(i + e.xxy), hh(i + e.yxy), f.x), mix(hh(i + e.xyy), hh(i + e.yyy), f.x), f.y), f.z); }`)
+${NOISE}`)
       .replace('#include <color_fragment>', 'float flk = nn(vO * 62.0) * 0.55 + nn(vO * 170.0 + 3.0) * 0.30 + nn(vO * 420.0) * 0.15, scl = smoothstep(0.47, 0.70, flk); diffuseColor.rgb *= 0.75 + 0.5 * flk;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec3 q = vO * 46.0; float c = nn(q); vec3 g = vec3(nn(q + vec3(0.35, 0.0, 0.0)) - c, nn(q + vec3(0.0, 0.35, 0.0)) - c, nn(q + vec3(0.0, 0.0, 0.35)) - c); normal = normalize(normal - (viewMatrix * vec4(g, 0.0)).xyz * 0.9); }')
       .replace('#include <emissivemap_fragment>', 'float rim = 0.70 + 0.30 * smoothstep(0.05, 0.55, abs(dot(normal, normalize(vViewPosition)))); totalEmissiveRadiance += vColor.rgb * rim * (1.05 - 0.40 * scl) * (0.90 + 0.22 * nn(vO * 26.0));');
@@ -88,20 +80,16 @@ float nn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   // 단면: 모서리 죽인 네모 (위 = +y)
   const RING = [[1, 0.55], [0.8, 1], [0.27, 1], [-0.27, 1], [-0.8, 1], [-1, 0.55], [-1, -0.55], [-0.8, -1], [0.8, -1], [1, -0.55]].map(([z, y]) => [z, y]);
   // 집게
-  const tongs = new THREE.Group(); root.add(tongs);
-  for (const s of [-1, 1]) {
-    const cv = new THREE.CatmullRomCurve3([[0.045, 0.013 * s, 0], [-0.02, 0.02 * s, 0.004 * s], [-0.07, 0.003 * s, 0.006 * s], [-0.3, -0.004 * s, 0.05 + 0.03 * s], [-0.62, 0.02, 0.19 + 0.05 * s]].map((p) => new THREE.Vector3(...p)));
-    add(new THREE.TubeGeometry(cv, 30, 0.0075, 8), steel, 0, 0, 0, tongs);
-  }
+  const tongs = makeTongs(); root.add(tongs);
   // 망치: 자루는 화면 앞 오른쪽으로 뻗는다 (손 없이)
-  const ham = new THREE.Group(), hamT = new THREE.Group(); scene.add(ham); ham.add(hamT);
-  { const wood = objTri(new THREE.MeshStandardMaterial({ color: 0xc8a478, roughness: 0.8 }), T.cutwood, 5, { ns: 0.6 });
-    const oct = (r0, r1, h, y, m) => { const q = add(new THREE.CylinderGeometry(r1, r0, h, 8).toNonIndexed(), m, 0, y, 0, hamT); q.rotation.y = Math.PI / 8; q.geometry.computeVertexNormals(); };
-    oct(0.031, 0.034, 0.012, 0.006, face); oct(0.034, 0.034, 0.075, 0.049, steel); oct(0.034, 0.028, 0.02, 0.096, steel); oct(0.028, 0.012, 0.03, 0.12, steel);
-    const h = add(new THREE.LatheGeometry([[0, 0], [0.0125, 0], [0.0125, 0.12], [0.016, 0.3], [0.0145, 0.42], [0, 0.42]].map(([x, y]) => new THREE.Vector2(x, y)), 14), wood, 0, 0.05, 0, hamT); h.rotation.set(Math.PI / 2, 0, -0.85); h.scale.x = 0.8; }
+  const ham = new THREE.Group(), hamT = makeForgeHammer(T); scene.add(ham); ham.add(hamT);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.029, 0.033, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false, toneMapped: false })); ring.renderOrder = 8; scene.add(ring);
 
-  // ---- 불똥·쇠껍질·김 ----
+  // ---- 쇠껍질: 칠 때마다 떨어져 모루와 받침에 쌓인다 ----
+  const NF = 150, fk = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 0.88, 0.14, 5), std(0x2a2725, { roughness: 0.5, metalness: 0.6 }), NF), fo = new THREE.Object3D(); let fi = 0; fk.receiveShadow = true; fk.frustumCulled = false; scene.add(fk);
+  const flake = (x, y, z) => { fo.position.set(x, y + 0.0005, z); fo.rotation.set((Math.random() - 0.5) * 0.25, Math.random() * 6, (Math.random() - 0.5) * 0.25); const k = 0.0012 + Math.random() ** 2 * 0.0036; fo.scale.set(k * (0.7 + Math.random() * 0.8), k * 1.2, k); fo.updateMatrix(); fk.setMatrixAt(fi = (fi + 1) % NF, fo.matrix); fk.instanceMatrix.needsUpdate = true; };
+  for (let i = 0; i < NF; i++) { if (i % 3) flake(-0.29 + Math.random() * 0.62, 0, (Math.random() - 0.5) * 0.168); else { const a = Math.random() * 6.283, r = 0.20 + Math.random() * 0.07; flake(Math.cos(a) * r * 0.98, -0.2645, Math.sin(a) * r); } }
+  // ---- 불똥·김 ----
   const NS = 180, sp = Array.from({ length: NS }, () => ({ l: 0 })), spM = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), NS); spM.frustumCulled = false; scene.add(spM);
   let spi = 0;
   function sparks(x, y, z, n, v, T, up = 1) {
@@ -150,8 +138,10 @@ float nn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const F = w.stage === 'cold' ? 0.25 : Math.max(0.3, heat ? w.F : 0.5);
     for (let i = 0; i < NC; i++) { const c = cAt[i], T1 = clamp(F * (0.98 - 0.36 * c.d) - 0.09 + 0.1 * Math.sin(c.ph * 5) + 0.05 * Math.sin(time * (w.on ? 9 : 2.5) + c.ph), 0.2, 0.95); col.setHex(heatColor(T1)).multiplyScalar(Math.max(0, T1 - 0.4) * 1.5); coals.setColorAt(i, col); }
     coals.instanceColor.needsUpdate = true;
+    bed.userData.u.uF.value = F + (w.on ? 0.06 : 0); bed.userData.u.uT.value = time * (w.on ? 2.4 : 1);
+    flames.forEach((f, i) => { const k = clamp((F - 0.42 - i * 0.045) * 1.7) * (0.80 + 0.20 * Math.sin(time * (5 + i) + i * 2.1)) * (w.on ? 1.25 : 1); f.visible = k > 0.03; f.scale.setScalar(0.035 + (0.058 + 0.012 * (i % 3)) * k); });
     glow.material.opacity = clamp((F - 0.5) * 0.3) * (0.9 + 0.1 * Math.sin(time * 13)); glow.scale.set(1.15, 0.8, 1);
-    fireL.position.set(HX, 0.22, 0.05); fireL.intensity = clamp(F - 0.35) * 1.8 * (0.92 + 0.08 * Math.sin(time * 17));
+    fireL.position.set(heat ? HX : HX + 0.72, heat ? 0.22 : 0.30, heat ? 0.05 : 0.10); fireL.intensity = clamp(F - 0.30) * (heat ? 1.8 : 2.4) * (0.90 + 0.10 * Math.sin(time * 17) * Math.sin(time * 6.1));
     const mean = w.seg.reduce((a, b) => a + b, 0) / w.seg.length;
     ironL.position.set(at.x, at.y + 0.05, 0.09); ironL.color.setHex(heatColor(mean)); ironL.intensity = Math.max(0, mean - 0.42) * 0.62 * (1 - dip);
     if (w.on && Math.random() < dt * (10 + 30 * clamp(F - 0.8))) sparks(HX + (Math.random() - 0.5) * 0.3, 0, (Math.random() - 0.5) * 0.2, 2, 0.22, F, 3);
@@ -183,15 +173,15 @@ float nn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     cam.set(look.x + 0.02, look.y + d * 0.68, look.z + d * 0.73);
     camera.position.copy(cam); camera.position.x += (Math.random() - 0.5) * shake * 0.012; camera.position.y -= shake * 0.01;
     camera.lookAt(look);
-    key.target.position.set(look.x, 0, 0); key.position.set(look.x - 1.3, 2.4, 1.5);
-    scene.environment = getEnv(); scene.environmentIntensity = 0.3;
+    key.target.position.set(look.x, 0, 0); key.position.set(look.x - 1.3, 2.4, 1.5); back.target.position.set(look.x, 0, 0); back.position.set(look.x + 1.5, 1.2, -1.9);
+    scene.environment = getEnv(); scene.environmentIntensity = 0.42;
     grade.uniforms.time.value = time % 100;
     active = true;
     composer.render(dt);
   }
   function hit(r, y, z) {
     const x = at.x + pieceX(r.x);
-    shake = r.good ? 1 : 0.4;
+    shake = r.good ? 1 : 0.4; for (let i = r.good ? 5 : 1; i > 0; i--) flake(x + (Math.random() - 0.5) * 0.12, 0, z + (Math.random() < 0.5 ? -1 : 1) * (0.034 + Math.random() * 0.045));
     sparks(x, y + 0.004, z, r.cold || r.flat ? 2 : r.same ? 4 : r.good ? 24 + r.run * 5 : 9, r.good ? 1.15 : 0.6, r.T);
   }
   return {

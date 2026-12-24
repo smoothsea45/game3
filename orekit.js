@@ -99,38 +99,124 @@ export function creaseNormals(g, cos = 0.7) {
 }
 
 // ---- 보석 결정 ----
+// 빛이 겉에서 꺾여 들어가 속의 면들에 되비치고, 지나온 길이만큼 물든다(면 하나하나를 화소마다 셈한다). 스스로 빛나지 않고 닿은 불빛만큼 환하다
+// ior 굴절, ab 길이마다 먹는 빛(빨·초·파), veil·vk 속 흠(물결 같은 막)의 빛깔·세기, milk 밑동의 뿌연 정도, st 겉 줄무늬 [0 가로 | 1 세로, 촘촘함, 세기]
+// len·tip·top 길이·뿔 높이·맨 위 굵기
 export const GEM = {
-  crystal:  { c: 0xdfe8ec, e: 0x9ab0bc, ei: 0.10, len: 1.5, tip: 0.9 },
-  emerald:  { c: 0x0f8a4c, e: 0x0a6a3a, ei: 0.38, len: 1.5, tip: 0 },
-  ruby:     { c: 0xb8102c, e: 0x90061c, ei: 0.40, len: 0.75, tip: 0.25 },
-  sapphire: { c: 0x1a48c4, e: 0x0c2c9a, ei: 0.40, len: 1.15, tip: 0.75 },
-  diamond:  { c: 0xeaf4fa, e: 0xa8c4d4, ei: 0.16, len: 1, tip: 0 },
+  crystal:  { ior: 1.55, ab: [0.16, 0.12, 0.10], veil: [0.90, 0.92, 0.94], vk: 0.45, milk: 0.9, st: [0, 30, 0.10], rough: 0.10, len: 1.5, tip: 1.26, top: 0.08 },
+  emerald:  { ior: 1.58, ab: [2.60, 0.36, 1.45], veil: [0.18, 0.66, 0.36], vk: 0.55, milk: 0.30, st: [1, 26, 0.10], rough: 0.14, len: 1.5, tip: 0, top: 0.96 },
+  ruby:     { ior: 1.77, ab: [0.34, 3.40, 2.50], veil: [0.86, 0.10, 0.16], vk: 0.45, milk: 0.25, st: [0, 16, 0.09], rough: 0.16, len: 0.80, tip: 0.22, top: 0.78 },
+  sapphire: { ior: 1.77, ab: [2.70, 1.55, 0.28], veil: [0.14, 0.26, 0.86], vk: 0.45, milk: 0.25, st: [0, 22, 0.12], rough: 0.15, len: 1.15, tip: 1.05, top: 0.16 },
+  diamond:  { ior: 2.42, ab: [0.10, 0.09, 0.12], veil: [0.80, 0.82, 0.82], vk: 0.25, milk: 0.1, st: [0, 20, 0.05], rough: 0.10, len: 1, tip: 0, top: 1 },
 };
+const GEM_PARS = `
+  varying vec4 vGp, vGE; varying vec3 vGv, vGL, vGY, vGN;
+  float gWave(vec3 p) { p += sin(p.yzx * 1.73 + 1.3) * 0.7; return dot(sin(p), cos(p.zxy * 1.31)) / 3.0; }
+  // 속의 점 p에서 d쪽으로 나갈 때 처음 만나는 면
+  float gHit(vec3 p, vec3 d, float h, out vec3 n) {
+    float t = 20.0; n = vec3(0.0, 1.0, 0.0);
+    #ifdef GEM_OCT
+      for (int i = 0; i < 8; i++) { vec3 m = vec3((i & 1) == 0 ? 0.57735 : -0.57735, (i & 2) == 0 ? 0.57735 : -0.57735, (i & 4) == 0 ? 0.57735 : -0.57735); float k = dot(d, m); if (k > 1e-3) { float q = (0.664 - dot(p, m)) / k; if (q < t) { t = q; n = m; } } }
+    #else
+      for (int i = 0; i < 6; i++) {
+        float a = float(i / 2) * 2.0944 + 1.2472 + ((i & 1) == 0 ? -0.6528 : 0.6528); vec3 c = vec3(cos(a), 0.0, sin(a)); float k = dot(d, c), q;
+        if (k > 1e-3) { q = (0.794 - dot(p, c)) / k; if (q < t) { t = q; n = c; } }
+        #ifdef GEM_TIP
+          vec3 m = vec3(c.x * GEM_TIP.x, GEM_TIP.y, c.z * GEM_TIP.x); k = dot(d, m); if (k > 1e-3) { q = (0.794 * GEM_TIP.x + (h - GEM_TIP.z) * GEM_TIP.y - dot(p, m)) / k; if (q < t) { t = q; n = m; } }
+        #endif
+      }
+      if (d.y > 1e-3) { float q = (h - p.y) / d.y; if (q < t) { t = q; n = vec3(0.0, 1.0, 0.0); } }
+      if (d.y < -1e-3) { float q = (h + p.y) / -d.y; if (q < t) { t = q; n = vec3(0.0, -1.0, 0.0); } }
+    #endif
+    return max(t, 0.0);
+  }
+  // 밖으로 나간 빛이 닿는 곳: 빛 쪽은 환하고, 박힌 바위 쪽은 어둡다
+  vec3 gEnv(vec3 d, vec3 L) {
+    float l = clamp(dot(d, L), -1.0, 1.0), e = 0.035 + 0.40 * smoothstep(-0.10, 1.0, l) + 2.8 * pow(max(l, 0.0), 26.0);
+    return mix(vec3(0.030, 0.026, 0.022), vec3(e), smoothstep(-0.60, 0.35, d.y));
+  }
+  vec3 gemC = vec3(0.0), gemLight = vec3(0.0), gemBump = vec3(0.0); float gemDust = 0.0, gemChip = 0.0;`;
+const GEM_MAIN = `{
+    vec3 N = vGN / max(length(vGN), 1e-5), I = -vGv / max(length(vGv), 1e-5), L = vGL / max(length(vGL), 1e-5), P = vGp.xyz; float h = vGp.w;
+    float side = 1.0 - smoothstep(0.75, 0.95, abs(N.y)), u = GEM_ST.x < 0.5 ? P.y : dot(P, cross(N, vec3(0.0, 1.0, 0.0)));
+    float st = sin(u * GEM_ST.y + 2.4 * sin(u * GEM_ST.y * 0.31 + 1.5 * gWave(P * 1.3))) * GEM_ST.z * side;
+    vec3 wv = vec3(gWave(P * 3.1 + 4.0), gWave(P.zxy * 3.7), gWave(P.yzx * 2.9 + 9.0)) * 0.075;
+    gemBump = vec3(st, wv.x, wv.y);      // 겉 줄무늬: x = 결정 축 쪽, y·z = 완만한 굴곡
+    vec3 ax = GEM_ST.x < 0.5 ? vec3(0.0, 1.0, 0.0) : cross(N, vec3(0.0, 1.0, 0.0)), n1 = N + wv + ax * st; n1 /= max(length(n1), 1e-5);
+    #ifndef GEM_OCT
+      gemDust = smoothstep(-h + 0.55, -h + 0.05, P.y + gWave(P * 5.0) * 0.22);
+      gemDust = clamp(gemDust, 0.0, 1.0);
+    #endif
+    vec3 r = refract(I, n1, 1.0 / GEM_IOR), T = vec3(1.0), C = vec3(0.0), p = P; if (dot(r, r) < 0.01) r = I;
+    const float F0 = (GEM_IOR - 1.0) * (GEM_IOR - 1.0) / ((GEM_IOR + 1.0) * (GEM_IOR + 1.0));
+    for (int i = 0; i < 4; i++) {
+      vec3 m; float t = gHit(p, r, h, m);
+      for (int j = 0; j < 2; j++) {
+        vec3 q = p + r * t * (0.25 + 0.5 * float(j)); float v = smoothstep(0.10, 0.42, gWave(q * 2.7 + 11.0)) * GEM_VEIL.w + GEM_MILK * (1.0 - smoothstep(-h, h * 0.35, q.y + 0.3 * gWave(q * 1.9))), a = 1.0 - exp(-v * t * 0.6);
+        a += (1.0 - a) * 0.34 * (1.0 - smoothstep(0.0, 0.016, abs(gWave(q * 1.45 + 3.0) - 0.07))) * smoothstep(-0.05, 0.25, gWave(q * 0.9 + 20.0));      // 속 금: 얇은 막이 빛을 받아 선으로 보인다
+        C += T * GEM_VEIL.rgb * a * (0.07 + 0.20 * max(dot(N, L), 0.0)); T *= 1.0 - a;
+      }
+      T *= exp(-GEM_AB * t); p += r * t;
+      vec3 o = refract(r, -m, GEM_IOR);
+      if (dot(o, o) > 0.01) { float c = clamp(1.0 - dot(o, m), 0.0, 1.0), F = F0 + (1.0 - F0) * c * c * c * c * c; C += T * (1.0 - F) * gEnv(o, L); T *= F; }
+      if (max(T.r, max(T.g, T.b)) < 0.02) break;
+      vec3 k = m + 0.06 * vec3(gWave(p * 4.0), gWave(p.zxy * 4.3), gWave(p.yzx * 3.7)); k /= max(length(k), 1e-5); r = reflect(r, k); if (dot(r, m) > -0.02) r = reflect(r, m); r /= max(length(r), 1e-5);
+    }
+    // 모서리는 잘게 이가 빠져 빛을 흩뜨린다
+    gemChip = (1.0 - smoothstep(0.0, 0.030, min(min(vGE.x, vGE.y), min(vGE.z, vGE.w)) + 0.020 * gWave(P * 13.0))) * (0.12 + 0.88 * smoothstep(-0.05, 0.28, gWave(P * 4.3 + 7.0)));
+    gemC = (C + T * 0.05 + gemChip * (0.05 + 0.60 * GEM_VEIL.rgb) * 0.32) * diffuse * (1.0 - gemDust);
+  }
+  diffuseColor.rgb = mix(vec3(0.012), vec3(0.23, 0.205, 0.18), gemDust);`;
 const gemMats = new Map();
 export function gemMat(type) {
   if (!gemMats.has(type)) {
-    const G = GEM[type];
-    gemMats.set(type, new THREE.MeshPhysicalMaterial({ color: G.c, emissive: G.e, emissiveIntensity: G.ei, roughness: 0.07, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, ior: 1.9, specularIntensity: 1, flatShading: true, vertexColors: true, envMapIntensity: 1.5 }));
+    const G = GEM[type], f = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(+v.toFixed(5))), v3 = (a) => `vec${a.length}(${a.map(f).join(', ')})`, m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: G.rough, metalness: 0, ior: Math.min(2.33, G.ior), specularIntensity: 0.4, envMapIntensity: 1 });
+    Object.assign(m.defines, { GEM_IOR: f(G.ior), GEM_AB: v3(G.ab), GEM_VEIL: v3([...G.veil, G.vk]), GEM_MILK: f(G.milk), GEM_ST: v3(G.st) });
+    if (type === 'diamond') m.defines.GEM_OCT = 1;
+    if (G.tip) { const l = Math.hypot(G.tip, 0.794 * (1 - G.top)); m.defines.GEM_TIP = v3([G.tip / l, 0.794 * (1 - G.top) / l, G.tip]); }
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aG, aE; attribute vec3 aX, aY; varying vec4 vGp, vGE; varying vec3 vGv, vGL, vGY, vGN;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          { vec3 aZ = cross(aX, aY), gc = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - position, gl = transpose(mat3(modelViewMatrix)) * vec3(-0.42, 0.72, 0.55);
+            vGp = aG; vGE = aE; vGv = vec3(dot(gc, aX), dot(gc, aY), dot(gc, aZ)); vGL = vec3(dot(gl, aX), dot(gl, aY), dot(gl, aZ)); vGN = vec3(dot(normal, aX), dot(normal, aY), dot(normal, aZ)); vGY = normalMatrix * aY; }`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GEM_PARS)
+        .replace('#include <map_fragment>', GEM_MAIN)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.85, max(gemDust, gemChip * 0.6));')
+        .replace('#include <normal_fragment_maps>', `{ vec3 gy = vGY / max(length(vGY), 1e-5), gt = cross(normal, gy), nn = normal + (GEM_ST.x < 0.5 ? gy : gt) * gemBump.x + gy * gemBump.y + gt * gemBump.z; normal = nn / max(length(nn), 1e-5); }`)
+        .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
+          void RE_Direct_Gem(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+            gemLight += directLight.color * (0.45 + 0.55 * abs(dot(geometryNormal, directLight.direction)));
+            RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+          }
+          #undef RE_Direct
+          #define RE_Direct RE_Direct_Gem`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          reflectedLight.directDiffuse += gemLight * gemC * RECIPROCAL_PI * 2.0;
+          reflectedLight.indirectDiffuse += (irradiance + iblIrradiance) * gemC * RECIPROCAL_PI * 1.3;`);
+    };
+    gemMats.set(type, m);
   }
   return gemMats.get(type);
 }
-export function gemGeo(type, r = 1, len = 1) {
-  if (type === 'diamond') return facetTone(new THREE.OctahedronGeometry(r * 1.15, 0));
-  const G = GEM[type], L = r * 2.4 * G.len * len, tip = r * G.tip * 1.4, P = [], ring = (y, k) => Array.from({ length: 6 }, (_, i) => { const a = i * Math.PI / 3 + 0.2, w = r * k * (i % 2 ? 1 : 0.86); return [Math.cos(a) * w, y, Math.sin(a) * w]; });
-  const R = [ring(-L / 2, 0.92), ring(L / 2 - tip, 1), ring(L / 2, G.tip ? 0.05 + 0.3 * (1 - G.tip) : 0.94)];
-  for (let k = 0; k < 2; k++) for (let i = 0; i < 6; i++) { const a = R[k][i], b = R[k][(i + 1) % 6], c = R[k + 1][(i + 1) % 6], d = R[k + 1][i]; P.push(...a, ...d, ...b, ...b, ...d, ...c); }
-  for (const [q, s] of [[R[0], 1], [R[2], -1]]) for (let i = 1; i < 5; i++) P.push(...q[0], ...(s > 0 ? q[i] : q[i + 1]), ...(s > 0 ? q[i + 1] : q[i]));
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
-  return facetTone(g);
-}
-// 결정면마다 밝기가 다르고 밑동은 어둡다(속이 비치는 느낌)
-function facetTone(g) {
-  const P = g.attributes.position, C = new Float32Array(P.count * 3); g.computeBoundingBox();
-  const y0 = g.boundingBox.min.y, h = g.boundingBox.max.y - y0 || 1, q = rng(P.count * 7 + 5);
-  let k = 1;
-  for (let i = 0; i < P.count; i++) { if (i % 6 === 0) k = 0.55 + q() * 0.95; C.fill(k * (0.55 + 0.6 * (P.getY(i) - y0) / h), i * 3, i * 3 + 3); }
-  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
-  return g;
+// 결정 하나: 여섯모 기둥(위는 뿔·깎인 모서리) 또는 정팔면체. aG = 결정 안 자리(굵기 1 기준)와 반 길이, aX·aY = 결정 축(여럿을 한 그물로 합쳐도 저마다 제 축을 안다)
+export function gemGeo(type, r = 1, len = 1, seed = 1) {
+  const G = GEM[type], L = 2.4 * G.len * len, P = [], q0 = rng(seed * 97 + 13), lop = Array.from({ length: 6 }, () => 0.90 + q0() * 0.20), tilt = [(q0() - 0.5) * 0.30, (q0() - 0.5) * 0.30]; let g;
+  const E = [], dl = (p, a, b) => { const u = b.map((v, k) => v - a[k]), w = p.map((v, k) => v - a[k]); return Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / (Math.hypot(...u) || 1e-6); };
+  // 면 하나(볼록한 네모·세모): 꼭짓점마다 네 모서리까지 거리를 적어 두면 화소에서 가장 가까운 모서리를 안다
+  const face = (v) => { const n = v.length, e = v.map((p) => [0, 1, 2, 3].map((k) => (k < n && Math.hypot(...v[k].map((c, m) => c - v[(k + 1) % n][m])) > 0.02 ? dl(p, v[k], v[(k + 1) % n]) : 9))); for (let i = 1; i < n - 1; i++) { P.push(...v[0], ...v[i], ...v[i + 1]); E.push(...e[0], ...e[i], ...e[i + 1]); } };
+  if (type === 'diamond') { const O = new THREE.OctahedronGeometry(1.15, 0).attributes.position; for (let i = 0; i < O.count; i += 3) face([0, 1, 2].map((k) => [O.getX(i + k), O.getY(i + k), O.getZ(i + k)])); }
+  else {
+    const ring = (y, k) => Array.from({ length: 6 }, (_, i) => { const a = i * Math.PI / 3 + 0.2, w = k * (i % 2 ? 1 : 0.86) * lop[i], c = Math.cos(a) * w, z = Math.sin(a) * w; return [c, y > 0 ? y + (c * tilt[0] + z * tilt[1]) * (k < 0.5 ? 0 : 1) : y, z]; });
+    const R = [ring(-L / 2, 0.94), ...(G.tip ? [ring(L / 2 - G.tip, 1)] : []), ring(L / 2, G.top)];
+    for (let k = 0; k < R.length - 1; k++) for (let i = 0; i < 6; i++) face([R[k][i], R[k + 1][i], R[k + 1][(i + 1) % 6], R[k][(i + 1) % 6]]);
+    for (const [q, s] of [[R[0], 1], [R[R.length - 1], -1]]) { const c = [0, 1, 2].map((k) => q.reduce((a, p) => a + p[k], 0) / 6); for (let i = 0; i < 6; i++) { const a = q[i], b = q[(i + 1) % 6], h = dl(c, a, b); P.push(...c, ...(s > 0 ? a : b), ...(s > 0 ? b : a)); E.push(h, 9, 9, 9, 0, 9, 9, 9, 0, 9, 9, 9); } }
+  }
+  g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aE', new THREE.Float32BufferAttribute(E, 4));
+  g.computeVertexNormals();
+  const Q = g.attributes.position, n = Q.count, A = new Float32Array(n * 4), X = new Float32Array(n * 3), Y = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { A.set([Q.getX(i), Q.getY(i), Q.getZ(i), L / 2], i * 4); X[i * 3] = 1; Y[i * 3 + 1] = 1; }
+  g.setAttribute('aG', new THREE.BufferAttribute(A, 4)); g.setAttribute('aX', new THREE.BufferAttribute(X, 3)); g.setAttribute('aY', new THREE.BufferAttribute(Y, 3));
+  g.scale(r, r, r); return g;
 }
 
 // ---- 원석 덩이 ---- 순도 p만큼 광석이 드러나고 나머지는 모암. 보석은 모암에 박힌 결정
@@ -160,7 +246,7 @@ export function makeLumpModel(T, type, { r = 1, p = 0.8, seed = 1, host = 0x9c90
   if (gem) {
     const n = type === 'crystal' ? 6 : type === 'diamond' ? 2 : 3, up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
-      const s = r * (type === 'crystal' ? 0.17 + q() * 0.16 : 0.24 + q() * 0.14) * (i ? 0.8 : 1.25), m = new THREE.Mesh(gemGeo(type, s, 0.8 + q() * 0.6), gemMat(type));
+      const s = r * (type === 'crystal' ? 0.17 + q() * 0.16 : 0.24 + q() * 0.14) * (i ? 0.8 : 1.25), m = new THREE.Mesh(gemGeo(type, s, 0.8 + q() * 0.6, seed * 7 + i), gemMat(type));
       d.set((q() - 0.5) * 1.5, (q() - 0.35) * 1.3, 0.75 + q() * 0.5).normalize();
       if (!i) d.set(-0.15, 0.3, 1).normalize();
       m.position.copy(d).multiplyScalar(r * 0.74);

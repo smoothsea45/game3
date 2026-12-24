@@ -74,6 +74,15 @@ def mask(name, box, size):
     im = Image.open(f'{mh.MPFB}/textures/mpfb_{name}.jpg').convert('L'); W, H = im.size; x0, y0, x1, y1 = box
     return np.asarray(im.crop((x0 * W, (1 - y1) * H, x1 * W, (1 - y0) * H)).resize(size, Image.BICUBIC), float) / 255
 
+def comb(P, M, F, n=26, seed=1):
+    """겉을 따라 F(3D 방향) 쪽으로 번진 잡음 0~1: 살갗에 그리는 머리결 (올이 이마로 풀려 머리선이 오린 듯하지 않게)"""
+    H, W = M.shape; dv, du = np.gradient(P.astype(np.float64), axis=(0, 1)); a, b, c = (du * du).sum(-1), (du * dv).sum(-1), (dv * dv).sum(-1); e, f = (du * F).sum(-1), (dv * F).sum(-1); D = a * c - b * b + 1e-18; x, y = (c * e - b * f) / D, (a * f - b * e) / D; l = np.hypot(x, y) + 1e-12; x, y = x / l, y / l
+    ns = np.random.default_rng(seed).random((H, W)); gy, gx = np.mgrid[0:H, 0:W].astype(np.float64); acc = ns.copy()
+    for sg in (1, -1):
+        px, py = gx.copy(), gy.copy()
+        for i in range(n): ix, iy = np.clip(np.rint(px), 0, W - 1).astype(int), np.clip(np.rint(py), 0, H - 1).astype(int); px += sg * x[iy, ix]; py += sg * y[iy, ix]; ix, iy = np.clip(np.rint(px), 0, W - 1).astype(int), np.clip(np.rint(py), 0, H - 1).astype(int); acc += ns[iy, ix]
+    acc /= 2 * n + 1; return np.clip((acc - .5) * math.sqrt(2 * n + 1) * .95 + .5, 0, 1)
+
 LIPS = None
 def face_marks(v):
     """얼굴 자리표: 눈·코끝·입술·턱 높이를 재어 '어른 남자 얼굴' 자(canonical)로 옮기는 데 쓴다"""
@@ -84,7 +93,12 @@ def face_marks(v):
     q = v[mh.groups()['helper-l-eye']]; return dict(eyer=float(np.linalg.norm(q - e, axis=1).mean()), eye=e, nose=nose[1], lips=L[:, 1].mean(), chin=chin[1], lipx=L[:, 0].max(), top=b[:, 1].max(), neck=j['neck'], head=j['head'], kx=e[0] / .0311, k=(e[1] - L[:, 1].mean()) / .0759,
                 ys=[chin[1] - 1, chin[1], L[:, 1].mean(), nose[1], e[1], e[1] + 1], yc=[-1 - .0997, -.0997, -.0759, -.0399, 0, 1 / ((e[1] - L[:, 1].mean()) / .0759)])
 
-def paint_head(v, S=1536, tone=(.78, .585, .475), blush=.5, lips=(.66, .37, .34), brow=(.10, .07, .05), browt=1.0, browy=0.0, stubble=0.0, beard=(.12, .10, .09), age=.4, freckle=0.0, dirt=0.0, scalp=None, scalp_line=0.0, scalp_k=.72, seed=1, eyeshade=.35, male=True):
+def beard_edge(x, y, z, cheek=-.052, low=-.128, wide=.066):
+    """기른 수염 자리까지 부호 있는 거리(안이 +). 얼굴자 좌표. 살갗 그림과 수염 덩어리(folk.beardcap)가 같이 쓴다"""
+    a = np.abs(x); top = np.where(a > .012, cheek - np.maximum(0, .034 - a) * .75, -.0925); top = np.where(a < .027, np.minimum(top, -.0885), top)
+    return np.minimum(np.minimum(top - y, y - low), np.minimum(wide - a, z + .080))
+
+def paint_head(v, S=1536, tone=(.78, .585, .475), blush=.5, lips=(.66, .37, .34), brow=(.10, .07, .05), browt=1.0, browy=0.0, stubble=0.0, beard=(.12, .10, .09), age=.4, freckle=0.0, dirt=0.0, scalp=None, scalp_line=0.0, scalp_k=.72, scalp_part=False, beard_line=None, seed=1, eyeshade=.35, male=True):
     """머리 조각: 색(sRGB 0~1), 울퉁불퉁(높이 mm쯤), 거칠기"""
     P, M = raster(v, S, HEAD); H, W = M.shape; f = face_marks(v); k, kx, e = f['k'], f['kx'], f['eye']; X, Y, Z = P[..., 0], P[..., 1], P[..., 2]; c = np.ones((H, W, 3)) * lin(tone); R = np.full((H, W), .52); B = np.zeros((H, W))
     um = UVMap(v, lambda i: v[i][1] > f['neck'][1] - .06 and abs(v[i][0]) < .12); yk = np.interp(Y, f['ys'], f['yc']); xk = X / kx; ax = np.abs(xk); zk = (Z - e[2]) / k      # 얼굴 자(canonical) 좌표
@@ -118,7 +132,12 @@ def paint_head(v, S=1536, tone=(.78, .585, .475), blush=.5, lips=(.66, .37, .34)
     if age > .6: q = sm(.13, .05, cells(P * 70, seed + 8)) * (fbm(P * 40, 2, seed + 12) > .0); c = mix(c, lin((.42, .27, .18)), q * .4 * (age - .5) * 2)
     R -= .10 * np.clip(pt(0, .045, .035, .02) + ns + ck * .5, 0, 1) * front; R += .05 * n2
     if scalp is not None:        # 머리털 자리: 정수리~뒤통수~관자놀이 (모자 밑으로 비치는 짧은 머리)
-        hl = yk - (.066 + scalp_line) + .055 * sm(.046, .070, ax) - .010 * sm(.02, .05, ax); back = sm(-.070, -.095, zk) * sm(-.075, -.050, yk); a = np.clip(sm(-.004, .010, hl + .004 * n1) + back, 0, 1); d = sm(.5, .15, cells(P * np.array([900, 420, 900]), seed + 6)); c = mix(c, lin(scalp) * (1 + .3 * n2[..., None]), np.clip(a * (scalp_k + (1 - scalp_k) * d), 0, .97)); R = R + a * .12
+        hl = yk - (.066 + scalp_line) + .055 * sm(.046, .070, ax) - .010 * sm(.02, .05, ax); back = sm(-.070, -.095, zk) * sm(-.075, -.050, yk); G = np.array([0, f['top'], e[2] - .090 * k]) - P; G /= np.linalg.norm(G, axis=-1, keepdims=True) + 1e-9
+        if scalp_part: sd = np.where(X >= 0, 1., -1.); G = G * .55 + np.stack([sd, 0 * sd, -.35 + 0 * sd], -1) * .75
+        s_ = comb(P, M, G, max(8, round(26 * S / 1536)), seed + 6); a = np.clip(sm(-.0060, .0080, hl + .0075 * (s_ - .5) * 2 + .0025 * n1) + back, 0, 1); a = a * (1 - .36 * np.exp(-((X + .0006 * n1) / .0011) ** 2) * front) if scalp_part else a; c = mix(c, lin(scalp) * (.55 + .85 * s_[..., None]) * (1 + .2 * n2[..., None]), np.clip(a * (scalp_k + (1 - scalp_k) * s_), 0, .97)); R = R * (1 - a) + .94 * a; B += a * (s_ - .5) * .16
+    if beard_line is not None:        # 기른 수염 둘레: 볼·목에서 올이 성겨지며 살로 풀린다 (수염 덩어리가 오려 붙인 듯하지 않게)
+        dz = beard_edge(xk, yk, zk, *beard_line); G = np.stack([np.sign(X) * .10, 0 * X - 1, 0 * X + .22], -1); s2 = comb(P, M, G, max(8, round(22 * S / 1536)), seed + 16); out_ = .013 - .008 * sm(.036, .026, ax) * sm(-.110, -.095, yk)
+        a = sm(-1, .25, (dz + .0060 * (s2 - .5) * 2 + .0020 * n1) / out_) * (1 - np.clip(L * 2, 0, 1)); a = a * a * (.62 + .38 * s2); c = mix(c, lin(beard) * (.60 + .85 * s2[..., None]) * (1 + .2 * n2[..., None]), np.clip(a, 0, .96)); R = R * (1 - a) + .90 * a; B += a * (s2 - .5) * .14
     if dirt: a = sm(.05, .5, fbm(P * 38, 4, seed + 20)) * (.35 + .65 * np.clip(ck + pt(0, .05, .05, .03) + pt(.03, -.09, .03), 0, 1)); c = mix(c, lin((.16, .12, .09)), np.clip(a * dirt, 0, .7)); R += a * dirt * .2
     img = srgb(c)
     # 눈썹·속눈썹 줄: 가는 털을 한 올씩 (4배 크게 그려 줄인다)

@@ -23,7 +23,7 @@ export function faceUniforms(THREE) {
   return {
     uV1: { value: new THREE.Vector4() }, uV2: { value: new THREE.Vector4() }, uV3: { value: new THREE.Vector2() },
     uBand: { value: new THREE.Color() }, uBand2: { value: new THREE.Color() }, uSpeck: { value: new THREE.Color() }, uMetal: { value: 1 }, uGlow: { value: 0 }, uRust: { value: new THREE.Vector4() },
-    uHost: { value: new THREE.Color() }, uHostLook: { value: 0 }, uFW: { value: 2.8 }, uFH: { value: 2.1 }, uTint: { value: new THREE.Color(0xffffff) }, uHostMix: { value: 0.8 },
+    uHost: { value: new THREE.Color() }, uHostLook: { value: 0 }, uFW: { value: 2.8 }, uFH: { value: 2.1 }, uTint: { value: new THREE.Color(0xffffff) }, uHostMix: { value: 0.8 }, uHostEdge: { value: 1 },
     // 조각 막장(광석): 금은 sim의 조각 경계를 그린 그림에서 읽는다
     uCrackOn: { value: 0 }, uCrackTex: { value: blankTex(THREE) }, uOre: { value: blankTex(THREE) }, uOreN: { value: blankTex(THREE) },
   };
@@ -52,7 +52,7 @@ export function faceShader(m, u, key = 'tpface') {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform vec4 uV1; uniform vec4 uV2; uniform vec2 uV3; uniform vec3 uBand; uniform vec3 uBand2; uniform vec3 uSpeck; uniform float uMetal; uniform float uGlow; uniform vec4 uRust;
-        uniform vec3 uHost; uniform float uHostLook; uniform float uFW; uniform float uFH; uniform vec3 uTint; uniform float uHostMix; uniform float uCrackOn; uniform sampler2D uCrackTex; uniform sampler2D uOre; uniform sampler2D uOreN;
+        uniform vec3 uHost; uniform float uHostLook; uniform float uFW; uniform float uFH; uniform vec3 uTint; uniform float uHostMix; uniform float uHostEdge; uniform float uCrackOn; uniform sampler2D uCrackTex; uniform sampler2D uOre; uniform sampler2D uOreN;
         varying vec2 vFp; varying float vCut; varying float vCrack; varying float vVein; varying vec3 vTx; varying vec3 vTy;
         ` + VEIN_NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -89,9 +89,15 @@ export function faceShader(m, u, key = 'tpface') {
         // 면 밖 둘레(벽으로 이어지는 곳)는 모암 빛깔을 걷어 둘레 벽과 같은 바위가 되게
         vec2 eo = max(vec2(0.0), max(-fp, fp - vec2(uFW, uFH)));
         diffuseColor.rgb *= uTint;
-        diffuseColor.rgb = mix(diffuseColor.rgb, hc * mix(vec3(1.0), uTint, 0.6), uHostMix * (1.0 - smoothstep(0.0, 0.5, length(eo))));
+        diffuseColor.rgb = mix(diffuseColor.rgb, hc * mix(vec3(1.0), uTint, 0.6), uHostMix * (1.0 - uHostEdge * smoothstep(0.0, 0.5, length(eo))));
         // 깎인 자리: 풍화된 겉을 벗긴 속살 (조금 밝고 채도가 낮다)
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * 1.3, clamp(vCut * 1.5, 0.0, 1.0) * 0.55);
+        if (uHostLook > 0.5 && uHostLook < 1.5) {
+          // 갓 갈라진 화강암: 흰 석영·살빛 장석·까만 운모가 또렷하다
+          float gk = clamp(vCut * 1.5, 0.0, 1.0), g1 = vn(fp * 150.0 + 3.0), g2 = vn(fp * 96.0 + 21.0), g3 = vn(fp * 190.0 + 40.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 0.98, 0.90), smoothstep(0.55, 0.70, g2) * gk);
+          diffuseColor.rgb *= 1.0 + (smoothstep(0.60, 0.80, g1) * 0.30 - smoothstep(0.62, 0.74, g3) * 0.62) * gk;
+        }
         // 광맥 띠 (가장자리는 잡음으로 들쭉날쭉)
         float cy = uV1.x + uV1.y * (fp.x - uFW * 0.5) + uV1.z * sin(uV1.w * fp.x + uV2.x);
         float hw = uV2.y * (1.0 + uV2.z * sin(uV2.w * fp.x + uV3.x));

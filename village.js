@@ -23,7 +23,7 @@ export function createVillageKit(C) {
   // 천: 스캔 천은 빛깔이 푸르러서 결(법선)만 쓰고 빛깔은 따로 준다
   const cloths = new Map();
   function clothMat(c) {
-    if (!cloths.has(c)) cloths.set(c, track(new THREE.MeshStandardMaterial({ color: c, normalMap: T.fabric.nor, roughness: 0.95, side: THREE.DoubleSide }), 1));
+    if (!cloths.has(c)) cloths.set(c, nearFade(track(new THREE.MeshStandardMaterial({ color: c, normalMap: T.fabric.nor, roughness: 0.95, side: THREE.DoubleSide }), 1)));
     return cloths.get(c);
   }
   // 납틀 유리창: 낮에는 하늘을 비추고, 저녁이면 하나둘 등불이 켜졌다가 밤이 깊으면 꺼진다
@@ -374,7 +374,7 @@ export function createVillageKit(C) {
     for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? a : b; x.fillRect(i * 32, 0, 32, 64); }
     for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(40,20,10,${r() * 0.09})`; x.fillRect(r() * 256, r() * 64, 2 + r() * 14, 2 + r() * 5); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-    const m = track(new THREE.MeshStandardMaterial({ map: t, normalMap: T.fabric.nor, roughness: 0.95, side: THREE.DoubleSide }), 1);
+    const m = nearFade(track(new THREE.MeshStandardMaterial({ map: t, normalMap: T.fabric.nor, roughness: 0.95, side: THREE.DoubleSide }), 1));
     stripes.set(k, m); return m;
   }
   function awning(w, d, drop, mat, scallop = 0.16) {
@@ -457,7 +457,7 @@ export function createVillageKit(C) {
     ['copper', 'iron', 'gold', 'crystal'].forEach((k, i) => {
       const n = new THREE.Group(); n.position.set([-0.99, -0.53, 0.53, 0.99][i], 0.785, 0.79); n.rotation.set(0.24, (i - 1.5) * -0.05, 0); g.add(n);
       box(n, 0.42, 0.02, 0.38, dk, 0, 0, 0); for (const s of [-1, 1]) { box(n, 0.022, 0.085, 0.38, p, s * 0.205, 0.035, 0); box(n, 0.42, 0.085, 0.022, p, 0, 0.035, s * 0.185); }
-      if (ore) { const o = ore(k, i); o.position.y = 0.012; n.add(o); }
+      if (ore) { const o = ore(k, i, { p: [0.62, 0.9, 0.36, 0.82][i] }); o.position.y = 0.012; n.add(o); }
     });
     // 저울: 추와 접시 (판매대 왼쪽 뒤)
     { const q0 = new THREE.Group(); q0.position.set(-0.30, 0.742, 0.52); q0.rotation.y = 0.5; g.add(q0); const br = track0('brass', () => new THREE.MeshStandardMaterial({ color: 0xa87a3a, metalness: 0.9, roughness: 0.42 }));
@@ -503,6 +503,22 @@ export function createVillageKit(C) {
     const G = new THREE.Group(), ash = mesh(new THREE.BoxGeometry(w * 1.02, 0.03, d * 1.02), B(0x4a4440, { roughness: 1 }), 0, 0, 0, false), m = mesh(g, coalMat, 0, 0.012, 0, false); m.userData.live = true; G.add(ash, m); return G;
   }
 
+  // ---- 대장간 연장: 거는 곳(못)이 원점, 아래로 늘어진다 ----
+  function smithTool(kind, L, seed = 0) {
+    const G = new THREE.Group(), fe = M.iron(), wd = M.plank(0xa07c50), tube = (P, R, n = 18, k = 6) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), n, R, k), grip = (len, y, r0 = 0.0095) => { const h = lathe([[0.001, 0], [r0 * 1.18, 0.004], [r0 * 1.05, len * 0.18], [r0 * 0.86, len * 0.55], [r0 * 0.92, len - 0.004], [0.001, len]], 9); h.scale(1, 1, 0.74); G.add(mesh(h, wd, 0, y, 0)); };
+    if (kind === 'tongs') for (const s of [1, -1]) {      // 두 가닥이 못에서 엇갈리고, 아래 턱이 맞물린다
+      const y = -L * 0.70; G.add(mesh(tube([V3(s * 0.013, 0.012, 0), V3(s * 0.017, -L * 0.25, s * 0.002), V3(s * 0.010, y + 0.03, s * 0.004), V3(-s * 0.003, y, s * 0.005), V3(-s * 0.017, y - L * 0.10, s * 0.002), V3(-s * 0.012, y - L * 0.19, 0), V3(-s * 0.0045, -L * 0.94, 0)], 0.0052, 26), fe));
+      const j = mesh(new THREE.BoxGeometry(0.0075, L * 0.12, 0.017), fe, -s * 0.0052, -L * 0.955, 0); G.add(j); if (s > 0) { const q = mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.02, 8), fe, 0, y, 0.002); q.rotation.x = Math.PI / 2; G.add(q); }
+    } else if (kind === 'file') { G.add(mesh(new THREE.BoxGeometry(0.015, L * 0.68, 0.005), fe, 0, -L * 0.62, 0)); grip(L * 0.30, -L * 0.30, 0.0085); }
+    else if (kind === 'shoe') { const c = []; for (let i = 0; i <= 16; i++) { const a = -0.62 + (Math.PI + 1.24) * i / 16; c.push(V3(Math.cos(a) * L * (0.86 - 0.12 * Math.max(0, -Math.sin(a))), Math.sin(a) * L, 0)); } const q = tube(c, 0.0082, 28, 6); q.scale(1, 1, 0.5); G.add(mesh(q, fe)); }
+    else {      // 망치: 머리가 못 위에 얹히고 자루가 내려온다. peen = 한쪽이 쐐기꼴
+      const big = kind === 'sledge', W = big ? 0.062 : 0.040, H = big ? 0.034 : 0.022, sh = new THREE.Shape(), c = H * 0.28; sh.moveTo(-W + c, -H / 2); sh.lineTo(W * (kind === 'peen' ? 0.35 : 1) - c, -H / 2);
+      if (kind === 'peen') { sh.lineTo(W * 1.15, -H * 0.10); sh.lineTo(W * 1.15, H * 0.10); sh.lineTo(W * 0.35 - c, H / 2); } else { sh.lineTo(W, -H / 2 + c); sh.lineTo(W, H / 2 - c); sh.lineTo(W - c, H / 2); } sh.lineTo(-W + c, H / 2); sh.lineTo(-W, H / 2 - c); sh.lineTo(-W, -H / 2 + c); sh.closePath();
+      const q = new THREE.ExtrudeGeometry(sh, { depth: H * 0.72, bevelEnabled: true, bevelThickness: H * 0.16, bevelSize: H * 0.12, bevelSegments: 2 }); q.translate(0, 0, -H * 0.36); const m = mesh(q, fe, 0, H * 0.5, 0); G.add(m); grip(L + H, -L, big ? 0.0115 : 0.0092);
+    }
+    G.traverse((o) => { if (o.isMesh) o.castShadow = true; }); G.rotation.y = (seed % 3 - 1) * 0.10; return G;
+  }
+
   // ---- 대장간: 뒤·옆은 돌벽, 앞이 트인 작업장 ----
   function smithy() {
     const g = new THREE.Group(), b = M.beam(), st = M.wall(0xb8ac9a), r = rng(61);
@@ -520,14 +536,15 @@ export function createVillageKit(C) {
     const hood = mesh(new THREE.CylinderGeometry(0.26, 0.72, 0.8, 4, 1), st, -0.65, 1.62, -0.55); hood.rotation.y = Math.PI / 4; hood.scale.z = 0.8; g.add(hood);
     chimney(g, -0.65, -0.6, 2.0, 3.5, 0.5);
     const f = makeFire(0.62, 1.5); f.position.set(-0.65, 0.60, -0.42); g.add(f);
-    // 벽에 건 연장
-    box(g, 1.3, 0.07, 0.05, b, 0.7, 1.32, -0.85);
-    for (let i = 0; i < 6; i++) { const x = 0.18 + i * 0.21, L = 0.35 + r() * 0.2; box(g, 0.025, L, 0.025, M.plank(0x9a7a50), x, 1.28 - L / 2, -0.81); box(g, i % 2 ? 0.15 : 0.06, 0.06, 0.05, M.iron(), x, 1.28 - L, -0.8); }
+    // 벽에 건 연장: 쇠못에 걸린 집게·망치·메·줄, 못에 건 편자
+    { const pk = M.plank(0x8a6a48); box(g, 1.30, 0.075, 0.035, b, 0.70, 1.36, -0.853); const hang = (o, x, y, z = -0.815, a = 0) => { o.position.set(x, y, z); o.rotation.z = a; g.add(o); }, peg = (x, y) => { const q = cyl(g, 0.0055, 0.0055, 0.07, 6, M.iron(), x, y, -0.815); q.rotation.x = Math.PI / 2 - 0.18; };
+      [[0.14, 'tongs', 0.33, 0.03], [0.27, 'hammer', 0.25, -0.02], [0.38, 'tongs', 0.37, -0.04], [0.50, 'peen', 0.27, 0.03], [0.62, 'hammer', 0.22, 0.02], [0.75, 'tongs', 0.31, 0.05], [0.90, 'sledge', 0.44, 0.0], [1.05, 'file', 0.24, 0.02], [1.13, 'file', 0.19, -0.03], [1.24, 'peen', 0.24, -0.02]].forEach(([x, k, L, a], i) => { hang(smithTool(k, L, i), x, 1.352, -0.812, a); if (k === 'tongs' || k === 'file') peg(x, 1.352); else { peg(x - 0.018, 1.336); peg(x + 0.018, 1.336); } });
+      for (let i = 0; i < 5; i++) { hang(smithTool('shoe', 0.044, i), 0.12 + i * 0.118 + (i > 2 ? 0.03 : 0), 1.53 + (i % 2) * 0.03, -0.858, (r() - 0.5) * 0.3); peg(0.12 + i * 0.118 + (i > 2 ? 0.03 : 0), 1.566 + (i % 2) * 0.03); } }
     // 작업대·쇠막대
     box(g, 1.1, 0.07, 0.45, M.plank(0x9a7a58), 0.72, 0.56, -0.58); for (const x of [0.25, 1.2]) box(g, 0.08, 0.54, 0.35, b, x, 0.28, -0.58);
     for (let i = 0; i < 5; i++) { const q = box(g, 0.035, 0.03, 0.6 + r() * 0.2, M.iron(), 0.5 + i * 0.08, 0.61, -0.55); q.rotation.y = 1.3 + r() * 0.3; }
     const bk = model('bucket', 0.95); bk.position.set(0.3, 0.1, 0.35); g.add(bk);
-    const br = model('barrel', 0.8); br.position.set(1.1, 0.1, 0.45); g.add(br);
+    const br = model('barrel', 0.56); br.position.set(1.16, 0.1, 0.66); g.add(br);   // 담금질 물통: 허리 아래 높이, 대장장이를 가리지 않게 기둥 곁
     { const q = hangSign('대장간', 0.50); q.position.set(1.50, 1.72, 0.98); g.add(q); }
     return g;
   }
@@ -554,7 +571,8 @@ export function createVillageKit(C) {
     const e = x.createRadialGradient(64, 82, 40, 64, 82, 112); e.addColorStop(0, 'rgba(60,34,10,0)'); e.addColorStop(1, 'rgba(60,34,10,.55)'); x.fillStyle = e; x.fillRect(0, 0, 128, 164);
     x.strokeStyle = 'rgba(38,24,14,.85)'; x.lineCap = 'round'; x.lineWidth = 3; x.beginPath(); x.moveTo(34, 24); x.lineTo(94, 24 + r() * 3); x.stroke();
     for (let y = 42; y < 120; y += 13) for (let q = 16; q < 104 - r() * 30; q += 9 + r() * 4) { x.lineWidth = 1.2 + r() * 1.4; x.beginPath(); x.moveTo(q, y + r() * 5); x.lineTo(q + 3 + r() * 5, y + r() * 6); if (r() < 0.6) x.lineTo(q + 1 + r() * 4, y + 5 + r() * 4); x.stroke(); }
-    x.fillStyle = 'rgba(140,28,18,.82)'; x.beginPath(); x.arc(96, 140, 11, 0, 7); x.fill(); x.strokeStyle = 'rgba(210,150,120,.7)'; x.lineWidth = 2; x.beginPath(); x.moveTo(91, 140); x.lineTo(101, 140); x.moveTo(96, 134); x.lineTo(96, 146); x.stroke();
+    // 밀랍 인장: 울퉁불퉁한 붉은 덩이, 눌린 안쪽에 산 모양
+    x.fillStyle = 'rgba(60,20,8,.35)'; x.beginPath(); x.ellipse(97, 143, 13, 11, 0.3, 0, 7); x.fill(); x.fillStyle = '#7e1a12'; x.beginPath(); for (let i = 0; i <= 18; i++) { const a = i / 18 * 6.283, R = 11.5 + Math.sin(a * 3 + k) * 1.1 + Math.sin(a * 7 + k * 2) * 0.6; x.lineTo(96 + Math.cos(a) * R, 140 + Math.sin(a) * R); } x.fill(); x.fillStyle = '#6a130d'; x.beginPath(); x.arc(96, 140, 7.6, 0, 7); x.fill(); x.strokeStyle = 'rgba(226,120,92,.55)'; x.lineWidth = 1.3; x.beginPath(); x.arc(96, 140, 8.6, 2.6, 5.0); x.stroke(); x.strokeStyle = 'rgba(190,74,54,.9)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(91.5, 143); x.lineTo(95, 136.5); x.lineTo(97, 140); x.lineTo(98.6, 137.6); x.lineTo(101, 143); x.stroke();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = track(new THREE.MeshStandardMaterial({ map: t, roughness: 1, side: THREE.DoubleSide }), 0.8); notes.set(k, m); return m;
   }
   // ---- 나무 간판·길잡이 팻말: 널에 새긴 글씨 ----
@@ -567,7 +585,7 @@ export function createVillageKit(C) {
       x.fillStyle = 'rgba(255,214,150,.35)'; x.fillText(text, 1.5, 2.5); x.fillStyle = '#160b04'; x.fillText(text, 0, 0); x.fillStyle = 'rgba(222,184,120,.92)'; x.fillText(text, 0.5, 1.2); x.restore(); t.needsUpdate = true;
     };
     draw(); if (document.fonts && document.fonts.load) document.fonts.load('700 66px "Noto Serif KR"', text).then(draw, () => {});
-    const m = track(new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }), 0.9); boardsOf.set(key, m); return m;
+    const m = nearFade(track(new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }), 0.9)); boardsOf.set(key, m); return m;
   }
   // 걸이 간판: 벽(또는 기둥)에서 나온 가로대에 쇠고리로 매단다. 양쪽에 글
   function hangSign(text, w = 0.62, h = 0.17) {

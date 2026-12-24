@@ -9,7 +9,12 @@ const rnd = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x
 export function drawMap(cv, s, o = {}) {
   const D = Math.min(2, devicePixelRatio || 1), r = cv.getBoundingClientRect(), W = r.width || 700, mine = s.where === 'mine';
   const m = s.map, X0 = mine ? -0.6 : -1.2, Z0 = mine ? -0.6 : -3.4, WW = mine ? m.w + 1.2 : 46.4, HH = mine ? m.h + 1.2 : 32.4, H = W * HH / WW; cv.style.aspectRatio = `${WW} / ${HH}`;
-  cv.width = Math.round(W * D); cv.height = Math.round(H * D); const g = cv.getContext('2d'), k = W / WW; g.setTransform(k * D, 0, 0, k * D, -X0 * k * D, -Z0 * k * D); g.lineCap = g.lineJoin = 'round';
+  cv.width = Math.round(W * D); cv.height = Math.round(H * D); const g = cv.getContext('2d'); let k = W / WW, ox = X0, oz = Z0; g.lineCap = g.lineJoin = 'round';
+  if (mine) {      // 지나온 자리에 맞춰 종이를 꽉 채운다
+    let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const i of o.seen || []) { const x = i % m.w, z = Math.floor(i / m.w); if (isWall(m, x, z)) continue; a = Math.min(a, x); c = Math.max(c, x + 1); b = Math.min(b, z); d = Math.max(d, z + 1); }
+    if (c > a) { const w = Math.min(WW, Math.max(13, c - a + 3, (d - b + 3) * WW / HH)), h = w * HH / WW; k = W / w; ox = Math.min(X0 + WW - w, Math.max(X0, (a + c - w) / 2)); oz = Math.min(Z0 + HH - h, Math.max(Z0, (b + d - h) / 2)); }
+  }
+  g.setTransform(k * D, 0, 0, k * D, -ox * k * D, -oz * k * D);
   const px = 1 / k; let seed = 1;   // px = 화면 1점의 길이(칸)
   // 붓선: 잘게 나눠 조금 떨고, 굵기도 흔들린다
   const line = (P, w = 1.4, c = INK, dash = 0) => {
@@ -34,11 +39,19 @@ export function drawMap(cv, s, o = {}) {
 
   if (mine) {
     const seen = o.seen || new Set(), on = (x, z) => !isWall(m, x, z) && seen.has(z * m.w + x);
-    g.fillStyle = 'rgba(120,82,38,.15)'; for (let z = 0; z < m.h; z++) for (let x = 0; x < m.w; x++) if (on(x, z)) g.fillRect(x - 0.02, z - 0.02, 1.04, 1.04);
-    for (let z = 0; z < m.h; z++) for (let x = 0; x < m.w; x++) { if (!on(x, z)) continue; if (isWall(m, x, z - 1)) line([[x, z], [x + 1, z]], 1.9); if (isWall(m, x, z + 1)) line([[x, z + 1], [x + 1, z + 1]], 1.9); if (isWall(m, x - 1, z)) line([[x, z], [x, z + 1]], 1.9); if (isWall(m, x + 1, z)) line([[x + 1, z], [x + 1, z + 1]], 1.9); }
+    // 바닥은 한 덩어리로 엷게, 벽은 이어 붙인 붓선(모서리를 둥글려)과 바깥쪽 빗금
+    g.fillStyle = 'rgba(120,82,38,.16)'; g.beginPath(); const E = new Map(), add = (ax, az, bx, bz) => { const q = ax + ',' + az; if (!E.has(q)) E.set(q, []); E.get(q).push([bx, bz]); };
+    for (let z = 0; z < m.h; z++) for (let x = 0; x < m.w; x++) { if (!on(x, z)) continue; g.rect(x, z, 1, 1); if (isWall(m, x, z - 1)) add(x, z, x + 1, z); if (isWall(m, x + 1, z)) add(x + 1, z, x + 1, z + 1); if (isWall(m, x, z + 1)) add(x + 1, z + 1, x, z + 1); if (isWall(m, x - 1, z)) add(x, z + 1, x, z); }
+    g.fill(); const into = new Set(); for (const L of E.values()) for (const q of L) into.add(q.join()); const heads = [...E.keys()].sort((a, b) => into.has(a) - into.has(b));
+    for (const h of heads) while ((E.get(h) || []).length) {
+      let P = [h.split(',').map(Number)], q = h; for (let L; (L = E.get(q)) && L.length;) { const n = L.pop(); P.push(n); q = n.join(); }
+      const shut = P.length > 3 && P[0].join() === P[P.length - 1].join(); P = P.map(([x, z], i) => (i === 0 || i === P.length - 1 ? [x, z] : [x + (rnd(x * 7 + z * 13) - 0.5) * 0.3, z + (rnd(x * 11 + z * 5) - 0.5) * 0.3]));
+      for (let t = 0; t < 2; t++) { const Q = shut ? [] : [P[0]]; for (let i = 0; i + 1 < P.length; i++) { const [a, b] = [P[i], P[i + 1]]; Q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } Q.push(shut ? Q[0] : P[P.length - 1]); P = Q; }
+      line(P, 2.0); let run = 0; for (let i = 0; i + 1 < P.length; i++) { const [a, b] = [P[i], P[i + 1]], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); run += L; if (run < 0.34 || L < 1e-3) continue; run = rnd(seed++) * 0.12; const t = 0.16 + rnd(seed++) * 0.26, nx = dz / L, nz = -dx / L, sk = 0.4; line([[b[0] + nx * 0.07, b[1] + nz * 0.07], [b[0] + (nx + dx / L * sk) * t, b[1] + (nz + dz / L * sk) * t]], 1, PALE); }
+    }
     const near = (q) => seen.has(Math.floor(q.z) * m.w + Math.floor(q.x)); const NAME = { up: '올라가는 길', down: '내려가는 길', chest: '궤짝' };
     for (const q of s.nodes) if (near(q)) { g.fillStyle = RED; g.globalAlpha = 0.55; g.beginPath(); g.arc(q.x, q.z, Math.max(0.1, 2.6 * px), 0, 7); g.fill(); g.globalAlpha = 1; }
-    for (const q of s.stations) if (NAME[q.type] && near(q) && !q.opened) { if (q.type === 'up') { line([[q.x - 0.2, q.z - 0.5], [q.x - 0.2, q.z + 0.5]], 1.5); line([[q.x + 0.2, q.z - 0.5], [q.x + 0.2, q.z + 0.5]], 1.5); for (const t of [-0.3, 0, 0.3]) line([[q.x - 0.2, q.z + t], [q.x + 0.2, q.z + t]], 1.2); } else { g.strokeStyle = INK; g.lineWidth = 1.6 * px; g.beginPath(); g.arc(q.x, q.z, 0.4, 0, 7); g.stroke(); } text(NAME[q.type], q.x, q.z + 0.95, 12); }
+    for (const q of s.stations) if (NAME[q.type] && near(q) && !q.opened) { if (q.type === 'up') { line([[q.x - 0.2, q.z - 0.5], [q.x - 0.2, q.z + 0.5]], 1.5); line([[q.x + 0.2, q.z - 0.5], [q.x + 0.2, q.z + 0.5]], 1.5); for (const t of [-0.3, 0, 0.3]) line([[q.x - 0.2, q.z + t], [q.x + 0.2, q.z + t]], 1.2); } else { g.strokeStyle = INK; g.lineWidth = 1.6 * px; g.beginPath(); g.arc(q.x, q.z, 0.4, 0, 7); g.stroke(); } const low = isWall(m, Math.floor(q.x), Math.floor(q.z + 1)) || isWall(m, Math.floor(q.x), Math.floor(q.z + 2)); text(NAME[q.type], q.x, q.z + (low ? -1 : 1) * (0.75 + 12 * px), 12); }
     write(); goal(o.mark && near(o.mark) ? o.mark : null); me(); return;
   }
   // 산·벼랑

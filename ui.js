@@ -3,7 +3,7 @@
 const CELLS = ['copper_h0', 'copper_h1', 'copper_h2', 'copper_l0', 'copper_l1', 'iron_h0', 'iron_h1', 'iron_h2', 'iron_l0', 'iron_l1', 'gold_h0', 'gold_h1', 'gold_h2', 'gold_l0', 'gold_l1',
   'crystal_0', 'crystal_1', 'crystal_2', 'emerald_0', 'emerald_1', 'emerald_2', 'ruby_0', 'ruby_1', 'ruby_2', 'sapphire_0', 'sapphire_1', 'sapphire_2', 'diamond_0', 'diamond_1', 'diamond_2',
   'pick1', 'pick2', 'pick3', 'pick4', 'pick5', 'bag1', 'bag2', 'bag3', 'bag4', 'axe1', 'axe2', 'axe3', 'saw', 'adze', 'hoe', 'sickle', 'nails', 'bowl', 'copperbar', 'ironbar', 'goldbar', 'charcoal', 'coin', 'rice', 'meal', 'thatch', 'clay',
-  'limestone', 'granite', 'marble', 'log', 'sled', 'hammer', 'chisel', 'house', 'chest', 'anvil', 'kiln', 'lamp', 'fire', 'stamina', 'scroll', 'moon'];
+  'limestone', 'granite', 'marble', 'log', 'sled', 'hammer', 'chisel', 'house', 'chest', 'anvil', 'kiln', 'lamp', 'fire', 'scroll', 'moon'];
 const AT = new Map(CELLS.map((n, i) => [n, i]));
 // 그림 한 칸. px를 안 주면 글자 크기에 맞춘다(1.5em)
 export function ic(name, px = 0, cls = '') {
@@ -16,7 +16,7 @@ export const lumpName = (item, id = 0, p = 1) => (METAL[item] ? (p >= 0.6 ? `${i
 export const lump = (item, id, p, px, cls) => ic(lumpName(item, id, p), px, cls);
 
 // 글 속 이모지를 그림으로 (알림·버튼·패널이 모두 이걸 지난다)
-const EMO = { '💰': 'coin', '⚡': 'stamina', '🍚': 'meal', '🍙': 'rice', '🎒': 'bag3', '⛏': 'pick3', '🔨': 'hammer', '🛷': 'sled', '🪓': 'axe2', '🪚': 'saw', '⚒': 'anvil', '🪨': 'granite', '🔥': 'fire', '💪': 'limestone' };
+const EMO = { '💰': 'coin', '🍚': 'meal', '🍙': 'rice', '🎒': 'bag3', '⛏': 'pick3', '🔨': 'hammer', '🛷': 'sled', '🪓': 'axe2', '🪚': 'saw', '⚒': 'anvil', '🪨': 'granite', '🔥': 'fire', '💪': 'limestone' };
 const RE = new RegExp(`(${Object.keys(EMO).join('|')})\uFE0F?`, 'gu');
 export const rich = (h) => String(h).replace(RE, (_, e) => ic(EMO[e]));
 export const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));

@@ -74,10 +74,10 @@ export const PICKS = [
 ];
 
 export const BAGS = [
-  { name: '허리 주머니', size: 30 },
-  { name: '천 자루',     size: 60,  cost: { money: 500 } },
-  { name: '가죽 가방',   size: 100, cost: { money: 2000 } },
-  { name: '광부 배낭',   size: 160, cost: { money: 7000 } },
+  { name: '베 자루',     size: 30 },
+  { name: '천 배낭',     size: 60,  cost: { money: 500 } },
+  { name: '큰 천 배낭',  size: 100, cost: { money: 2000 } },
+  { name: '가죽 배낭',   size: 160, cost: { money: 7000 } },
 ];
 
 export const STAMINA_MAX = 1000;    // 1레벨 기준 (levelBonus 참고)
@@ -118,7 +118,7 @@ export const BLOCKS = [
 export const QUARRY = {
   top: 0.75,        // 덩어리 윗변 높이(면 위에서 m, 아래로 갈수록 큼)
   band: 0.08,       // 홈 너비: 덩어리 바깥쪽으로
-  holeGap: 0.12,    // 화강암 구멍 간격
+  holeGap: 0.16,    // 화강암 구멍 간격 (현실: 손으로 뜨는 돌은 10~20cm 간격)
   holeDepth: 0.08,  // 쐐기를 박을 구멍 깊이
   wedgeGap: 0.2,    // 무른 돌 바닥 쐐기 간격
   wedgeLead: 0.4,   // 쐐기 하나만 먼저 깊이 박을 수 없다 (가장 덜 박힌 쐐기보다 이만큼까지)

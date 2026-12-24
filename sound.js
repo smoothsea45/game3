@@ -98,6 +98,8 @@ export const sfx = {
   break() { play('rock', 1, { delay: 0.13 }); play('stones', 0.8, { delay: 0.34 }); },
   /** 떨어진 조각이 바닥 돌에 부딪는다: 클수록 낮고 크다 */
   slab(r = 0.04) { const k = Math.min(1, r / 0.08); play(k > 0.55 ? 'rock' : 'stones', 0.35 + 0.6 * k, { rate: 1.28 - 0.34 * k, delay: 0.28 }); },
+  /** 떠낸 돌덩이가 땅에 떨어진다 */
+  land() { play('rock', 1.15, { rate: 0.7 }); play('woodSet', 0.55, { rate: 0.55 }); play('stones', 0.6, { delay: 0.09, rate: 0.85 }); },
   pop() { play('rock', 0.95, { rate: 1.12 }); play('stones', 0.8, { delay: 0.16 }); play('put', 0.5, { i: 0, delay: 0.42 }); },
   gem() { play('harp', 0.9); },
   collapse() { play('cavein', 1.1); },
@@ -122,7 +124,7 @@ export const sfx = {
   // ---- 곡
   quest() { play('page', 0.6); cue('quest', 0.85); }, chapter() { cue('chapter', 1, 0.05); }, level() { cue('level', 0.8); }, feat() { cue('feat', 0.8); }, sleep() { cue('sleep', 0.9, 0.05); }, finale() { cue('finale', 1, 0); },
   // ---- 발소리·남이 일하는 소리
-  step(kind, v = 0.6, at = null) { play({ stone: 'stepStone', dirt: 'stepDirt', wood: 'stepWood', grass: 'stepGrass' }[kind] || 'stepDirt', v, { at, rate: rnd(0.95, 1.05) }); },
+  step(kind, v = 0.6, at = null) { if (kind === 'grass') play('stepDirt', v * 0.34, { at, rate: rnd(0.8, 0.95) }); play({ stone: 'stepStone', dirt: 'stepDirt', wood: 'stepWood', grass: 'stepGrass' }[kind] || 'stepDirt', v, { at, rate: rnd(0.95, 1.05) }); },
   work(kind, at) { if (kind === 'anvil') play('anvil', 0.95, { at }); else if (kind === 'wood') play('axe', 0.8, { at }); else if (kind === 'stone') play('chisel', 0.9, { at }); else play('shovel', 0.35, { at, rate: 1.2 }); },
   climb() { play('stepWood', 1); play('stepWood', 0.9, { delay: 0.42 }); play('stepWood', 0.8, { delay: 0.86 }); }, pour() { play('shovel', 0.7); play('stones', 0.9, { delay: 0.18 }); }, iron() { play('clink', 0.8); },
   land(v = 1) { play('stepDirt', v); },

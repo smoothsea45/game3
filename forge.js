@@ -102,7 +102,7 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
     const smelt = w.kind === 'smelt', P = smelt ? SMITHY.furnace : SMITHY.hearth;
     if (w.on) {
       if ((puff -= dt) <= 0) { puff = 0.62; sfx.bellows(1); }
-      if ((spark -= dt) <= 0) { spark = 0.16; scene.sparks(P.x, smelt ? 1.45 : 0.85, P.z, w.T > 0.95 ? 0xfff0c0 : 0xff9040, w.T > 1 ? 7 : 2, 0.6); }
+      if ((spark -= dt) <= 0) { spark = 0.16; scene.sparks(P.x, smelt ? 1.0 : 0.55, P.z, w.T > 0.95 ? 0xfff0c0 : 0xff9040, w.T > 1 ? 7 : 2, 0.6); }
     }
     const st = w.stage;
     if (!smelt) return forgeUI(w, st);

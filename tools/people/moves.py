@@ -100,4 +100,4 @@ if __name__ == '__main__':
         head['clips'][k] = {'n': m, 'T': round(T, 4), 'loop': loop, 'at': len(blob), 'still': ''.join('1' if x else '0' for x in still)}
         blob += p.tobytes() + b''.join(q[:1, i].tobytes() if still[i] else q[:, i].tobytes() for i in range(len(BONES)))
         if len(blob) % 4: blob += b'\0' * (4 - len(blob) % 4)
-    os.makedirs(out, exist_ok=True); open(f'{out}/moves.json', 'w').write(json.dumps(head, separators=(',', ':'))); open(f'{out}/moves.bin', 'wb').write(blob); print(len(CLIPS), '동작', len(blob) // 1024, 'KB')
+    os.makedirs(out, exist_ok=True); open(f'{out}/moves.json', 'w').write(json.dumps(head, separators=(',', ':'))); open(f'{out}/moves.bin', 'wb').write(__import__('gzip').compress(blob, 9, mtime=0)); print(len(CLIPS), '동작', len(blob) // 1024, 'KB')

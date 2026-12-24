@@ -5,7 +5,8 @@ Everything here is CC0 1.0 (public domain) unless a line says otherwise.
 Textures (assets/tex): rock_face_03, rocky_trail, forrest_ground_01, brown_mud_leaves_01,
   weathered_brown_planks, pine_bark, brown_leather, denim_fabric, rusty_metal_02,
   jolcham_oak_bark_01, rough_wood, thatch_roof_angled, clay_plaster, stacked_stone_wall,
-  leafy_grass, cobblestone_floor_04, roof_slates_02, roof_07 (512px)
+  leafy_grass, cobblestone_floor_04, roof_slates_02, roof_07 (512px; colour and normal of rough_wood, stacked_stone_wall,
+  roof_slates_02, roof_07, weathered_brown_planks 1k)
 Foliage cards (assets/tex/fol_*.webp): cut out and composed from the alpha textures of fir_tree_01, pine_tree_01,
   tree_small_02, fern_02, grass_medium_01, celandine_01
 Models (assets/models): wooden_crate_01, wine_barrel_01, wooden_lantern_01, stone_fire_pit,
@@ -61,5 +62,6 @@ Song Myung, Gowun Batang, Pretendard (subset and renamed).
 
 == Code (vendor) ==
 three.js r160, MIT license — see vendor/three-LICENSE.txt
+fflate 0.8.2, MIT license (c) 2023 Arjun Barrett — vendor/addons/libs/fflate.module.js (only loaded by browsers without DecompressionStream)
 
 직접 만든 것(외부 그림 없음): assets/tex/ore_*.webp (tools/ore_tex.py), assets/ui/items.webp (tools/icons.html — 게임 모델 렌더)

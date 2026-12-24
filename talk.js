@@ -49,24 +49,26 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   const q0 = new THREE.Vector3(), side0 = new THREE.Vector3();
   const free = (A, pos) => { const L = A.distanceTo(pos); side0.copy(pos).sub(A).cross(UP).normalize(); let m = 9; for (const [u, v] of [[0, 0], [0.085, 0], [-0.085, 0], [0, -0.22]]) { q0.copy(A).addScaledVector(side0, u); q0.y += v; const h = scene.los(q0, pos); if (h < L) m = Math.min(m, Math.max(0.40, h - 0.10)); } return m; };
   const clip = (A, pos, m) => { d.copy(pos).sub(A); const L = d.length(); if (m < L) pos.copy(A).addScaledVector(d, m / L); };
-  function heads() { const s = get(); if (!scene.hero.actor || !scene.folk.head(K.who, N)) return false; scene.hero.actor.bone('head').getWorldPosition(P); P.x = s.player.x; P.z = s.player.z; const q = scene.folk.list.find((o) => o.id === K.who); if (q) { N.x = N.x * 0.5 + q.x * 0.5; N.z = N.z * 0.5 + q.z * 0.5; } return true; }
+  // 겨눌 얼굴: 실제 머리 자리를 천천히 따라간다 (젓기·앉기처럼 몸을 기울인 사람도 한가운데, 흔들림은 안 탄다)
+  const NF = new THREE.Vector3(); let nfWho = null;
+  function heads(dt = 0) { const s = get(); if (!scene.hero.actor || !scene.folk.head(K.who, N)) return false; scene.hero.actor.bone('head').getWorldPosition(P); P.x = s.player.x; P.z = s.player.z; if (nfWho !== K.who || !K.on || NF.distanceTo(N) > 0.8) { nfWho = K.who; NF.copy(N); } else NF.lerp(N, 1 - Math.exp(-dt * 1.8)); N.copy(NF); return true; }
   function pickSide() {
     if (!heads()) { side = 1; return; } let best = -1, w = 1; const o = own; own = false;
     for (const k of [1, -1]) { side = k; over(p0, l0); const a = Math.min(free(N, p0), N.distanceTo(p0)); close(p0, l0); const b = Math.min(free(N, p0), N.distanceTo(p0)), v = a + b * 1.5 + (k > 0 ? 0.02 : 0); if (v > best) { best = v; w = k; } if (a > 1.2 && b > 0.7) break; } side = w; own = o;
   }
-  // 어깨 너머
-  function over(pos, look) { d.copy(N).sub(P); d.y = 0; const L = d.length() || 1; d.multiplyScalar(1 / L); r.crossVectors(d, UP).normalize(); pos.copy(P).addScaledVector(d, Math.max(-0.42, L - 1.12)).addScaledVector(r, 0.34 * side); pos.y = P.y + 0.10; look.copy(N).addScaledVector(r, 0.10 * side); look.y = N.y + 0.005; }
+  // 어깨 너머 (세로 화면은 좌우가 좁아 얼굴을 가운데 가까이)
+  function over(pos, look) { d.copy(N).sub(P); d.y = 0; const L = d.length() || 1; d.multiplyScalar(1 / L); r.crossVectors(d, UP).normalize(); pos.copy(P).addScaledVector(d, Math.max(-0.42, L - 1.12)).addScaledVector(r, 0.34 * side); pos.y = P.y + 0.10; look.copy(N).addScaledVector(r, (innerWidth < innerHeight ? 0.03 : 0.10) * side); look.y = N.y + 0.005; }
   // 얼굴
   function close(pos, look, k) { d.copy(P).sub(N); d.y = 0; d.normalize(); r.crossVectors(d, UP).normalize(); const a = own ? -1 : 1, A = own ? P : N, f = own ? -1 : 1; pos.copy(A).addScaledVector(d, f * (k || 0.74)).addScaledVector(r, -0.26 * side * a); pos.y = A.y + 0.035; look.copy(A); look.y = A.y + 0.012; }
   function frame() { const S0 = get().story, set = !!(S0 && S0.place && S0.place[K.who]); shotKey = choices.length ? 'opt' : own ? 'own' : line % 3 === (set ? 1 : 0) && !(line && set) ? 'over' : 'near'; }   // 여럿이 모인 자리(set)에서는 말하는 얼굴만 가까이
   let shown = '', drift = 0, lim = 9;
   function camera(dt) {
-    if (!heads()) return; drift += dt; const k = shotKey, A = k === 'own' ? P : N, wide = k === 'over' || k === 'opt', fresh = k !== shown || !scene.rig.shot; if (fresh) { shot.cut = !!scene.rig.shot && still > 0.4; shown = k; drift = 0; }
+    if (!heads(dt)) return; drift += dt; const k = shotKey, A = k === 'own' ? P : N, wide = k === 'over' || k === 'opt', fresh = k !== shown || !scene.rig.shot; if (fresh) { shot.cut = !!scene.rig.shot && still > 0.4; shown = k; drift = 0; }
     if (wide) { over(p0, l0); shot.fov = 33 - Math.min(2, drift * 0.35); } else { close(p0, l0, Math.max(0.60, 0.76 - drift * 0.012)); shot.fov = 30; }
     if (fresh || (drift < 1.2 && Math.floor(drift * 3) !== Math.floor((drift - dt) * 3))) lim = free(A, p0); clip(A, p0, lim);
-    const w = innerWidth / innerHeight, D = p0.distanceTo(l0); if (w < 1) { shot.fov *= 1.45; l0.y -= 0.03; } else l0.y -= 0.015;
+    const w = innerWidth / innerHeight, D = p0.distanceTo(l0); if (w < 1) { shot.fov *= 1.32; l0.y -= D * 0.045; } else l0.y -= 0.015;
     if (k === 'opt') { if (innerHeight <= 520 && w > 1) { d.copy(l0).sub(p0).normalize(); r.crossVectors(d, UP).normalize(); l0.addScaledVector(r, D * 0.13); } else l0.y -= D * (w < 1 ? 0.14 : 0.07); }
-    const e = shot.cut || !scene.rig.shot || drift === 0 ? 1 : 1 - Math.exp(-dt * 5); shot.pos.lerp(p0, e); shot.look.lerp(l0, e); shot.k = 2.4; scene.rig.shot = shot; scene.rig.key = A; scene.rig.keySide = side;
+    const e = shot.cut || !scene.rig.shot || drift === 0 ? 1 : 1 - Math.exp(-dt * 5); shot.pos.lerp(p0, e); shot.look.lerp(l0, e); shot.k = 2.4; shot.focus = shot.pos.distanceTo(A); scene.rig.shot = shot; scene.rig.key = A; scene.rig.keySide = side;
   }
   K.tick = (dt) => {
     if (!K.on) return; const s = get(), q = scene.folk.list.find((o) => o.id === K.who); still += dt;

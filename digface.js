@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ITEMS, ORES, HOSTS, FACE, DIG } from './data.mjs';
+import { ITEMS, ORES, HOSTS, FACE, DIG, BLOCKS } from './data.mjs';
 import { veinAt, faceBase, lumpGrade } from './sim.mjs';
 import { fragDepth, layerAt, cellOf, crackField, CRACK_E, LZ, NL } from './frag.mjs';
 import { rng, hash } from './world.mjs';
@@ -111,7 +111,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpV = new THREE.Vector3(), tmpS = new THREE.Vector3(), tmpC = new THREE.Color();
 
   let curO = null, face = null, nodeId = null, oreType = null, rockMesh = null, noiseFn = null, facetFn = null, jointFn = null, d0 = null;
-  let zoom = 1, zoomT = 1;
+  let zoom = 1, zoomT = 1, night = false;
   const camC = { x: 0, y: 0 };
   const panC = { x: 0, y: 0 };   // 터치: 손가락으로 민 화면 가운데(장면 좌표)
   let manual = false;
@@ -484,13 +484,17 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
 
   // 채석장은 바깥 낮: 하늘빛을 밝힌다 (광산 막장은 어둡게)
   const bg0 = scene.background.clone();
-  function daylight(on) {
-    hemi.intensity = on ? 1.1 : 1.15;
-    hemi.color.set(on ? 0xd8e0f0 : 0xb8c0d0);
-    rim.intensity = on ? 1.6 : 0.8;
-    scene.background.set(on ? 0x8a9098 : bg0.getHex());
+  let day = false, out = false;   // out: 바깥(채석장). 밤에는 같은 자리에 횃불·달빛
+  function daylight(open) {
+    const on = open && !night; out = open; day = on;
+    hemi.intensity = on ? 2.5 : 1.15;
+    hemi.color.set(on ? 0xc4d6f0 : out ? 0x93a8d4 : 0xb8c0d0); hemi.groundColor.set(on ? 0x8a7a66 : 0x4a3c30);
+    rim.intensity = on ? 0.5 : 0.8;
+    // 낮에는 횃불 자리의 빛을 왼쪽 위 해로 쓴다 (등 수를 그대로 두어 셰이더를 다시 만들지 않는다)
+    lamp.color.set(on ? 0xfff0da : 0xffb878); lamp.distance = on ? 0 : 9; lamp.shadow.radius = on ? 3 : 1; lampGlow.visible = !on;
+    scene.background.set(on ? 0x9fb0c4 : out ? 0x0d131e : bg0.getHex());
     scene.fog.color.copy(scene.background);
-    scene.fog.far = on ? 30 : 9;
+    scene.fog.far = on ? 30 : out ? 14 : 9;
   }
 
   // ---- 채석: 먹줄·구멍·쐐기·떨어지는 돌 ----
@@ -534,56 +538,132 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       hole.position.set(X(h.x), Y(h.y), z + 0.0005);
       hole.visible = k > 0.02;
       hole.scale.setScalar(0.4 + 0.6 * Math.min(1, k));
-      ringM.visible = q.phase === 'drill';
+      ringM.visible = q.phase === 'drill'; if (qv.done) hole.scale.setScalar(1);
     }
-    // 쐐기: 구멍(무른 돌은 바닥 먹줄)에 꽂혀 있다가 두드릴수록 박힌다
+    // 쐐기: 구멍(무른 돌은 바닥 먹줄)에 꽂혀 있다가 두드릴수록 박힌다. 화강암 구멍엔 반달 쇠 두 쪽(깃)을 넣고 그 사이에 쐐기를 박는다
     if (q.phase === 'wedge' && !qv.wedges.length) for (const w of q.wedges) {
-      const g = new THREE.Group();
-      // 뾰족한 끝이 구멍 속, 넓은 머리가 바깥 (머리를 망치로 친다)
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.022, 0.09, 4), wedgeMat);
-      body.rotation.x = -Math.PI / 2;   // +Y(뾰족) → 벽 안쪽(-Z)
-      body.position.z = 0.045;
-      body.castShadow = true;
-      g.add(body);
+      const g = new THREE.Group(), drill = q.holes.length > 0, rw = drill ? 0.0125 : 0.021;
+      const plug = new THREE.Mesh(new THREE.CylinderGeometry(0.003, rw, 0.09, 4).toNonIndexed(), steel); plug.geometry.computeVertexNormals();
+      plug.rotation.set(-Math.PI / 2, Math.PI / 4, 0, 'XYZ'); plug.position.z = 0.045;
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(rw * 1.10, rw * 0.98, 0.007, 8).toNonIndexed(), steelHot); top.geometry.computeVertexNormals(); top.rotation.x = Math.PI / 2; top.position.z = 0.092;
+      g.add(plug, top); g.userData.plug = [plug, top];
+      if (drill) for (const e of [-1, 1]) {
+        const f = new THREE.Mesh(new THREE.BoxGeometry(0.0038, 0.015, 0.05), steel), ear = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.015, 0.0038), steel);
+        f.position.set(e * 0.0105, 0, 0.012); ear.position.set(e * 0.0165, 0, 0.036); ear.rotation.y = e * 0.35; g.add(f, ear);
+      }
+      g.rotation.z = drill ? Math.abs(w.y - (q.y0 - 0.02)) < 0.005 ? Math.PI / 2 : 0 : Math.PI / 4 * 0;
+      g.traverse((o) => { o.castShadow = true; });
       g.userData.w = w;
       root.add(g); qv.wedges.push(g);
     }
-    for (const g of qv.wedges) { const w = g.userData.w; g.position.set(X(w.x), Y(w.y), surfaceZ(w.x, w.y) - 0.01 - 0.06 * Math.min(1, w.k)); g.visible = q.phase !== 'done'; }
+    for (const g of qv.wedges) { const w = g.userData.w; g.position.set(X(w.x), Y(w.y), surfaceZ(w.x, w.y) - 0.01); for (const m of g.userData.plug) { if (m.userData.z0 == null) m.userData.z0 = m.position.z; m.position.z = m.userData.z0 - 0.055 * Math.min(1, w.k); } g.visible = q.phase !== 'done'; }
   }
-  // 떨어진 돌 덩어리: 앞으로 쏠리며 바닥에 쿵
+  // ---- 떠낸 돌: 먹줄 안의 벽이 그대로 떨어져 나와 바닥에 쿵, 그 자리는 움푹 남는다 ----
+  let qpit = null, slabM = null; const rubble = [];
+  const pitZ = (x, y) => qpit.z - noiseFn(x * 1.9 + 4, y * 1.9) * 0.030 - noiseFn(x * 6.1, y * 6.1 + 2) * 0.007;   // 뜯긴 바닥 (떨어진 돌의 뒷면과 같은 모양)
+  // 벽과 같은 셰이더인데 무늬가 돌에 붙어 다닌다 (움직여도 미끄러지지 않게)
+  function slabMat() {
+    if (slabM) return slabM;
+    const m = TP('rock', 0xffffff, 0.48, { vertexColors: true }, 1.4);
+    m.envMapIntensity = rockMat().envMapIntensity;
+    faceShader(m, rockMat().userData.face, 'tpfaceS');
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh) => {
+      prev(sh);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying mat3 vLocN;')
+        .replace('vTpPos = tpW.xyz; vTpN = normalize(mat3(modelMatrix) * tpN0);', 'vTpPos = transformed; vTpN = objectNormal; vLocN = normalMatrix;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying mat3 vLocN;')
+        .replace('(viewMatrix * vec4(tpWN, 0.0)).xyz', 'vLocN * tpWN').replace('(viewMatrix * vec4(tpNW, 0.0)).xyz', 'vLocN * tpNW');
+    };
+    return (slabM = m);
+  }
+  // 떠낸 돌의 셰이더는 채석을 시작할 때 만들어 둔다 (돌이 떨어지는 순간 화면이 굳지 않게): 보이지 않는 점 하나
+  let seedM = null;
+  function warmSlab() {
+    if (seedM) return; const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3], ['aFp', 2], ['aCut', 1], ['aCrack', 1], ['aVein', 1]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(3 * n), n));
+    seedM = new THREE.Mesh(g, slabMat()); seedM.castShadow = seedM.receiveShadow = true; seedM.frustumCulled = false; scene.add(seedM);
+  }
+  const G0 = GX.findIndex((v) => v > -1e-9), H0 = GY.findIndex((v) => v > -1e-9);
+  function wallAt(x, y) {
+    const g = rockMesh.geometry.attributes, w = SX + 1, fx = Math.max(0, Math.min(Wd / 0.0125 - 1e-4, x / 0.0125)), fy = Math.max(0, Math.min(Hd / 0.0125 - 1e-4, y / 0.0125)), i = Math.floor(fx), j = Math.floor(fy), a = fx - i, b = fy - j, k = (H0 + j) * w + G0 + i;
+    const mix = (f) => (f(k) * (1 - a) + f(k + 1) * a) * (1 - b) + (f(k + w) * (1 - a) + f(k + w + 1) * a) * b;
+    return { z: mix((q) => g.position.getZ(q)), sh: mix((q) => g.color.getX(q)), cut: mix((q) => g.aCut.getX(q)) };
+  }
+  function slabGeo(b, holes) {
+    const P = [], C = [], F = [], K = [], I = [], w = b.x1 - b.x0, h = b.y1 - b.y0;
+    const add = (x, y, z, sh, cut, fx, fy) => { P.push(X(x), Y(y), z); C.push(sh, sh, sh); F.push(fx, fy); K.push(cut); return P.length / 3 - 1; };
+    const quad = (a, b2, c, d, flip) => (flip ? I.push(a, c, b2, b2, c, d) : I.push(a, b2, c, b2, d, c));
+    const nx = Math.round(w / 0.0125), ny = Math.round(h / 0.0125);
+    for (const back of [0, 1]) {
+      const o = P.length / 3;
+      for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+        const x = b.x0 + w * i / nx, y = b.y0 + h * j / ny;
+        if (back) add(x, y, pitZ(x, y), 0.8, 1, x + 0.7, y); else { const a = wallAt(x, y); add(x, y, a.z, a.sh, a.cut, x, y); }
+      }
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = o + j * (nx + 1) + i; quad(a, a + 1, a + nx + 1, a + nx + 2, !back); }
+    }
+    // 옆면 넷: 갓 갈라진 거친 면. 화강암은 뚫은 구멍이 반쪽씩 골로 남는다
+    const DZ = [0, 0.002, 0.012, 0.03, 0.05, 0.072, 0.08, 0.084, 0.11, 0.15, 0.2, 0.26, 1];
+    for (const [ax, ay, ux, uy, len, ox, oy, flip] of [[b.x0, b.y0, 1, 0, w, 0, -1, 0], [b.x0, b.y1, 1, 0, w, 0, 1, 1], [b.x0, b.y0, 0, 1, h, -1, 0, 1], [b.x1, b.y0, 0, 1, h, 1, 0, 0]]) {
+      const n = Math.ceil(len / 0.004), o = P.length / 3, nd = DZ.length;
+      const hs = holes.filter((q) => Math.abs((q.x - ax) * ox + (q.y - ay) * oy) < 0.012).map((q) => (q.x - ax) * ux + (q.y - ay) * uy);
+      for (let i = 0; i <= n; i++) {
+        const t = len * i / n, x = ax + ux * t, y = ay + uy * t, z0 = wallAt(x, y).z, z1 = pitZ(x, y), fe = Math.min(1, t / 0.02, (len - t) / 0.02);
+        for (let k = 0; k < nd; k++) {
+          const dz = Math.min(z0 - z1, k === nd - 1 ? 9 : DZ[k]), z = z0 - dz, fz = Math.min(1, dz / 0.02, (z0 - z1 - dz) / 0.03);
+          let d = (noiseFn(x * 2.6 + z * 2.2 + 7, y * 2.6 - z * 2.4) * 0.011 + noiseFn(x * 9 + z * 8, y * 9 - z * 7) * 0.0035) * Math.max(0, fz) * fe, sh = 0.95 - 0.5 * Math.min(0.4, dz);
+          if (k > 0 && dz <= 0.081) for (const c of hs) { const e = t - c, r2 = 0.016 * 0.016 - e * e; if (r2 > 0) { d -= Math.sqrt(r2) * 1.15 * Math.min(1, fe + 0.3); sh *= 0.55 + 0.35 * Math.abs(e) / 0.016; } }
+          add(x + ox * d, y + oy * d, z, sh, 1, x + ox * dz, y + oy * dz);
+        }
+      }
+      for (let i = 0; i < n; i++) for (let k = 0; k < nd - 1; k++) { const a = o + i * nd + k; quad(a, a + nd, a + 1, a + nd + 1, flip); }
+    }
+    const g = new THREE.BufferGeometry(), N = P.length / 3;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aFp', new THREE.Float32BufferAttribute(F, 2)); g.setAttribute('aCut', new THREE.Float32BufferAttribute(K, 1));
+    for (const k of ['aCrack', 'aVein']) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(N), 1));
+    g.setIndex(I); g.computeVertexNormals(); return g;
+  }
   function dropSlab(q) {
-    const w = q.x1 - q.x0, h = q.y1 - q.y0, cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2;
-    const geo = new THREE.BoxGeometry(w * 0.98, h * 0.98, 0.32, 6, 4, 2);
-    const P = geo.attributes.position;
-    for (let k = 0; k < P.count; k++) P.setXYZ(k, P.getX(k) + (Math.random() - 0.5) * 0.008, P.getY(k) + (Math.random() - 0.5) * 0.008, P.getZ(k) + (Math.random() - 0.5) * 0.01);
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, W('rock', HOSTS[face.host].color, 1.2, {}, 1.3));
-    m.castShadow = m.receiveShadow = true;
-    m.position.set(X(cx), Y(cy), surfaceZ(cx, cy) - 0.16);
-    root.add(m);
-    // 뜯겨 나간 자리
-    const pit = new THREE.Mesh(new THREE.PlaneGeometry(w, h), holeMat);
-    pit.position.set(X(cx), Y(cy), surfaceZ(cx, cy) - 0.17);
-    root.add(pit);
-    slab = { m, t: 0, vy: 0, h };
-    for (const g of qv ? qv.wedges : []) g.visible = false;
+    // 화강암은 구멍 줄을 따라 갈라진다
+    const e = q.holes.length ? 0.02 : 0, b = { x0: q.x0 - e, x1: q.x1 + e, y0: q.y0 - e, y1: q.y1 }, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, d = BLOCKS[q.size].d;
+    qpit = { ...b, z: wallAt(cx, cy).z - d };
+    const m = new THREE.Mesh(slabGeo(b, q.holes), slabMat()), g = new THREE.Group(), zc = qpit.z + d / 2;
+    m.castShadow = m.receiveShadow = true; m.position.set(-X(cx), -Y(cy), -zc); g.position.set(X(cx), Y(cy), zc); g.add(m); root.add(g);
+    for (const w of qv ? qv.wedges : []) w.visible = false;
     for (const c of qv ? qv.chalk : []) c.visible = false;
-    burstChips(X(cx), Y(q.y1), surfaceZ(cx, q.y1), HOSTS[face.host].color, 30, 0.8, 1.6);
-    puff(X(cx), Y(cy), surfaceZ(cx, cy), 8, 0.9);
-    shake = Math.max(shake, 1.2);
+    // 벽에는 구멍 바깥 반쪽만 남는다
+    for (const { h, hole, ringM } of qv ? qv.holes : []) { const top = Math.abs(h.y - b.y0) < 0.005, L = Math.abs(h.x - b.x0) < 0.005, R = Math.abs(h.x - b.x1) < 0.005; hole.geometry = new THREE.CircleGeometry(0.013, 12, top ? (L ? Math.PI / 4 : R ? -Math.PI / 4 : 0) : L ? Math.PI / 2 : -Math.PI / 2, Math.PI); hole.scale.setScalar(1); ringM.visible = false; qv.done = true; }
+    slab = { g, t: 0, vy: 0, vz: 0.12, w: 0, wd: b.x1 - b.x0, h: b.y1 - b.y0, d, z0: zc, y0: camC.y, zoom: zoom, cx: X(cx) };
+    const hz = qv && qv.holes.map((o) => o.hole.position.z);
+    reshape(null);
+    if (qv) qv.holes.forEach((o, i) => { o.hole.position.z = hz[i]; });
+    for (let k = 0; k < 6; k++) burstChips(X(b.x0 + Math.random() * (b.x1 - b.x0)), Y(k % 2 ? b.y1 : b.y0), wallAt(cx, b.y0 - 0.03).z, HOSTS[face.host].color, 5, 0.6, 0.9);
+    puff(X(cx), Y(b.y0), zc + d / 2, 5, 0.5);
+    shake = Math.max(shake, 0.9);
   }
   function stepSlab(dt) {
-    if (!slab) return;
-    const s = slab;
-    s.t += dt;
-    if (s.t < 0.5) s.m.position.z += dt * 0.45;   // 앞으로 밀려 나온다
-    else {
-      s.vy -= 9 * dt;
-      s.m.position.y = Math.max(floorY + s.h / 2, s.m.position.y + s.vy * dt);
-      s.m.position.z += dt * 0.3;
-      s.m.rotation.x = Math.min(0.5, s.m.rotation.x + dt * 0.8);
-      if (s.m.position.y <= floorY + s.h / 2 + 1e-3 && s.vy < -1) { s.vy = 0; shake = Math.max(shake, 0.8); puff(s.m.position.x, floorY + 0.05, s.m.position.z, 6, 0.8); }
+    const s = slab; if (!s) return;
+    s.t += dt; if (s.rest) return;
+    const g = s.g, reach = () => Math.abs(Math.cos(g.rotation.x)) * s.h / 2 + Math.abs(Math.sin(g.rotation.x)) * s.d / 2;
+    if (s.hit) {
+      // 밑면으로 내려앉으며 한 번 흔들린다
+      s.tw += dt; g.rotation.x = 0.012 + s.wob * Math.exp(-6 * s.tw) * Math.cos(13 * s.tw); g.rotation.z = s.tilt * (1 - Math.exp(-9 * s.tw)); g.position.z += s.vz * Math.exp(-9 * s.tw) * dt * 0.6; g.position.y = floorY + 0.004 + reach(); s.rest = s.tw > 1.2; return;
     }
+    const out = g.position.z - s.z0;
+    if (!s.fall) {
+      s.vz = Math.min(0.95, s.vz + (s.t < 0.12 ? 0.2 : 2.4) * dt); g.position.z += s.vz * dt; const k = Math.min(1, out / s.d); g.rotation.x = 0.13 * k * k; g.position.y -= 0.02 * k * dt;
+      if (out > s.d * 0.62) { s.fall = true; s.w = 0.75; }
+      return;
+    }
+    s.vy -= 9.8 * dt; g.position.y += s.vy * dt; g.position.z += s.vz * dt * 0.7; g.rotation.x += s.w * dt;
+    const low = g.position.y - reach();
+    if (low > floorY) return;
+    // 깔릴 자리에 있던 돌들은 옆으로 밀려난다
+    for (const r of rubble) { const e = r.position.x - g.position.x, hw = s.wd / 2 + r.scale.x * 0.9; if (Math.abs(e) < hw && r.position.z < g.position.z + s.d / 2 + r.scale.z) { r.position.x = g.position.x + (e < 0 ? -1 : 1) * (hw + Math.random() * 0.12); r.position.z += 0.05; } }
+    s.hit = true; s.tw = 0; s.wob = g.rotation.x - 0.012; s.tilt = (Math.random() - 0.5) * 0.03; g.position.y += floorY - low; shake = Math.max(shake, 1.5); punch = 0.8;
+    for (let k = 0; k < 7; k++) puff(g.position.x + (k / 6 - 0.5) * 0.7, floorY + 0.04, g.position.z + s.d / 2 + Math.random() * 0.12, 3, 0.9);
+    burstChips(g.position.x, floorY + 0.06, g.position.z + s.d / 2, HOSTS[face.host].color, 14, 0.7, 1.0);
+    if (onImpact) onImpact({ type: 'land' });
   }
 
   // ---- 한 막장 짓기 ----
@@ -606,15 +686,17 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     const o = curO, item = ITEMS[o.item];
     daylight(!!face.q);
     // 바닥: 자갈 깔린 흙
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 9), W('trail', 0x9a8a7a, 1.3, {}, 1.3));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(out ? 9 : 4, 9), W('trail', out ? 0xb4a690 : 0x9a8a7a, 1.3, {}, 1.3));
     floor.rotation.x = -Math.PI / 2;
     // 벽 위쪽: 세로로 긴 화면에서 까맣게 비지 않게 앞으로 기운 천장 바위
     const roof = new THREE.Mesh(new THREE.PlaneGeometry(9, 5, 1, 1), W('rock', 0x9a8878, 0.6)); roof.position.set(0, Hd / 2 + M + 0.95, 1.7); roof.rotation.x = 0.95; root.add(roof);
+    if (out) { roof.material = W('rockv', HOSTS[face.host].color, 0.6); roof.position.set(0, Hd / 2 + M + 2.2, -0.30); roof.rotation.x = -0.16; }      // 채석장: 천장이 아니라 뒤로 누운 벼랑
     floor.position.set(0, floorY, 4);
     floor.receiveShadow = true;
     root.add(floor);
     // 막장 아래 쌓인 부스러기
-    const rubMat = W('rock', 0x8a8078, 1.2, {}, 1.5);
+    rubble.length = 0;
+    const rubMat = out ? W('rockv', HOSTS[face.host].color, 1.2, {}, 1.5) : W('rock', 0x8a8078, 1.2, {}, 1.5);
     for (let k = 0; k < 22; k++) {
       const rad = 0.04 + r() * 0.12;
       const m = new THREE.Mesh(shardGeos[k % 6], rubMat);
@@ -622,13 +704,13 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       m.rotation.set(r() * 3, r() * 3, r() * 3);
       m.scale.set(rad * (0.9 + r() * 0.5), rad * (0.5 + r() * 0.3), rad * (0.8 + r() * 0.5));
       m.castShadow = m.receiveShadow = true;
-      root.add(m);
+      root.add(m); rubble.push(m);
     }
     // 횃불: 옆 바닥에 꽂은 장대 (광산의 횃불과 같은 모양)
     const torchPost = mk(new THREE.CylinderGeometry(0.035, 0.05, 1.7, 8), W('bark', 0x8a7058, 1.4, {}, 1.2), -1.45, floorY + 0.85, 1.25);
     torchPost.rotation.z = 0.08;
     const torchHead = mk(new THREE.CylinderGeometry(0.06, 0.045, 0.16, 8), new THREE.MeshStandardMaterial({ color: 0x2a2018, roughness: 0.9 }), -1.52, floorY + 1.72, 1.25);
-    root.add(torchPost, torchHead); if (flame) { const f = flame(); f.scale.setScalar(0.30); f.position.set(-1.525, floorY + 1.80, 1.25); f.renderOrder = 3; root.add(f); }
+    if (!day) root.add(torchPost, torchHead); if (flame && !day) { const f = flame(); f.scale.setScalar(0.30); f.position.set(-1.525, floorY + 1.80, 1.25); f.renderOrder = 3; root.add(f); }
     // 캐는 면 (무더기 앞면)
     // 막장 면
     const geo = new THREE.PlaneGeometry(Wd + M * 2, Hd + M * 2, SX, SY);
@@ -667,14 +749,15 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     rockMesh = new THREE.Mesh(geo, rockMat());
     rockMesh.castShadow = rockMesh.receiveShadow = true;
     root.add(rockMesh);
-    // 광맥·모암·무른 광물을 셰이더에 넘긴다
+    // 광맥·모암·무른 광물을 셰이더에 넘긴다 (채석장은 둘레 벼랑까지 같은 돌)
+    rockMatC.userData.face.uHostEdge.value = face.q ? 0 : 1;
     setFace(rockMatC.userData.face, face, o, HOSTS, Wd, ORES[oreType] ? oreTex(oreType) : null);
     void item;
     // 광맥 속 원석 덩이: 바위 속에 박혀 있어 깎아 들어갈수록 드러난다
     grainMat = new THREE.MeshStandardMaterial({ color: o.speck, metalness: o.metal ? 0.95 : 0.2, roughness: 0.2, emissive: o.speck, emissiveIntensity: o.glow ? 0.7 : 0.3 });
     lumpMeshes = face.lumps.map((L, i) => (L.t ? null : makeLump(L, i, o)));
     grains = face.lumps.map((L, i) => (L.t ? null : makeGrains(L, i, o)));
-    qv = null; slab = null;
+    qv = null; slab = null; qpit = null;
     if (face.q) buildQuarry();
     // 조각 막장: 금 그림을 셰이더에 넘긴다
     const fu = rockMatC.userData.face;
@@ -775,7 +858,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       const inside = x >= 0 && x <= Wd && y >= 0 && y <= Hd;   // 면 밖 벽은 파이지 않는다
       if (!fr || !box || (x >= box[0] && x <= box[1] && y >= box[2] && y <= box[3])) {
         if (!inside) vD[i] = 0;
-        else if (!fr) vD[i] = chippedDepth(x, y);
+        else if (!fr) vD[i] = qpit && x > qpit.x0 && x < qpit.x1 && y > qpit.y0 && y < qpit.y1 ? b0[i] - pitZ(x, y) : chippedDepth(x, y);
         else {
           // 조각 턱이 그물 칸에 계단지지 않게 둘레 점과 고르게
           const h = 0.004, d0 = brokenDepth(x, y), d1 = brokenDepth(x + h, y + h * 0.3), d2 = brokenDepth(x - h, y - h * 0.3), d3 = brokenDepth(x - h * 0.3, y + h), d4 = brokenDepth(x + h * 0.3, y - h);
@@ -908,6 +991,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     // 등불 흔들림
     lamp.position.set((aspect < 1 ? -1.0 : -1.52) + Math.sin(time * 7) * 0.01, floorY + 1.86, aspect < 1 ? 1.7 : 1.25);   // 세로 화면은 횃불이 화면 밖이라 빛을 안쪽으로 당긴다
     lamp.intensity = (aspect < 1 ? 15 : 11) * (0.86 + Math.sin(time * 11) * 0.06 + Math.sin(time * 6.3) * 0.06);
+    if (day) { lamp.position.set(-3.0, 4.2, 4.0); lamp.intensity = 66; }
     lampGlow.position.copy(lamp.position);
     const dist = camera.userData.dist || 5;
     // 확대: 가까이 다가가고, 겨눈 자리 쪽으로 화면이 따라간다 (면 밖으로는 안 나감)
@@ -928,6 +1012,11 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       camC.x += (Math.max(-Wd / 2 * span, Math.min(Wd / 2 * span, ax * span)) - camC.x) * fk;
       camC.y += (Math.max(-Hd / 2 * span, Math.min(Hd / 2 * span, ay * span)) - camC.y) * fk;
     }
+    if (slab) {
+      // 떨어지는 돌을 따라 화면이 물러나며 내려간다
+      let k = Math.max(0, Math.min(1, (slab.t - 0.3) / 0.8)); k = k * k * (3 - 2 * k); const q = Math.min(1, dt * 9);
+      zoomT = zoom = slab.zoom + (Math.min(slab.zoom, 1.3) - slab.zoom) * k; camC.x += (slab.cx - camC.x) * q; camC.y += (slab.y0 + (floorY + (aspect < 1 ? 1.2 : 0.8) - slab.y0) * k - camC.y) * q; panC.x = camC.x; panC.y = camC.y;
+    }
     shake = Math.max(0, shake - dt * 3);
     punch = Math.max(0, punch - dt * 7);
     const sh = shake * 0.035, pk = punch * punch;
@@ -936,8 +1025,9 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     head.position.set(camera.position.x + 0.55, camera.position.y + 0.75, camera.position.z - 0.3);
     head.target.position.set(aim ? X(aim.x) : 0, aim ? Y(aim.y) : 0, 0.2);
     // 카메라가 멀어도(세로 화면·축소) 벽 밝기는 같게: 멀어진 만큼 등불을 세게
-    head.intensity = 6.2 * Math.min(3.5, Math.pow(Math.max(1, (dist / zoom + 0.1) / 3.9), 1.4));
-    scene.environment = getEnv();
+    head.intensity = 6.2 * Math.min(3.5, Math.pow(Math.max(1, (dist / zoom + 0.1) / 3.9), 1.4)) / Math.pow(Math.max(1, zoom), 0.85);
+    if (day) head.intensity *= 0.18;
+    scene.environment = getEnv(day);
     composer.render(dt);
   }
 
@@ -1038,7 +1128,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       for (const c of r.chunks || []) for (const [px, py] of c.poly) b = [Math.min(b[0], px - 0.02), Math.max(b[1], px + 0.02), Math.min(b[2], py - 0.02), Math.max(b[3], py + 0.02)];
       pendBox = pendBox ? [Math.min(pendBox[0], b[0]), Math.max(pendBox[1], b[1]), Math.min(pendBox[2], b[2]), Math.max(pendBox[3], b[3])] : b;
     }
-    if (r.done) ending = 2.4;
+    if (r.done) ending = r.split ? 3.6 : 2.4;
   }
 
   // 화면 점 → 면 좌표(m)
@@ -1074,7 +1164,11 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     scene, camera,
     /** 셰이더를 미리 만들 수 있게 면을 한 번 지어 둔다 */
     prime(view) { build(view); fit(); face = null; },
-    start(view) { camC.x = camC.y = panC.x = panC.y = 0; active = true; ending = 0; swing = tap = null; theta = HIT - 0.5; handsSnap = true; aim = null; face = null; build(view); fit(); shake = 0.2; },
+    start(view, dark = 0) {
+      const was = face && face.q; night = dark > 0.55; camC.x = camC.y = panC.x = panC.y = 0; active = true; ending = 0; swing = tap = null; theta = HIT - 0.5; handsSnap = true; aim = null; face = null; build(view); fit(); shake = 0.2;
+      // 채석: 떠낼 덩어리가 화면의 반쯤 차게 다가가서 시작한다
+      if (face.q) { warmSlab(); zoom = 1; const hh = halfView(), q = face.q; zoom = zoomT = Math.max(1, Math.min(2.3, 0.46 * 2 * hh * aspect / (q.x1 - q.x0), 0.42 * 2 * hh / (q.y1 - q.y0))); camC.x = panC.x = X((q.x0 + q.x1) / 2); camC.y = panC.y = Y((q.y0 + q.y1) / 2) - (aspect < 1 ? 0.16 * halfView() : 0); } else if (was) zoom = zoomT = 1;
+    },
     stop() { active = false; ending = 0; aim = null; },
     faceAt,
     zoom(k) { zoomT = Math.max(1, Math.min(3, zoomT / k)); },

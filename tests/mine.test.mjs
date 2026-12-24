@@ -729,7 +729,7 @@ test('화강암: 정으로 먹줄 점마다 구멍을 뚫고 쐐기를 박아 �
   S.tick(s, 1);
   assert.equal(S.digChisel(s, q.x0 + 0.1, q.y0 + 0.15).miss, true, '구멍 자리가 아니면 안 들어간다');
   const r = cutBlock(s);
-  assert.ok(r.taps > 150 && r.picks === 0, `정 ${r.taps}`);
+  assert.ok(r.taps > 80 && r.taps < 130 && r.picks === 0, `정 ${r.taps}`);
   assert.ok(r.last.split && s.sled && s.sled.stone === 'granite');
 });
 
