@@ -152,7 +152,7 @@ export function createDigplay(A) {
     if (r.type === 'cool' || r.type === 'none') return;
     if (refuse(r)) { hold = null; return; }
     scene.digHit(r);
-    setTimeout(() => sfx.chisel(r.removed > 0.02), 80);
+    const q = r.quarry && r.node.face.q; setTimeout(() => (q && q.phase === 'wedge' && !r.miss ? sfx.wedge(q.wedges ? q.wedges.reduce((a, w) => a + w.k, 0) / q.wedges.length : 0) : sfx.chisel(r.removed > 0.02)), 80);
     if (r.quarry) { quarryTip(r); return; }
     if (r.hard) tip('금이 안 간 광맥은 정이 먹히지 않는다 — 곡괭이로 먼저 깨자', '#c0c8d8');
     else if (r.softHost) tip(`${HOSTS[r.node.face.host].name}은 무르다 — 곡괭이로 떼어내자`, '#c0c8d8');
@@ -239,10 +239,8 @@ export function createDigplay(A) {
   // 큰 숫자 카드 대신: 원석 덩이가 위 줄에 툭 들어온다(oreRow) + 짧은 한 줄
   function showOre(r) {
     const it = ITEMS[r.item];
-    sfx.break();
-    setTimeout(() => sfx.gem(), 100);
     // 광석 덩이마다 순도(안쪽 깊이 묻힌 덩이일수록 높다), 보석은 결정 그대로
-    const b = r.lumps[r.lumps.length - 1], gem = ORES[r.node.type].glow, low = !gem && b.p < 0.6;
+    const b = r.lumps[r.lumps.length - 1], gem = ORES[r.node.type].glow, low = !gem && b.p < 0.6; sfx.put(); if (gem || b.p >= 0.85) setTimeout(() => sfx.gem(), 140);
     say(gem ? `${it.name} 결정 ${b.w}kg` : `${it.name} 덩이 ${b.w}kg · 순도 ${Math.round(b.p * 100)}%`, low ? '#e8c890' : '#ffd890');
     if (S.bagSpace(A.s) <= 0) setTimeout(() => toast('가방이 찼다. 마을에 가서 팔자', 2200), 700);
     A.onLevelUp(r.levelUp);

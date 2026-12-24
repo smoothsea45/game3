@@ -52,11 +52,11 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
     if (!r.ok) { if (r.why === 'tired') { sfx.no(); toast('기력이 없다 — 쉬었다 하자. 하던 일은 그대로 있다'); } return true; }
     used++;
     const smelt = s.work ? s.work.kind === 'smelt' : r.did === 'pull', P = smelt ? F : H;
-    if (r.did === 'light') { sfx.bellows(1); sfx.crack(); scene.interact(); scene.sparks(P.x, smelt ? 0.4 : 0.85, P.z + (smelt ? 0.5 : 0), 0xffa040, 26, 0.8); say('불이 붙었다'); save(); }
+    if (r.did === 'light') { sfx.kindle(); scene.interact(); scene.sparks(P.x, smelt ? 0.4 : 0.85, P.z + (smelt ? 0.5 : 0), 0xffa040, 26, 0.8); say('불이 붙었다'); save(); }
     else if (r.did === 'blow') puff = 0;
-    else if (r.did === 'charge') { sfx.thud(); scene.interact(); scene.sparks(F.x, 1.5, F.z, 0xff8030, 30, 0.9); say('숯과 광석을 켜켜이 넣었다'); save(); }
-    else if (r.did === 'slag') { sfx.slab(0.05); scene.interact(); scene.sparks(F.x, 0.25, F.z + 0.6, 0xff9030, 40, 0.7); say('쇠똥이 흘러나온다'); save(); }
-    else if (r.did === 'back') { sfx.anvil(0.3, 1); say('굳었다 — 다시 달구자', 1.4); }
+    else if (r.did === 'charge') { sfx.pour(); scene.interact(); scene.sparks(F.x, 1.5, F.z, 0xff8030, 30, 0.9); say('숯과 광석을 켜켜이 넣었다'); save(); }
+    else if (r.did === 'slag') { sfx.kindle(); scene.interact(); scene.sparks(F.x, 0.25, F.z + 0.6, 0xff9030, 40, 0.7); say('쇠똥이 흘러나온다'); save(); }
+    else if (r.did === 'back') { sfx.iron(); say('굳었다 — 다시 달구자', 1.4); }
     else if (r.did === 'strike') {
       const dull = r.cold || r.flat || r.same;
       scene.smithHit(r);
@@ -77,15 +77,15 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
     S.workRelease(get());
   }
   // 화덕 ↔ 모루, 뒤집기
-  function carry() { const r = S.workCarry(get()); if (r.ok) { sfx.anvil(0.25, 1); save(); } }
-  function turn() { const r = S.workFlip(get()); if (r.ok) sfx.anvil(0.3, 0.9); }
+  function carry() { const r = S.workCarry(get()); if (r.ok) { sfx.iron(); save(); } }
+  function turn() { const r = S.workFlip(get()); if (r.ok) sfx.iron(); }
   // 막대를 쥔 채 다른 손가락으로 눌러도 되게 click이 아니라 pointerdown
   for (const [b, f] of [[el.smMove, carry], [el.smFlip, turn]]) b.addEventListener('pointerdown', (e) => { e.preventDefault(); f(); });
   function events(ev) {
     for (const e of ev) {
       if (e.type === 'workTired') { sfx.no(); toast('기력이 없다 — 쉬었다 하자. 하던 일은 그대로 있다'); }
       else if (e.type === 'workDone') done(e.r);
-      else if (e.type === 'workStage') { sfx.ok(); }
+      else if (e.type === 'workStage') sfx.iron();
     }
   }
   function tick(dt) {

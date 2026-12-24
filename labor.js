@@ -108,7 +108,7 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
       const r = S.buildWork(s, j.i, q);
       if (!r.ok) return;
       s.player.cool = 0.4;
-      sfx.chop(p, false);
+      sfx.hew(p);
       if (q < 0.5) floatText(p < SWEET[0] ? '약하다' : '결이 뜯겼다', sp.x, sp.z, '#ff9070');
       built(r);
     });
@@ -151,8 +151,8 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
     if (!r.ok) { beat = null; why(r); return; }
     const sp = S.houseSpots(s)[w.i] || HOUSE;
     face(sp.x, sp.z);
-    if (w.st.key === 'level') scene.chop({ x: sp.x, y: 0.03, z: sp.z }, 0x8a7458, 6, () => { sfx.thud(); scene.dust(sp.x, sp.z, 0x8a7458, 5); });
-    else { scene.interact(); scene.dust(sp.x, sp.z, w.st.key === 'roof' ? 0xd8c080 : 0x9a7a58, 5); sfx.swish(); }
+    if (w.st.key === 'level') scene.chop({ x: sp.x, y: 0.03, z: sp.z }, 0x8a7458, 6, () => { sfx.ram(); scene.dust(sp.x, sp.z, 0x8a7458, 5); });
+    else { scene.interact(); scene.dust(sp.x, sp.z, w.st.key === 'roof' ? 0xd8c080 : 0x9a7a58, 5); w.st.key === 'roof' ? sfx.thatch() : sfx.mud(); }
     if (q < 0.5) floatText('박자가 어긋났다', sp.x, sp.z, '#ff9070');
     built(r);
   }
@@ -181,7 +181,7 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
           job.next = PUSH_T;
           const r = S.buildWork(s, job.i, 1);
           if (!r.ok) { why(r); job = null; }
-          else { if (sp) scene.dust(sp.x, sp.z, 0x8a7a60, 3); built(r); if (r.spotDone || r.stageDone) job = null; }
+          else { if (sp) scene.dust(sp.x, sp.z, 0x8a7a60, 3); job.st && job.st.key === 'base' ? sfx.drag() : sfx.creak(); built(r); if (r.spotDone || r.stageDone) job = null; }
         }
         if (job && job.strain >= 1) {
           S.buildSlip(s, job.i);

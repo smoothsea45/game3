@@ -276,12 +276,12 @@ export function createPanels(A) {
     all('[data-sellkind]', (b) => sold(S.sellAll(s, b.dataset.sellkind)));
     on('sellAll', () => sold(S.sellAll(s)));
     all('[data-deliver]', (b) => { const r = S.deliver(s, Number(b.dataset.deliver)); if (r.ok) { sfx.coin(); toast(`의뢰를 마쳤다 💰${r.reward}`); A.onLevelUp(r.levelUp); } else toast(r.reason); render(); });
-    on('upPick', () => { const r = S.upgradePick(s); r.ok ? (sfx.ok(), toast(`${S.pickOf(s).name}을(를) 만들었다`)) : toast(r.reason); render(); });
-    on('upBag', () => { const r = S.upgradeBag(s); r.ok ? (sfx.ok(), toast(`${S.bagOf(s).name}을(를) 샀다`)) : toast(r.reason); render(); });
-    on('reroll', () => { const r = S.rerollOrders(s); r.ok ? sfx.ok() : toast(r.reason); render(); });
+    on('upPick', () => { const r = S.upgradePick(s); r.ok ? (sfx.coin(), sfx.iron(), toast(`${S.pickOf(s).name}을(를) 만들었다`)) : toast(r.reason); render(); });
+    on('upBag', () => { const r = S.upgradeBag(s); r.ok ? (sfx.coin(), sfx.cloth(), toast(`${S.bagOf(s).name}을(를) 샀다`)) : toast(r.reason); render(); });
+    on('reroll', () => { const r = S.rerollOrders(s); r.ok ? sfx.page() : toast(r.reason); render(); });
     all('[data-quarry]', (b) => { const k = bedKey, i = Number(b.dataset.quarry); close(); A.startQuarry(k, i); });
     on('sellStone', () => { const r = S.sellStone(s); if (r.ok) { sfx.coin(); toast(`짐을 팔았다 💰${r.gain}`); save(); } render(); });
-    on('eatHome', () => { const r = S.eatHome(s); if (r.ok) { (sfx.eat || sfx.ok)(); toast('배가 든든하다'); } render(); });
+    on('eatHome', () => { const r = S.eatHome(s); if (r.ok) { sfx.bowl(); sfx.eat(); toast('배가 든든하다'); } render(); });
     on('eatNow', () => { A.eatRice(); render(); });
     on('buyRice', () => { const r = S.buyRice(s); if (r.ok) sfx.coin(); render(); });
     all('[data-tab]', (b) => { panel = 'menu'; menuTab = b.dataset.tab; sel = null; render(); });
@@ -294,12 +294,12 @@ export function createPanels(A) {
     all('[data-smelt]', (b) => {
       const r = S.startSmelt(s, b.dataset.smelt);
       if (!r.ok) { toast({ char: `숯이 모자라다 (${r.need}kg)`, money: '가마 빌릴 돈이 없다', busy: '하던 일부터 끝내자', none: '넣을 광석이 없다' }[r.why] || '못 한다', 2600); return render(); }
-      sfx.ok(); close(); toast('가마에 광석과 숯을 넣었다', 1800); save();
+      sfx.pour(); close(); toast('가마에 광석과 숯을 넣었다', 1800); save();
     });
     all('[data-forge]', (b) => {
       const r = S.startForge(s, b.dataset.forge);
       if (!r.ok) { toast({ metal: '쇠가 모자라다. 먼저 쇠부리로 녹이자', money: '화덕 빌릴 돈이 없다', busy: '하던 일부터 끝내자', have: '이미 있다', weak: `숙련도 ${r.need} 이상이라야 다룬다`, smith: `대장일 숙련 ${r.need} 이상이라야 한다`, char: `숯 ${r.need}kg이 든다` }[r.why] || '못 한다', 2600); return render(); }
-      sfx.ok(); close(); toast('쇠를 화덕에 얹었다', 1800); save();
+      sfx.iron(); close(); toast('쇠를 화덕에 얹었다', 1800); save();
     });
     on('buyIron', () => { const r = S.buyIron(s); if (r.ok) { sfx.coin(); save(); } render(); });
     on('buyChar', () => { const r = S.buyCharcoal(s); if (r.ok) { sfx.coin(); save(); } render(); });
@@ -307,14 +307,14 @@ export function createPanels(A) {
     on('abandon', () => { A.dropWork(); render(); });
     on('resume', () => { S.resumeWork(s); close(); });
     on('loadKiln', () => { const r = S.loadKiln(s); if (r.ok) { sfx.thud(); toast(`통나무를 가마에 쌓았다 (${r.kg}kg)`); save(); } else toast({ far: '썰매를 가마 곁까지 끌고 오자', nologs: '썰매에 통나무가 없다', lit: '불 지핀 가마에는 못 넣는다', full: `가마가 찬다 (${r.room}kg 더)` }[r.why]); render(); });
-    on('lightKiln', () => { const r = S.lightKiln(s); if (r.ok) { sfx.creak(); toast('불을 지폈다. 하룻밤 자고 오면 숯이 된다', 3000); save(); } render(); });
-    on('takeChar', () => { const r = S.takeCharcoal(s); if (r.ok) { sfx.ok(); toast(`숯 ${r.kg}kg을 자루에 담았다`); save(); } render(); });
-    on('buyAxe', () => { const r = S.buyAxe(s); r.ok ? (sfx.ok(), toast(`${S.axeOf(s).name}을(를) 샀다`)) : toast(r.reason); render(); });
-    all('[data-tool]', (b) => { const r = S.buyTool(s, b.dataset.tool); r.ok ? (sfx.ok(), toast(`${TOOLS[b.dataset.tool].name}을(를) 샀다`)) : toast(r.reason); render(); });
+    on('lightKiln', () => { const r = S.lightKiln(s); if (r.ok) { sfx.kindle(); toast('불을 지폈다. 하룻밤 자고 오면 숯이 된다', 3000); save(); } render(); });
+    on('takeChar', () => { const r = S.takeCharcoal(s); if (r.ok) { sfx.pour(); toast(`숯 ${r.kg}kg을 자루에 담았다`); save(); } render(); });
+    on('buyAxe', () => { const r = S.buyAxe(s); r.ok ? (sfx.coin(), sfx.iron(), toast(`${S.axeOf(s).name}을(를) 샀다`)) : toast(r.reason); render(); });
+    all('[data-tool]', (b) => { const r = S.buyTool(s, b.dataset.tool); r.ok ? (sfx.coin(), sfx.iron(), toast(`${TOOLS[b.dataset.tool].name}을(를) 샀다`)) : toast(r.reason); render(); });
     all('[data-supply]', (b) => { const U = SUPPLY[b.dataset.supply], r = S.buySupply(s, b.dataset.supply); r.ok ? (sfx.coin(), toast(`${U.name} ${U.pack}을(를) 집터로 날라 준다`)) : toast(r.reason); render(); });
     on('buyPlot', () => { const r = S.buyPlot(s); if (r.ok) { sfx.coin(); sfx.gem(); toast('집터를 샀다. 말뚝 자리부터 다지자', 3600); save(); } else toast(r.reason); render(); });
     on('deliver', () => { const r = S.deliverToPlot(s); if (r.ok) { sfx.thud(); toast(r.kind === 'logs' ? '통나무를 집터에 부렸다' : `돌 ${r.w}kg을 집터에 부렸다`); save(); } else toast(r.why === 'far' ? '썰매를 집터 곁까지 끌고 오자' : '집터가 없다'); render(); });
-    on('storeAll', () => { const r = S.storeAll(s); r.ok ? (sfx.ok(), toast(`원석 ${r.n}덩이를 광에 넣었다`)) : toast('넣을 원석이 없다'); save(); render(); });
+    on('storeAll', () => { const r = S.storeAll(s); r.ok ? (sfx.pour(), toast(`원석 ${r.n}덩이를 광에 넣었다`)) : toast('넣을 원석이 없다'); save(); render(); });
     all('[data-take]', (b) => { const r = S.takeStore(s, Number(b.dataset.take)); if (!r.ok) toast(r.reason || '꺼낼 수 없다'); render(); });
     on('sleep', () => { close(); A.sleep(); });
     all('[data-floor]', (b) => { close(); A.toFloor(Number(b.dataset.floor)); });

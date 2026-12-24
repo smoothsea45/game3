@@ -27,7 +27,7 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   /** 넘기기: 글이 다 안 나왔으면 다 보이고, 나왔으면 다음 말 */
   K.next = () => {
     if (!K.on || performance.now() - born < 220) return; if (n < text.length) { n = text.length; show(); return; } if (choices.length) return;
-    sfx.page && sfx.page(); if (line + 1 < node.say.length) { line++; say(); return; } finish(-1);
+    if (line + 1 < node.say.length) { line++; say(); return; } finish(-1);
   };
   K.choose = (i) => { if (!K.on || !choices[i]) return; sfx.ok && sfx.ok(); finish(i); };
   K.move = (k) => { if (!choices.length) return; sel = (sel + k + choices.length) % choices.length; mark(); };

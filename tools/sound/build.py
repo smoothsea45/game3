@@ -4,6 +4,7 @@ fx.mp3 = 짧은 소리를 한 줄로 이어 붙인 것, fx.json = 이름 → [[�
 import glob, json, os, subprocess, sys
 import numpy as np
 from scipy import signal as sg
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import sting
 SR = 44100
 SRC, OUT = sys.argv[1], sys.argv[2]; WHAT = sys.argv[3:] or ['fx', 'loops', 'music']
 _c = {}
@@ -19,7 +20,8 @@ lp = lambda a, f, n=2: bf(a, 'lowpass', f, n)
 def shelf(a, f, db): b = lp(a, f, 1); return a + b * (10 ** (db / 20) - 1)              # 낮은 쪽을 올리거나 내린다
 def pitch(a, r): n = int(len(a) / r); return np.interp(np.arange(n) * r, np.arange(len(a)), a)
 def gain(a, pk): m = np.abs(a).max(); return a * (pk / m) if m > 0 else a
-def rmsn(a, r, pk=0.95):
+def rmsn(a, r, pk=None):   # 크기를 맞춘다. 뾰족한 머리는 눌러 딸깍거리지 않게
+    pk = pk or min(0.95, r * 4.0)
     e = np.sqrt(np.convolve(a ** 2, np.ones(2205) / 2205, 'same')).max(); a = a * (r / max(e, 1e-6)); m = np.abs(a).max()
     return np.tanh(a / pk) * pk if m > pk else a
 def env(a):
@@ -54,7 +56,8 @@ def fx():
     # 발소리
     F['stepStone'] = [rmsn(shelf(lp(cut(load(f'{Z}Stone{k}.flac'), .30), 7000, 1), 260, 3), .13) for k in LR]
     F['stepDirt'] = [rmsn(lp(cut(load(f'{Z}Sand{k}.flac'), .30), 6500, 1), .12) for k in LR]
-    F['stepGrass'] = [rmsn(mix((lp(gain(cut(load(f'{Z}Sand{k}.flac'), .30), 1), 1900, 2), 1, 0), (pitch(leaf[i % 2], .85 + .05 * i), .22, .02)), .085) for i, k in enumerate(LR)]
+    wk = hp(load('cc0-nature*/x/11_Footsteps_In_Forest.mp3'), 160); st = split(wk, 40, .30, .28, .22, .12); st = [q for q in st if len(q) > .24 * SR][4:28:3]
+    F['stepGrass'] = [rmsn(lp(q, 7000, 1), .125) for q in st[:7]]
     F['stepWood'] = [rmsn(cut(load(f'different*/x/wood0{i}.ogg'), .28), .14) for i in (1, 2, 3)]
     # 나무 일
     body = [cut(load(W + f'wood_hit_0{i}.ogg'), .26) for i in (7, 9, 5)]
@@ -86,7 +89,7 @@ def fx():
     F['thatch'] = [rmsn(mix((pitch(leaf[i % 2], .8 + .12 * i), 1, 0), (hp(gain(cut(load(f'{Z}Sand{LR[i]}.flac'), .3), 1), 1500), .35, .03), (pitch(leaf[(i + 1) % 2], .95), .7, .10)), .10) for i in range(3)]
     F['mud'] = [rmsn(pitch(cut(load('different*/x/mud02.ogg'), .26), r), .16) for r in (.62, .72, .8)]
     F['shovel'] = [rmsn(cut(load('shovel-sound/*.ogg'), .85, .3), .13)]
-    hs = load('steam-release-sounds/x/*.*') if glob.glob(os.path.join(SRC, 'steam-release-sounds/x/*')) else load('30-cc0-sfx-loops/x/noise_02.ogg')
+    hs = np.concatenate([load(f'steam-release-sounds/x/steam_hisses_-_Marker_#{i}.wav')[int(.1 * SR):int(1.5 * SR)] for i in (1, 2, 3)])
     F['quench'] = [rmsn(fade(mix((hp(gain(np.tile(hs, 3)[:int(1.6 * SR)], 1), 900) * np.exp(-np.arange(int(1.6 * SR)) / SR * 2.2), 1, 0), (gain(load('30-cc0-sfx-loops/x/water_boiling.ogg')[:int(2.2 * SR)], 1) * np.exp(-np.arange(int(2.2 * SR)) / SR * 1.5), .55, .05)), .004, .7), .17)]
     wd = load('wind1/wind1.wav', ss=4, t=6); n = int(.62 * SR); e = np.sin(np.linspace(0, np.pi, n)) ** 1.4
     F['bellows'] = [rmsn(mix((gain(hp(lp(wd[i * SR:i * SR + n], 1500), 140), 1) * e, 1, 0), (gain(hp(lp(hs[:n] if len(hs) > n else np.tile(hs, 4)[:n], 2600), 300), 1) * e ** 2, .28, 0)), .15) for i in (0, 2, 4)]
@@ -97,15 +100,19 @@ def fx():
     F['tick'] = [rmsn(cut(load(R + f'wood_0{i}.ogg'), .2, .1), .07) for i in (1, 2)]
     F['dull'] = [rmsn(cut(load(W + 'wood_hit_05.ogg'), .28, .1), .15)]
     F['put'] = [rmsn(cut(load(R + 'item_stone_01.ogg'), .6, .2), .12), rmsn(cut(load(R + 'item_wood_03.ogg'), .33, .1), .12)]
-    F['eat'] = [rmsn(cut(load(f'7-eating*/x/*{i}*'), .45, .15), .09) for i in (1, 3, 5)] if glob.glob(os.path.join(SRC, '7-eating*/x/*')) else [rmsn(cut(load('liquid*/swallow-01.flac'), .33), .08)]
-    F['bowl'] = [rmsn(cut(load(f), .6, .3), .07) for f in sorted(glob.glob(os.path.join(SRC, 'cutlery-sounds/fork_on_dish*')))[:3]] or F['clink'][:1]
-    F['swallow'] = [rmsn(cut(load(f'liquid*/**/swallow-0{i}.flac' if False else f'liquid*/swallow-0{i}.flac'), .45, .15), .06) for i in (1, 3)]
+    F['eat'] = [rmsn(lp(cut(load(f'7-eating*/x/crunch.{i}.ogg'), .5, .15), 3800, 1), .06) for i in (3, 5, 6)]
+    F['bowl'] = [rmsn(cut(load(f'cutlery-sounds/{k}.ogg'), .38, .2), .08) for k in ('cup_on_table_01', 'fork_on_dish_01', 'fork_on_dish_02')]
+    F['swallow'] = [rmsn(cut(load(f'liquid*/x/swallow-0{i}.flac'), .45, .15), .06) for i in (1, 3)]
     F['doorOpen'] = [rmsn(mix((gain(cut(load(W + 'lock_open_01.ogg'), .3), 1), .35, 0), (gain(cut(load(W + 'door_open_01.ogg'), .43, .15), 1), .9, .10), (gain(cut(load(W + 'wood_squeak_01.ogg'), .48, .2), 1), .32, .22)), .13)]
     F['doorClose'] = [rmsn(shelf(cut(load(W + f'wood_close_0{i}.ogg'), .44, .18), 200, 3), .16) for i in (1, 2)]
     F['cloth'] = [rmsn(hp(pitch(leaf[i], .55), 500), .06) for i in (0, 1)]
+    sw = lambda a, n: (lambda e: a[:n] * e)(np.sin(np.linspace(0, np.pi, n)) ** 2.2)
+    F['whoosh'] = [rmsn(bf(sw(wd[int(i * SR):], int(.26 * SR)), 'bandpass', (260, 2400)), .10) for i in (.3, 1.7, 3.1)]
+    # 손끝으로 뜯는 하프 (악기 녹음, MIT 음색)
+    H = sting.HARP; P2 = sting.PSAL
+    F['harp'] = [rmsn(fade(tune(100, 2.0, [(H, 64, [(0, 2, a, 78), (.16, 2, b, 84), (.34, 3, c, 88)], 110), (P2, 70, [(.34, 3, c, 40)], 60)]), .001, .9), .11) for a, b, c in (('D5', 'A5', 'D6'), ('F5', 'A5', 'C6'), ('A4', 'E5', 'A5'))]
     # 짐승
-    F['sheep'] = [rmsn(lp(cut(load('sheep-baa/*.flac'), 1.4, .3), 5000, 1), .10)]
-    F['owl'] = [rmsn(lp(cut(load('birdcricket*/**/birdNight.wav' if False else 'birdcricket*/x/birdNight.wav'), .84, .2), 2500), .07)]
+    F['owl'] = [rmsn(lp(cut(load('birdcricket*/x/birdNight.wav'), .84, .2), 2500), .07)]
     F['bird'] = [rmsn(cut(load(f'birdcricket*/x/{k}.wav'), 1.1, .3), .05) for k in ('bird', 'bird2')]
     idx = {}; out = [np.zeros(int(.1 * SR)), np.array([0, .9, -.9, .5, 0]), np.zeros(int(.15 * SR))]; t = sum(map(len, out))
     for k, L in F.items():
@@ -113,6 +120,11 @@ def fx():
         for a in L:
             a = np.clip(a, -1, 1); idx[k].append([round(t / SR, 4), round(len(a) / SR, 4)]); g = np.zeros(int(.05 * SR)); out += [a, g]; t += len(a) + len(g)
     save(np.concatenate(out), 'fx', q='5'); json.dump(dict(mark=.1, s=idx), open(OUT + '/fx.json', 'w'), separators=(',', ':')); print('fx', round(t / SR, 1), 's', len(F), 'kinds')
+def tune(bpm, secs, parts):
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        open(d + '/a.mid', 'wb').write(sting.midi(parts, bpm)); subprocess.run(['fluidsynth', '-ni', '-g', '0.9', '-r', str(SR), '-o', 'synth.reverb.level=0.5', '-F', d + '/a.wav', sting.SF, d + '/a.mid'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); a = subprocess_mp3(d + '/a.wav')
+    return a[:int(secs * SR)]
 def subprocess_mp3(p): return np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True).stdout, np.float32).astype(np.float64)
 def save(a, name, q='5', extra=()):
     ch = 1 if a.ndim == 1 else a.shape[1]; p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', str(ch), '-i', '-', *extra, '-c:a', 'libmp3lame', '-q:a', q, f'{OUT}/{name}.mp3'], stdin=subprocess.PIPE); p.communicate(a.astype(np.float32).tobytes()); print(name, os.path.getsize(f'{OUT}/{name}.mp3') // 1024, 'KB')
@@ -120,18 +132,17 @@ def save(a, name, q='5', extra=()):
 def loop(a, secs, name, r, x=2.5, q='6'):
     """이음매 없는 둘레 소리: 끝을 처음에 겹쳐 섞고, 앞뒤로 0.25초씩 이어 붙여 둔다 (해독기의 앞 여백과 무관하게 돈다)"""
     n, m = int(secs * SR), int(x * SR); a = a[:n + m]; assert len(a) >= n + m, (name, len(a) / SR); w = np.sin(np.linspace(0, np.pi / 2, m)); w = w[:, None] if a.ndim > 1 else w
-    b = a[:n].copy(); b[:m] = b[:m] * w + a[n:n + m] * w[::-1]; e = np.sqrt((b ** 2).mean()); b *= r / e; pk = np.abs(b).max(); b = np.tanh(b / .9) * .9 if pk > .9 else b
+    b = a[:n].copy(); b[:m] = b[:m] * w + a[n:n + m] * w[::-1]; e = np.sqrt((b ** 2).mean()); b *= r / e; pk = np.abs(b).max(); lim = min(.9, r * 6); b = np.tanh(b / lim) * lim if pk > lim else b
     p = int(.25 * SR); save(np.concatenate([b[-p:], b, b[:p]]), name, q); LOOPS[name] = round(n / SR, 5)
 LOOPS = {}
 def loops():
     st = lambda f, ss=0, t=None: load(f, 2, ss, t)
-    birds = st('park-ambiences/park_ambience_birds.wav', 20, 40); loop(hp(birds, 180), 28, 'amb_day', .055)
-    wind = st('park-ambiences/park_ambience_wind.wav', 12, 40); loop(hp(wind, 70), 24, 'amb_wind', .055)
-    cr = load('crickets*/*.mp3'); cr = np.tile(cr, 1); loop(lp(cr, 7500), 8.6, 'amb_night', .045, 2.0)
-    loop(st('amb-rain-loop-1/*.wav', 1, 30), 22, 'amb_rain', .07)
+    birds = st('park-ambiences/park_ambience_birds.wav', 58, 32); loop(hp(hp(birds, 420), 420), 27, 'amb_day', .05)
+    wind = st('park-ambiences/park_ambience_wind.wav', 32, 40); loop(hp(wind, 90), 24, 'amb_wind', .05)
+    loop(hp(st('cc0-nature*/x/09_Night_River_Crickets_Frogs.mp3', 60, 34), 260), 28, 'amb_night', .04)
+    loop(hp(st('amb-rain-loop-1/*.wav', 5, 30), 60), 22, 'amb_rain', .07)
     loop(load('fireplace*/*.wav'), 22, 'amb_fire', .05)
-    dr = load('dripping*/*.flac'); loop(hp(dr, 90), 17, 'amb_cave', .035, 2.4)
-    loop(load('crowd*/*.ogg', 1, 1), 10, 'amb_crowd', .05, 2) if len(load('crowd*/*.ogg')) / SR > 13 else None
+    loop(hp(st('dripping*/*.flac'), 80), 17, 'amb_cave', .035, 2.4)
     json.dump(LOOPS, open(OUT + '/loops.json', 'w'), separators=(',', ':'))
 def music():
     T = {'title': ('medieval-the-bards-tale/The_Bards_Tale.mp3', 0, None), 'inn': ('medieval-the-old-tower-inn/The_Old_Tower_Inn.mp3', 0, None), 'harvest': ('medieval-harvest-season/harvestseason*.mp3', 0, None), 'explore': ('medieval-exploration/Exploration*.mp3', 0, None), 'lament': ('fantasy-lament*/Lament_for_a_Warriors_Soul.mp3', 0, None), 'feast': ('medieval-rejoicing/Rejoicing*.mp3', 0, None), 'dance': ('medieval-minstrel-dance/Minstrel_Dance*.mp3', 0, None)}

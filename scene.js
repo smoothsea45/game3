@@ -738,7 +738,7 @@ export function createScene(canvas) {
   const uWind = { value: 0 }, uCut = { value: new THREE.Vector4(0, 0, 0, 1) };
   const kit = createVillageKit({ THREE, mesh, W, B, U, G, grainUV, T, FOL, lumpy, noise2, model, boulder, makeFire, glow: glowSprite, track, terrainTime: uWind, uCut, MOBILE });
 
-  let groundMask = null, groundMatV = null, nearG = null;
+  let groundMask = null, maskRect = null, groundMatV = null, nearG = null, lastS = null;
   // 이 자리가 길(흙·돌)인 정도: 땅 그림에서 읽는다
   const ground2 = (x, z) => { const t = groundMask.image, i = Math.floor((x + 6) / 54 * t.width), j = Math.floor((z + 6) / 46 * t.height); if (i < 0 || j < 0 || i >= t.width || j >= t.height) return 0; const k = (j * t.width + i) * 4; return Math.max(t.data[k], t.data[k + 1]) / 255; };
   // a에서 b로 가는 길을 처음 막는 것까지의 거리 (없으면 Infinity). 대화 카메라가 쓴다
@@ -796,7 +796,7 @@ export function createScene(canvas) {
       pos.setY(i, hillAt(x, z, w, h) + (noise2(x * 0.7, z * 0.7, 9) - 0.5) * 0.06);
     }
     geo.computeVertexNormals();
-    if (!groundMask) groundMask = kit.makeMask(rect, RES, ground);   // 마을 땅은 늘 같다: 한 번만 그린다
+    maskRect = rect; if (!groundMask) groundMask = kit.makeMask(rect, RES, ground);   // 마을 땅은 늘 같다: 한 번만 그린다
     if (!groundMatV) groundMatV = kit.groundMat(groundMask, rect);
     g.add(mesh(geo, groundMatV, cx, 0, cz, false));
 
@@ -1451,7 +1451,7 @@ export function createScene(canvas) {
       if (ui.smith || smithFace.ending > 0) { nearU.value = 0; smithFace.render(ui.smith, dt); nearU.value = 1; return; }
       smithFace.stop();
     }
-    const key = `${s.where}:${s.floor}:${s.visits}`;
+    lastS = s; const key = `${s.where}:${s.floor}:${s.visits}`;
     if (key !== worldKey) { worldKey = key; rebuild(s); }
     const p = s.player;
 
@@ -1643,7 +1643,14 @@ export function createScene(canvas) {
   }
   Q.up = 0; quality('auto');
   resize();
-  return { los, get info() { return renderer.info; }, _d: { scene, renderer, world: () => world, aura, gtao: () => gtao },
+  // 발밑 땅: 굴·돌길·흙·풀 (땅 그림 R 흙 G 돌길)
+  function groundAt(x, z) {
+    if (!groundMask || !maskRect) return 'dirt'; const { data, width: w, height: h } = groundMask.image, i = Math.floor((x - maskRect[0]) / maskRect[2] * w), j = Math.floor((z - maskRect[1]) / maskRect[3] * h); if (i < 0 || j < 0 || i >= w || j >= h) return 'grass';
+    const k = (j * w + i) * 4, m = data[k], c = data[k + 1]; return c > 120 && c >= m * 0.7 ? 'stone' : m > 100 ? 'dirt' : 'grass';
+  }
+  /** 타고 있는 가장 가까운 불 { d, x, z } */
+  function nearFire(x, z) { let b = null, bd = 9, st = lastS; const dk = sky0 ? sky0.dark : 1; for (const f of fires) { if (f.night && dk < 0.17) continue; if (f.obj.userData.on && st && !f.obj.userData.on(st)) continue; const d = Math.hypot(f.x - x, f.z - z); if (d < bd) { bd = d; b = f; } } return b ? { d: bd, x: b.x, z: b.z } : null; }
+  return { los, groundAt, nearFire, get info() { return renderer.info; }, _d: { scene, renderer, world: () => world, aura, gtao: () => gtao },
     render, resize, pick, project, onSwing, reveal, quality, autoRes, get res() { return Q.pr; },
     refresh: () => { worldKey = ''; },
     orbit: (dx, dy, k) => view.orbit(dx, dy, k),

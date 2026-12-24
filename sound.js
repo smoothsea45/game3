@@ -1,200 +1,131 @@
-// 의식주 — 합성 효과음 (WebAudio, 파일 없음)
-let ctx = null;
-let muted = false;
+// sound.js — 소리: 녹음 묶음(assets/snd/fx.mp3 + fx.json)·둘레 소리(이음매 없는 고리)·음악(흘려 듣기)·장소의 울림
+// 녹음은 모두 CC0(출처 assets/CREDITS.txt), 굽는 법은 tools/sound/. 합성음은 쓰지 않는다 (굴의 울림만 잡음으로 만든 반향)
+const AC = window.AudioContext || window.webkitAudioContext, DIR = 'assets/snd/';
+const VOL = { sfx: 1, amb: 0.8, music: 0.7 }, TRIM = { sfx: 1, amb: 0.62, music: 1.05 }, B = {};
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), rnd = (a, b) => a + Math.random() * (b - a);
+let ctx = null, fx = null, el = null, muted = false;
+const ear = { x: 0, z: 0, yaw: 0, wet: 0 };
 
+const decode = (a) => new Promise((ok, no) => { const p = ctx.decodeAudioData(a, ok, no); if (p && p.then) p.then(ok, no); });   // 옛 사파리는 콜백 방식만 된다
+const grab = (u) => fetch(DIR + u).then((r) => { if (!r.ok) throw new Error(u); return r.arrayBuffer(); });
+function gain(v, to) { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }
+
+let pre = null;
+/** 불러오는 동안 미리 받아 둔다 (풀기는 첫 손짓 뒤에) */
+export function preload() { if (AC && !pre) pre = Promise.all([fetch(DIR + 'fx.json').then((r) => r.json()), grab('fx.mp3')]).catch(() => (pre = null)); }
+/** 첫 손짓에 부른다 (브라우저는 그 전에 소리를 못 내게 한다) */
 export function unlock() {
-  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state === 'suspended') ctx.resume();
-  loadSamples();
+  if (!AC) return;
+  if (!ctx) { ctx = new AC({ latencyHint: 'interactive' }); build(); }
+  if (ctx.state === 'suspended' && !document.hidden) ctx.resume();
+}
+function build() {
+  const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 4; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.16; lim.connect(ctx.destination);
+  B.master = gain(1, lim); for (const k of Object.keys(VOL)) B[k] = gain(VOL[k] ** 1.6 * TRIM[k], B.master);
+  // 굴의 울림: 바위벽은 높은 소리를 먼저 먹는다. 앞머리 몇 번의 되울림 + 1.7초 꼬리
+  const n = Math.floor(ctx.sampleRate * 1.7), ir = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate, k = 0.62 * Math.exp(-t * 1.6) + 0.06; y += k * ((Math.random() * 2 - 1) - y); d[i] = y * Math.exp(-t * 4.3) * (t < 0.012 ? t / 0.012 : 1); } for (const [t, v] of [[0.013, 0.5], [0.021, -0.38], [0.034, 0.3], [0.052, -0.2]]) d[Math.floor((t + c * 0.0017) * ctx.sampleRate)] += v; }
+  const cv = ctx.createConvolver(); cv.normalize = true; cv.buffer = ir; B.wet = gain(0, cv); cv.connect(gain(1.5, B.master)); B.sfx.connect(B.wet);
+  B.duck = gain(1, B.music); el = new Audio(); el.preload = 'auto'; el.addEventListener('ended', () => { M.cur = ''; M.rest = M.gap(); }); ctx.createMediaElementSource(el).connect(B.track = gain(0, B.duck));
+  preload(); pre.then(([j, a]) => decode(a).then((buf) => [j, buf])).then(([j, buf]) => {
+    // 맨 앞 딸깍으로 해독기마다 다른 앞 여백을 잰다
+    const d = buf.getChannelData(0), m = Math.floor(0.3 * buf.sampleRate); let at = 0; for (let i = 0; i < m; i++) if (Math.abs(d[i]) > 0.35) { at = i / buf.sampleRate; break; } fx = { buf, s: j.s, off: at ? at - j.mark : 0 };
+  }).catch((e) => console.warn('소리 묶음', e));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { el.pause(); ctx.suspend(); } else { ctx.resume(); if (M.cur) el.play().catch(() => {}); } });
+}
+export function setVolumes(o) { for (const k of Object.keys(VOL)) { if (o[k] != null) VOL[k] = o[k]; if (B[k]) B[k].gain.setTargetAtTime(VOL[k] ** 1.6 * TRIM[k], ctx.currentTime, 0.05); } muted = VOL.sfx <= 0; }
+
+// ---- 녹음 하나 틀기 ----
+const last = {};
+/** o = { rate, delay, at: {x, z}, pan, cut(낮은 소리만), ui(울림 없이) } */
+function play(name, vol = 1, o = {}) {
+  if (!ctx || !fx || muted) return; const L = fx.s[name]; if (!L) return;
+  let i = o.i ?? Math.floor(Math.random() * L.length); if (o.i == null && L.length > 1 && i === last[name]) i = (i + 1) % L.length; last[name] = i;
+  let pan = o.pan || 0, cut = o.cut || 0, v = vol;
+  if (o.at) { const dx = o.at.x - ear.x, dz = o.at.z - ear.z, d = Math.hypot(dx, dz); v *= 1 / (1 + (d / 3.4) ** 2); if (v < 0.004) return; pan = clamp((dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / Math.max(d, 1.4) * 0.75, -0.8, 0.8); if (d > 3) cut = 15000 * Math.exp(-(d - 3) / 9) + 900; }
+  const t = ctx.currentTime + (o.delay || 0), src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = fx.buf; src.playbackRate.value = (o.rate || 1) * rnd(0.975, 1.025); g.gain.value = v; let n = src;
+  if (cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; f.Q.value = 0.4; n.connect(f); n = f; }
+  if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; n.connect(p); n = p; }
+  n.connect(g).connect(B.sfx); src.start(t, Math.max(0, L[i][0] + fx.off), L[i][1]);
 }
 
-// 녹음 소리: 실제 곡괭이로 돌을 친 소리 + 가벼운 쇳소리 (Kenney Impact Sounds, CC0 — assets/sfx/Kenney-Impact-Sounds-License.txt)
-// 합성으로는 실제 같은 '깡'이 안 나서 녹음을 쓴다. 불러오기 전·실패 시엔 합성 소리로 대신한다.
-const SAMPLES = {
-  pick: [0, 1, 2, 3, 4].map((i) => `assets/sfx/pick${i}.mp3`),     // impactMining: 곡괭이가 돌에 박힘
-  metal: [0, 1, 2, 3, 4].map((i) => `assets/sfx/metal${i}.mp3`),   // impactMetal_light: 쇠가 울리는 깡
-};
-const bufs = {}, lastPlayed = {};
-let sampling = false;
-function loadSamples() {
-  if (sampling || !ctx) return;
-  sampling = true;
-  for (const [name, urls] of Object.entries(SAMPLES)) {
-    bufs[name] = [];
-    for (const url of urls) {
-      fetch(url).then((r) => r.arrayBuffer())
-        .then((a) => new Promise((ok, no) => ctx.decodeAudioData(a, ok, no)))   // 옛 사파리는 콜백 방식만 된다
-        .then((b) => bufs[name].push(b)).catch(() => { /* 합성으로 대신 */ });
-    }
-  }
-}
-// 녹음 하나 틀기 (바로 전 것과 다른 것으로). 아직 없으면 false
-function play(name, vol, rate = 1, delay = 0) {
-  const list = bufs[name];
-  if (!ctx || muted || !list || !list.length) return !!muted;
-  let i = Math.floor(Math.random() * list.length);
-  if (list.length > 1 && i === lastPlayed[name]) i = (i + 1) % list.length;
-  lastPlayed[name] = i;
-  const src = ctx.createBufferSource(), g = ctx.createGain();
-  src.buffer = list[i]; src.playbackRate.value = rate; g.gain.value = vol;
-  src.connect(g).connect(line('sfx')); src.start(ctx.currentTime + delay);
-  return true;
-}
-// 줄기: 일하는 소리(sfx)·둘레 소리(amb)·음악(music) → 설정의 볼륨이 곱해진다
-const VOL = { sfx: 1, amb: 0.8, music: 0.7 }, lines = {};
-function line(k) { if (!lines[k]) { const g = ctx.createGain(); g.gain.value = VOL[k] ** 1.6; g.connect(ctx.destination); lines[k] = g; } return lines[k]; }
-export function setVolumes(o) { for (const k of Object.keys(VOL)) { if (o[k] != null) VOL[k] = o[k]; if (lines[k]) lines[k].gain.setTargetAtTime(VOL[k] ** 1.6, ctx.currentTime, 0.05); } muted = VOL.sfx <= 0; }
-
-function tone(freq, dur, type = 'sine', vol = 0.2, slide = 1, delay = 0) {
-  if (!ctx || muted) return;
-  const t = ctx.currentTime + delay;
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = type;
-  o.frequency.setValueAtTime(freq, t);
-  o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(line('sfx'));
-  o.start(t);
-  o.stop(t + dur + 0.02);
+// ---- 짧은 곡 ----
+const cues = {};
+function cue(name, vol = 1, duck = 0.25) {
+  if (!ctx) return; const go = (b) => { const src = ctx.createBufferSource(); src.buffer = b; src.connect(gain(vol * 1.15, B.music)); src.start(); const g = B.duck.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(duck, t, 0.12); g.setTargetAtTime(1, t + b.duration * 0.7, 1.1); };
+  if (cues[name] && cues[name].duration) return go(cues[name]); if (cues[name]) return; cues[name] = grab(name + '.mp3').then(decode); cues[name].then((b) => { cues[name] = b; go(b); }).catch(() => { cues[name] = null; });
 }
 
-function noise(dur, vol = 0.3, cutoff = 2000, delay = 0) {
-  if (!ctx || muted) return;
-  const t = ctx.currentTime + delay;
-  const len = Math.floor(ctx.sampleRate * dur);
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
-  const src = ctx.createBufferSource();
-  src.buffer = buf;
-  const f = ctx.createBiquadFilter();
-  f.type = 'lowpass';
-  f.frequency.value = cutoff;
-  const g = ctx.createGain();
-  g.gain.value = vol;
-  src.connect(f).connect(g).connect(line('sfx'));
-  src.start(t);
+// ---- 둘레 소리 ----
+const PER = { day: 27, wind: 24, night: 28, rain: 22, fire: 22, cave: 17 }, LO = {};
+function loop(k, want, pan = 0, tau = 0.9) {
+  let o = LO[k]; if (!o) { if (want < 0.01) return; o = LO[k] = { idle: 0 }; o.g = gain(0, B.amb); if (ctx.createStereoPanner && k === 'fire') { o.p = ctx.createStereoPanner(); o.p.connect(o.g); } }
+  if (want >= 0.01) { o.idle = 0; if (!o.src && !o.load) { o.load = true; grab(`amb_${k}.mp3`).then(decode).then((b) => { const s = o.src = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = 0.1; s.loopEnd = 0.1 + PER[k]; s.connect(o.p || o.g); s.start(0, 0.1 + Math.random() * PER[k]); }).catch(() => {}).finally(() => { o.load = false; }); } }
+  o.g.gain.setTargetAtTime(want, ctx.currentTime, tau); if (o.p) o.p.pan.setTargetAtTime(pan, ctx.currentTime, 0.2); return o;
 }
 
-// 소리 모음: 압축기로 한데 묶어 또렷하고 단단하게 (큰 소리가 찢어지지 않게)
-let bus = null;
-function out() {
-  if (!bus) {
-    bus = ctx.createDynamicsCompressor();
-    bus.threshold.value = -16; bus.knee.value = 8; bus.ratio.value = 5; bus.attack.value = 0.002; bus.release.value = 0.12;
-    const mk = ctx.createGain(); mk.gain.value = 1.85;   // 눌린 만큼 다시 키운다
-    bus.connect(mk).connect(line('sfx'));
-  }
-  return bus;
+// ---- 음악: 한 곡이 끝나면 한동안 쉰다 (늘 깔리면 귀에 안 들어온다) ----
+const TUNE = { title: ['title'], day: ['inn', 'harvest', 'explore'], dusk: ['explore', 'inn'], night: ['lament', 'explore'], mine: ['explore', 'lament'], feast: ['dance', 'feast'], end: ['title'] }, LV = { night: 0.6, mine: 0.5, dusk: 0.8, title: 1, feast: 1, end: 1 }, HARD = new Set(['title', 'feast', 'end', 'hush']);
+const M = { mood: '', cur: '', rest: 0, fade: 0, lastT: '', gap: () => (HARD.has(M.mood) ? rnd(3, 8) : M.mood === 'mine' ? rnd(90, 170) : rnd(45, 110)) };
+function mood(m) { if (m === M.mood) return; const hard = HARD.has(m) || HARD.has(M.mood) || (m === 'mine') !== (M.mood === 'mine'); M.mood = m; if (hard) { if (M.cur) M.fade = 1; M.rest = m === 'mine' ? rnd(25, 50) : HARD.has(m) ? 0.4 : rnd(5, 14); } }
+function music(dt) {
+  if (!el) return; const L = TUNE[M.mood], lv = L ? LV[M.mood] ?? 0.85 : 0;
+  if (M.fade) { B.track.gain.setTargetAtTime(0, ctx.currentTime, 0.7); M.fade += dt; if (M.fade > 3.2) { el.pause(); M.cur = ''; M.fade = 0; } return; }
+  if (M.cur) { B.track.gain.setTargetAtTime(lv, ctx.currentTime, 1.4); return; }
+  if (!L || VOL.music <= 0 || ctx.state !== 'running') return; if ((M.rest -= dt) > 0) return;
+  let n = L[Math.floor(Math.random() * L.length)]; if (L.length > 1 && n === M.lastT) n = L[(L.indexOf(n) + 1) % L.length]; M.cur = M.lastT = n; B.track.gain.setValueAtTime(0, ctx.currentTime); el.src = `${DIR}m_${n}.mp3`; el.play().catch(() => { M.cur = ''; M.rest = 4; });
 }
-// 걸러 낸 잡음 한 토막: type = lowpass·highpass·bandpass, 빠르게 솟고 지수로 사그라든다
-function nz(dur, vol, type, freq, q = 1, delay = 0) {
-  if (!ctx || muted) return;
-  const t = ctx.currentTime + delay, len = Math.max(1, Math.floor(ctx.sampleRate * dur));
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-  const src = ctx.createBufferSource(); src.buffer = buf;
-  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f).connect(g).connect(out());
-  src.start(t); src.stop(t + dur + 0.02);
+
+let night0 = 0;
+/** 매 프레임. e = { where: 'title'|'village'|'mine', x, z, yaw, hour, rain, wind, forest(0~1), fire: {d, x, z}|null, near(근접 화면), talk, feast, hush } */
+export function ambience(dt, e) {
+  if (!ctx) return; ear.x = e.x; ear.z = e.z; ear.yaw = e.yaw; const mine = e.where === 'mine', h = e.hour, T = ctx.currentTime;
+  const day = clamp((h - 4.6) / 1.2, 0, 1) * clamp((20.0 - h) / 1.6, 0, 1), dark = 1 - day, q = e.talk ? 0.6 : 1, rain = mine ? 0 : e.rain || 0, k = mine || e.near ? 0.0 : 1;
+  B.wet.gain.setTargetAtTime(mine ? 0.34 : 0.012, T, 0.4);
+  loop('day', k * q * day * (0.55 + 0.45 * (e.forest || 0)) * (1 - rain * 0.85) * (h < 8 ? 1.25 : 1)); loop('night', k * q * dark * (1 - rain * 0.8) * 0.8); loop('wind', (mine ? 0 : e.near ? 0.12 : 0.28 + 0.9 * (e.wind || 0)) * q); loop('rain', rain * q * (e.near ? 0.5 : 1.1)); loop('cave', mine ? 0.9 * q : 0);
+  let f = 0, p = 0; if (e.fire) { f = 0.95 / (1 + (e.fire.d / 1.7) ** 2) - 0.03; const dx = e.fire.x - e.x, dz = e.fire.z - e.z; p = clamp((dx * Math.cos(e.yaw) - dz * Math.sin(e.yaw)) / Math.max(e.fire.d, 1.2) * 0.7, -0.75, 0.75); } loop('fire', Math.max(0, f) * q, p, 0.25);
+  for (const o of Object.values(LO)) if (o.src) { o.idle += dt; if (o.idle > 45) { o.src.stop(); o.src.disconnect(); o.src = null; o.idle = 0; } }   // 안 쓰는 소리는 내려놓는다 (휴대폰 기억 자리)
+  if (!mine && dark > 0.7 && !rain && (night0 -= dt) < 0) { if (night0 > -5) play('owl', rnd(0.1, 0.3), { pan: rnd(-0.7, 0.7), cut: 1500 }); night0 = rnd(28, 80); }
+  mood(e.hush ? 'hush' : e.where === 'title' ? 'title' : e.feast ? 'feast' : mine ? 'mine' : h < 5.5 || h >= 20.2 ? 'night' : h >= 17.2 ? 'dusk' : 'day'); music(dt);
 }
-// 쇠가 울리는 소리: 맞지 않는 배음(쇠 덩이의 고유 진동) 몇 개가 짧게
-function ring(f0, dur, vol, delay = 0) {
-  if (!ctx || muted) return;
-  const t = ctx.currentTime + delay;
-  [[1, 1, 1], [2.76, 0.55, 0.6], [5.4, 0.3, 0.35], [8.9, 0.15, 0.2]].forEach(([r, v, dk]) => {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'sine'; o.frequency.value = f0 * r * (1 + (Math.random() - 0.5) * 0.01);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * v, t + 0.001); g.gain.exponentialRampToValueAtTime(0.0001, t + dur * dk);
-    o.connect(g).connect(out()); o.start(t); o.stop(t + dur * dk + 0.02);
-  });
-}
-// 깡: 쇠 덩이가 맞아 울림 — 기음과 배음마다 살짝 어긋난 짝을 둬 '왕왕' 맥놀이가 나고, 처음엔 확 줄다가 길게 끈다
-function clang(f0, dur, vol, delay = 0) {
-  if (!ctx || muted) return;
-  const t = ctx.currentTime + delay;
-  [[1, 1, 1, 'triangle'], [1.007, 0.55, 0.9, 'sine'], [2.756, 0.42, 0.55, 'sine'], [2.775, 0.25, 0.5, 'sine'], [5.404, 0.2, 0.3, 'sine'], [8.93, 0.1, 0.18, 'sine']].forEach(([r, v, dk, type]) => {
-    const o = ctx.createOscillator(), g = ctx.createGain(), f = f0 * r, d = dur * dk;
-    o.type = type;
-    o.frequency.setValueAtTime(f * 1.015, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.03);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * v, t + 0.001);
-    g.gain.exponentialRampToValueAtTime(vol * v * 0.45, t + 0.045); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(g).connect(out()); o.start(t); o.stop(t + d + 0.02);
-  });
-}
+
 export const sfx = {
-  hit(tier = 1) { noise(0.12, 0.35, 2500, 0.15); tone(900 + tier * 250, 0.12, 'triangle', 0.12, 0.8, 0.15); },
-  // 곡괭이 내려치기: 실제 녹음 우선. 녹음이 없을 때만 아래 합성 '깡'
-  // (현실: 강철 곡괭이로 굳은 바위를 치면 날이 박히지 못하고 튕기며 '깡' 하고 울린다. 단단할수록 높고 길다.
-  //  게임 편의: 매 타격 음높이를 조금씩 흔들어 같은 소리 반복감을 줄인다)
-  strike(p = 1, tier = 1, vein = false) {
-    const k = 0.45 + 0.55 * p, hard = Math.min(1, (tier - 1) / 3);
-    // 녹음: 단단할수록·광맥일수록 살짝 높게, 매번 조금씩 다르게 (게임 편의: 재생 속도로 음높이를 흔든다)
-    const rate = (1 + 0.05 * (tier - 1) + (vein ? 0.04 : 0)) * (0.97 + Math.random() * 0.06);
-    const v = 0.62 * (0.5 + 0.5 * p);   // 두 녹음을 겹쳐도 찢어지지 않게
-    if (play('pick', v, rate)) { play('metal', v * 0.6, rate * (0.98 + Math.random() * 0.04)); return; }
-    const f0 = 1050 + tier * 110 + (vein ? 140 : 0) + (Math.random() - 0.5) * 60;
-    clang(f0, 0.5 + 0.3 * hard + (vein ? 0.1 : 0), 0.5 * k);            // 깡
-    nz(0.03, 0.18 * k, 'lowpass', 1500, 0.8);                          // 맞는 순간의 짧은 몸통(울림 머리를 단단하게)
-  },
-  // 돌이 갈라져 떨어짐(채석·원석 깨짐): 갈라지는 딱 + 떨어진 돌이 부딪는 탁 (녹음)
-  break() {
-    if (play('pick', 0.6, 1.15 + Math.random() * 0.1, 0.15)) { play('pick', 0.45, 0.9 + Math.random() * 0.1, 0.42); return; }
-    noise(0.08, 0.35, 3000, 0.15);
-  },
-  // 광맥 따라 금이 감: 짧고 높은 돌 딱 (녹음)
-  rockCrack() { if (!play('pick', 0.3, 1.35 + Math.random() * 0.1)) noise(0.05, 0.25, 3500); },
-  gem() { [0, 0.07, 0.14].forEach((d, i) => tone(1200 + i * 400, 0.25, 'sine', 0.12, 1, 0.3 + d)); },
-  weak() { tone(1800, 0.08, 'square', 0.05, 0.9, 0.15); noise(0.05, 0.2, 4000, 0.15); },
-  tapOre() { tone(1500, 0.14, 'triangle', 0.12, 0.98); tone(2250, 0.2, 'sine', 0.05, 1, 0.02); },
-  tapNear() { tone(700, 0.12, 'triangle', 0.1, 0.95); noise(0.05, 0.08, 2500); },
-  tapNone() { noise(0.08, 0.15, 900); tone(240, 0.06, 'sine', 0.06, 0.8); },
-  chisel(cut) { nz(0.01, 0.5, 'highpass', 3500); ring(3100, 0.12, 0.07); nz(0.05, cut ? 0.28 : 0.12, 'bandpass', 2800, 1.2, 0.004); if (cut) nz(0.2, 0.08, 'highpass', 2500, 0.7, 0.04); },
-  // 금 간 바위가 덩어리째 떨어짐: 돌덩이가 바닥 돌에 부딪는 '딱' (녹음, 클수록 살짝 낮고 크다). 둔탁한 합성 '쿵'은 싸구려 같아 뺀다
-  // (현실: 굳은 바위 조각이 바위 바닥에 떨어지면 낮은 쿵보다 단단한 돌끼리 부딪는 딱·탁 소리가 난다)
-  slab(r = 0.04) {
-    const k = Math.min(1, r / 0.08);
-    if (play('pick', 0.3 + 0.35 * k, (1.2 - 0.3 * k) * (0.95 + Math.random() * 0.1), 0.3)) return;
-    noise(0.06, 0.25, 3000, 0.3);
-  },
-  // 마지막 켜가 깨지며 원석이 튀어나옴
-  pop() { noise(0.14, 0.45, 3500); tone(420, 0.18, 'triangle', 0.12, 0.6); tone(1700, 0.22, 'sine', 0.06, 1, 0.05); },
-  crack() { noise(0.18, 0.35, 3000); tone(900, 0.2, 'sawtooth', 0.05, 0.4); },
-  collapse() { noise(1.6, 0.5, 500); noise(1.0, 0.3, 1500, 0.2); tone(70, 1.2, 'sine', 0.25, 0.6); },
-  ping() { tone(2200, 0.18, 'sine', 0.1, 1.02); tone(3300, 0.12, 'sine', 0.05, 1, 0.03); },
-  thud() { noise(0.12, 0.3, 500); tone(110, 0.12, 'sine', 0.15, 0.6); },
-  creak() { tone(140, 0.5, 'sawtooth', 0.04, 1.6); noise(0.4, 0.05, 900); },
-  // 도끼가 나무에 박힘: 둔탁한 퍽 + 나뭇결 찢기는 소리 (참나무는 더 높고 단단하다)
-  chop(p = 1, hard = false) {
-    const k = 0.45 + 0.55 * p;
-    tone(hard ? 260 : 190, 0.09, 'triangle', 0.3 * k, 0.55);
-    noise(0.05, 0.45 * k, hard ? 3200 : 2200);
-    noise(0.18, 0.18 * k, 900, 0.02);
-  },
-  // 톱 한 번 밀고 당기기: 쓱-싹 (박자가 어긋나면 끼는 소리)
-  saw(q = 1) {
-    noise(0.22, 0.14, 3800);
-    noise(0.2, 0.12, 2600, 0.26);
-    if (q < 0.5) tone(180, 0.15, 'sawtooth', 0.05, 0.7, 0.05);
-  },
-  // 큰 나무가 땅에 닿음
-  crash() { noise(1.1, 0.55, 700); tone(60, 0.9, 'sine', 0.35, 0.55); noise(0.6, 0.25, 2500, 0.05); },
-  // 모루에 망치: 녹음 쇳소리. 제대로 치면 맑고, 같은 자리·식은 쇠를 치면 둔하다
-  anvil(p = 1, T = 0.8, dull = false) {
-    const k = 0.5 + 0.5 * p;
-    if (play('metal', (dull ? 0.35 : 0.7) * k, dull ? 0.55 : 0.8 + 0.25 * Math.max(0, 1 - T))) { play('pick', (dull ? 0.4 : 0.22) * k, dull ? 0.6 : 0.9); return; }
-    tone(900, 0.35, 'triangle', 0.16 * k, 0.98); noise(0.06, 0.35 * k, 3000);
-  },
-  // 풀무: 가죽 주머니가 훅 하고 바람을 밀어 넣는다
-  bellows(q = 1) { noise(0.35, 0.12 + 0.08 * q, 500); noise(0.2, 0.05, 1600, 0.1); },
-  // 달군 쇠를 물에: 치이익
-  steam() { noise(1.1, 0.3, 5200); noise(0.5, 0.2, 2600, 0.04); },
-  swish() { noise(0.12, 0.08, 800); },
-  coin() { tone(1300, 0.08, 'square', 0.06); tone(1750, 0.15, 'square', 0.06, 1, 0.07); },
-  ok() { tone(660, 0.1, 'triangle', 0.12); tone(990, 0.18, 'triangle', 0.12, 1, 0.08); },
-  no() { tone(220, 0.15, 'square', 0.06, 0.8); },
-  descend() { tone(500, 0.6, 'sine', 0.15, 0.3); noise(0.5, 0.1, 600); },
+  // ---- 광산: 곡괭이는 박히며 튕기고(돌), 쇠가 짧게 운다. 단단할수록·광맥일수록 살짝 높다
+  strike(p = 1, tier = 1, vein = false) { const v = 0.5 + 0.5 * p, r = 1 + 0.05 * (tier - 1) + (vein ? 0.04 : 0); play('pick', 1.15 * v, { rate: r }); play('metal', 0.62 * v, { rate: r }); if (p > 0.6) play('stones', 0.22 * v, { delay: 0.12, rate: 1.25 }); },
+  weak() { play('clink', 0.7); play('stones', 0.12, { delay: 0.05, rate: 1.4 }); },
+  chisel(cut) { play('chisel', cut ? 1 : 0.7); if (cut) play('stones', 0.2, { delay: 0.05, rate: 1.45 }); },
+  rockCrack() { play('pick', 0.5, { rate: 1.38 }); play('stones', 0.28, { rate: 1.3, delay: 0.03 }); },
+  break() { play('rock', 1, { delay: 0.13 }); play('stones', 0.8, { delay: 0.34 }); },
+  /** 떨어진 조각이 바닥 돌에 부딪는다: 클수록 낮고 크다 */
+  slab(r = 0.04) { const k = Math.min(1, r / 0.08); play(k > 0.55 ? 'rock' : 'stones', 0.35 + 0.6 * k, { rate: 1.28 - 0.34 * k, delay: 0.28 }); },
+  pop() { play('rock', 0.95, { rate: 1.12 }); play('stones', 0.8, { delay: 0.16 }); play('put', 0.5, { i: 0, delay: 0.42 }); },
+  gem() { play('harp', 0.9); },
+  collapse() { play('cavein', 1.1); },
+  wedge(k = 0) { play('wedge', 0.9, { rate: 1 + k * 0.18 }); },
+  // ---- 나무 일
+  chop(p = 1, hard = false) { const v = 0.5 + 0.5 * p; play('axe', 1.05 * v, { rate: hard ? 1.1 : 0.96 }); if (p > 0.55) play('stones', 0.05); },
+  hew(p = 1) { play('hew', 0.6 + 0.5 * p); },
+  saw(q = 1) { play('saw', 0.95, { rate: 0.94 + 0.1 * q }); if (q < 0.5) play('creak', 0.9); },
+  creak() { play('creak', 1); play('fiber', 0.5, { delay: 0.1 }); },
+  fiber() { play('fiber', 0.9); },
+  crash() { play('treefall', 1.2); },
+  thud() { play('woodSet', 0.75); },
+  ram() { play('ram', 1.1); }, thatch() { play('thatch', 1.1); }, mud() { play('mud', 1); }, dig() { play('shovel', 1); }, drag() { play('drag', 1); },
+  // ---- 대장간
+  anvil(p = 1, T = 0.8, dull = false) { const v = 0.5 + 0.5 * p; if (dull) play('anvilDull', 1.1 * v); else play('anvil', 1.05 * v, { rate: 0.97 + 0.12 * Math.max(0, 1 - T) }); },
+  bellows(q = 1) { play('bellows', 0.8 + 0.35 * q); }, steam() { play('quench', 1.2); }, crack() { play('wedge', 0.9, { rate: 0.8 }); play('stones', 0.4, { delay: 0.05 }); }, kindle() { play('kindle', 1.3); },
+  // ---- 손·물건
+  swish() { play('whoosh', 0.8); }, coin() { play('coin', 0.9); }, page() { play('page', 0.9); }, eat() { play('eat', 0.9); play('eat', 0.8, { delay: 0.42 }); play('swallow', 0.7, { delay: 1.0 }); }, bowl() { play('bowl', 0.8); },
+  put(wood) { play('put', 0.9, { i: wood ? 1 : 0 }); }, cloth() { play('cloth', 0.9); }, door(open = true) { play(open ? 'doorOpen' : 'doorClose', 1); }, shake() { play('clink', 0.4); },
+  ok() { play('tick', 0.9); }, no() { play('dull', 0.75); },
+  descend() { play('doorOpen', 0.9); play('stepWood', 0.9, { delay: 0.35 }); play('stepWood', 0.8, { delay: 0.8 }); cue('under', 0.75, 0.3); },
+  // ---- 곡
+  quest() { play('page', 0.6); cue('quest', 0.85); }, chapter() { cue('chapter', 1, 0.05); }, level() { cue('level', 0.8); }, feat() { cue('feat', 0.8); }, sleep() { cue('sleep', 0.9, 0.05); }, finale() { cue('finale', 1, 0); },
+  // ---- 발소리·남이 일하는 소리
+  step(kind, v = 0.6, at = null) { play({ stone: 'stepStone', dirt: 'stepDirt', wood: 'stepWood', grass: 'stepGrass' }[kind] || 'stepDirt', v, { at, rate: rnd(0.95, 1.05) }); },
+  work(kind, at) { if (kind === 'anvil') play('anvil', 0.95, { at }); else if (kind === 'wood') play('axe', 0.8, { at }); else if (kind === 'stone') play('chisel', 0.9, { at }); else play('shovel', 0.35, { at, rate: 1.2 }); },
+  climb() { play('stepWood', 1); play('stepWood', 0.9, { delay: 0.42 }); play('stepWood', 0.8, { delay: 0.86 }); }, pour() { play('shovel', 0.7); play('stones', 0.9, { delay: 0.18 }); }, iron() { play('clink', 0.8); },
+  land(v = 1) { play('stepDirt', v); },
 };
+/** 자동 확인용 */
+export const soundState = () => ({ ctx: ctx && ctx.state, fx: fx && { n: Object.keys(fx.s).length, off: fx.off, len: fx.buf.duration }, loops: Object.fromEntries(Object.entries(LO).map(([k, o]) => [k, [!!o.src, +o.g.gain.value.toFixed(3)]])), music: { mood: M.mood, cur: M.cur, rest: +M.rest.toFixed(1), v: B.track && +B.track.gain.value.toFixed(2), t: el && el.currentTime }, wet: B.wet && B.wet.gain.value });
