@@ -12,7 +12,7 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   K.open = (q) => {
     const s = get(); K.on = true; K.who = q.who; born = performance.now(); still = 0; document.body.classList.add('talking'); el.talk.hidden = false; face(s); pickSide(); shotKey = ''; start(q.node, q.key);
   };
-  K.close = () => { K.on = false; K.who = null; node = null; scene.rig.shot = null; scene.folk.speak(last, false); document.body.classList.remove('talking', 'choosing'); el.talk.hidden = true; el.tkOpt.innerHTML = ''; };
+  K.close = () => { K.on = false; K.who = null; node = null; scene.rig.shot = null; scene.rig.key = null; scene.folk.speak(last, false); document.body.classList.remove('talking', 'choosing'); el.talk.hidden = true; el.tkOpt.innerHTML = ''; };
   let last = null;
   /** 마주 보고 선다 */
   function face(s) { const q = scene.folk.list.find((o) => o.id === K.who); if (!q) return; s.player.face = Math.atan2(q.x - s.player.x, q.z - s.player.z); }
@@ -44,20 +44,27 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   function show() { el.tkText.innerHTML = `${esc(text.slice(0, n))}<i>${esc(text.slice(n))}</i>`; if (n >= text.length) { if (line === node.say.length - 1 && node.opt) offer(); else el.tkGo.classList.add('on'); } }
 
   // ---- 카메라 ----
-  const sees = (a, b) => { d.copy(b).sub(a); const L = d.length(); d.multiplyScalar(1 / L); let bad = 0; for (let k = 0.05; k < L - 0.25; k += 0.09) if (scene.rig.solidAt(a.x + d.x * k, a.y + d.y * k, a.z + d.z * k)) bad++; return bad; };
+  // 얼굴에서 카메라까지 막는 것이 없는 거리 (한 장면에 한 번만 잰다)
+  const free = (A, pos) => { const L = A.distanceTo(pos), h = scene.los(A, pos); return h < L ? Math.max(0.40, h - 0.10) : 9; };
+  const clip = (A, pos, m) => { d.copy(pos).sub(A); const L = d.length(); if (m < L) pos.copy(A).addScaledVector(d, m / L); };
   function heads() { const s = get(); if (!scene.hero.actor || !scene.folk.head(K.who, N)) return false; scene.hero.actor.bone('head').getWorldPosition(P); P.x = s.player.x; P.z = s.player.z; const q = scene.folk.list.find((o) => o.id === K.who); if (q) { N.x = N.x * 0.5 + q.x * 0.5; N.z = N.z * 0.5 + q.z * 0.5; } return true; }
-  function pickSide() { if (!heads()) { side = 1; return; } let best = 9e9; for (const k of [1, -1]) { side = k; over(p0, l0); const b = sees(p0, l0) + (k < 0 ? 0.5 : 0); if (b < best) { best = b; r.w = k; } } side = r.w || 1; }
+  function pickSide() {
+    if (!heads()) { side = 1; return; } let best = -1, w = 1; const o = own; own = false;
+    for (const k of [1, -1]) { side = k; over(p0, l0); const a = Math.min(free(N, p0), N.distanceTo(p0)); close(p0, l0); const b = Math.min(free(N, p0), N.distanceTo(p0)), v = a + b * 1.5 + (k > 0 ? 0.02 : 0); if (v > best) { best = v; w = k; } if (a > 1.2 && b > 0.7) break; } side = w; own = o;
+  }
   // 어깨 너머
-  function over(pos, look) { d.copy(N).sub(P); d.y = 0; const L = d.length() || 1; d.multiplyScalar(1 / L); r.crossVectors(d, UP).normalize(); pos.copy(P).addScaledVector(d, Math.max(-0.42, L - 1.45)).addScaledVector(r, 0.34 * side); pos.y = P.y + 0.10; look.copy(N).addScaledVector(r, 0.10 * side); look.y = N.y + 0.005; }
+  function over(pos, look) { d.copy(N).sub(P); d.y = 0; const L = d.length() || 1; d.multiplyScalar(1 / L); r.crossVectors(d, UP).normalize(); pos.copy(P).addScaledVector(d, Math.max(-0.42, L - 1.22)).addScaledVector(r, 0.34 * side); pos.y = P.y + 0.10; look.copy(N).addScaledVector(r, 0.10 * side); look.y = N.y + 0.005; }
   // 얼굴
   function close(pos, look, k) { d.copy(P).sub(N); d.y = 0; d.normalize(); r.crossVectors(d, UP).normalize(); const a = own ? -1 : 1, A = own ? P : N, f = own ? -1 : 1; pos.copy(A).addScaledVector(d, f * (k || 0.74)).addScaledVector(r, -0.26 * side * a); pos.y = A.y + 0.035; look.copy(A); look.y = A.y + 0.012; }
   function frame() { shotKey = choices.length ? 'opt' : own ? `own` : line === 0 && !choices.length ? 'over' : line % 3 === 2 ? 'over' : 'near'; }
-  let shown = '', drift = 0;
+  let shown = '', drift = 0, lim = 9;
   function camera(dt) {
-    if (!heads()) return; drift += dt; const k = shotKey; if (k !== shown || !scene.rig.shot) { shot.cut = !!scene.rig.shot && still > 0.4; shown = k; drift = 0; }
-    if (k === 'over' || k === 'opt') { over(p0, l0); shot.fov = 33 - Math.min(2, drift * 0.35); } else { close(p0, l0, Math.max(0.60, 0.76 - drift * 0.012)); shot.fov = 30; if (sees(p0, l0) > 0) { over(p0, l0); shot.fov = 28; } }
-    const w = innerWidth / innerHeight; if (w < 1) { shot.fov *= 1.45; l0.y -= 0.03; } else l0.y -= 0.015;
-    const e = shot.cut || !scene.rig.shot || drift === 0 ? 1 : 1 - Math.exp(-dt * 5); shot.pos.lerp(p0, e); shot.look.lerp(l0, e); shot.k = 2.4; scene.rig.shot = shot;
+    if (!heads()) return; drift += dt; const k = shotKey, A = k === 'own' ? P : N, wide = k === 'over' || k === 'opt', fresh = k !== shown || !scene.rig.shot; if (fresh) { shot.cut = !!scene.rig.shot && still > 0.4; shown = k; drift = 0; }
+    if (wide) { over(p0, l0); shot.fov = 33 - Math.min(2, drift * 0.35); } else { close(p0, l0, Math.max(0.60, 0.76 - drift * 0.012)); shot.fov = 30; }
+    if (fresh || (drift < 1.2 && Math.floor(drift * 3) !== Math.floor((drift - dt) * 3))) lim = free(A, p0); clip(A, p0, lim);
+    const w = innerWidth / innerHeight, D = p0.distanceTo(l0); if (w < 1) { shot.fov *= 1.45; l0.y -= 0.03; } else l0.y -= 0.015;
+    if (k === 'opt') { if (innerHeight <= 520 && w > 1) { d.copy(l0).sub(p0).normalize(); r.crossVectors(d, UP).normalize(); l0.addScaledVector(r, D * 0.13); } else l0.y -= D * (w < 1 ? 0.14 : 0.07); }
+    const e = shot.cut || !scene.rig.shot || drift === 0 ? 1 : 1 - Math.exp(-dt * 5); shot.pos.lerp(p0, e); shot.look.lerp(l0, e); shot.k = 2.4; scene.rig.shot = shot; scene.rig.key = A; scene.rig.keySide = side;
   }
   K.tick = (dt) => {
     if (!K.on) return; const s = get(), q = scene.folk.list.find((o) => o.id === K.who); still += dt;

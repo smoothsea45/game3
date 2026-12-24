@@ -134,11 +134,22 @@ export function createVillageKit(C) {
     }
     if (flowers) {
       box(n, w + 0.2, 0.13, 0.16, M.beam(0x7a5a3c), 0, -h / 2 - 0.13, 0.13);
-      const r = rng(Math.round(x * 100 + z * 37 + 900));
-      for (let i = 0; i < 9; i++) n.add(mesh(new THREE.IcosahedronGeometry(0.035 + r() * 0.02, 0), B([0xd84a3a, 0xf0c040, 0xe8e0e8, 0xc05a9a][i % 4], { roughness: 0.8 }), (r() - 0.5) * (w + 0.12), -h / 2 - 0.02 + r() * 0.06, 0.1 + r() * 0.1));
-      n.add(card(w + 0.24, 0.2, 0, -h / 2 - 0.06, 0.16, 'grass'));
+      const r = rng(Math.round(x * 100 + z * 37 + 900)), c0 = [0xb8463c, 0xd8b04a, 0xd8ccd4, 0x9a5a86][Math.floor(r() * 4)];
+      for (const z0 of [0.10, 0.16]) n.add(card(w + 0.22, 0.19, 0, -h / 2 - 0.075, z0, 'grass'));
+      n.add(blossoms(26, w + 0.16, 0.11, 0.10, r, c0, -h / 2 + 0.02, 0.14));
     }
     return n;
+  }
+  // 꽃송이: 다섯 꽃잎 + 노란 속 (작은 판 하나로 모은다)
+  function blossoms(k, w, h, d, r, color, y0 = 0, z0 = 0) {
+    const P = [], I = [], C = [], a = new THREE.Color(color), b = new THREE.Color(0xd8a030), v = V3(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    for (let i = 0; i < k; i++) {
+      const R0 = 0.013 + r() * 0.009, cx = (r() - 0.5) * w, cy = y0 + (r() - 0.35) * h, cz = z0 + (r() - 0.5) * d, n = P.length / 3, t = 0.75 + r() * 0.4; q.setFromEuler(e.set(-0.5 + (r() - 0.5) * 1.2, (r() - 0.5) * 1.4, r() * 6));
+      const put = (x, y, z, c, u) => { v.set(x, y, z).applyQuaternion(q); P.push(cx + v.x, cy + v.y, cz + v.z); C.push(c.r * u, c.g * u, c.b * u); };
+      put(0, 0, -0.003, b, 1); for (let j = 0; j < 10; j++) { const A = j * Math.PI / 5, l = j % 2 ? 0.62 : 1; put(Math.cos(A) * R0 * l, Math.sin(A) * R0 * l, j % 2 ? 0 : 0.003, a, t * (j % 2 ? 0.8 : 1)); } for (let j = 0; j < 10; j++) I.push(n, n + 1 + j, n + 1 + (j + 1) % 10);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals();
+    return mesh(g, track0('petal', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })), 0, 0, 0, false);
   }
   function doorAt(g, x, y, z, ry, { w = 0.72, h = 1.35, color = 0x7a5636 } = {}) {
     const n = new THREE.Group(); n.position.set(x, y, z); n.rotation.y = ry; g.add(n);
@@ -383,6 +394,21 @@ export function createVillageKit(C) {
   }
   function garlic(seed) { const g = new THREE.Group(), r = rng(seed), m = W('clay', 0xf0e6d6, 4, { roughness: 0.55 }, 0.3); for (let i = 0; i < 9; i++) { const q = mesh(lathe([[0, -0.020], [0.014, -0.019], [0.0235, -0.006], [0.020, 0.008], [0.008, 0.018], [0.003, 0.034], [0, 0.035]], 9), m, Math.cos(i * 2.2) * 0.020, -0.035 - i * 0.026, Math.sin(i * 2.2) * 0.020); q.rotation.set((r() - 0.5) * 1.1, r() * 6, Math.cos(i * 2.2) * -0.9); g.add(q); } strut(g, V3(0, 0.02, 0), V3(0, -0.27, 0), 0.007, 0.007, hemp()); return g; }
 
+  // 허수아비: 낡은 저고리·자루 머리·밀짚모자 (어른 키)
+  function scarecrow() {
+    const g = new THREE.Group(), r = rng(77), bk = M.bark(0x9a8672), cm = clothMat(0x6a5a48), st = W('thatch', 0xc8a868, 2);
+    cyl(g, 0.022, 0.028, 1.02, 7, bk, 0, 0.51, 0); strut(g, V3(-0.36, 0.80, 0), V3(0.36, 0.815, 0), 0.024, 0.024, bk);
+    const P = [], I = [], U0 = [], nx = 28, ny = 12; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const v = j / ny, a = i / nx * 6.2832, sh = v < 0.16 ? Math.sin(v / 0.16 * 1.57) : 1, fold = 1 + (0.05 + v * 0.13) * Math.sin(a * 6 + v * 2.2) + 0.05 * Math.sin(a * 11 + v * 5); P.push(Math.cos(a) * (0.045 + 0.115 * sh + v * 0.035) * fold, 0.865 - v * 0.44 - Math.abs(Math.cos(a)) * 0.05 * (1 - v) + Math.sin(a * 7) * 0.014 * v, Math.sin(a) * (0.04 + 0.055 * sh + v * 0.045) * fold); U0.push(i / nx * 2, v * 1.6); if (i < nx && j < ny) { const k = j * (nx + 1) + i; I.push(k, k + 1, k + nx + 1, k + 1, k + nx + 2, k + nx + 1); } }
+    g.add(mesh(geoFrom(P, U0, I), cm));
+    for (const s of [-1, 1]) { const Q = [], J = [], V = [], m = 12, n = 8; for (let j = 0; j <= n; j++) for (let i = 0; i <= m; i++) { const v = j / n, a = i / m * 6.2832, rr = 0.052 + v * 0.012 + 0.007 * Math.sin(a * 5 + v * 9); Q.push(s * (0.10 + v * 0.235), 0.800 + Math.sin(a) * rr - (Math.sin(a) < 0 ? v * 0.055 : 0), Math.cos(a) * rr * 0.8); V.push(i / m, v); if (i < m && j < n) { const k = j * (m + 1) + i; if (s > 0) J.push(k, k + 1, k + m + 1, k + 1, k + m + 2, k + m + 1); else J.push(k, k + m + 1, k + 1, k + 1, k + m + 1, k + m + 2); } } g.add(mesh(geoFrom(Q, V, J), cm)); for (let i = 0; i < 12; i++) strut(g, V3(s * 0.31, 0.79 + (r() - 0.5) * 0.05, (r() - 0.5) * 0.05), V3(s * (0.39 + r() * 0.05), 0.755 + (r() - 0.5) * 0.10, (r() - 0.5) * 0.12), 0.004, 0.004, st); }
+    for (let i = 0; i < 26; i++) { const a = r() * 6.28; strut(g, V3(Math.cos(a) * 0.11, 0.46, Math.sin(a) * 0.08), V3(Math.cos(a) * (0.13 + r() * 0.05), 0.36 - r() * 0.05, Math.sin(a) * (0.10 + r() * 0.05)), 0.004, 0.004, st); }
+    { const k = new THREE.CylinderGeometry(0.103, 0.115, 0.022, 20, 1, true); k.scale(1.32, 1, 1.0); g.add(mesh(k, hemp(), 0, 0.60, 0)); }
+    const hd = new THREE.Group(); hd.position.set(0.004, 0.865, 0.006); hd.rotation.set(0.12, 0.2, -0.13); g.add(hd);
+    { const h = lathe([[0.030, -0.030], [0.036, -0.012], [0.026, 0.002], [0.060, 0.030], [0.074, 0.075], [0.069, 0.120], [0.040, 0.150], [0, 0.158]], 18), p = h.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.045 * Math.sin(a * 3 + 1) + 0.02 * Math.sin(a * 9 + p.getY(i) * 40); p.setX(i, p.getX(i) * k * 0.94); p.setZ(i, p.getZ(i) * k); } h.computeVertexNormals(); hd.add(mesh(h, clothMat(0xb8a47c))); const ink = B(0x2a1e14, { roughness: 1 }); for (const s of [-1, 1]) for (const k of [-1, 1]) strut(hd, V3(s * 0.026 - 0.010, 0.086 - k * 0.010, 0.071), V3(s * 0.026 + 0.010, 0.086 + k * 0.010, 0.071), 0.0035, 0.0035, ink); for (let i = 0; i < 5; i++) strut(hd, V3(-0.026 + i * 0.013, 0.041 + Math.abs(i - 2) * 0.003, 0.0665 - Math.abs(i - 2) * 0.004), V3(-0.026 + i * 0.013, 0.053 + Math.abs(i - 2) * 0.003, 0.0705 - Math.abs(i - 2) * 0.004), 0.003, 0.003, ink); hd.add(mesh(new THREE.TorusGeometry(0.031, 0.006, 6, 14).rotateX(1.57), hemp(), 0, 0, 0)); }
+    { const h = lathe([[0.168, 0.004], [0.150, 0.010], [0.082, 0.018], [0.078, 0.024], [0.070, 0.070], [0.052, 0.098], [0, 0.104]], 26), p = h.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), q = Math.hypot(p.getX(i), p.getZ(i)); if (q > 0.09) p.setY(i, p.getY(i) + (q - 0.09) * (0.35 * Math.sin(a * 2 + 0.6) - 0.35 + 0.12 * Math.sin(a * 7))); } h.computeVertexNormals(); const m = mesh(h, W('thatch', 0xc0a064, 3.2, { side: THREE.DoubleSide }), 0, 0.116, 0); m.rotation.set(-0.10, 0, 0.07); hd.add(m); hd.add(mesh(new THREE.CylinderGeometry(0.0775, 0.080, 0.014, 20, 1, true), clothMat(0x5a3a2c), 0, 0.146, 0)); }
+    return g;
+  }
+
   /** 누리의 노점. ore(종류, 크기들, 씨앗) = 진짜 원석 모형 더미 (scene.js가 준다) */
   function shop(ore) {
     const g = new THREE.Group(), b = M.beam(0x7a5c40), p = M.plank(0xa88460), dk = M.plank(0x7a5e44), r = rng(21);
@@ -576,7 +602,7 @@ export function createVillageKit(C) {
     cutMats.set(src, track(m, 1));
     return m;
   }
-  function folMat(key, { sway = 0.05, color = 0xffffff, alpha = 0.4, cut = false } = {}) {
+  function folMat(key, { sway = 0.05, color = 0xffffff, alpha = 0.4, cut = false } = {}) { const foot = key === 'grass', leafy = key === 'leaf';
     const k = key + sway + color + cut; if (folMats.has(k)) return folMats.get(k);
     const m = track(new THREE.MeshStandardMaterial({ map: FOL[key], color, alphaTest: alpha, side: THREE.DoubleSide, roughness: 0.8, metalness: 0 }), 0.7);
     m.onBeforeCompile = (sh) => {
@@ -593,12 +619,14 @@ export function createVillageKit(C) {
           transformed.x += sin(uTime * 1.7 + fo.x * 0.9 + fo.z * 0.6 + position.y) * fw;
           transformed.z += cos(uTime * 1.3 + fo.z * 0.8 + position.x) * fw * 0.6;`);
       if (cut) { sh.uniforms.uCut = uCut; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCut;').replace('#include <map_fragment>', CUT_F + '\n#include <map_fragment>'); }
+      if (leafy) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.70) * vec3(1.04, 0.98, 0.92);');
+      if (foot) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.78); diffuseColor.a *= smoothstep(0.0, 0.10, vMapUv.y - (fract(sin(floor(vMapUv.x * 74.0) * 12.9898) * 43758.5453) - 0.30) * 0.34);');
       // 멀어져 그림이 작아져도 잎이 성겨지지 않게: 잘라내는 경계를 화소 폭으로 다시 세운다
       sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a = clamp((diffuseColor.a * (1.0 + max(0.0, log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * 512.0)) * 0.3) - alphaTest) / max(fwidth(diffuseColor.a), 1e-3) + 0.5, 0.0, 1.0); if (diffuseColor.a < 0.5) discard;');
       // 카드 뒷면이 새까매지지 않게: 법선을 뒤집지 않는다 (덩어리 바깥 법선 그대로)
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;');
     };
-    m.customProgramCacheKey = () => 'fol' + cut;
+    m.customProgramCacheKey = () => 'fol' + cut + foot + leafy;
     folMats.set(k, m);
     return m;
   }
@@ -699,7 +727,7 @@ export function createVillageKit(C) {
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U0);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-          attribute vec4 aR; uniform vec4 uC, gRect; uniform vec2 uFoot; uniform sampler2D gMask; uniform float uTime; varying vec3 vGT;
+          attribute vec4 aR; uniform vec4 uC, gRect; uniform vec2 uFoot; uniform sampler2D gMask; uniform float uTime; varying vec3 vGT; varying float vGD;
           float gH2(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 9137.7); }
           float gN2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(gH2(i), gH2(i+vec2(1,0)), f.x), mix(gH2(i+vec2(0,1)), gH2(i+vec2(1,1)), f.x), f.y); }`)
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((aR.w > 0.972 ? 0.52 : 0.02) + uv.x * 0.46, uv.y * 0.72);')
@@ -710,9 +738,10 @@ export function createVillageKit(C) {
           vec3 transformed = vec3(position.x * cs - position.z * sn, position.y, position.x * sn + position.z * cs) * vec3(ww, hh, ww);
           float up = position.y * position.y, gust = sin(uTime * 1.25 + gp.x * 0.55 + gp.y * 0.4) * 0.5 + 0.5; transformed.x += (sin(uTime * 2.6 + gp.x * 2.1 + gp.y) * 0.018 + gust * 0.05) * up; transformed.z += cos(uTime * 2.1 + gp.y * 1.9) * 0.014 * up;
           vec2 ft = gp - uFoot; float fl = length(ft), fk = smoothstep(0.42, 0.10, fl) * up; transformed.xz += ft / max(fl, 0.02) * 0.10 * fk; transformed.y *= 1.0 - 0.62 * fk;
-          transformed += vec3(gp.x, 0.0, gp.y); vGT = vec3(uv.y, clamp(gN2(gp * 0.22) * 1.5 - 0.35 + (gN2(gp * 0.9 + 7.0) - 0.5) * 0.35, 0.0, 1.0), aR.w);`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGT; uniform float uWetG;').replace('#include <map_fragment>', `#include <map_fragment>
-          diffuseColor.rgb *= mix(vec3(1.10, 1.22, 0.62), vec3(1.75, 1.32, 0.74), vGT.y * 0.7 + vGT.z * 0.2) * mix(0.42, 1.25, smoothstep(0.0, 0.62, vGT.x)) * mix(1.0, 0.75, uWetG);`)
+          transformed += vec3(gp.x, 0.0, gp.y); vGD = gm.a; vGT = vec3(uv.y, clamp(gN2(gp * 0.22) * 1.5 - 0.35 + (gN2(gp * 0.9 + 7.0) - 0.5) * 0.35, 0.0, 1.0), aR.w);`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGT; varying float vGD; uniform float uWetG;').replace('#include <map_fragment>', `#include <map_fragment>
+          diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.74) * mix(vec3(1.12, 1.18, 0.70), vec3(1.70, 1.34, 0.80), vGT.y * 0.7 + vGT.z * 0.2) * mix(mix(0.92, 0.46, vGD), 1.22, smoothstep(0.0, 0.62, vGT.x)) * mix(1.0, 0.75, uWetG);
+          diffuseColor.a *= smoothstep(0.0, 0.10, vGT.x - (fract(sin(floor(vMapUv.x * 74.0) * 12.9898) * 43758.5453) - 0.30) * 0.34);`)
         .replace('#include <alphatest_fragment>', 'diffuseColor.a = clamp((diffuseColor.a * (1.0 + max(0.0, log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * 512.0)) * 0.32) - alphaTest) / max(fwidth(diffuseColor.a), 1e-3) + 0.5, 0.0, 1.0); if (diffuseColor.a < 0.5) discard;')
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;');
     };
@@ -759,7 +788,7 @@ export function createVillageKit(C) {
         float wC = clamp((mk.g - 0.5 + (n2 - 0.5) * 0.3) * 3.4 + (aC.r - 0.72) * 2.4 + 0.5, 0.0, 1.0);
         // 풀빛: 넓은 얼룩(푸른 풀 ↔ 마른 풀)
         vec3 cA = texture2D(gA, ua).rgb; float gl = dot(cA, vec3(0.3, 0.6, 0.1));
-        cA = mix(cA, vec3(gl), 0.35) * mix(vec3(0.50, 0.68, 0.26), vec3(0.86, 0.80, 0.40), clamp(n1 * 1.5 - 0.35 + (n2 - 0.5) * 0.35, 0.0, 1.0));
+        cA = mix(cA, vec3(gl), 0.35) * mix(vec3(0.54, 0.76, 0.27), vec3(0.88, 0.86, 0.40), clamp(n1 * 1.5 - 0.35 + (n2 - 0.5) * 0.35, 0.0, 1.0));
         vec3 cB = texture2D(gB, ub).rgb; cB = mix(vec3(dot(cB, vec3(0.33))), cB, 0.6) * vec3(1.02, 0.9, 0.74);
         vec3 cC = texture2D(gC, uc).rgb * vec3(0.92, 0.86, 0.78);
         vec3 gCol = mix(mix(cA, cB, wB), cC, wC); vec3 gArm = mix(mix(aA, aB, wB), aC, wC);
@@ -846,5 +875,5 @@ export function createVillageKit(C) {
     return group;
   }
 
-  return { nearGrass, setHour, wetU, rainU, coalBed, hangSign, stakeSign, fingerPost, signMat, M, box, cyl, strut, roof, house, lanternPost, liftPost, well, cart, woodpile, sack, railFence, awning, banner, shop, smithy, board, windmill, wheel, hayHeap, card, folMat, plantTrees, plantBushes, plantGrass, wheat, cabbageRows, groundMat, makeMask, smokes, bake };
+  return { scarecrow, nearGrass, setHour, wetU, rainU, coalBed, hangSign, stakeSign, fingerPost, signMat, M, box, cyl, strut, roof, house, lanternPost, liftPost, well, cart, woodpile, sack, railFence, awning, banner, shop, smithy, board, windmill, wheel, hayHeap, card, folMat, plantTrees, plantBushes, plantGrass, wheat, cabbageRows, groundMat, makeMask, smokes, bake };
 }

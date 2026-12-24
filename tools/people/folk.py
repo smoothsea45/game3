@@ -9,7 +9,7 @@ T0 = [time.time()]
 def lap(n): t = time.time(); print('   ', n, round(t - T0[0], 1)); T0[0] = t
 
 FOLK = {
-    'hero': dict(size=2048, body=dict(male=1, age=.50, muscle=.60, weight=.48, height=.58, asian=.55), skin=dict(tone=(.72, .525, .415), age=.40, stubble=.45, dirt=.22, blush=.55, brow=(.09, .06, .04), scalp=(.10, .07, .05), seed=3), eyes=(.25, .15, .08), kit='miner', tunic=(.56, .47, .34), hood=(.46, .13, .085), hose=(.17, .145, .125)),
+    'hero': dict(size=2048, body=dict(male=1, age=.50, muscle=.60, weight=.48, height=.58, asian=.55), skin=dict(tone=(.72, .525, .415), age=.40, stubble=.45, dirt=.22, blush=.55, brow=(.09, .06, .04), scalp=(.10, .07, .05), seed=3), eyes=(.25, .15, .08), kit='miner', tunic=(.56, .47, .34), hood=(.375, .185, .145), hose=(.17, .145, .125)),
 }
 
 FINGERS = ('thumb', 'index', 'middle', 'ring', 'pinky')
