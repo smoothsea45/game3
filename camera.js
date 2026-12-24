@@ -8,7 +8,7 @@ const EYE = 0.93;                         // 바라보는 높이: 주인공 어�
 export const VIEW = { min: 1.5, max: 6.5, near: 2.9 };
 
 export function createRig(camera, { solid = () => false, ground = () => 0 } = {}) {
-  const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9, calm: false, beside: null, shy: true, swing: 0, whisk: 0, sf: 1 };
+  const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9, calm: false, beside: null, shy: true, swing: 0, whisk: 0, sf: 1, hx: 1e9, hz: 0 };
   const d = new THREE.Vector3(), r = new THREE.Vector3(), s = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), m = new THREE.Matrix4(), sp = new THREE.Vector3(), sl = new THREE.Vector3();
   let solidAt = solid, groundAt = ground, push = null, open = false;   // push(p): 벽에 바짝 붙은 카메라를 빈 쪽으로 부드럽게 민다
   /** from에서 dir로 갈 수 있는 거리 (곁 여유 pad) */
@@ -31,8 +31,9 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
     // 걷는 쪽으로 천천히 따라 돈다 (터치·게임패드: 손으로 돌리지 않을 때만)
     if (R.follow && !F && !R.shot && R.quiet > 0.9 && o.speed > 0.8) { const off = wrap(o.heading + Math.PI - R.yaw), a = Math.abs(off); if (a < 2.35) R.yaw += Math.sin(off) * Math.min(1, o.speed / 3) * 0.95 * dt; R.pitch = damp(R.pitch, 0.16, 0.5, dt); }
     // 사람 앞에 가만히 서면 그 사람이 내 등에 가리지 않게 천천히 돌아 선다 (손으로 돌리면 그만둔다)
-    // 바깥에서 멈춰 섰을 때 등 뒤가 막혀 있으면(게시판·집 벽) 트인 쪽으로 천천히 돌아 선다. 걷거나 손으로 돌리는 동안은 그대로 둔다
-    if (open && !F && !R.shot && R.quiet > 0.5 && o.speed < 0.5) {
+    // 바깥에서 멈춰 섰을 때 등 뒤가 막혀 있으면(게시판·집 벽) 트인 쪽으로 천천히 돌아 선다. 손으로 돌려 본 자리에서는 그대로 둔다(걸음을 옮기면 다시)
+    if (R.quiet < 0.25) { R.hx = o.x; R.hz = o.z; }
+    if (open && !F && !R.shot && R.quiet > 0.5 && o.speed < 0.5 && Math.hypot(o.x - R.hx, o.z - R.hz) > 0.6) {
       R.whisk -= dt; if (R.whisk <= 0) { R.whisk = 0.12; const c0 = Math.cos(R.pitch), way = (a) => (d.set(Math.sin(R.yaw + a) * c0, Math.sin(R.pitch), Math.cos(R.yaw + a) * c0), free(R.at, d, R.distT)), g = Math.sign(R.swing) || 1; let to = 0; if (way(0) < R.distT * 0.6) for (const a of [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5]) if (way(a * g) > R.distT * 0.8) { to = a * g; break; } R.swing = to; }
       if (R.swing) R.yaw += Math.sign(R.swing) * Math.min(Math.abs(R.swing) * 2.2 + 0.35, 1.5) * dt;
     } else R.swing = 0;
