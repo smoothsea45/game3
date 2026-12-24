@@ -48,7 +48,7 @@ export const SPOT = {
   h1: [4.6, 4.7, N, 'in'], h2: [19.0, 4.8, N, 'in'], out: [12.5, 27.5, S0, 'in'], hmIn: [4.4, 9.4, N, 'in'], hOut: [12.0, -0.6, N, 'in'],
   gate: [11.75, 16.9, S0, 'lean'], fireW: [7.13, 13.75, 1.75, 'sit'], fireE: [9.62, 14.55, -2.3, 'sit'], fireN: [8.95, 12.02, 0.25, 'sit'], fireS: [8.0, 14.55, 2.75, 'stand'],
   pot: [7.95, 12.85, 0.7, 'stir'], board: [14.35, 15.35, N, 'read'], well: [15.05, 13.45, 2.6, 'water'], plaza: [12.9, 12.2, -2.4, 'arms'],
-  shop: [12.0, 8.42, S0, 'trade'], smith: [18.92, 8.62, N, 'hammer'], smithIdle: [18.0, 9.62, S0, 'arms'],
+  shop: [12.0, 8.62, S0, 'trade'], smith: [19.12, 7.97, S0, 'hammer'], smithIdle: [18.0, 9.62, S0, 'arms'],
   mineSeat: [14.05, 5.0, -1.15, 'sitlow'], chop: [15.75, 17.75, -0.6, 'split'], wood: [10.2, 25.0, 0.6, 'axe'], kiln: [9.55, 22.35, -1.9, 'arms'],
   stoneQ: [38.9, 9.1, 0.9, 'chisel'], stoneM: [4.95, 16.25, 0.25, 'chisel'], hoe: [27.2, 5.15, 0.5, 'hoe'], hoe2: [29.0, 4.7, -1.2, 'hoe'], wash: [7.9, 3.0, 2.4, 'hang'], herb: [21.2, 13.4, 2.2, 'kneel'], herb2: [2.2, 12.6, -1.2, 'kneel'], guard: [14.05, 18.35, S0, 'guard'], guardE: [22.6, 13.05, E, 'guard'], ledger: [13.35, 13.0, -0.9, 'ledger'],
   mineL: [10.4, 5.6, 2.7, 'stand'], mineR: [13.5, 5.8, -2.6, 'stand'], lamp: [12.9, 4.35, -2.2, 'stand'],
@@ -102,10 +102,11 @@ export function whereIs(s, id) {
   if (d < L) { const q = along(P, d); return { ...q, act: id === 'bori' ? 'run' : 'walk', v, in: false }; }
   return { x: cur[0], z: cur[1], face: cur[2], act: cur[3], v: 0, in: cur[3] === 'in' };
 }
+const OVER = ['trade', 'hammer'];   // 판매대·모루 너머에서도 말을 건다
 /** 이야기할 만큼 가까운 사람 (가장 가까운 한 사람) */
 export function nearFolk(s, reach = 1.25) {
   if (s.where !== 'village') return null; let best = null, bd = reach; const p = s.player, fx = Math.sin(p.face), fz = Math.cos(p.face);
-  for (const id of present(s)) { const q = whereIs(s, id); if (!q || q.in) continue; const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz), R = q.act === 'trade' ? reach + 0.55 : reach; if (d > R) continue; const c = d > 0.3 ? (dx * fx + dz * fz) / d : 1, w = d - c * 0.25 - (q.act === 'trade' ? 0.4 : 0); if (w < bd) { bd = w; best = { id, ...q, d }; } }
+  for (const id of present(s)) { const q = whereIs(s, id); if (!q || q.in) continue; const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz), R = OVER.includes(q.act) ? reach + 0.55 : reach; if (d > R) continue; const c = d > 0.3 ? (dx * fx + dz * fz) / d : 1, w = d - c * 0.25 - (OVER.includes(q.act) ? 0.4 : 0); if (w < bd) { bd = w; best = { id, ...q, d }; } }
   return best;
 }
 /** 사람과 겹치면 밀어낸다 */

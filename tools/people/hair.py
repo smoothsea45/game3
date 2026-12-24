@@ -4,22 +4,31 @@ from mathutils import Vector
 import mh, skin
 
 COLS = 8
-def texture(path, W=1024, H=512, Q=2):
-    """머리채 그림 8칸 (R 가닥 밝기 · G 가닥 옆 기울기(법선) · B 가닥마다 다른 값(윤기 자리) · A 끝이 갈라진 모양)
-    0~3 곧은 머리채, 4~5 물결, 6 짧고 거친 수염, 7 속눈썹(가는 가닥)"""
+def texture(path, W=2048, H=1024, Q=2):
+    """머리채 그림 8칸 (R 가닥 밝기 · G 가닥 옆 기울기(법선) · B 가닥마다 다른 값(윤기 자리) · A 끝으로 갈수록 성겨지는 가닥)
+    0~3 곧은 머리채, 4~5 물결, 6 짧고 거친 수염, 7 속눈썹(가는 가닥). 한 칸 폭 ≈ 2.4cm에 가닥 130올 안팎: 실제 머리털 굵기에 가깝다"""
     from PIL import Image
-    rng = np.random.default_rng(5); cw, HH = W * Q // COLS, H * Q; out = np.zeros((HH, W * Q, 4), np.float32); out[..., 1] = .5
-    X = np.arange(cw)[None, :, None] / cw; t = (np.arange(HH) + .5) / HH; T = t[:, None, None]; ez = t * t * (3 - 2 * t)
+    rng = np.random.default_rng(5); cw, HH = W * Q // COLS, H * Q; out = np.zeros((HH, W * Q, 4), np.float32); out[..., 1] = .5; X = ((np.arange(cw) + .5) / cw)[None, :, None]
+    def noise(x, f, seed): r = np.random.default_rng(seed).random(64); x = x * f; i = np.floor(x).astype(int); u = x - i; u = u * u * (3 - 2 * u); return r[i % 64] * (1 - u) + r[(i + 1) % 64] * u
     for c in range(COLS):
-        if c == 7:      # 속눈썹: 뿌리는 붙고 끝은 가늘게 휜다
-            n = 30; x0 = (np.arange(n) + .5) / n; tip = x0 + (rng.random(n) - .5) * .06; L = .55 + .42 * rng.random(n); hw = .0125 * (1 - .85 * np.clip(T / L, 0, 1) ** 1.5); cx = x0 + (tip - x0) * T; d = 1 - np.abs(X - cx) / hw; a = np.where(T < L, d, -1).max(2); out[:, c * cw:(c + 1) * cw, 0] = .12; out[:, c * cw:(c + 1) * cw, 3] = np.clip(a * 3 + .3, 0, 1); continue
-        n = (34, 30, 38, 32, 34, 30, 26)[c]; k = (4, 3, 5, 4, 4, 3, 6)[c]; x0 = np.sort(rng.random(n)) * 1.04 - .02; tips = (np.arange(k) + .5 + rng.normal(size=k) * .18) / k; near = np.abs(tips[None] - x0[:, None]).argmin(1); end = tips[near] + (x0 - tips[near]) * .42 + rng.normal(size=n) * .012
-        far = np.abs(x0 - .5) * 2; L = np.clip(.995 - .06 * rng.random(k)[near] - .20 * np.abs(x0 - tips[near]) * k - .07 * far ** 2 * rng.random(n), .74, .995); amp, fr = (.012, 1.2) if c < 4 else (.042, 2.6) if c < 6 else (.03, 1.6); ph = rng.random(k)[near] * 6.28 + rng.normal(size=n) * .35
-        T0 = .075 * rng.random(n) ** 1.5; hw = (.030 + .022 * rng.random(n)) * (1.25 if c == 6 else 1); br = .60 + .40 * rng.random(n); zz = rng.random(n) * .9; sp = rng.random(n)
-        cx = x0 + (end - x0) * (T ** 1.6) * .95 + amp * np.sin(ph + T * fr * 6.28) * (.3 + .7 * T); w = hw * (1 - .72 * np.clip((T - L + .28) / .28, 0, 1) ** 1.4) * np.clip((T - T0) / .05 + .25, .25, 1); u = (X - cx) / w; h = np.where((np.abs(u) < 1) & (T < L) & (T > T0), np.sqrt(np.clip(1 - u * u, 0, 1)) * .6 + zz, -1); i = h.argmax(2); top = h.max(2); g = np.take_along_axis(u, i[..., None], 2)[..., 0]; ok = top > 0
-        lum = br[i] * (.62 + .38 * np.sqrt(np.clip(1 - g * g, 0, 1))) * (.82 + .18 * zz[i] / .9); base = .42 + .06 * np.sin(np.arange(cw) / cw * 60)[None, :]
-        body = (t[:, None] > .085) & (t[:, None] < .76 - .10 * np.abs(np.arange(cw) / cw - .5)[None, :]); a = np.where(ok | body, 1., 0.); q = out[:, c * cw:(c + 1) * cw]; q[..., 0] = np.where(ok, lum, base); q[..., 1] = np.where(ok, .5 + .42 * np.clip(g, -1, 1), .5); q[..., 2] = np.where(ok, sp[i], .5); q[..., 3] = a
-    im = Image.merge('RGBA', [Image.fromarray((np.clip(out[..., k], 0, 1) * 255 + .5).astype('u1')).resize((W, H), Image.LANCZOS) for k in range(4)]); im.save(path, quality=88, method=6, exact=True)
+        lash = c == 7; n = 34 if lash else (150, 140, 155, 145, 150, 140, 105)[c]; k = 1 if lash else (6, 5, 7, 6, 5, 6, 7)[c]
+        x0 = (np.arange(n) + .5) / n if lash else rng.random(n); mid = (np.arange(k) + .5 + rng.normal(size=k) * .22) / k; near = np.abs(mid[None] - x0[:, None]).argmin(1); Lk = rng.uniform(.80, .99, k)
+        if lash: end = x0 + (rng.random(n) - .5) * .05; L = .50 + .46 * rng.random(n); hw = np.full(n, .0095); T0 = np.zeros(n); amp = 0; fr = 1
+        else:
+            conv = rng.uniform(.25, .85, n); end = x0 + (mid[near] - x0) * conv + rng.normal(size=n) * .018; L = np.clip(Lk[near] - np.abs(rng.normal(size=n)) * .13 - .10 * (np.abs(x0 - .5) * 2) ** 3, .42, .995); hw = rng.uniform(.0042, .0078, n) * (1.35 if c == 6 else 1); T0 = .20 * rng.random(n) ** 1.6 + .05 * (np.abs(x0 - .5) * 2) ** 2
+            amp, fr = (.007, 1.1) if c < 4 else (.040, 2.4) if c < 6 else (.020, 1.5)
+            fly = rng.random(n) < .07; end = np.where(fly, x0 + rng.normal(size=n) * .16, end); hw = np.where(fly, hw * .7, hw); L = np.where(fly, np.clip(L + .1, 0, .995), L)
+        ph = (rng.random(k)[near] * 6.28 + rng.normal(size=n) * .30); br = rng.uniform(.50, 1.0, n) * rng.uniform(.80, 1.0, k)[near]; zz = rng.random(n); sp = np.clip(rng.random(k)[near] * .6 + rng.random(n) * .4, 0, 1); xs = X[0, :, 0]
+        low = .40 + .22 * noise(xs, 9, c + 3) + .10 * noise(xs, 31, c + 40); hi = noise(xs, 37, c + 71); side = .455 - .05 * noise((np.arange(HH) + .5) / HH, 7, c + 11) - .03 * noise((np.arange(HH) + .5) / HH, 29, c + 23)
+        for r0 in range(0, HH, 64):
+            t = (np.arange(r0, min(HH, r0 + 64)) + .5) / HH; T = t[:, None, None]; cx = x0 + (end - x0) * T ** 1.5 + amp * np.sin(ph + T * fr * 6.28) * (.25 + .75 * T); w = hw * (1 - .72 * np.clip(T / L, 0, 1) ** (1.2 if lash else 3)) * np.clip((T - T0) / .03 + .3, .3, 1)
+            u = (X - cx) / w; on = (np.abs(u) < 1) & (T < L) & (T > T0); h = np.where(on, np.sqrt(np.clip(1 - u * u, 0, 1)) * .30 + zz, -1); i = h.argmax(2); ok = h.max(2) > 0; g = np.take_along_axis(u, i[..., None], 2)[..., 0]
+            q = out[r0:r0 + len(t), c * cw:(c + 1) * cw]; clump = .5 + .5 * np.cos((xs[None] - mid[near[i]]) * k * 3.0) if not lash else 1.
+            lum = br[i] * (.66 + .34 * np.sqrt(np.clip(1 - g * g, 0, 1))) * (.74 + .26 * zz[i]) * (.80 + .20 * clump); body = np.zeros_like(ok) if lash else (t[:, None] > .150 + .07 * hi[None]) & (t[:, None] < low[None]) & (np.abs(xs[None] - .5) < side[r0:r0 + len(t), None])
+            tilt = np.clip(g, -1, 1) * .16 + (0 if lash else np.clip((xs[None] - mid[near[i]]) * k, -1, 1) * .20)
+            q[..., 0] = .13 if lash else np.where(ok, lum, .36); q[..., 1] = np.where(ok, .5 + tilt, .5); q[..., 2] = np.where(ok, sp[i], .5); q[..., 3] = np.where(ok | body, 1., 0.)
+    # 알파가 0인 곳의 빛깔은 옆 가닥 빛깔로 메운다 (멀리서 어두운 테가 생기지 않게)
+    im = [Image.fromarray((np.clip(out[..., k], 0, 1) * 255 + .5).astype('u1')).resize((W, H), Image.LANCZOS if k == 3 else Image.BOX) for k in range(4)]; Image.merge('RGBA', im).save(path, quality=82, alpha_quality=80, method=6, exact=True)
 
 class Cards:
     def __init__(s, m, seed=1, tint=(.10, .07, .05)): s.tint = skin.lin(tint); s.m = m; s.V, s.N, s.UV, s.T, s.C = [], [], [], [], []; s.rng = np.random.default_rng(seed); s.tree = m.bvh(('body',))

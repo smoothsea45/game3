@@ -18,6 +18,7 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
     return max;
   }
   const r2 = new THREE.Vector3();
+  Object.defineProperty(R, 'solidAt', { get: () => solidAt });
   R.world = (o) => { solidAt = o.solid || (() => false); groundAt = o.ground || (() => 0); };
   R.snap = (x, z, yaw = null) => { R.at.set(x, EYE, z); if (yaw != null) R.yaw = yaw; R.cut = R.dist = R.distT; R.fk = 0; };
   /** 손으로 돌리기 (px) */

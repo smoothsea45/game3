@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { createRig } from './camera.js';
 import { createHero } from './hero.js';
+import { createFolk } from './folk.js';
 import { buildCave } from './cave.js';
 import { tickPeople } from './people.js';
 import { createSky } from './sky.js';
@@ -553,6 +554,8 @@ export function createScene(canvas) {
 
   // ---- 주인공 (hero.js: 사람 모형·몸짓·연장) ----
   const hero = createHero({ scene, T, lamp: lampLight });
+  const folk = createFolk({ scene, gear: hero.gear, MOBILE }); let workFn = null; const heroHead = new THREE.Vector3();
+  folk.onHit = (kind, p, d) => { if (d < 16) { if (kind === 'anvil') sparkle(p.x, p.y, p.z, 0xffb050, 9, 0.6); else if (kind === 'wood') burst(p.x, p.y, p.z, 0xd8b888, 6, 0.4); else if (kind === 'stone') burst(p.x, p.y, p.z, 0xc8c0b0, 5, 0.3); else burst(p.x, 0.05, p.z, 0x6a5438, 4, 0.3); } workFn && workFn(kind, p.x, p.z, d); };
   scene.add(lampLight);
   manager.itemStart('hero');
   hero.load().then(() => { hero.root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) track(m, m.envMapIntensity ?? 1); }); }).catch((e) => console.error('사람 모형', e)).finally(() => manager.itemEnd('hero'));
@@ -914,21 +917,36 @@ export function createScene(canvas) {
       pit.position.y = 0.05;
       fire.add(pit);
       for (let i = 0; i < 4; i++) { const log = mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.6, 7), bark(0x5a4a40), 0, 0.14, 0); log.rotation.set(Math.PI / 2 - 0.35, i * 0.8, 0); fire.add(log); }
-      const f = makeFire(1.7, 1.4);
-      f.position.y = 0.15;
+      const f = makeFire(1.15, 2.0);
+      f.position.y = 0.10;
       fire.add(f);
       // 앉는 통나무: 한쪽을 깎아 평평하게, 양 끝은 나이테
       for (const [lx, lz, ry] of [[-1.35, 0.3, 1.35], [1.05, 1.0, 2.5], [0.4, -1.35, 0.1]]) {
-        const lg = new THREE.Group(); lg.position.set(lx, 0.17, lz); lg.rotation.y = ry;
+        const lg = new THREE.Group(); lg.position.set(lx, 0.115, lz); lg.rotation.y = ry;
         const a = mesh(new THREE.CylinderGeometry(0.17, 0.18, 1.2, 12, 1, true), bark(0xb09880)); a.rotation.z = Math.PI / 2; lg.add(a);
         for (const sx of [-1, 1]) { const c = mesh(new THREE.CircleGeometry(0.175, 12), W('cutwood', 0xe0c498, 2.2), sx * 0.6, 0, 0); c.rotation.y = sx * Math.PI / 2; lg.add(c); }
         fire.add(lg);
       }
       // 솥걸이
       for (const a of [0.5, 2.6, 4.7]) kit.strut(fire, v(Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62), v(0, 1.45, 0), 0.035, 0.035, bark(0x6a5848));
-      kit.cyl(fire, 0.008, 0.008, 0.5, 4, ironM(), 0, 1.2, 0);
-      const pot = mesh(new THREE.SphereGeometry(0.2, 16, 10, 0, Math.PI * 2, Math.PI * 0.32, Math.PI * 0.68), W('metal', 0x3a3634, 1.5, { metalness: 0.7, side: THREE.DoubleSide }), 0, 0.82, 0); fire.add(pot);
+      kit.cyl(fire, 0.007, 0.007, 0.74, 5, ironM(), 0, 1.06, 0);
+      const pot = mesh(new THREE.SphereGeometry(0.2, 16, 10, 0, Math.PI * 2, Math.PI * 0.32, Math.PI * 0.68), W('metal', 0x3a3634, 1.5, { metalness: 0.7, side: THREE.DoubleSide }), 0, 0.585, 0); fire.add(pot);
+      { const stew = mesh(new THREE.CircleGeometry(0.168, 20), W('mud', 0x9a6a3a, 2.4, { roughness: 0.35 }), 0, 0.625, 0, false); stew.rotation.x = -Math.PI / 2; fire.add(stew); const rim = mesh(new THREE.TorusGeometry(0.172, 0.010, 6, 26), ironM(), 0, 0.69, 0); rim.rotation.x = Math.PI / 2; fire.add(rim); }
       still.add(fire);
+    }
+    // 마을 사람들이 일하는 자리: 그루터기 의자·모탕·다듬는 돌·대장간 모루
+    {
+      const cut = W('cutwood', 0xd8b888, 2.0), log = (x, z, R0, H0, y = 0) => { const a = mesh(new THREE.CylinderGeometry(R0 * 0.97, R0, H0, 14, 1, true), bark(0xa89078), x, y + H0 / 2, z), c = mesh(new THREE.CircleGeometry(R0 * 0.97, 14), cut, x, y + H0 + 0.001, z); c.rotation.x = -Math.PI / 2; still.add(a, c); return a; };
+      log(14.05, 5.0, 0.17, 0.27);
+      const bx = 15.75 + Math.sin(-0.6) * 0.62, bz = 17.75 + Math.cos(-0.6) * 0.62; log(bx, bz, 0.19, 0.28);
+      for (let i = 0; i < 9; i++) { const a = mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.34, 7, 1, false, 0, Math.PI * (i % 2 ? 1 : 0.6)), i % 3 ? cut : bark(), bx + Math.cos(i * 2.4) * (0.42 + (i % 3) * 0.12), 0.05, bz + Math.sin(i * 2.4) * (0.40 + (i % 2) * 0.15)); a.rotation.set(Math.PI / 2, 0, i * 1.7); still.add(a); }
+      put(kit.woodpile(1.5, 5, 21), 17.2, 18.3, 0.1);
+      // 숲에서 다듬는 통나무 (받침 둘 위)
+      { const hx = 10.2 + Math.sin(0.6) * 0.62, hz = 25 + Math.cos(0.6) * 0.62, G = new THREE.Group(); G.position.set(hx, 0, hz); G.rotation.y = 0.6; const a = mesh(new THREE.CylinderGeometry(0.105, 0.12, 2.2, 14), bark(), 0.2, 0.30, 0); a.rotation.z = Math.PI / 2; G.add(a); for (const q of [-0.6, 1.0]) { const b = mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.7, 10), bark(0x8a7868), q, 0.09, 0); b.rotation.x = Math.PI / 2; G.add(b); } still.add(G); }
+      // 다듬는 돌: 채석장·석재 마당
+      for (const [x, z, f, c] of [[38.9, 9.1, 0.9, 'limestone'], [4.95, 16.25, 0.25, 'marble']]) { const G = new THREE.Group(); G.position.set(x + Math.sin(f) * 0.46, 0, z + Math.cos(f) * 0.46); G.rotation.y = f; const m = stone(HOSTS[c].color), base = stone(0x9a9288); for (const q of [-0.13, 0.13]) G.add(mesh(new THREE.BoxGeometry(0.14, 0.30, 0.30), base, q, 0.15, 0)); G.add(mesh(new THREE.BoxGeometry(0.50, 0.05, 0.34), wood(), 0, 0.325, 0), mesh(new THREE.BoxGeometry(0.42, 0.22, 0.28), m, 0, 0.46, 0)); for (let i = 0; i < 8; i++) G.add(mesh(lumpy(0.02 + (i % 3) * 0.012, 0, 300 + i, 0.3), m, Math.cos(i * 2.4) * 0.34, 0.015, Math.sin(i * 2.4) * 0.30)); still.add(G); }
+      // 도담의 모루 (대장간 안)
+      { log(19.12, 8.52, 0.15, 0.24, 0.1); const G = new THREE.Group(); G.position.set(19.12, 0.345, 8.52); const ir = ironM(); G.add(mesh(new THREE.BoxGeometry(0.20, 0.03, 0.12), ir, 0, 0.0, 0), mesh(new THREE.BoxGeometry(0.11, 0.07, 0.075), ir, 0, 0.045, 0), mesh(new THREE.BoxGeometry(0.27, 0.05, 0.095), ir, 0, 0.10, 0)); const h = mesh(new THREE.ConeGeometry(0.036, 0.14, 12), ir, 0.20, 0.105, 0); h.rotation.z = -Math.PI / 2; h.scale.z = 1.1; G.add(h, mesh(new THREE.BoxGeometry(0.05, 0.016, 0.26), new THREE.MeshStandardMaterial({ color: 0x2a1008, emissive: 0xff5a10, emissiveIntensity: 1.7, roughness: 0.8 }), -0.03, 0.134, -0.05)); still.add(G); }
     }
     // 길가 등불·짐
     for (const [x, z, ry] of [[10.2, 5.3, 3.1], [13.9, 5.3, 0], [10.3, 12.9, 0], [7.7, 9.9, 3.1], [16.6, 11.95, 0], [21.9, 11.9, 3.1], [13.9, 17.4, 3.1]]) put(kit.lanternPost(), x, z, ry);
@@ -941,7 +959,7 @@ export function createScene(canvas) {
     for (const [x, z, k] of [[6.9, 9.35, 4], [17.35, 4.0, 5], [2.0, 5.0, 6], [2.35, 4.85, 7]]) put(kit.sack(k * 11, k % 2 ? 0x9c8458 : 0x84704c), x, z);
     // 빨랫줄 (이웃집 사이)
     {
-      const a = v(6.9, 1.55, 1.6), b = v(9.0, 1.6, 2.7); for (const p of [a, b]) kit.cyl(still, 0.035, 0.045, 1.65, 6, bark(), p.x, 0.82, p.z);
+      const a = v(6.9, 1.10, 1.6), b = v(9.0, 1.13, 2.7); for (const p of [a, b]) kit.cyl(still, 0.026, 0.034, 1.22, 7, bark(), p.x, 0.60, p.z);
       kit.strut(still, a, b, 0.012, 0.012, kit.M.cloth(0xd8c8a0));
       const ry = -Math.atan2(b.z - a.z, b.x - a.x);
       [[0.22, 0.42, 0.62, 0xe8e0d0], [0.5, 0.5, 0.5, 0x7a8a9a], [0.77, 0.36, 0.66, 0xc89a80]].forEach(([t, cw, ch, c]) => { const p = a.clone().lerp(b, t), G2 = new THREE.PlaneGeometry(cw, ch, 5, 4), P2 = G2.attributes.position; for (let i = 0; i < P2.count; i++) P2.setZ(i, Math.sin(P2.getX(i) * 11 + t * 9) * 0.03 * (0.5 - P2.getY(i) / ch)); G2.computeVertexNormals(); const m = mesh(G2, kit.M.cloth(c), p.x, p.y - ch / 2, p.z); m.rotation.y = ry; still.add(m); });
@@ -1184,7 +1202,7 @@ export function createScene(canvas) {
     setEnvScale(0.25);
     hemi.color.set(0x8090b0); hemi.groundColor.set(0x3e3428); hemi.intensity = 0.95;
     sun.intensity = 0; sun.castShadow = false;
-    aura.intensity = 5.5; aura.castShadow = true; aura.visible = true;
+    skyD.root.visible = false; sky0 = null; aura.intensity = 5.5; aura.castShadow = true; aura.visible = true; aura.distance = 16;
     lampLight.intensity = 2.4;
     for (const l of glowLights) l.visible = true;
     bloom.strength = 0.6; bloom.threshold = 0.75; bloom.radius = 0.6;
@@ -1347,7 +1365,7 @@ export function createScene(canvas) {
   }
 
   // ---- 카메라가 뚫고 들어가면 안 되는 곳 ----
-  const HOUSES = { home: [1.7, 1.4], shop: [2.0, 1.2], smith: [2.1, 1.2] };
+  const HOUSES = { home: [1.7, 1.4], shop: [1.55, 0.95], smith: [2.1, 1.2] };
   function villageWorld(s) {
     const { w, h } = s.map, box = [];
     for (const st of s.stations) if (st.hw) box.push([st.x, st.z, st.hw + 0.12, st.hd + 0.12, ...HOUSES[st.type]]);
@@ -1490,11 +1508,13 @@ export function createScene(canvas) {
       home.sync(s, dt, camera.position, ui.spot || null);
     }
     // 주인공
-    hero.update(dt, s, ui, { look: ui.look || null, dark: 0, y: 0 });
+    hero.update(dt, s, ui, { look: ui.look || null, dark: mode === 'village' && sky0 ? sky0.dark : 0, y: 0 });
     hero.show(view.near > 0.62);
+    if (hero.actor) hero.actor.bone('head').getWorldPosition(heroHead).y += 0.03;
+    folk.talk = ui.talk || null; folk.update(dt, s, { camera, hero: heroHead, wind: 0.4 });
     tickPeople(dt);
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
-    if (mode === 'mine' && hero.lamp) aura.position.set(hero.lamp.x + tv.x * 0.12, Math.max(0.95, hero.lamp.y + 0.12), hero.lamp.z + tv.z * 0.12);
+    if (hero.lamp) aura.position.set(hero.lamp.x + tv.x * 0.12, Math.max(0.95, hero.lamp.y + 0.12), hero.lamp.z + tv.z * 0.12);
 
     // 눈앞의 광맥: 등불에 광석 알갱이가 이따금 반짝인다
     glintT -= dt;
@@ -1605,7 +1625,7 @@ export function createScene(canvas) {
     render, resize, pick, project, onSwing, reveal,
     orbit: (dx, dy, k) => view.orbit(dx, dy, k),
     zoom: (f) => view.zoom(f),
-    rig: view, hero,
+    rig: view, hero, folk, onWork: (fn) => { workFn = fn; }, get sky() { return sky0; },
     levelUp: (x, z) => {
       hero.use('yes', 'head');
     },

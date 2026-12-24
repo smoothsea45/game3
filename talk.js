@@ -1,0 +1,74 @@
+// talk.js — 대화 화면 (그리기·입력만): 말은 story.mjs, 사람은 folk.js. 어깨 너머 → 얼굴로 화면을 나누고, 글은 한 자씩 나온다
+import * as THREE from 'three';
+import * as ST from './story.mjs';
+import { esc } from './ui.js';
+
+const UP = new THREE.Vector3(0, 1, 0), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+/** o = { get, scene, el, sfx, opt, touch(), onEnd(ev, notes, more) } */
+export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
+  const K = { on: false, who: null }; let node = null, key = '', line = 0, text = '', n = 0, t = 0, choices = [], sel = 0, shotKey = '', side = 1, own = false, born = 0, still = 0;
+  const P = new THREE.Vector3(), N = new THREE.Vector3(), d = new THREE.Vector3(), r = new THREE.Vector3(), shot = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 34, k: 2.2, cut: false }, p0 = new THREE.Vector3(), l0 = new THREE.Vector3();
+  const speed = () => ({ slow: 20, mid: 34, fast: 70, now: 1e4 }[opt.text || 'mid'] || 34);
+  K.open = (q) => {
+    const s = get(); K.on = true; K.who = q.who; born = performance.now(); still = 0; document.body.classList.add('talking'); el.talk.hidden = false; face(s); pickSide(); shotKey = ''; start(q.node, q.key);
+  };
+  K.close = () => { K.on = false; K.who = null; node = null; scene.rig.shot = null; scene.folk.speak(last, false); document.body.classList.remove('talking', 'choosing'); el.talk.hidden = true; el.tkOpt.innerHTML = ''; };
+  let last = null;
+  /** 마주 보고 선다 */
+  function face(s) { const q = scene.folk.list.find((o) => o.id === K.who); if (!q) return; s.player.face = Math.atan2(q.x - s.player.x, q.z - s.player.z); }
+  function start(nd, k) { node = nd; key = k; line = 0; choices = []; el.tkOpt.innerHTML = ''; document.body.classList.remove('choosing'); if (nd.who && nd.who !== K.who && scene.folk.get(nd.who)) { K.who = nd.who; face(get()); pickSide(); } say(); }
+  function say() {
+    const s = get(); let l = ST.lineOf(s, node.say[line]) || ''; own = false; let think = false;
+    if (l.startsWith('나:')) { own = true; l = l.slice(2).trim(); } if (l.startsWith('(')) { think = true; l = l.replace(/^\(|\)$/g, ''); }
+    text = l; n = 0; t = 0; const F = ST.FOLK[K.who] || { name: '', role: '' };
+    el.tkName.innerHTML = own || think ? '<b>나</b>' : `<b>${esc(F.name)}</b><small>${esc(F.role)}</small>`; el.tkText.className = think ? 'think' : own ? 'own' : ''; el.tkText.innerHTML = ''; frame();
+    if (last && last !== K.who) scene.folk.speak(last, false); last = K.who; el.tkGo.classList.remove('on');
+  }
+  /** 넘기기: 글이 다 안 나왔으면 다 보이고, 나왔으면 다음 말 */
+  K.next = () => {
+    if (!K.on || performance.now() - born < 220) return; if (n < text.length) { n = text.length; show(); return; } if (choices.length) return;
+    sfx.page && sfx.page(); if (line + 1 < node.say.length) { line++; say(); return; } finish(-1);
+  };
+  K.choose = (i) => { if (!K.on || !choices[i]) return; sfx.ok && sfx.ok(); finish(i); };
+  K.move = (k) => { if (!choices.length) return; sel = (sel + k + choices.length) % choices.length; mark(); };
+  K.enter = () => { if (choices.length) K.choose(sel); else K.next(); };
+  Object.defineProperty(K, 'choosing', { get: () => choices.length > 0 });
+  function mark() { el.tkOpt.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === sel)); }
+  function offer() {
+    const s = get(); choices = ST.optsOf(s, node); if (!choices.length) return; sel = 0; document.body.classList.add('choosing'); el.tkOpt.innerHTML = choices.map((c, i) => `<button data-i="${i}"><kbd>${i + 1}</kbd><span>${esc(c[0])}</span></button>`).join('');
+    el.tkOpt.querySelectorAll('button').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); K.choose(+b.dataset.i); }; b.onpointerenter = () => { sel = +b.dataset.i; mark(); }; }); if (!touch()) mark(); frame();
+  }
+  function finish(i) {
+    const s = get(), was = node, q = ST.endNode(s, was, i); choices = []; const nx = q.next ? ST.nodeOf(q.next) : null; onEnd(q.ev, q.notes, !!nx); if (!K.on) return; if (nx) start(nx, q.next); else { K.close(); onEnd(null, [], false); }
+  }
+  function show() { el.tkText.innerHTML = `${esc(text.slice(0, n))}<i>${esc(text.slice(n))}</i>`; if (n >= text.length) { if (line === node.say.length - 1 && node.opt) offer(); else el.tkGo.classList.add('on'); } }
+
+  // ---- 카메라 ----
+  const sees = (a, b) => { d.copy(b).sub(a); const L = d.length(); d.multiplyScalar(1 / L); let bad = 0; for (let k = 0.05; k < L - 0.25; k += 0.09) if (scene.rig.solidAt(a.x + d.x * k, a.y + d.y * k, a.z + d.z * k)) bad++; return bad; };
+  function heads() { const s = get(); if (!scene.hero.actor || !scene.folk.head(K.who, N)) return false; scene.hero.actor.bone('head').getWorldPosition(P); P.x = s.player.x; P.z = s.player.z; const q = scene.folk.list.find((o) => o.id === K.who); if (q) { N.x = N.x * 0.5 + q.x * 0.5; N.z = N.z * 0.5 + q.z * 0.5; } return true; }
+  function pickSide() { if (!heads()) { side = 1; return; } let best = 9e9; for (const k of [1, -1]) { side = k; over(p0, l0); const b = sees(p0, l0) + (k < 0 ? 0.5 : 0); if (b < best) { best = b; r.w = k; } } side = r.w || 1; }
+  // 어깨 너머
+  function over(pos, look) { d.copy(N).sub(P); d.y = 0; const L = d.length() || 1; d.multiplyScalar(1 / L); r.crossVectors(d, UP).normalize(); pos.copy(P).addScaledVector(d, -0.42).addScaledVector(r, 0.34 * side); pos.y = P.y + 0.10; look.copy(N).addScaledVector(r, 0.10 * side); look.y = N.y + 0.005; }
+  // 얼굴
+  function close(pos, look, k) { d.copy(P).sub(N); d.y = 0; d.normalize(); r.crossVectors(d, UP).normalize(); const a = own ? -1 : 1, A = own ? P : N, f = own ? -1 : 1; pos.copy(A).addScaledVector(d, f * (k || 0.74)).addScaledVector(r, -0.26 * side * a); pos.y = A.y + 0.035; look.copy(A); look.y = A.y + 0.012; }
+  function frame() { shotKey = choices.length ? 'opt' : own ? `own` : line === 0 && !choices.length ? 'over' : line % 3 === 2 ? 'over' : 'near'; }
+  let shown = '', drift = 0;
+  function camera(dt) {
+    if (!heads()) return; drift += dt; const k = shotKey; if (k !== shown || !scene.rig.shot) { shot.cut = !!scene.rig.shot && still > 0.4; shown = k; drift = 0; }
+    if (k === 'over' || k === 'opt') { over(p0, l0); shot.fov = 33 - Math.min(2, drift * 0.35); } else { close(p0, l0, Math.max(0.60, 0.76 - drift * 0.012)); shot.fov = 30; if (sees(p0, l0) > 0) { over(p0, l0); shot.fov = 28; } }
+    const w = innerWidth / innerHeight; if (w < 1) { shot.fov *= 1.45; l0.y -= 0.03; } else l0.y -= 0.015;
+    const e = shot.cut || !scene.rig.shot || drift === 0 ? 1 : 1 - Math.exp(-dt * 5); shot.pos.lerp(p0, e); shot.look.lerp(l0, e); shot.k = 2.4; scene.rig.shot = shot;
+  }
+  K.tick = (dt) => {
+    if (!K.on) return; const s = get(), q = scene.folk.list.find((o) => o.id === K.who); still += dt;
+    // 알맞은 거리로 한 걸음
+    if (q && still < 0.6 && !['trade', 'hammer', 'sit', 'sitlow'].includes(q.act)) { const dx = s.player.x - q.x, dz = s.player.z - q.z, D = Math.hypot(dx, dz) || 1, w = clamp(D, 0.86, 1.05); if (Math.abs(w - D) > 0.01) { const m = clamp(w - D, -dt * 1.4, dt * 1.4); K.step(dx / D * m, dz / D * m); } }
+    if (q) s.player.face = Math.atan2(q.x - s.player.x, q.z - s.player.z);
+    if (n < text.length) { t += dt * speed(); const c = text[Math.max(0, n - 1)], hold = /[.?!…]/.test(c) ? 6 : /[,·]/.test(c) ? 3 : 0; if (t > hold) { t -= hold; const k = Math.floor(t); if (k > 0) { t -= k; const was = n; n = Math.min(text.length, n + k); for (let i = was; i < n - 1; i++) if (/[.?!…]/.test(text[i])) { n = i + 1; break; } show(); } } }
+    const talking = !own && n < text.length; scene.folk.speak(K.who, talking, mood(text)); camera(dt);
+  };
+  K.step = () => {};
+  const mood = (x) => (/[!]/.test(x) ? { smile: 0.4, brow: 0.35 } : /\?/.test(x) ? { smile: 0.15, brow: 0.55 } : /…/.test(x) ? { smile: 0, frown: 0.25, brow: -0.1 } : { smile: 0.2 });
+  el.talk.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; e.preventDefault(); K.next(); });
+  return K;
+}

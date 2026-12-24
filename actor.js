@@ -28,12 +28,21 @@ export const WAY = {
   adze: { u: [0, -.42, .91], b: [0, -.91, -.42], tip: [.59, .175], at: [0, .34, .70], top: [.04, 1.06, .30], via: [0, 1.0, .55], back: 1.45, slide: [.42, .22], left: .05, guard: pose([.08, .74, .28], [-.18, -.10, .96], [0, -.98, -.1], .36, .05), twist: [-.10, .05], clip: 'harvest', tau: [.44, .36, .56, .46], T: .16 },
   hammer: { u: [.42, .02, .90], b: [0, -1, 0], tip: [.335, .08], at: [.02, .82, .56], top: [-.20, 1.30, .22], via: [-.16, 1.24, .40], back: 1.75, slide: [.045, .045], left: null, guard: pose([-.16, .98, .32], [.36, .10, .90], [0, -1, 0], .045, null), twist: [-.16, .10], clip: 'idle', tau: [0, 0, 0, 0], T: .15 },
   tamp: { u: [0, -1, .03], b: [0, .03, 1], tip: [1.29, 0], at: [0, 0, .42], top: [0, 1.62, .38], via: null, back: 0, slide: [.14, .14], left: .42, guard: pose([0, 1.30, .40], [0, -1, .03], [0, 0, 1], .14, .42), twist: [0, 0], clip: 'idle', tau: [0, 0, 0, 0], T: .16, flip: true },
+  hoe: { u: [-.05, -.78, .62], b: [0, -.62, -.78], tip: [1.20, .15], at: [0, .04, 1.02], top: [.03, 1.16, .20], via: [0, 1.16, .44], back: 1.15, slide: [.56, .50], left: .10, guard: pose([.06, 1.02, .24], [-.08, -.62, .78], [0, -.78, -.62], .56, .10), twist: [-.12, .06], ...chop, T: .24 },
   chisel: { u: [.30, .10, .95], b: [0, -1, .1], tip: [.29, .05], at: [.05, 1.02, .52], top: [-.18, 1.30, .28], via: null, back: 1.1, slide: [.04, .04], left: null, guard: pose([-.14, 1.06, .32], [.28, .2, .9], [0, -1, .2], .04, null), twist: [-.06, .04], clip: 'idle', tau: [0, 0, 0, 0], T: .13 },
 };
 // 가만히 지니는 자세 (가슴에 붙어 다닌다)
 const HOLD = {
   shoulder: pose([-.185, 1.265, .215], [-.12, .70, -.70], [0, -.70, -.70], .10, null),
   trail: pose([-.30, .84, .02], [.04, .12, .99], [0, -1, .1], .42, null),
+};
+// 때에 따라 움직이는 쥔 자세: 자루 자리를 정하고, 가슴에 붙는 자세면 true
+const LIVE = {
+  stir: (a, G) => { const t = a.time * 1.7; G.g.set(-.05 + Math.sin(t) * .060, 1.36, .40 + Math.cos(t) * .050); toolQuat(T4.set(.10 - Math.sin(t) * .10, -.96, .22 - Math.cos(t) * .08), T5.set(0, .2, 1), G.q); G.r = .05; G.l = null; a.add('spine_01', .10, 0, 0); a.add('spine_02', .08, Math.sin(t) * .03, 0); a.add('neck_01', .16, 0, 0); },
+  sweep: (a, G) => { const t = Math.sin(a.time * 2.3), k = t * .34; G.g.set(.14 + t * .05, 1.22, .20); toolQuat(T4.set(-.12 + k, -.88, .46), T5.set(1, 0, 0), G.q); G.r = .50; G.l = .10; a.add('spine_01', .08, k * .3, 0); a.add('spine_02', .06, k * .5, 0); a.add('neck_01', .12, 0, 0); },
+  staff: (a, G) => { G.g.set(-.30, .015, .20); toolQuat(T4.set(.02, 1, -.03), T5.set(0, 0, 1), G.q); G.r = 1.10; G.l = null; },
+  cane: (a, G) => { const w = a.walking || 0, p = a.phase * Math.PI * 2; G.g.set(-.27, .93 + w * .03 * Math.max(0, Math.sin(p)), .17 + w * .13 * Math.cos(p)); toolQuat(T4.set(0, -1, .05 + w * .22 * Math.cos(p)), T5.set(0, 0, 1), G.q); G.r = .0; G.l = null; a.add('spine_01', .09, 0, 0); a.add('neck_01', -.06, 0, 0); },
+  cup: (a, G) => { const c = (a.time * .11 + a.t0) % 1, k = ease(c < .72 ? 0 : c < .80 ? (c - .72) / .08 : c < .90 ? 1 : (1 - c) / .10); G.g.set(lerp(-.15, -.02, k), lerp(1.06, 1.475, k), lerp(.31, .20, k)); toolQuat(T4.set(0, 1, lerp(0, -.55, k)), T5.set(0, 0, 1), G.q); G.r = 0; G.l = null; a.add('neck_01', -.10 * k, 0, 0); a.add('head', -.14 * k, 0, 0); return true; },
 };
 const POLE = { r: V(-.75, -.62, -.22), l: V(.75, -.62, -.10) };
 
@@ -90,6 +99,7 @@ export class Actor extends Person {
     const m = this.mode, w = this.way; this.raiseTo ||= 0; if (this.mixT < 1) this.mixT = Math.min(1, this.mixT + dt / .24); const G = this.goal; let on = true, chest = false;
     if (w) { this.wayPose(dt, G); this.overlay(w.clip, this.ti); if (this.tw) { this.add('spine_01', 0, this.tw * .3, 0); this.add('spine_02', 0, this.tw * .4, 0); this.add('spine_03', 0, this.tw * .3, 0); this.add('head', 0, -this.tw * .7, 0); } if (m === 'tamp') { const k = G.g.y - 1.30; this.add('spine_01', .16 - k * .5, 0, 0); this.add('spine_02', .08 - k * .3, 0, 0); } if (m === 'hammer' || m === 'chisel') { this.add('spine_01', .10, 0, 0); this.add('spine_02', .12, 0, 0); this.add('neck_01', .14, 0, 0); } }
     else if (m === 'shoulder' || m === 'trail') { put(G, HOLD[m]); chest = m === 'shoulder'; if (this.over) this.over.to = 0; }
+    else if (LIVE[m]) { chest = !!LIVE[m](this, G); if (this.over) this.over.to = 0; }
     else if (m === 'saw') { const s = Math.sin((this.sawU || 0) * Math.PI * 2 - Math.PI / 2), a = this.aim ? this.fit.worldToLocal(T7.copy(this.aim)).multiplyScalar(1 / this.K) : T7.set(0, .36, .62); G.g.set(a.x - .02, a.y + .16, clamp(a.z, .5, .8) - .36 + s * .15); toolQuat(T4.set(.02, -.16, .98), T5.set(0, -1, -.16), G.q); G.r = .035; G.l = null; this.overlay('kneel', 2.3); this.add('spine_01', -.30 + s * .06, 0, 0); this.add('spine_02', -.24 + s * .05, -.06 * s, 0); this.add('neck_01', .10, 0, 0); }
     else if (m === 'heave') { const p = clamp(this.lift || 0, 0, 1), k = p < .55 ? p / .55 : 1 - (p - .55) / .45 * .42, tr = (this.strain || 0) * .02 * Math.sin(this.time * 47) + (p > .55 ? .008 * Math.sin(this.time * 31) : 0); this.overlay('harvest', lerp(.20, .95, ease(k))); this.add('spine_01', tr, tr * .7, 0); this.add('spine_02', -tr, 0, tr); on = false; }
     else if (m === 'pump') { const p = clamp(this.lift || 0, 0, 1); this.overlay('harvest', lerp(.12, .42, p)); this.add('spine_01', -.10 + p * .06, 0, 0); this.add('neck_01', -.12, 0, 0); on = false; }
@@ -102,8 +112,10 @@ export class Actor extends Person {
     const G = this.goal, C = this.cur, K = this.K; this.swingWear(dt);
     if (this.mode === 'heave') { const p = clamp(this.lift || 0, 0, 1), h = p < .55 ? 0 : (p - .55) / .45 * .16; for (const s of 'lr') { const e = s === 'l' ? 1 : -1; this.free(s, T4.set(e * .21, .27 + h, .50), T5.set(-e * .5, -.3, .8), T6.set(0, .25, 1), ease(p * 2.4)); } return; }
     if (this.mode === 'pump') { const p = clamp(this.lift || 0, 0, 1); for (const s of 'lr') { const e = s === 'l' ? 1 : -1; this.free(s, T4.set(e * .10, lerp(1.02, .74, p), lerp(.50, .54, p)), T5.set(-e * .8, -.2, .5), T6.set(-e * .1, .5, .8), 1); this.fingers(s, 1); } return; }
+    if (this.mode === 'line') { const t = this.time; for (const s of 'lr') { const e = s === 'l' ? 1 : -1; this.free(s, T4.set(e * (.17 + .03 * Math.sin(t * 1.3)), 1.60 + .03 * Math.sin(t * 1.9 + e), .42), T5.set(-e * .2, .75, .6), T6.set(-e * .8, .3, -.4), 1); this.fingers(s, .55); } return; }
     if (this.gripL > .02) this.fingers('l', this.gripL);
     if (this.mode === 'haul') { this.chestPoint(T4.set(-.13, 1.29, .17), T7); this.free('r', T7, T5.set(.55, .5, .4), T6.set(.2, .9, -.3), 1, true); this.chestPoint(T4.set(-.05, 1.17, .235), T7); this.free('l', T7, T5.set(-.75, .15, .5), T6.set(-.2, .95, 0), 1, true); }
+    if (this.mode === 'book' && this.held) { const t = this.time, k = Math.sin(t * 5.2) * .010 * (Math.sin(t * .7) > -.3 ? 1 : 0); this.held.visible = true; this.held.position.set(.045 * K, 1.055 * K, .315 * K); this.held.quaternion.setFromEuler(EU.set(-.95, .0, .04)); this.held.updateMatrixWorld(true); this.free('l', T4.set(.10, 1.055, .335), T5.set(-.75, .15, .6), T6.set(.25, .9, .2), 1); this.free('r', T4.set(-.035 + k * 2.2, 1.17 + k * .4, .335), T5.set(.25, -.35, .9), T6.set(.5, .8, .1), 1); this.fingers('r', .6); return; }
     if (!this.held || this.gripW <= 0) { if (this.held && this.mode === 'none') this.held.visible = false; return; }
     this.held.visible = true;
     // 연장 자리 (장면 좌표가 아니라 사람 틀 미터): 가슴에 붙은 자세는 가슴을 따라간다

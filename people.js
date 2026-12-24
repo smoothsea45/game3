@@ -124,8 +124,8 @@ function tex(url, srgb, max) {
 }
 const templates = new Map(); let hairTex = null, hairP = null;
 /** 사람 모델 한 벌 (여럿이 나눠 쓴다) */
-export function loadPerson(name, { max = mobile ? 1024 : 2048 } = {}) {
-  if (!templates.has(name)) templates.set(name, Promise.all([fetch(new URL(`${name}.bin`, BASE)).then(r => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); }), ...['c', 'n', 'm'].map(k => tex(new URL(`${name}_${k}.webp`, BASE), k === 'c', max)), loadMoves(), loadHair()]).then(([buf, c, n, m]) => {
+export function loadPerson(name, { max = mobile ? 1024 : 2048, aux = max } = {}) {
+  if (!templates.has(name)) templates.set(name, Promise.all([fetch(new URL(`${name}.bin`, BASE)).then(r => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); }), ...['c', 'n', 'm'].map(k => tex(new URL(`${name}_${k}.webp`, BASE), k === 'c', k === 'c' ? max : aux)), loadMoves(), loadHair()]).then(([buf, c, n, m]) => {
     const hl = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), at0 = 4 + hl, geos = {};
     for (const g of H.meshes) {
       const G = new THREE.BufferGeometry(), sub = (T, at, len) => new T(buf.slice(at0 + at, at0 + at + len * T.BYTES_PER_ELEMENT)), p = sub(Uint16Array, g.pos, g.n * 3), P = new Float32Array(g.n * 3);
@@ -134,6 +134,10 @@ export function loadPerson(name, { max = mobile ? 1024 : 2048 } = {}) {
       G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setAttribute('skinIndex', new THREE.BufferAttribute(sub(Uint8Array, g.j, g.n * 4), 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(sub(Uint8Array, g.w, g.n * 4), 4, true)); G.setIndex(new THREE.BufferAttribute(g.wide ? sub(Uint32Array, g.idx, g.tri * 3) : sub(Uint16Array, g.idx, g.tri * 3), 1));
       if (g.morph) { G.morphAttributes.position = g.morph.map(mo => { const d = Float32Array.from(sub(Int8Array, mo.at, g.n * 3), x => x / 127 * mo.k), a = new THREE.BufferAttribute(d, 3); a.name = mo.n; return a; }); G.morphTargetsRelative = true; }
       if (g.col != null) G.setAttribute('color', new THREE.BufferAttribute(sub(Uint8Array, g.col, g.n * 3), 3, true));
+      if (g.name === 'hair') { const C = G.attributes.color.array; for (let i = 0; i < C.length; i += 3) { const l = (C[i] + C[i + 1] + C[i + 2]) / 765, k = 1 + 1.5 * Math.exp(-l / .035); for (let e = 0; e < 3; e++) C[i + e] = Math.min(255, C[i + e] * k + (e ? 0 : 1)); }      // 검은 머리도 빛 아래에서는 짙은 갈색으로 보인다
+        // 머리채 면마다 따로 둥글어 국수처럼 보이지 않게, 법선을 머리 바깥쪽으로 고루 섞는다
+        const c = H.bones.find(b => b.n === 'head').at, k = H.h / 1.75, N = G.attributes.normal.array; for (let i = 0; i < g.n; i++) { const x = P[i * 3] - c[0], y = P[i * 3 + 1] - c[1] - .070 * k, z = P[i * 3 + 2] - c[2] - .012 * k, l = 1.15 / (Math.hypot(x, y, z) || 1); const nx = N[i * 3] * .7 + x * l, ny = N[i * 3 + 1] * .7 + y * l, nz = N[i * 3 + 2] * .7 + z * l, m = 1 / (Math.hypot(nx, ny, nz) || 1); N[i * 3] = nx * m; N[i * 3 + 1] = ny * m; N[i * 3 + 2] = nz * m; }
+      }
       G.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, H.h * .5, 0), H.h * .85); G.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -.2, -1), new THREE.Vector3(1, H.h + .3, 1)); geos[g.name] = { G, morph: g.morph && g.morph.map(x => x.n) };
     }
     const mat = skinCloth(new THREE.MeshStandardMaterial({ map: c, normalMap: n, roughnessMap: m, metalnessMap: m, aoMap: m, metalness: 1, roughness: 1, side: THREE.DoubleSide, envMapIntensity: 1 }), H.upm || .35); mat.normalScale.set(1, 1);
@@ -327,22 +331,25 @@ const restQ = (H, i) => { const r = H.bones[i].R; return new THREE.Quaternion().
 // ───────── 머리채: 가닥 그림(R 밝기 · G 가닥 옆 기울기 · B 윤기 자리 · A 끝) + 가닥 방향으로 길게 늘어지는 윤기(Kajiya-Kay)
 let hairM = null;
 function hairMat() {
-  if (hairM) return hairM; const m = hairM = new THREE.MeshStandardMaterial({ map: hairTexture(), vertexColors: true, roughness: .92, metalness: 0, alphaTest: .42, side: THREE.DoubleSide, envMapIntensity: .55 });
+  if (hairM) return hairM; const m = hairM = new THREE.MeshStandardMaterial({ map: hairTexture(), vertexColors: true, roughness: .92, metalness: 0, alphaTest: .36, side: THREE.DoubleSide, envMapIntensity: .5 }); m.alphaToCoverage = true;
   m.onBeforeCompile = s => {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvec3 hairT = vec3(0., 1., 0.); vec4 hairX = vec4(.7, .5, .5, 1.);')
-      .replace('#include <map_fragment>', 'hairX = texture2D(map, vMapUv); diffuseColor.a *= hairX.a; diffuseColor.rgb *= .18 + 1.02 * hairX.r;')
-      .replace('#include <normal_fragment_maps>', `{ vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vMapUv), s1 = dFdy(vMapUv); vec3 a = cross(q1, normal), b = cross(normal, q0); vec3 tu = a * s0.x + b * s1.x, tv = a * s0.y + b * s1.y; float k = inversesqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-20)); hairT = normalize(tv * k + 1e-5); vec3 sd = normalize(tu * k + 1e-5); normal = normalize(normal + sd * (hairX.g - .5) * 1.25); }`)
+      .replace('#include <map_fragment>', 'hairX = texture2D(map, vMapUv); diffuseColor.a *= hairX.a; diffuseColor.rgb *= .16 + 1.25 * hairX.r;')
+      // 가닥 끝을 여러 점 표본으로 부드럽게 (alpha to coverage)
+      .replace('#include <alphatest_fragment>', 'diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 1e-3) + .5, 0., 1.) * smoothstep(-.03, .15, 1. - vMapUv.y + (hairX.b - .5) * .12); if (diffuseColor.a < .04) discard;')
+      .replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, diffuseColor.a);')
+      .replace('#include <normal_fragment_maps>', `{ vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vMapUv), s1 = dFdy(vMapUv); vec3 a = cross(q1, normal), b = cross(normal, q0); vec3 tu = a * s0.x + b * s1.x, tv = a * s0.y + b * s1.y; float k = inversesqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-20)); hairT = normalize(tv * k + 1e-5); vec3 sd = normalize(tu * k + 1e-5); normal = normalize(normal + sd * (hairX.g - .5) * 1.1); }`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
         void RE_Direct_Hair(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
           vec3 L = directLight.direction; float d = dot(geometryNormal, L), w = clamp((d + .30) / 1.30, 0., 1.);
           reflectedLight.directDiffuse += w * directLight.color * BRDF_Lambert(material.diffuseColor);
           vec3 H = normalize(L + geometryViewDir), T1 = normalize(hairT + geometryNormal * (-.10 + .26 * hairX.b)), T2 = normalize(hairT + geometryNormal * (.12 + .30 * hairX.b)); float a = dot(T1, H), b = dot(T2, H), nl = clamp(d * .8 + .2, 0., 1.);
-          reflectedLight.directSpecular += directLight.color * nl * hairX.r * (vec3(.028) * pow(sqrt(max(0., 1. - a * a)), 80.) + material.diffuseColor * .30 * pow(sqrt(max(0., 1. - b * b)), 18.));
+          reflectedLight.directSpecular += directLight.color * nl * hairX.r * (vec3(.045) * pow(sqrt(max(0., 1. - a * a)), 70.) + (material.diffuseColor * .42 + .004) * pow(sqrt(max(0., 1. - b * b)), 14.));
         }
         #undef RE_Direct
         #define RE_Direct RE_Direct_Hair`);
   };
-  m.customProgramCacheKey = () => 'folkhair'; return m;
+  m.customProgramCacheKey = () => 'folkhair3'; return m;
 }
 export function hairTexture() { return hairTex; }
 function loadHair() {

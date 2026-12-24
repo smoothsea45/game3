@@ -11,37 +11,28 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <title>의식주</title>
-  <meta name="claude:search" content="어두운 판타지 세계에서 광부가 되어 횃불 비친 갱도를 내려가며 곡괭이로 광석을 캐는 3D 웹게임. 캐 온 광물을 팔거나 의뢰에 건네 곡괭이와 가방을 올리고 더 깊은 층을 찾는다. 휴대폰 터치 조작도 된다. 사실적 질감과 극적인 조명의 채굴·성장 게임.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;700;900&display=swap">
+  <meta name="claude:search" content="아버지가 남긴 곡괭이를 들고 산골 마을 구름골로 돌아온 광부의 이야기. 3인칭으로 마을을 걷고, 사람들과 이야기하고, 갱에서 광석을 캐고, 나무를 베어 집을 짓고, 숯을 구워 쇠를 벼린다. 낮과 밤, 비와 안개가 흐르는 사실적인 중세 생활 3D 웹게임. 휴대폰·PC·게임패드 모두 된다.">
+  <link rel="preload" href="assets/fonts/song.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=202612231339">
 </head>
 <body>
   <canvas id="view"></canvas>
-  <div id="loading"><div class="em"></div><div class="t">의식주</div><div class="u">캐고 · 짓고 · 벼리고</div><div class="track"><div id="loadbar"></div></div><div class="s">불러오는 중</div></div>
+  <div id="dim"></div>
+  <div id="loading"><div class="em"></div><div class="t">의식주</div><div class="u">구름골 이야기</div><div class="track"><div id="loadbar"></div></div><div class="s">산길을 오르는 중</div></div>
 
   <header id="hud">
-    <div class="who">
-      <div class="lv" title="숙련도: 캐고 의뢰를 하면 오른다"><b id="level"></b></div>
-      <div class="vit">
-        <div id="place"></div>
-        <div class="bar" title="기력: 곡괭이를 휘두를 때마다 줄어든다. 집에서 쉬면 찬다."><div class="track"><div id="stamina"></div><b id="staminaText"></b></div></div>
-        <div class="bar thin" title="배: 일할수록 꺼진다. 고프면 연장 힘이 빠지고 자도 기력이 덜 찬다. 집밥·주먹밥(F)으로 채운다."><div class="track"><div id="full"></div></div></div>
-      </div>
-      <button id="rice" title="주먹밥 먹기 (F)"></button>
-    </div>
-    <div class="mid"><button id="sled" hidden title="썰매 밧줄 잡기·놓기 (G)"></button></div>
-    <div class="res">
-      <div id="money" class="pill"></div>
-      <button id="bag" class="pill" title="가방 (I)"></button>
-      <div id="pick" class="pill"></div>
-      <div class="btns"><button id="fsBtn" class="sq" title="전체화면" data-g="full"></button><button id="tipBtn" class="sq" title="도움말" data-g="help"></button><button id="settings" class="sq" title="설정" data-g="gear"></button><button id="menuBtn" class="sq" title="내 정보 (Tab)" data-g="menu"></button></div>
-    </div>
+    <button id="goal" hidden title="지금 할 일"><small id="goalCh"></small><b id="goalTx"></b><span id="goalTip"></span></button>
+    <canvas id="compass"></canvas>
+    <div id="info"><div id="clock"></div><div id="money"></div></div>
+    <button id="menuBtn" title="일지·짐·설정 (Tab)" data-g="menu"></button><button id="fsBtn" title="전체화면" data-g="full"></button>
+    <div id="vital"><button id="lvBtn" title="숙련 (K)"><b id="level"></b></button>
+      <div class="vb"><b id="staminaText"></b><div class="v" title="기력: 몸을 쓰면 줄고 자면 찬다"><i id="stamina"></i></div><div class="v" title="배: 일할수록 꺼진다. 고프면 힘이 빠진다"><i id="full"></i></div></div></div>
+    <div id="belt"><button id="sled" hidden title="썰매 밧줄 잡기·놓기"></button><button id="rice" title="주먹밥 먹기"></button><button id="bag" title="가방"></button></div>
   </header>
+  <div id="mark" hidden></div>
+  <div id="uses"></div>
+  <div id="tut" class="off"></div>
 
-  <div id="tip"></div>
-  <div id="inv"></div>
-  <button id="prompt" hidden></button>
   <div id="dig" hidden>
     <div class="plate"><div class="top"><span id="digName"></span><button id="digStop" title="나가기 (Esc)">나가기</button></div>
       <div id="digOre"></div></div>
@@ -68,12 +59,16 @@
     <div id="stickZone"></div>
     <div id="stick"><div id="knob"></div></div>
     <div id="zoom"><button id="zin" aria-label="확대" data-g="plus"></button><button id="zout" aria-label="축소" data-g="minus"></button></div>
-    <button id="act" aria-label="캐기"><span id="actIc"></span><small id="actTx"></small></button>
+    <button id="act" aria-label="하기"><span id="actIc"></span><small id="actTx"></small></button>
     <div id="digPad"><button id="padChisel" aria-label="정으로 깎기"><span data-i="chisel"></span><small>정</small></button><button id="padPick" aria-label="곡괭이로 깨기"><span id="padPickIc"></span><small>곡괭이</small></button></div>
   </div>
+  <div id="feats"></div>
   <div id="toast" hidden></div>
 
-  <div id="help">WASD 걷기 · 클릭 걷기/캐기 · Space 캐기·도끼질·톱질·집 짓기 · E 들어가기·싣기 · G 썰매 · 끌기·Q/R·←→ 시점 · 휠·+/- 확대 · <a href="shop/">가게 경영 시제품</a></div>
+  <div id="talk" hidden><div id="tkBox"><div id="tkName"></div><div id="tkText"></div><div id="tkGo">▼</div><div id="tkOpt"></div></div></div>
+  <div id="chapter" hidden></div>
+  <div id="shell" hidden></div>
+  <div id="veil" hidden></div>
 
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=202612231339","three/addons/":"./vendor/addons/","./data.mjs":"./data.mjs?v=202612231339","./digface.js":"./digface.js?v=202612231339","./forest.mjs":"./forest.mjs?v=202612231339","./forge.js":"./forge.js?v=202612231339","./frag.mjs":"./frag.mjs?v=202612231339","./home-scene.js":"./home-scene.js?v=202612231339","./house.mjs":"./house.mjs?v=202612231339","./labor.js":"./labor.js?v=202612231339","./orekit.js":"./orekit.js?v=202612231339","./scene.js":"./scene.js?v=202612231339","./sim.mjs":"./sim.mjs?v=202612231339","./smithface.js":"./smithface.js?v=202612231339","./sound.js":"./sound.js?v=202612231339","./ui.js":"./ui.js?v=202612231339","./veinlook.js":"./veinlook.js?v=202612231339","./village.js":"./village.js?v=202612231339","./world.mjs":"./world.mjs?v=202612231339"}}</script>
   <script type="module" src="app.js?v=202612231339"></script>

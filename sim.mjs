@@ -124,6 +124,16 @@ export function checkpoints(s) {
   return out;
 }
 
+/** 들머리에서 걸어서 가장 먼, 벽으로 둘러싸인 빈칸 */
+export function deadEnd(map, from, avoid = []) {
+  const { w, h } = map, D = new Int32Array(w * h).fill(-1), Q = [Math.floor(from.z) * w + Math.floor(from.x)]; D[Q[0]] = 0; let best = null, bs = -1;
+  for (let i = 0; i < Q.length; i++) {
+    const c = Q[i], x = c % w, z = (c / w) | 0; let walls = 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dz) continue; const nx = x + dx, nz = z + dz, wall = isWall(map, nx, nz); if (wall) { walls++; continue; } if (dx && dz) continue; const n = nz * w + nx; if (D[n] < 0) { D[n] = D[c] + 1; Q.push(n); } }
+    const near = avoid.some((o) => Math.hypot(o.x - x - 0.5, o.z - z - 0.5) < 1.6), k = D[c] + walls * 1.5; if (!near && walls >= 3 && k > bs) { bs = k; best = { x: x + 0.5, z: z + 0.5 }; }
+  }
+  return best;
+}
 export function enterFloor(s, floor) {
   s.dig = null;
   if (s.sled) s.sled.held = false;   // 썰매는 마을에 두고 내려간다
@@ -134,6 +144,7 @@ export function enterFloor(s, floor) {
   s.map = f.map;
   s.stations = f.stations;
   s.nodes = f.nodes.map((n) => ({ ...n, id: s.nextId++, fl: floor }));
+  if (floor === 8 && s.story && s.story.flags.seek && !s.story.flags.lamp) { const q = deadEnd(s.map, f.spawn, [...f.stations, ...s.nodes]); if (q) s.stations = [...s.stations, { type: 'relic', x: q.x, z: q.z, r: 0.35, name: '무너진 갱' }]; }
   const look = openDir(f.map, f.spawn.x, f.spawn.z);   // 트인 쪽을 보고 선다
   Object.assign(s.player, { x: f.spawn.x, z: f.spawn.z, face: Math.atan2(look[0], look[1]), cool: 0 });
 }
@@ -880,12 +891,19 @@ export function tick(s, dt) {
 }
 
 // ---- 장소에서 하는 일 ----
-export function nearStation(s) {
+export function nearStation(s, face = null) {
   let best = null, bd = Infinity;
   for (const st of s.stations) {
     if (st.type === 'chest' && st.opened) continue;
-    const d = distTo(s, st) - st.r;
-    if (d < 1.3 && d < bd) { best = st; bd = d; }
+    const D = distTo(s, st), d = D - st.r;
+    if (d >= 1.3) continue;
+    let w = d;
+    if (face != null && D > 0.35) {
+      const c = ((st.x - s.player.x) * Math.sin(face) + (st.z - s.player.z) * Math.cos(face)) / D;
+      if (c < -0.2 && d > 0.25) continue;
+      w = d - c * 0.7;
+    }
+    if (w < bd) { best = st; bd = w; }
   }
   return best;
 }

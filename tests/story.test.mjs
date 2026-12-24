@@ -68,3 +68,23 @@ test('덤 이야기: 목각 말·석영·맷돌', () => {
 test('업적은 한 번만 뜬다', () => {
   const s = fresh(); s.stats.mined = 1; assert.equal(ST.tickStory(s).filter((e) => e.type === 'feat').length, 1); assert.equal(ST.tickStory(s).filter((e) => e.type === 'feat').length, 0); assert.ok(CLOCK.late > 24);
 });
+
+test('아버지의 등: 8층에서만, 이야기가 거기까지 갔을 때만, 걸어갈 수 있는 막다른 곳에 있다', () => {
+  for (const seed of [1, 7, 23, 99]) {
+    const s = ST.beginStory(S.createState(seed)); s.deepest = 8; S.enterFloor(s, 8); assert.ok(!s.stations.some((q) => q.type === 'relic'));
+    s.story.step = ST.STEPS.findIndex((q) => q.id === 'deep1'); s.deepest = 5; ST.tickStory(s); assert.equal(ST.stepOf(s).id, 'deep2');
+    S.enterFloor(s, 8); const r = s.stations.find((q) => q.type === 'relic'); assert.ok(r, `씨앗 ${seed}`); assert.equal(s.map.cells[Math.floor(r.z) * s.map.w + Math.floor(r.x)], '.');
+    assert.ok(Math.hypot(r.x - s.player.x, r.z - s.player.z) > 4); const m = ST.markOf(s); assert.equal(m.type, 'relic');
+    S.enterFloor(s, 7); assert.ok(!s.stations.some((q) => q.type === 'relic'));
+  }
+});
+
+test('옛 저장: 이야기가 없으면 이어 붙이고, 이미 한 일은 지나간다', () => {
+  const s = S.createState(3); s.stats.mined = 5; s.stats.earned = 400; ST.adopt(s); assert.equal(ST.stepOf(s).id, 'maro1'); assert.equal(s.story.place.maro, undefined);
+  s.story.step = 2; ST.tickStory(s); assert.equal(ST.stepOf(s).id, 'nuri1'); const t = S.deserialize(S.serialize(s)); assert.equal(t.story.step, s.story.step);
+});
+
+test('가까운 장소: 바라보는 쪽을 고르고 등 뒤의 것은 안 고른다', () => {
+  const s = S.createState(5), P = s.player; Object.assign(P, { x: 12, z: 4.4 }); assert.equal(S.nearStation(s, Math.PI).type, 'mine');
+  Object.assign(P, { x: 12, z: 6.55 }); const q = S.nearStation(s, Math.PI); assert.ok(!q || q.type !== 'shop');
+});

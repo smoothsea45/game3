@@ -40,7 +40,7 @@ export const STEPS = [
   { id: 'maro3', ch: 3, goal: '마로에게 집을 다 지었다고 알린다', who: 'maro', talk: 'maro3' },
   { id: 'beom2', ch: 4, goal: '광산 앞에서 범의 이야기를 듣는다', who: 'beom', talk: 'beom2' },
   { id: 'deep1', ch: 4, goal: (s) => `갱 5층까지 내려간다 (${Math.min(5, s.deepest)} / 5)`, ok: (s) => s.deepest >= 5, st: 'mine', down: true, tip: '깊을수록 돌이 단단하다. 좋은 곡괭이와 주먹밥을 챙긴다' },
-  { id: 'deep2', ch: 4, goal: '8층 무너진 갱에서 아버지의 등을 찾는다', ok: (s) => has(s, 'lamp'), st: 'mine', down: true, tip: '8층 어딘가, 버팀목이 부러진 막다른 곳' },
+  { id: 'deep2', ch: 4, goal: '8층 무너진 갱에서 아버지의 등을 찾는다', enter: (s) => { F(s).seek = 1; }, ok: (s) => has(s, 'lamp'), st: 'mine', down: true, tip: '8층 어딘가, 버팀목이 부러진 막다른 곳' },
   { id: 'beom3', ch: 4, goal: '범에게 등을 보여 준다', who: 'beom', talk: 'beom3' },
   { id: 'dodam3', ch: 5, goal: '도담에게 등을 맡긴다', who: 'dodam', talk: 'dodam3' },
   { id: 'mats1', ch: 5, goal: (s) => `쇠 ${NEED.iron}kg과 석영 ${NEED.crystal}kg을 도담에게 준다 (쇠 ${Math.min(NEED.iron, s.metal.iron || 0)} · 석영 ${Math.min(NEED.crystal, oreKg(s, 'crystal'))})`, who: 'dodam', talk: (s) => ((s.metal.iron || 0) >= NEED.iron && oreKg(s, 'crystal') >= NEED.crystal ? 'mats1' : 'mats0') },
@@ -56,6 +56,9 @@ export const past = (s, id) => s.story.step > IDX[id];
 export function newStory() { return { step: 0, ch: 1, loan: LOAN, flags: {}, met: {}, heard: {}, side: {}, place: { maro: 'gate' }, garam: false, feats: [] }; }
 /** 새 놀이: 남문 앞, 이른 아침 */
 export function beginStory(s) { s.story = newStory(); Object.assign(s.player, { x: 12.45, z: 18.9, face: Math.PI }); return s; }
+
+/** 이야기가 없던 옛 저장: 사람들은 제 일과대로 있고, 이미 한 일은 저절로 지나간다 */
+export function adopt(s) { if (!s.story) { s.story = newStory(); s.story.place = {}; } return s; }
 
 function go(s, ev) {
   const st = s.story, was = st.ch; st.step = Math.min(STEPS.length - 1, st.step + 1); const q = stepOf(s); st.ch = q.ch; if (q.enter) q.enter(s); if (st.place) st.place = {};
