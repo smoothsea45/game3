@@ -1,4 +1,6 @@
-All assets in this folder are from Poly Haven (https://polyhaven.com), licensed CC0 1.0 (public domain).
+Everything here is CC0 1.0 (public domain) unless a line says otherwise.
+
+== Poly Haven (https://polyhaven.com), CC0 1.0 ==
 
 Textures (assets/tex): rock_face_03, rocky_trail, forrest_ground_01, brown_mud_leaves_01,
   weathered_brown_planks, pine_bark, brown_leather, denim_fabric, rusty_metal_02,
@@ -10,6 +12,54 @@ Models (assets/models): wooden_crate_01, wine_barrel_01, wooden_lantern_01, ston
   wooden_bucket_01, rock_moss_set_01
 HDRI: kloppenheim_06_puresky (1k)
 
-Sounds (assets/sfx): pick0-4.mp3 = "impactMining_000-004", metal0-4.mp3 = "impactMetal_light_000-004" from Kenney Impact Sounds (https://kenney.nl), CC0 1.0. See Kenney-Impact-Sounds-License.txt.
+== People (assets/people) ==
+Body: MakeHuman base mesh and morph targets, CC0 1.0 (as packaged in "anny" 0.6.2, data/mpfb2). Clothes, hair, skin and textures: made here (tools/people).
+Motion (moves.*): Universal Animation Library 1 and 2 by Quaternius (https://quaternius.com), CC0 1.0, converted with tools/people/moves.py.
+
+== Sounds (assets/snd, built with tools/sound/build.py), CC0 1.0 ==
+From OpenGameArt.org:
+  "10 Book Page Flips" — StarNinjas, https://opengameart.org/content/10-book-page-flips
+  "100 CC0 metal and wood SFX" — rubberduck, https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+  "30 CC0 SFX loops" — rubberduck, https://opengameart.org/content/30-cc0-sfx-loops
+  "35 wooden cracks/hits/destructions" — qubodup, https://opengameart.org/content/35-wooden-crackshitsdestructions
+  "68 Workshop Sounds" — bart, https://opengameart.org/content/68-workshop-sounds
+  "7 Eating Crunches" — StarNinjas, https://opengameart.org/content/7-eating-crunches
+  "80 CC0 RPG SFX" — rubberduck, https://opengameart.org/content/80-cc0-rpg-sfx
+  "AMB Rain Loop 1" — Kresiek The Furry, https://opengameart.org/content/amb-rain-loop-1
+  "Bird,cricket,frog and mosquito sounds" — Aj_, https://opengameart.org/content/birdcricketfrog-and-mosquito-sounds
+  "Blacksmith's Hammer" — VishwaJai, https://opengameart.org/content/blacksmiths-hammer
+  "Breaking Rock" — themightyglider, https://opengameart.org/content/breaking-rock
+  "Cave In" — StarNinjas, https://opengameart.org/content/cave-in
+  "CC0 Nature, Rain & Water Ambiences (11 Long Field Recordings · 52 min)" — yorgen, https://opengameart.org/content/cc0-nature-rain-water-ambiences-11-long-field-recordings-%C2%B7-52-min
+  "cutlery sounds" — TinyWorlds, https://opengameart.org/content/cutlery-sounds
+  "Different steps on wood, stone, leaves, gravel and mud" — TinyWorlds, https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+  "Dripping water loop" — qubodup, https://opengameart.org/content/dripping-water-loop
+  "Fantasy: Lament for a Warrior's Soul" — RandomMind, https://opengameart.org/content/fantasy-lament-for-a-warriors-soul
+  "Fantozzi's Footsteps (Grass/Sand & Stone)" — qubodup, https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+  "Fire Crackling" — AntumDeluge, https://opengameart.org/content/fire-crackling
+  "Fireplace Sound loop" — PagDev, https://opengameart.org/content/fireplace-sound-loop
+  "Hammer on Anvil" — themightyglider, https://opengameart.org/content/hammer-on-anvil
+  "Liquid Bottle Drink Set" — qubodup, https://opengameart.org/content/liquid-bottle-drink-set
+  "Medieval: Exploration" — RandomMind, https://opengameart.org/content/medieval-exploration
+  "Medieval: Harvest Season" — RandomMind, https://opengameart.org/content/medieval-harvest-season
+  "Medieval: Minstrel Dance" — RandomMind, https://opengameart.org/content/medieval-minstrel-dance
+  "Medieval: Rejoicing" — RandomMind, https://opengameart.org/content/medieval-rejoicing
+  "Medieval: The Bard's Tale" — RandomMind, https://opengameart.org/content/medieval-the-bards-tale
+  "Medieval: The Old Tower Inn" — RandomMind, https://opengameart.org/content/medieval-the-old-tower-inn
+  "Moving Boulder" — themightyglider, https://opengameart.org/content/moving-boulder
+  "Park ambiences" — Thimras, https://opengameart.org/content/park-ambiences
+  "Shovel Sound" — themightyglider, https://opengameart.org/content/shovel-sound
+  "Steam release sounds" — bart, https://opengameart.org/content/steam-release-sounds
+  "tree chop fall thud" — kheetor, https://opengameart.org/content/tree-chop-fall-thud
+  "wind1" — Luke.RUSTLTD, https://opengameart.org/content/wind1
+Music: m_title (The Bard's Tale), m_inn (The Old Tower Inn), m_harvest (Harvest Season), m_explore (Exploration), m_lament (Lament for a Warrior's Soul), m_feast (Rejoicing), m_dance (Minstrel Dance) — all by RandomMind, loudness adjusted.
+From Kenney Impact Sounds (https://kenney.nl): assets/sfx/pick0-4.mp3 = "impactMining_000-004", metal0-4.mp3 = "impactMetal_light_000-004". See Kenney-Impact-Sounds-License.txt.
+Cues (chapter, quest, level, feat, sleep, under, finale, harp): written here (tools/sound/sting.py), played with the MuseScore_General soundfont by S. Christian Collins (MIT license).
+
+== Fonts (assets/fonts), SIL Open Font License 1.1 — see assets/fonts/OFL.txt ==
+Song Myung, Gowun Batang, Pretendard (subset and renamed).
+
+== Code (vendor) ==
+three.js r160, MIT license — see vendor/three-LICENSE.txt
 
 직접 만든 것(외부 그림 없음): assets/tex/ore_*.webp (tools/ore_tex.py), assets/ui/items.webp (tools/icons.html — 게임 모델 렌더)

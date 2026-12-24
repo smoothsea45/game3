@@ -23,6 +23,7 @@ export const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<
 
 // 선 그림(버튼용)
 const P = {
+  talk: '<path d="M4 5.5h16v10.5h-8.5L7 20v-4H4z"/><path d="M8 9.2h8M8 12.3h5.2"/>',
   menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/><circle cx="12" cy="12" r="6.4"/>',
   help: '<path d="M8.6 9a3.5 3.5 0 1 1 5 3.2c-1 .5-1.6 1.1-1.6 2.3"/><path d="M12 18v.1"/>',

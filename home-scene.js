@@ -293,15 +293,15 @@ export function createHomeScene(C) {
     const frac = (key) => (h && st && st.key === key && h.started ? prog.reduce((a, b) => a + b, 0) / (st.work * prog.length) : 0);
     const spotDone = (key, i) => h && st && st.key === key && h.started && prog[i] >= st.work;
     const postsRel = HO.postSpots().map((p) => ({ x: p.x - x, z: p.z - z }));
-    const stoneM = W('stonewall', 0xc8c0b0, 1.1), earth = W('mud', 0x8a7a60, 0.6), hewn = W('cutwood', 0xd8c0a0, 1.6), bkM = barkMat('pine');
+    const earth = W('mud', 0x8a7a60, 0.6), hewn = W('cutwood', 0xd8c0a0, 1.6), bkM = barkMat('pine');
     // 말뚝·줄 (땅을 사면)
     if (!h) {
-      const sign = C.sign ? C.sign('집터 💰' + HOUSE.price) : null;
-      if (sign) { sign.position.set(0, 1.6, d / 2 + 0.6); g.add(sign); }
+      const sign = C.sign ? C.sign(`집터 · ${HOUSE.price}닢`) : null;
+      if (sign) { sign.position.set(0, 0, d / 2 + 0.6); g.add(sign); }
     }
-    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.add(mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.6, 6), bkM, sx * (w / 2 + 0.5), 0.3, sz * (d / 2 + 0.5)));
+    if (!h || h.stage < 3) for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.add(mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.6, 6), bkM, sx * (w / 2 + 0.5), 0.3, sz * (d / 2 + 0.5)));
     const rope = B(0xc8b088, { roughness: 1 });
-    for (const [ax, az, bx, bz] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
+    if (!h || h.stage < 3) for (const [ax, az, bx, bz] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
       const len = Math.hypot((bx - ax) * (w / 2 + 0.5), (bz - az) * (d / 2 + 0.5));
       const r = mesh(new THREE.CylinderGeometry(0.008, 0.008, len, 4), rope, (ax + bx) / 2 * (w / 2 + 0.5), 0.5, (az + bz) / 2 * (d / 2 + 0.5), false);
       r.rotation.set(Math.PI / 2, 0, 0);
@@ -317,80 +317,41 @@ export function createHomeScene(C) {
       pad.material = earth;
       g.add(pad);
     }
-    // 기단·주춧돌
-    const baseH = 0.35;
-    if (stage > 1) {
-      const plat = mesh(new THREE.BoxGeometry(w + 0.7, baseH, d + 0.7), stoneM, 0, baseH / 2, 0);
-      g.add(plat);
-    }
-    postsRel.forEach((p, i) => {
-      if (stage > 1 || spotDone('base', i)) g.add(mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.16, 9), W('rock', 0xb8b0a0, 0.6), p.x, (stage > 1 ? baseH : 0) + 0.08, p.z));
+    // 집 몸통은 마을 집과 같은 부품(village.js house)으로, 다 된 단계까지만 세운다
+    const P = { w, d, h: 1.72, rise: 1.62, kind: 'thatch', plaster: 0xf0e4cc, seed: 11, door: -w / 4, shutter: 0x3f5a66, chim: [0.30, -0.16], base: 0.34 }, KH = (o) => g.add(C.house({ ...P, ...o }));
+    const bm = C.beam(), box = (bw, bh, bd, m, px, py, pz, ry = 0) => { const q = mesh(new THREE.BoxGeometry(bw, bh, bd), m, px, py, pz); q.rotation.y = ry; g.add(q); return q; }, V = (a, b, c) => new THREE.Vector3(a, b, c);
+    if (h.done) KH({}); else if (stage > 4) KH({ parts: ['base', 'frame', 'roof'] }); else if (stage > 3) KH({ parts: ['base', 'frame'] }); else if (stage > 1) KH({ parts: ['base'] });
+    // 기단: 돌을 놓은 자리만큼 둘러 쌓인다
+    if (stage === 1) postsRel.forEach((p, i) => { const f = Math.min(1, (prog[i] || 0) / st.work); if (f <= 0) return; const rr = rng(300 + i), n = Math.ceil(f * 7); for (let k = 0; k < n; k++) { const q = mesh(lumpy(0.17 + rr() * 0.08, 1, 600 + i * 9 + k, 0.22), W('rockv', 0xb8ac9a, 0.6, {}, 1.2), p.x * 0.94 + (rr() - 0.5) * w / 3.4, k < 5 ? 0.10 : 0.26, p.z + (rr() - 0.5) * 0.3 - Math.sign(p.z) * 0.12); q.scale.set(1.35, 0.75, 1.1); q.rotation.y = rr() * 6; g.add(q); } if (f >= 1) box(w / 3 + 0.05, 0.34, 0.5, C.stoneWall(), p.x * 0.7, 0.17, p.z - Math.sign(p.z) * 0.17); });
+    // 치목: 앞마당에 눕힌 통나무가 네모 기둥으로 깎인다 (기둥 세우기 전까지)
+    if (stage === 2 && h.started) HO.spotsOf('hew').forEach((sp, i) => {
+      const f = Math.min(1, (prog[i] || 0) / st.work), px = sp.x - x, pz = sp.z - z + 0.5;
+      if (f < 1) { const lg = mesh(new THREE.CylinderGeometry(0.115, 0.125, 2.3, 14), bkM, px, 0.21, pz); lg.rotation.x = Math.PI / 2; g.add(lg); }
+      if (f > 0) { const L = 2.32 * Math.min(1, f + 0.08); box(0.175, 0.175, L, hewn, px, f < 1 ? 0.255 : 0.20, pz - 1.16 + L / 2); }
+      for (const dz of [-0.75, 0.75]) box(0.34, 0.10, 0.12, bkM, px, 0.05, pz + dz);
+      if (f > 0) for (let k = 0, rr = rng(70 + i); k < 5 + f * 14; k++) { const c = box(0.05 + rr() * 0.05, 0.006, 0.02 + rr() * 0.02, C.shaving(), px + (rr() - 0.5) * 0.6, 0.012 + rr() * 0.02, pz + (rr() - 0.5) * 2.1, rr() * 6); c.rotation.z = (rr() - 0.5) * 0.9; }
     });
-    // 치목: 앞마당에 눕힌 통나무가 다듬어진다 (기둥 세우기 전까지)
-    if (stage === 2 && h.started) {
-      HO.spotsOf('hew').forEach((sp, i) => {
-        const f = Math.min(1, (prog[i] || 0) / st.work);
-        const lg = mesh(new THREE.CylinderGeometry(0.12, 0.13, 2.4, f > 0.99 ? 8 : 14), f > 0.5 ? hewn : bkM, sp.x - x, 0.13, sp.z - z + 0.5);
-        lg.rotation.x = Math.PI / 2;
-        g.add(lg);
+    // 기둥 세우기: 다 세운 자리는 서 있고 나머지는 누워 있다
+    if (stage === 3) postsRel.forEach((p, i) => {
+      const f = Math.min(1, (prog[i] || 0) / st.work), sz = Math.sign(p.z), px = p.x * (1 - 0.055 / (w / 2)), pz = p.z - sz * 0.04;
+      if (f >= 1) { box(0.16, P.h, 0.16, bm, px, P.base + P.h / 2, pz); return; }
+      const a = f * 1.25, q = box(0.16, P.h, 0.16, bm, px, 0, 0); q.position.set(px, P.base + 0.08 + Math.sin(a) * P.h / 2, pz + sz * Math.cos(a) * P.h / 2); q.rotation.x = sz * (Math.PI / 2 - a);
+    });
+    // 지붕: 서까래를 걸고 처마부터 이엉을 잇는다
+    if (stage === 4) {
+      const rf = frac('roof'), H = P.base + P.h, n = 9, run = d / 2 + 0.3, eave = -0.3 * P.rise / (d / 2);
+      for (let i = 0; i < Math.ceil(n * Math.min(1, rf * 2.6)); i++) for (const sz of [-1, 1]) C.strut(g, V(-w / 2 - 0.2 + i * (w + 0.4) / (n - 1), H + eave, sz * run), V(-w / 2 - 0.2 + i * (w + 0.4) / (n - 1), H + P.rise + 0.02, 0), 0.06, 0.07, bkM);
+      if (rf > 0.38) KH({ parts: ['roof'], grow: Math.min(0.98, (rf - 0.38) / 0.6) });
+    }
+    // 흙벽: 욋가지를 엮고 진흙을 아래부터 바른다
+    if (stage === 5) {
+      const wallM = C.plaster(0xb89a74), stick = C.stick(); [[-w / 4, -d / 2, w / 2, 0], [w / 4, -d / 2, w / 2, 0], [-w / 4, d / 2, w / 2, 0], [w / 4, d / 2, w / 2, 0], [-w / 2, 0, d, 1], [w / 2, 0, d, 1]].forEach(([px, pz, len, side], i) => {
+        const f = h.started ? Math.min(1, (prog[i] || 0) / st.work) : 0, L = len - 0.12, y0 = P.base + 0.1, hh = P.h - 0.16, sg = Math.sign(side ? px : pz), px2 = side ? px - sg * 0.06 : px, pz2 = side ? pz : pz - sg * 0.06, at = (u, y) => (side ? V(px2, y, pz2 + u) : V(px2 + u, y, pz2));
+        if (f < 1) { for (let u = -L / 2 + 0.06; u < L / 2; u += 0.17) C.strut(g, at(u, y0), at(u, y0 + hh), 0.016, 0.016, stick); for (let y = y0 + 0.08; y < y0 + hh; y += 0.15) C.strut(g, at(-L / 2, y), at(L / 2, y + 0.01), 0.014, 0.014, stick); }
+        if (f > 0) box(side ? 0.11 : L, hh * f, side ? L : 0.11, wallM, px2, y0 + hh * f / 2, pz2);
       });
     }
-    // 기둥
-    const top = baseH + 0.16 + 2.3;
-    postsRel.forEach((p, i) => {
-      const up = stage > 3 || spotDone('frame', i);
-      const lying = stage === 3 && !up;
-      if (up) g.add(mesh(new THREE.CylinderGeometry(0.11, 0.12, 2.3, 8), hewn, p.x, baseH + 0.16 + 1.15, p.z));
-      else if (lying) { const lg = mesh(new THREE.CylinderGeometry(0.11, 0.12, 2.3, 8), hewn, p.x * 1.35, 0.12, p.z + Math.sign(p.z) * 0.9); lg.rotation.z = Math.PI / 2; g.add(lg); }
-    });
-    // 보·도리 (기둥을 다 세우면)
-    if (stage > 3) {
-      for (const sz of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(w + 0.5, 0.2, 0.2), hewn, 0, top + 0.1, sz * d / 2));
-      for (const sx of [-1, 0, 1]) g.add(mesh(new THREE.BoxGeometry(0.2, 0.22, d + 0.3), hewn, sx * w / 2, top + 0.11, 0));
-      // 마룻대
-      g.add(mesh(new THREE.CylinderGeometry(0.09, 0.09, w + 0.6, 8), hewn, 0, top + 1.05, 0).rotateZ(Math.PI / 2));
-      for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.1, 0.85, 0.1), hewn, sx * w / 2, top + 0.6, 0));
-    }
-    // 지붕: 서까래 → 이엉 (진척만큼)
-    const rf = stage > 4 ? 1 : frac('roof');
-    if (stage > 3) {
-      const nR = Math.round(12 * (stage > 4 ? 1 : Math.min(1, rf * 2)));
-      for (let i = 0; i < nR; i++) {
-        const xx = -w / 2 - 0.3 + (i % 6) * (w + 0.6) / 5, sz = i < 6 ? -1 : 1;
-        const rr = mesh(new THREE.CylinderGeometry(0.04, 0.045, d / 2 + 1.0, 6), bkM, xx, top + 0.5, sz * (d / 4 + 0.25));
-        rr.rotation.x = sz * (Math.PI / 2 - 0.62);
-        g.add(rr);
-      }
-    }
-    if (rf > 0.3) {
-      // 이엉: 둥그스름한 초가 지붕 (볏짚 결)
-      const k = Math.min(1, (rf - 0.3) / 0.7);
-      const roofGeo = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-      const thatch = mesh(roofGeo, W('thatch', 0xa89060, 0.9), 0, top - 0.05, 0);
-      thatch.scale.set((w / 2 + 0.75) * Math.SQRT1_2 * 1.45, 1.25 * k, (d / 2 + 0.75) * Math.SQRT1_2 * 1.5);
-      g.add(thatch);
-    }
-    // 흙벽: 바른 칸만큼
-    const wallM = W('clay', 0xc8b090, 1.0);
-    const panels = [[-w / 4, -d / 2, w / 2, 0], [w / 4, -d / 2, w / 2, 0], [-w / 4, d / 2, w / 2, 0], [w / 4, d / 2, w / 2, 0], [-w / 2, 0, d, 1], [w / 2, 0, d, 1]];
-    panels.forEach(([px, pz, len, side], i) => {
-      const done = stage > 5 || spotDone('wall', i);
-      const part = stage === 5 && h.started ? Math.min(1, (prog[i] || 0) / st.work) : done ? 1 : 0;
-      if (part <= 0) return;
-      const hh = 2.3 * part;
-      const wm = mesh(new THREE.BoxGeometry(side ? 0.14 : len - 0.24, hh, side ? len - 0.24 : 0.14), wallM, px, baseH + 0.16 + hh / 2, pz);
-      g.add(wm);
-    });
-    if (h.done) {
-      // 문·창·굴뚝·불빛
-      g.add(mesh(new THREE.BoxGeometry(0.8, 1.75, 0.06), W('planks', 0x6a5040, 1.2), -w / 4, baseH + 0.16 + 0.88, d / 2 + 0.08));
-      const glass = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffa040).multiplyScalar(1.5), toneMapped: false });
-      g.add(mesh(new THREE.BoxGeometry(0.5, 0.4, 0.04), glass, w / 4, baseH + 1.5, d / 2 + 0.08, false));
-      for (const dx of [-0.24, 0, 0.24]) g.add(mesh(new THREE.BoxGeometry(0.03, 0.42, 0.05), W('planks', 0x5a4030, 1.2), w / 4 + dx, baseH + 1.5, d / 2 + 0.1));
-      g.add(mesh(new THREE.CylinderGeometry(0.16, 0.2, 1.2, 8), stoneM, w / 2 + 0.55, 0.6, -d / 2 + 0.3));
-      // 섬돌
-      g.add(mesh(new THREE.BoxGeometry(0.9, 0.18, 0.45), W('rock', 0xb0a898, 0.6), -w / 4, 0.09, d / 2 + 0.6));
-    }
+    if (h.done) for (const [k, px, pz, ry] of C.yard(w, d)) { k.position.set(px, 0, pz); k.rotation.y = ry; g.add(k); }
     // 부려 놓은 재료: 돌 더미·통나무 더미·볏짚·흙
     const mats = h.mats;
     const nStone = Math.min(10, Math.ceil(mats.stone / 120));
@@ -436,7 +397,7 @@ export function createHomeScene(C) {
     if (key !== houseKey) {
       houseKey = key;
       if (houseG) { root.remove(houseG); dispose(houseG); }
-      houseG = buildHouse(s);
+      houseG = C.bake(buildHouse(s));
       root.add(houseG);
     }
     syncSpots(s, near);
@@ -496,10 +457,12 @@ export function createHomeScene(C) {
     g.userData = { bag, lid };
     return g;
   }
+  const hash3 = (a, b, c) => { const v = Math.sin(a * 12.9 + b * 78.2 + c * 37.7) * 43758.5; return v - Math.floor(v); };
   function station(st) {
     if (!['furnace', 'hearth', 'anvil', 'kiln'].includes(st.type)) return null;
     const g = new THREE.Group();
     g.position.set(st.x, 0, st.z);
+    if (st.type !== 'kiln') g.scale.setScalar(0.68);   // 사람 키에 맞춘 크기
     if (st.type === 'furnace') {
       // 쇠부리 가마: 흙으로 쌓은 둥근 굴뚝(1.4m). 아래 앞 불구멍에서 쇠똥(슬래그)을 빼고, 옆 풀무로 바람을 넣는다
       const shaft = mesh(new THREE.CylinderGeometry(0.3, 0.46, 1.4, 18, 4), earth(), 0, 0.7, 0);
@@ -526,10 +489,15 @@ export function createHomeScene(C) {
       for (let i = 0; i < 4; i++) g.add(mesh(lumpy(0.12 + i * 0.03, 1, 600 + i, 0.4), B(0x2a2420, { roughness: 0.6, metalness: 0.3 }), 0.55 + i * 0.12, 0.05, 0.35 - i * 0.15));
     } else if (st.type === 'hearth') {
       // 화덕: 돌로 쌓은 허리 높이 단, 위에 숯불. 뒤로 풀무
-      g.add(mesh(new THREE.BoxGeometry(0.95, 0.7, 0.75), stoneM(), 0, 0.35, 0));
-      sm.hCoal = mesh(new THREE.BoxGeometry(0.55, 0.06, 0.45), glowM(), 0, 0.72, 0, false);
+      // 막돌을 쌓은 단(모서리가 고르지 않다)과 가장자리 턱
+      for (let k = 0; k < 4; k++) for (const [n, L, a] of [[4, 0.95, 0], [3, 0.75, 1], [4, 0.95, 2], [3, 0.75, 3]]) for (let i = 0; i < n; i++) {
+        const h0 = hash3(k, i, a), w = L / n, off = (k % 2 ? 0.5 : 0) * w * 0.6, u = -L / 2 + w * (i + 0.5) + (i ? off * 0.3 : 0), D = a % 2 ? 0.475 : 0.375, q = mesh(new THREE.BoxGeometry(w * (0.94 + h0 * 0.1), 0.17, 0.16 + h0 * 0.05), stoneM(), 0, 0.09 + k * 0.172, 0);
+        const c = Math.cos(a * Math.PI / 2), z = Math.sin(a * Math.PI / 2); q.position.x = u * c + (D - 0.06) * z; q.position.z = -u * z + (D - 0.06) * c; q.rotation.y = a * Math.PI / 2 + (h0 - 0.5) * 0.08; g.add(q);
+      }
+      g.add(mesh(new THREE.BoxGeometry(0.80, 0.66, 0.60), B(0x2a2522, { roughness: 1 }), 0, 0.33, 0));
+      sm.hCoal = mesh(new THREE.BoxGeometry(0.55, 0.02, 0.42), glowM(), 0, 0.675, 0, false);
       g.add(sm.hCoal);
-      for (let i = 0; i < 9; i++) g.add(mesh(lumpy(0.05, 0, 700 + i, 0.4), B(0x1a1614, { roughness: 0.9 }), -0.2 + (i % 3) * 0.2, 0.76, -0.15 + Math.floor(i / 3) * 0.15, false));
+      if (C.coals) { const c = C.coals(0.60, 0.44, 77); c.position.y = 0.68; g.add(c); sm.hBed = c; }
       sm.hGlow = C.glow(0xff6a20, 1.2, 0);
       sm.hGlow.position.set(0, 0.95, 0);
       g.add(sm.hGlow);

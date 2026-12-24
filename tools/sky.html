@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>하늘 보기 (개발용)</title><style>html,body{margin:0;background:#222}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
+<script type="module">
+// 개발용: ?h=6,8,12,18&cover=.4&cols=4&yaw=0&pitch=.1&fov=60&rain=0
+import * as THREE from 'three'; import { createSky } from '../sky.js'; const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d;
+const r = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement); r.toneMapping = THREE.ACESFilmicToneMapping; r.autoClear = false; r.setScissorTest(true);
+const S = createSky({ renderer: r, MOBILE: false }), sc = new THREE.Scene(); sc.add(S.root); const sun = new THREE.DirectionalLight(), hemi = new THREE.HemisphereLight(); sc.add(sun, hemi); const ball = new THREE.Mesh(new THREE.SphereGeometry(.35, 40, 30), new THREE.MeshStandardMaterial({ color: 0xb8a890, roughness: .9 })), mir = new THREE.Mesh(new THREE.SphereGeometry(.35, 40, 30), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .05, metalness: 1 })); ball.position.set(-.6, -.55, 0); mir.position.set(.6, -.55, 0); sc.add(ball, mir);
+const hs = (q.get('h') || '5,6,7,9,12,16,18,19,20,23').split(',').map(Number), cols = num('cols', 5), w = Math.floor(innerWidth / cols), h = Math.round(w * .62), cam = new THREE.PerspectiveCamera(num('fov', 62), w / h, .05, 50);
+hs.forEach((H, i) => { const x = i % cols * w, y = Math.floor(i / cols) * h; r.setScissorTest(false); S.update(30, H, { cover: num('cover', .4), rain: num('rain', 0), mist: num('mist', 0), fly: 1 }, cam); r.setScissorTest(true); const L = S.L; sun.color.copy(L.sun); sun.intensity = L.si; sun.position.copy(S.key).multiplyScalar(5); hemi.color.copy(L.hs); hemi.groundColor.copy(L.hg); hemi.intensity = L.hi; sc.environment = S.env; r.toneMappingExposure = L.ex; const yw = num('yaw', 0), p = num('pitch', .12); cam.position.set(Math.sin(yw) * 2.6, 0, Math.cos(yw) * 2.6); cam.lookAt(0, Math.tan(p) * 2.6, 0); r.setViewport(x, innerHeight - y - h, w, h); r.setScissor(x, innerHeight - y - h, w, h); r.clear(); r.render(sc, cam); });
+document.title = 'ready';
+</script>

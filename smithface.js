@@ -36,7 +36,7 @@ export function createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBIL
   scene.add(new THREE.HemisphereLight(0xf2ead8, 0x6a543e, 1.25));
   const key = new THREE.DirectionalLight(0xfff0d8, 2.1); key.position.set(-1.6, 2.6, 1.5); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.004;
   Object.assign(key.shadow.camera, { left: -0.9, right: 0.9, top: 0.9, bottom: -0.9, near: 0.5, far: 6 }); scene.add(key, key.target);
-  const fireL = new THREE.PointLight(0xff8030, 0, 3.2, 1.6), ironL = new THREE.PointLight(0xffa040, 0, 1.3, 1.6); scene.add(fireL, ironL);
+  const fireL = new THREE.PointLight(0xff8030, 0, 3.2, 1.6), ironL = new THREE.PointLight(0xffa040, 0, 1.3, 0.9); scene.add(fireL, ironL);
 
   // 자리: 화덕(왼쪽) · 모루(가운데) · 물통(오른쪽). y = 0이 일하는 높이
   const HX = -1.5, TX = 1.15;
@@ -68,11 +68,22 @@ export function createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBIL
   // ---- 벼리는 쇠: 마디 두께를 이은 한 덩어리 ----
   const root = new THREE.Group(), iron = new THREE.Group(); scene.add(root); root.add(iron);
   const geo = new THREE.BufferGeometry(), P = new Float32Array((NX + 1) * NR * 3), C = new Float32Array((NX + 1) * NR * 3), idx = [];
-  for (let i = 0; i < NX; i++) for (let k = 0; k < NR; k++) { const a = i * NR + k, b = i * NR + (k + 1) % NR, c = a + NR, d = b + NR; idx.push(a, b, c, b, d, c); }
-  for (let k = 1; k < NR - 1; k++) { idx.push(0, k + 1, k); const e = NX * NR; idx.push(e, e + k, e + k + 1); }
+  for (let i = 0; i < NX; i++) for (let k = 0; k < NR; k++) { const a = i * NR + k, b = i * NR + (k + 1) % NR, c = a + NR, d = b + NR; idx.push(a, c, b, b, c, d); }
+  for (let k = 1; k < NR - 1; k++) { idx.push(0, k, k + 1); const e = NX * NR; idx.push(e, e + k + 1, e + k); }
   geo.setIndex(idx); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('color', new THREE.BufferAttribute(C, 3));
   const ironM = std(0x35302e, { metalness: 0.5, roughness: 0.6, vertexColors: true });
-  ironM.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb;'); };
+  // 달군 쇠 겉: 검은 산화막(쇠껍질)이 얼룩지고, 망치 자국마다 조금씩 우그러진다
+  ironM.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vO;
+float hh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float nn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0.0, 1.0);
+  return mix(mix(mix(hh(i), hh(i + e.yxx), f.x), mix(hh(i + e.xyx), hh(i + e.yyx), f.x), f.y), mix(mix(hh(i + e.xxy), hh(i + e.yxy), f.x), mix(hh(i + e.xyy), hh(i + e.yyy), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', 'float flk = nn(vO * 62.0) * 0.55 + nn(vO * 170.0 + 3.0) * 0.30 + nn(vO * 420.0) * 0.15, scl = smoothstep(0.47, 0.70, flk); diffuseColor.rgb *= 0.75 + 0.5 * flk;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec3 q = vO * 46.0; float c = nn(q); vec3 g = vec3(nn(q + vec3(0.35, 0.0, 0.0)) - c, nn(q + vec3(0.0, 0.35, 0.0)) - c, nn(q + vec3(0.0, 0.0, 0.35)) - c); normal = normalize(normal - (viewMatrix * vec4(g, 0.0)).xyz * 0.9); }')
+      .replace('#include <emissivemap_fragment>', 'float rim = 0.70 + 0.30 * smoothstep(0.05, 0.55, abs(dot(normal, normalize(vViewPosition)))); totalEmissiveRadiance += vColor.rgb * rim * (1.05 - 0.40 * scl) * (0.90 + 0.22 * nn(vO * 26.0));');
+  };
   const bar = new THREE.Mesh(geo, ironM); bar.castShadow = bar.receiveShadow = true; bar.frustumCulled = false; iron.add(bar);
   // 단면: 모서리 죽인 네모 (위 = +y)
   const RING = [[1, 0.55], [0.8, 1], [0.27, 1], [-0.27, 1], [-0.8, 1], [-1, 0.55], [-1, -0.55], [-0.8, -1], [0.8, -1], [1, -0.55]].map(([z, y]) => [z, y]);
@@ -142,7 +153,7 @@ export function createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBIL
     glow.material.opacity = clamp((F - 0.5) * 0.3) * (0.9 + 0.1 * Math.sin(time * 13)); glow.scale.set(1.15, 0.8, 1);
     fireL.position.set(HX, 0.22, 0.05); fireL.intensity = clamp(F - 0.35) * 1.8 * (0.92 + 0.08 * Math.sin(time * 17));
     const mean = w.seg.reduce((a, b) => a + b, 0) / w.seg.length;
-    ironL.position.set(at.x, at.y + 0.13, 0.08); ironL.color.setHex(heatColor(mean)); ironL.intensity = Math.max(0, mean - 0.45) * 0.8 * (1 - dip);
+    ironL.position.set(at.x, at.y + 0.05, 0.09); ironL.color.setHex(heatColor(mean)); ironL.intensity = Math.max(0, mean - 0.42) * 0.62 * (1 - dip);
     if (w.on && Math.random() < dt * (10 + 30 * clamp(F - 0.8))) sparks(HX + (Math.random() - 0.5) * 0.3, 0, (Math.random() - 0.5) * 0.2, 2, 0.22, F, 3);
     if (heat && w.seg.some((T1) => T1 > FORGE.burn) && Math.random() < dt * 30) sparks(at.x + pieceX(Math.random()), 0.03, 0, 3, 0.7, 1, 1.4);   // 쇠가 탄다
     // 망치: 겨눈 자리 위에 떠 있다가, 누르면 떨어지고 튀어 오른다
@@ -193,6 +204,7 @@ export function createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBIL
     get active() { return active; }, get ending() { return ending; },
     // 화면 점 → 쇠의 자리(0~1). 쇠에서 멀면 near = false
     at(px, py, r) { v3.set(at.x - LEN / 2, topY, 0).project(camera); const a = v3.x; v3.set(at.x + LEN / 2, topY, 0).project(camera); const b = v3.x, yy = v3.y, nx = ((px - r.left) / r.width) * 2 - 1, ny = 1 - ((py - r.top) / r.height) * 2; return { x: (nx - a) / (b - a), near: Math.abs(ny - yy) < 0.3 }; },
+    ratio(pr) { composer.setPixelRatio(pr); },
     resize(w, h) {
       composer.setSize(w, h); aspect = w / h; camera.aspect = aspect; camera.fov = w < h ? 44 : 38;
       wide = Math.max(0.95, 0.35 / (Math.tan((camera.fov * Math.PI) / 360) * aspect));   // 쇠가 양옆으로 다 보이게

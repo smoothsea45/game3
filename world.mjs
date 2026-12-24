@@ -30,6 +30,18 @@ export function wallDir(map, n) {
   return null;
 }
 
+/** 가장 트인 쪽 [dx, dz] (사다리에서 내려섰을 때 볼 곳) */
+export function openDir(map, x, z) {
+  let best = [0, 1], far = -1;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2, d = [Math.sin(a), Math.cos(a)];
+    let t = 0;
+    while (t < 9 && !isWall(map, Math.floor(x + d[0] * (t + 0.4)), Math.floor(z + d[1] * (t + 0.4)))) t += 0.25;
+    if (t > far + 0.01) { far = t; best = d; }
+  }
+  return best;
+}
+
 // ---- 마을 ----
 // 목책 안(가로 VW칸 × 세로 VH칸)이 마을, 동쪽 문(z 10~12) 밖이 채석장(동쪽 끝 x ≥ 43은 바위 벼랑), 남문(x 11~13) 밖이 숲
 export const VW = 24;
@@ -49,14 +61,14 @@ export const VILLAGE = (() => {
     stations: [
       { type: 'mine',  x: 12, z: 2.2, r: 1.2, name: '광산 입구' },
       { type: 'home',  x: 5.5, z: 8,  r: 1.3, hw: 1.55, hd: 1.2, name: '우리 집' },
-      { type: 'shop',  x: 12, z: 8.5, r: 1.3, hw: 1.35, hd: 1.0, name: '광물 상점' },
+      { type: 'shop',  x: 12, z: 8.5, r: 1.1, hw: 1.2, hd: 0.8, name: '광물 상점' },
       { type: 'smith', x: 18.5, z: 8, r: 1.3, hw: 1.45, hd: 1.05, name: '대장간' },
       { type: 'board', x: 14.6, z: 14.6, r: 0.5, name: '의뢰 게시판' },
       { type: 'mason', x: 4.5, z: 16, r: 1.2, name: '석재·목재 마당' },
       { type: 'plot',  x: 19.6, z: 17.3, r: 0, name: '집터' },
-      { type: 'furnace', ...SMITHY.furnace, r: 0.45, name: '쇠부리 가마' },
-      { type: 'hearth',  ...SMITHY.hearth,  r: 0.5,  name: '화덕' },
-      { type: 'anvil',   ...SMITHY.anvil,   r: 0.25, name: '모루' },
+      { type: 'furnace', ...SMITHY.furnace, r: 0.34, name: '쇠부리 가마' },
+      { type: 'hearth',  ...SMITHY.hearth,  r: 0.38, name: '화덕' },
+      { type: 'anvil',   ...SMITHY.anvil,   r: 0.2, name: '모루' },
       { type: 'kiln',    x: KILN.x, z: KILN.z, r: 0.9,  name: '숯가마' },
       { type: 'bed', key: 'limestone', x: 41.8, z: 5.5, r: 0.8, name: '석회암 채석 면' },
       { type: 'bed', key: 'granite',   x: 41.8, z: 11,  r: 0.8, name: '화강암 채석 면' },
@@ -66,10 +78,13 @@ export const VILLAGE = (() => {
     props: [
       { kind: 'house', x: 4.1,  z: 3.1, hw: 1.9, hd: 1.4 },
       { kind: 'house', x: 19.9, z: 3.1, hw: 1.85, hd: 1.4 },
-      { kind: 'well',  x: 15.5, z: 12.7, r: 0.55 },
+      { kind: 'well',  x: 15.5, z: 12.7, r: 0.44 },
       { kind: 'cart',  x: 8.3,  z: 5.0, r: 0.75 },
+      { kind: 'lamp',  x: 13.1, z: 4.3, r: 0.12 },
       { kind: 'field', x: 28.2, z: 4.9, hw: 3.1, hd: 2.7 },
       { kind: 'yard',  x: 28.2, z: 16.2, hw: 3.1, hd: 1.9 },
+      { kind: 'hunt',  x: 10.72, z: 4.4, r: 0.4 },
+      { kind: 'crane', x: 41.3, z: 13.65, r: 0.5 },
     ],
     spawn: { x: 12, z: 14 },
     mineFront: { x: 12, z: 4.2 },

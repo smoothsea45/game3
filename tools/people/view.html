@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>사람 보기 (개발용)</title><style>html,body{margin:0;height:100%;background:#556}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../../vendor/three.module.js","three/addons/":"../../vendor/addons/"}}</script>
+<script type="module">
+// 개발용: ?who=hero&clip=walk&speed=1.2&yaw=20&d=1.6&y=.55&t=1.0  (여럿: who=a,b,c)
+import * as THREE from 'three'; import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'; import * as PP from '../../people.js';
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = num('ex', .9); document.body.append(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x8a97a5); const cam = new THREE.PerspectiveCamera(num('fov', 35), innerWidth / innerHeight, .05, 100);
+const g = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x6a5f50, roughness: 1 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; sc.add(g);
+const sun = new THREE.DirectionalLight(0xfff0d8, num('sun', 3)); sun.position.set(num('sx', -3), 5, num('sz', 4)); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 3, bottom: -2 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .01; sc.add(sun, new THREE.HemisphereLight(0xb8c8e0, 0x5a4a38, num('hemi', .6)));
+const env = await new RGBELoader().loadAsync('../../assets/kloppenheim_06_puresky_1k.hdr').catch(() => null); if (env) { env.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(r); sc.environment = pm.fromEquirectangular(env).texture; }
+const names = (q.get('who') || 'hero').split(','), folk = []; await PP.loadMoves(); const T = await Promise.all(names.map(n => PP.loadPerson(n)));
+T.forEach((t, i) => { const p = new PP.Person(t); p.root.position.x = (i - (names.length - 1) / 2) * num('gap', .62); p.root.rotation.y = num('face', 0); sc.add(p.root); if (q.has('base')) { p.base = q.get('base'); } if (q.has('far')) p.setFar(true); if (q.has('look')) p.look = cam.position; folk.push(p); });
+function place(yaw) { const d = num('d', 2.4), y = num('y', .56), a = yaw * Math.PI / 180, pt = num('pitch', 6) * Math.PI / 180; cam.position.set(Math.sin(a) * Math.cos(pt) * d + num('cx', 0), y + Math.sin(pt) * d, Math.cos(a) * Math.cos(pt) * d); cam.lookAt(num('cx', 0), y, 0); }
+place(num('yaw', 20)); let time = 0; const o = { speed: num('speed', 0), gait: q.get('gait') || 'walk', drag: num('drag', 0) };
+if (q.has('clip')) for (const p of folk) p.play(q.get('clip'), { fade: .001, hold: true }); if (q.has('lay')) for (const p of folk) p.layer(q.get('lay'), 1); if (q.has('smile')) for (const p of folk) p.faceT.smile = num('smile', 1); if (q.has('talk')) for (const p of folk) p.talkT = 99; if (q.has('shut')) for (const p of folk) p.shut = 1;
+window.step = (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) { for (const p of folk) p.update(dt, o); time += dt; } r.render(sc, cam); }; window.place = place; window.folk = folk; window.cam = cam; window.PP = PP; window.o = o; window.THREE = THREE; window.sc = sc;
+step(Math.round(num('t', 1) * 60)); document.title = 'ready'; if (q.has('run')) (function f() { step(1); requestAnimationFrame(f); })();
+</script>

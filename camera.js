@@ -1,0 +1,55 @@
+// camera.js — 3인칭 어깨 너머 시점 (그리기만): 따라가기 · 벽 피하기 · 일감 가까이 보기(focus) · 정해 둔 장면(shot: 대화·첫 화면)
+// yaw 0 = 카메라가 남쪽(+z)에서 북쪽을 본다. 앞 = (-sin yaw, -cos yaw), 오른쪽 = (cos yaw, -sin yaw)
+import * as THREE from 'three';
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), smooth = (t) => t * t * (3 - 2 * t);
+const EYE = 0.93;                         // 바라보는 높이: 주인공 어깨 위 (키 1.08칸)
+export const VIEW = { min: 1.5, max: 6.5, near: 2.9 };
+
+export function createRig(camera, { solid = () => false, ground = () => 0 } = {}) {
+  const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9, calm: false };
+  const d = new THREE.Vector3(), r = new THREE.Vector3(), s = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), m = new THREE.Matrix4(), sp = new THREE.Vector3(), sl = new THREE.Vector3();
+  let solidAt = solid, groundAt = ground;
+  /** from에서 dir로 갈 수 있는 거리 (곁 여유 pad) */
+  function free(from, dir, max, pad = 0.15) {
+    const st = 0.09; r2.set(dir.z, 0, -dir.x); const l = r2.length(); if (l > 1e-3) r2.multiplyScalar(pad / l);
+    for (let t = st; t <= max + 1e-6; t += st) { p.copy(from).addScaledVector(dir, t); if (solidAt(p.x, p.y, p.z) || solidAt(p.x + r2.x, p.y, p.z + r2.z) || solidAt(p.x - r2.x, p.y, p.z - r2.z) || solidAt(p.x, p.y + pad * 0.8, p.z)) return Math.max(0.12, t - st - 0.05); }
+    return max;
+  }
+  const r2 = new THREE.Vector3();
+  Object.defineProperty(R, 'solidAt', { get: () => solidAt });
+  R.world = (o) => { solidAt = o.solid || (() => false); groundAt = o.ground || (() => 0); };
+  R.snap = (x, z, yaw = null) => { R.at.set(x, EYE, z); if (yaw != null) R.yaw = yaw; R.cut = R.dist = R.distT; R.fk = 0; };
+  /** 손으로 돌리기 (px) */
+  R.orbit = (dx, dy, k = 0.0052) => { R.yaw -= dx * k * R.sens; R.pitch = clamp(R.pitch + dy * k * 0.72 * R.sens * R.invert, -0.42, 1.25); R.quiet = 0; };
+  R.zoom = (f) => { R.distT = clamp(R.distT * f, VIEW.min, VIEW.max); };
+  R.resize = (w, h) => { camera.aspect = w / h; R.fovT = w < h ? 64 : 52; R.sideT = w < h ? 0.16 : 0.27; };
+  /** 매 프레임. o = { x, y, z, heading, speed, lift } */
+  R.update = (dt, o) => {
+    dt = Math.min(dt, 0.05); R.quiet += dt; const F = R.focus;
+    // 걷는 쪽으로 천천히 따라 돈다 (터치·게임패드: 손으로 돌리지 않을 때만)
+    if (R.follow && !F && !R.shot && R.quiet > 0.9 && o.speed > 0.8) { const off = wrap(o.heading + Math.PI - R.yaw), a = Math.abs(off); if (a < 2.35) R.yaw += Math.sin(off) * Math.min(1, o.speed / 3) * 0.95 * dt; R.pitch = damp(R.pitch, 0.16, 0.5, dt); }
+    R.at.x = damp(R.at.x, o.x, 13, dt); R.at.z = damp(R.at.z, o.z, 13, dt); R.at.y = damp(R.at.y, EYE + (o.y || 0) + (o.lift || 0), 8, dt);
+    if (Math.hypot(R.at.x - o.x, R.at.z - o.z) > 3) R.at.set(o.x, EYE + (o.y || 0), o.z);
+    R.fk = clamp(R.fk + (F ? dt : -dt) * 1.9, 0, 1); if (F) R.f0 = F; const fk = smooth(R.fk), f = R.f0;
+    const yaw = f ? R.yaw + wrap(f.yaw - R.yaw) * fk : R.yaw, pitch = lerp(R.pitch, f ? f.pitch ?? 0.36 : 0, f ? fk : 0), c = Math.cos(pitch);
+    R.dist = damp(R.dist, R.distT, 8, dt); R.side = damp(R.side, R.sideT, 5, dt);
+    d.set(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c); r.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    q.copy(R.at); if (f && fk > 0) q.lerp(sp.set(f.x, f.y ?? 0.75, f.z), fk);
+    const want = lerp(R.dist, f ? f.dist ?? 3.4 : 0, f ? fk : 0), sd = R.side * (1 - fk) * clamp((want - 0.7) / 1.2, 0, 1);
+    s.copy(q); if (sd > 0.02) s.addScaledVector(r, Math.min(sd, free(q, r, sd, 0.12)));
+    const lim = free(s, d, want); R.cut = lim < R.cut ? damp(R.cut, lim, 26, dt) : damp(R.cut, lim, 3.2, dt); if (R.cut > lim + 0.5) R.cut = lim + 0.5;
+    p.copy(s).addScaledVector(d, R.cut); const gy = groundAt(p.x, p.z) + 0.2; if (p.y < gy) p.y = gy;
+    look.copy(s); R.near = p.distanceTo(q);
+    R.shake = Math.max(0, R.shake - dt * 3); const k = R.calm ? 0 : R.shake * 0.035; if (k > 0) { p.x += (Math.random() - 0.5) * k; p.y += (Math.random() - 0.5) * k; look.y += (Math.random() - 0.5) * k * 0.6; }
+    m.lookAt(p, look, up); qa.setFromRotationMatrix(m);
+    // 정해 둔 장면: { pos, look, fov } 로 부드럽게 옮아간다
+    R.sk = clamp(R.sk + (R.shot ? dt : -dt) * (R.shot ? R.shot.k || 1.6 : (R.s0 && R.s0.out) || 1.8), 0, 1); if (R.shot) { R.s0 = R.shot; }
+    let fov = R.fovT + R.kick * 5 + (f ? -6 * fk : 0);
+    if (R.sk > 0 && R.s0) { const w = R.s0.cut ? (R.shot ? 1 : 0) : smooth(R.sk); sp.copy(R.s0.pos); sl.copy(R.s0.look); m.lookAt(sp, sl, up); qb.setFromRotationMatrix(m); p.lerp(sp, w); qa.slerp(qb, w); fov = lerp(fov, R.s0.fov || fov, w); if (w > 0.5) R.near = 9; }
+    R.kick = damp(R.kick, o.speed > 3.7 ? 1 : 0, 3, dt); R.fov = damp(R.fov, fov, R.s0 && R.s0.cut && R.shot ? 99 : 9, dt);
+    camera.position.copy(p); camera.quaternion.copy(qa); if (Math.abs(camera.fov - R.fov) > 0.01 || camera.userData.as !== camera.aspect) { camera.fov = R.fov; camera.userData.as = camera.aspect; camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
+  };
+  return R;
+}
