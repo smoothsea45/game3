@@ -89,7 +89,7 @@ function skinCloth(m, upm) {
       { float skw = dot(skinWeight, step(vec4(${SK0 - .5}), skinIndex));
         if (skw > .04) { vec3 h0 = vec3(position.x, 0., position.z + .02); float r0 = length(h0); h0 /= max(r0, 1e-4); float soft = smoothstep(.04, .35, skw), keep = .010 + .13 * clamp(r0 - .11, 0., .22);
           for (int i = 0; i < 4; i++) { vec3 A = uLeg[i * 2].xyz, D = uLeg[i * 2 + 1].xyz - A; float L = length(D); if (L < 1e-4) continue; D /= L; float t = clamp(dot(transformed - A, D) / L, 0., 1.); vec3 w = transformed - A - D * (t * L), N = h0 - dot(h0, D) / max(.08, 1. - D.y) * (D - vec3(0., 1., 0.)); N -= D * dot(N, D); N = normalize(N + 1e-5);
-            float R = mix(uLeg[i * 2].w, uLeg[i * 2 + 1].w, t) + keep, al = dot(w, N), lt = length(w - N * al); float top = lt < R * .8 ? sqrt(R * R - lt * lt) : R * .6 - (lt - R * .8) * 1.333; transformed += N * max(0., top - al) * soft * smoothstep(2.6, 1.9, lt / R); } } }
+            float R = mix(uLeg[i * 2].w, uLeg[i * 2 + 1].w, t) + keep, al = dot(w, N), lt = length(w - N * al); float top = lt < R * .8 ? sqrt(R * R - lt * lt) : R * .6 - (lt - R * .8) * 1.333; transformed += N * max(0., top - al) * soft * (1.0 - smoothstep(1.9, 2.6, lt / R)); } } }
       #endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2D uWeave; uniform float uWk; float gKind = .66; float gSkin = 0., gCloth = 0.;`)

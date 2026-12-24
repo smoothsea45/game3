@@ -42,11 +42,11 @@ export function createSky({ renderer, MOBILE }) {
         vec3 g0 = glow * (1.0 - gray * 0.85), col = mix(hor, zen, pow(e, 0.44));
         col += g0 * (pow(s, 5.0) * 0.22 + pow(s, 36.0) * 0.5) * smoothstep(-0.12, 0.10, uSun.y + 0.08);
         if (night > 0.02 && y > 0.0) {      // 별·은하수·달
-          vec3 q = d * 210.0, c = floor(q); float r = hs(c), tw = 0.7 + 0.3 * sin(uT * (2.0 + r * 5.0) + r * 60.0); float st = step(0.9935, r) * smoothstep(0.62, 0.05, length(fract(q) - 0.5)) * tw;
-          float mw = smoothstep(0.32, 0.0, abs(dot(d, normalize(vec3(0.62, 0.30, -0.72))))) * fbm(d.xz * 9.0 + d.y * 4.0);
+          vec3 q = d * 210.0, c = floor(q); float r = hs(c), tw = 0.7 + 0.3 * sin(uT * (2.0 + r * 5.0) + r * 60.0); float st = step(0.9935, r) * (1.0 - smoothstep(0.05, 0.62, length(fract(q) - 0.5))) * tw;
+          float mw = (1.0 - smoothstep(0.0, 0.32, abs(dot(d, normalize(vec3(0.62, 0.30, -0.72)))))) * fbm(d.xz * 9.0 + d.y * 4.0);
           col += night * (1.0 - gray) * smoothstep(0.0, 0.25, y) * (vec3(0.85, 0.92, 1.1) * st * (0.35 + 1.6 * fract(r * 911.0)) + vec3(0.10, 0.12, 0.19) * mw * 0.55);
           float m = dot(d, uMoon), mr = acos(clamp(m, -1.0, 1.0)); vec3 mt = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0))); vec2 mp = vec2(dot(d, mt), dot(d, cross(mt, uMoon))) / 0.030;
-          float face = smoothstep(0.0300, 0.0285, mr); float sh = 0.72 + 0.28 * smoothstep(0.30, 0.62, fbm(mp * 1.7 + 4.0)); col = mix(col, vec3(1.25, 1.22, 1.12) * sh, face * (1.0 - gray * 0.92) * disc); col += night * vec3(0.30, 0.36, 0.50) * (pow(max(m, 0.0), 300.0) * 0.5 + pow(max(m, 0.0), 24.0) * 0.10) * (1.0 - gray * 0.7);
+          float face = (1.0 - smoothstep(0.0285, 0.0300, mr)); float sh = 0.72 + 0.28 * smoothstep(0.30, 0.62, fbm(mp * 1.7 + 4.0)); col = mix(col, vec3(1.25, 1.22, 1.12) * sh, face * (1.0 - gray * 0.92) * disc); col += night * vec3(0.30, 0.36, 0.50) * (pow(max(m, 0.0), 300.0) * 0.5 + pow(max(m, 0.0), 24.0) * 0.10) * (1.0 - gray * 0.7);
         }
         col += sunC * smoothstep(0.99962, 0.99985, s) * 9.0 * (1.0 - gray) * disc * step(0.0, y);
         if (y > 0.004) {      // 구름: 해 쪽 두께를 재어 밝은 쪽과 그늘을 가른다
@@ -64,7 +64,7 @@ export function createSky({ renderer, MOBILE }) {
             col = mix(col, mc, in_); hz -= 0.24;
           }
         }
-        col = mix(col, gnd, smoothstep(0.0, -0.10, y)); gl_FragColor = vec4(col, 1.0);
+        col = mix(col, gnd, (1.0 - smoothstep(-0.10, 0.0, y))); gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
@@ -83,8 +83,8 @@ export function createSky({ renderer, MOBILE }) {
   const NM = MOBILE ? 60 : 130, mp = new Float32Array(NM * 3), ms = new Float32Array(NM); for (let i = 0; i < NM; i++) { mp.set([Math.random(), Math.random(), Math.random()], i * 3); ms[i] = Math.random(); }
   const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('aS', new THREE.BufferAttribute(ms, 1)); const MU = { uT: U.uT, uC: RU.uC, day: { value: 1 }, fly: { value: 0 }, px: { value: 1 } };
   const motes = new THREE.Points(mg, new THREE.ShaderMaterial({ uniforms: MU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: 'attribute float aS; uniform float uT, day, fly, px; uniform vec3 uC; varying vec4 vC; varying float vF; void main() { vec3 B = vec3(12.0, 3.0, 12.0), p = position * B; float t = uT * (0.10 + aS * 0.16) + aS * 40.0; p += vec3(sin(t * 1.7) * 0.9 + uT * 0.10, sin(t * 1.1 + 2.0) * 0.4, cos(t * 1.3) * 0.9); p.xz = mod(p.xz - uC.xz, B.xz) - B.xz * 0.5 + uC.xz; p.y = 0.15 + mod(p.y, 2.4); float bl = pow(max(0.0, sin(uT * (0.9 + aS) + aS * 50.0)), 5.0); vec4 v = viewMatrix * vec4(p, 1.0); float d = -v.z; vC = mix(vec4(1.0, 0.92, 0.74, 0.16 * day), vec4(0.75, 1.0, 0.32, bl * 1.3), step(0.001, fly) * step(aS, fly * 0.55)); if (fly > 0.0 && aS > fly * 0.55) vC.a *= day; float fl = step(0.001, fly) * step(aS, fly * 0.55); vC.a *= mix(smoothstep(0.35, 1.2, d), smoothstep(1.3, 2.6, d), fl) * smoothstep(7.0, 4.0, d); vF = fl; gl_PointSize = px * mix(3.2, 7.5, fl) / max(d, 0.4) * 2.2; gl_Position = projectionMatrix * v; }',
-    fragmentShader: 'varying vec4 vC; varying float vF; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, k = max(0.0, 1.0 - r), core = smoothstep(0.34, 0.16, r); gl_FragColor = vec4(mix(vC.rgb, vec3(0.95, 1.0, 0.72), core * vF), vC.a * mix(smoothstep(1.0, 0.1, r), core + k * k * k * 0.35, vF)); }' }));
+    vertexShader: 'attribute float aS; uniform float uT, day, fly, px; uniform vec3 uC; varying vec4 vC; varying float vF; void main() { vec3 B = vec3(12.0, 3.0, 12.0), p = position * B; float t = uT * (0.10 + aS * 0.16) + aS * 40.0; p += vec3(sin(t * 1.7) * 0.9 + uT * 0.10, sin(t * 1.1 + 2.0) * 0.4, cos(t * 1.3) * 0.9); p.xz = mod(p.xz - uC.xz, B.xz) - B.xz * 0.5 + uC.xz; p.y = 0.15 + mod(p.y, 2.4); float bl = pow(max(0.0, sin(uT * (0.9 + aS) + aS * 50.0)), 5.0); vec4 v = viewMatrix * vec4(p, 1.0); float d = -v.z; vC = mix(vec4(1.0, 0.92, 0.74, 0.16 * day), vec4(0.75, 1.0, 0.32, bl * 1.3), step(0.001, fly) * step(aS, fly * 0.55)); if (fly > 0.0 && aS > fly * 0.55) vC.a *= day; float fl = step(0.001, fly) * step(aS, fly * 0.55); vC.a *= mix(smoothstep(0.35, 1.2, d), smoothstep(1.3, 2.6, d), fl) * (1.0 - smoothstep(4.0, 7.0, d)); vF = fl; gl_PointSize = px * mix(3.2, 7.5, fl) / max(d, 0.4) * 2.2; gl_Position = projectionMatrix * v; }',
+    fragmentShader: 'varying vec4 vC; varying float vF; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, k = max(0.0, 1.0 - r), core = (1.0 - smoothstep(0.16, 0.34, r)); gl_FragColor = vec4(mix(vC.rgb, vec3(0.95, 1.0, 0.72), core * vF), vC.a * mix((1.0 - smoothstep(0.1, 1.0, r)), core + k * k * k * 0.35, vF)); }' }));
   motes.frustumCulled = false; motes.userData.noAO = true; root.add(motes);
 
   // ---- 주변광 그림(반사·환경): 2시간마다 한 장씩, 처음 쓸 때 굽는다 ----

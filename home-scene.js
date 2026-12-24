@@ -512,7 +512,7 @@ export function createHomeScene(C) {
     } else if (st.type === 'anvil') {
       // 모루: 통나무 받침 위 쇳덩이와 뿔
       g.add(mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.5, 14), W('bark', 0x8a6a50, 1), 0, 0.25, 0));
-      const iron = W('metal', 0x4a4844, 1.5, { metalness: 0.85 });
+      const iron = W('metal', 0xa8a49c, 1.5, { metalness: 0.35 });      // 쇠는 비칠 것이 어두우면 새까맣게 나온다: 바탕빛을 준다
       g.add(mesh(new THREE.BoxGeometry(0.42, 0.2, 0.2), iron, 0, 0.6, 0));
       const horn = mesh(new THREE.ConeGeometry(0.075, 0.24, 10), iron, 0.32, 0.64, 0);
       horn.rotation.z = -Math.PI / 2;

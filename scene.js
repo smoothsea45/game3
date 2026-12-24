@@ -163,7 +163,7 @@ const GradeShader = {
       c *= mix(vec3(1.0), vec3(1.06, 1.0, 0.9), smoothstep(0.4, 1.2, l));
       c = pow(max(c, 0.0), vec3(gam)) * 1.05;   // gam < 1: 그늘을 들어 올린다
       float d = distance(vUv, vec2(0.5));
-      c *= mix(1.0, smoothstep(0.85, 0.25, d), vignette);
+      c *= mix(1.0, (1.0 - smoothstep(0.25, 0.85, d)), vignette);
       c += (rand(vUv * 731.0) - 0.5) * (0.0009 + 0.016 * min(l, 0.5));   // 어두운 곳이 지글거리지 않게 밝기에 견준다
       gl_FragColor = vec4(c, 1.0);
     }`,
@@ -224,7 +224,7 @@ function triplanar(mat, set, scale, normalScale = 1, ao = 0.8) {
           if (vColor.a > 0.02) {
             vec3 tpAN = abs(tpNW), tpT = tpAN.x > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); vec2 tq = tpAN.x > 0.6 ? vTpPos.zy : tpAN.z > 0.6 ? vTpPos.xy : vTpPos.xz;
             float tb = tq.y / 0.23 + sin(tq.x * 1.7) * 0.16, ti = floor(tb), tf = tb - ti, th = fract(sin(ti * 12.9898 + 4.1) * 43758.5453), sg = mod(ti, 2.0) * 2.0 - 1.0;
-            float tph = (tq.x + sg * tq.y * (0.55 + th * 0.35)) * (84.0 + th * 34.0) + sin(tq.x * 7.0 + th * 9.0) * 1.3, tw = fwidth(tph), ta = vColor.a * (1.0 - smoothstep(0.9, 2.8, tw)) * smoothstep(0.0, 0.10, tf) * smoothstep(1.0, 0.90, tf) * (0.45 + 0.55 * tpA.r);
+            float tph = (tq.x + sg * tq.y * (0.55 + th * 0.35)) * (84.0 + th * 34.0) + sin(tq.x * 7.0 + th * 9.0) * 1.3, tw = fwidth(tph), ta = vColor.a * (1.0 - smoothstep(0.9, 2.8, tw)) * smoothstep(0.0, 0.10, tf) * (1.0 - smoothstep(0.90, 1.0, tf)) * (0.45 + 0.55 * tpA.r);
             tpWN = normalize(tpWN + tpT * cos(tph) * 0.62 * ta); diffuseColor.rgb *= 1.0 - 0.34 * ta * (0.5 - 0.5 * sin(tph));
           }
         #endif
@@ -503,7 +503,7 @@ export function createScene(canvas) {
         p.x += (n(vec2(y * 2.4 - t * 1.6, vP)) - 0.5) * 0.42 * y + (n(vec2(y * 6.0 - t * 2.9, vP + 5.0)) - 0.5) * 0.16 * y;
         float a = n(vec2(p.x * 5.0 + vP, y * 3.4 - t * 2.1)) * 0.62 + n(vec2(p.x * 11.0, y * 7.0 - t * 3.6)) * 0.38;
         float w = 0.40 * pow(max(0.0, 1.0 - y), 0.62) * smoothstep(-0.06, 0.16, y), f = 1.0 - abs(p.x) / max(w, 0.002);
-        f = f * 0.95 + (a - 0.52) * 1.75 * (0.30 + y * 0.95) - y * 0.12; float k = smoothstep(0.02, 0.40, f) * smoothstep(0.0, 0.05, y) * smoothstep(0.46, 0.34, abs(vU.x - 0.5));
+        f = f * 0.95 + (a - 0.52) * 1.75 * (0.30 + y * 0.95) - y * 0.12; float k = smoothstep(0.02, 0.40, f) * smoothstep(0.0, 0.05, y) * (1.0 - smoothstep(0.34, 0.46, abs(vU.x - 0.5)));
         vec3 c = mix(vec3(0.95, 0.14, 0.015), vec3(1.0, 0.46, 0.07), smoothstep(0.08, 0.55, f)); c = mix(c, vec3(1.0, 0.82, 0.42), smoothstep(0.50, 1.05, f) * (1.0 - y * 0.75));
         gl_FragColor = vec4(c * 2.3, k * 0.92);
         #include <tonemapping_fragment>

@@ -491,7 +491,7 @@ export function createVillageKit(C) {
   // 숯불: 속이 붉게 단 숯덩이들이 재 위에 소복하다 (빛깔은 정점마다: 가운데일수록 뜨겁다)
   const coalMat = track(new THREE.MeshStandardMaterial({ color: 0x17110f, roughness: 0.95, vertexColors: true, emissive: 0xffffff }), 0.4);
   coalMat.onBeforeCompile = (sh) => { sh.uniforms.uT = terrainTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCo = position;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCo; uniform float uT;').replace('#include <color_fragment>', 'float hot = vColor.r;').replace('#include <emissivemap_fragment>', 'hot *= 0.72 + 0.28 * sin(uT * 1.3 + vCo.x * 9.0 + vCo.z * 13.0) * sin(uT * 0.7 + vCo.x * 5.0); totalEmissiveRadiance = vec3(2.6, 0.62, 0.10) * hot * hot * 1.6 + vec3(0.7, 0.42, 0.10) * pow(hot, 6.0);'); };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCo; uniform float uT;').replace('#include <color_fragment>', 'float hot = clamp(vColor.r, 0.0, 1.0);      // 가장자리 화소에서는 정점 빛깔이 0 아래로 넘어간다: 음수의 거듭제곱은 휴대폰에서 NaN이 되어 화면을 까맣게 덮는다').replace('#include <emissivemap_fragment>', 'hot *= 0.72 + 0.28 * sin(uT * 1.3 + vCo.x * 9.0 + vCo.z * 13.0) * sin(uT * 0.7 + vCo.x * 5.0); totalEmissiveRadiance = vec3(2.6, 0.62, 0.10) * hot * hot * 1.6 + vec3(0.7, 0.42, 0.10) * pow(max(hot, 0.0), 6.0);'); };
   coalMat.customProgramCacheKey = () => 'coal';
   function coalBed(w, d, seed, n = 46) {
     const r = rng(seed), P = [], N = [], C = [], base = new THREE.IcosahedronGeometry(1, 1), bp = base.attributes.position, a = V3(), nn = V3(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -766,11 +766,11 @@ export function createVillageKit(C) {
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((aR.w > 0.972 ? 0.52 : 0.02) + uv.x * 0.46, uv.y * 0.72);')
         .replace('#include <begin_vertex>', `
           vec2 gp = mod(aR.xy * 2.0 * uC.z - uC.xy, 2.0 * uC.z) - uC.z + uC.xy; vec4 gm = texture2D(gMask, (gp - gRect.xy) / gRect.zw);
-          float gd = length(gp - uC.xy) / uC.z, on = step(aR.z * 0.96 + 0.02, gm.a) * smoothstep(1.0, 0.72, gd), gn = gN2(gp * 0.9);
+          float gd = length(gp - uC.xy) / uC.z, on = step(aR.z * 0.96 + 0.02, gm.a) * (1.0 - smoothstep(0.72, 1.0, gd)), gn = gN2(gp * 0.9);
           float hh = on * (0.13 + 0.16 * aR.w * gm.a + 0.10 * gn * gm.a), ww = on * (0.24 + 0.16 * aR.z), ga = aR.x * 41.0, cs = cos(ga), sn = sin(ga);
           vec3 transformed = vec3(position.x * cs - position.z * sn, position.y, position.x * sn + position.z * cs) * vec3(ww, hh, ww);
           float up = position.y * position.y, gust = sin(uTime * 1.25 + gp.x * 0.55 + gp.y * 0.4) * 0.5 + 0.5; transformed.x += (sin(uTime * 2.6 + gp.x * 2.1 + gp.y) * 0.018 + gust * 0.05) * up; transformed.z += cos(uTime * 2.1 + gp.y * 1.9) * 0.014 * up;
-          vec2 ft = gp - uFoot; float fl = length(ft), fk = smoothstep(0.42, 0.10, fl) * up; transformed.xz += ft / max(fl, 0.02) * 0.10 * fk; transformed.y *= 1.0 - 0.62 * fk;
+          vec2 ft = gp - uFoot; float fl = length(ft), fk = (1.0 - smoothstep(0.10, 0.42, fl)) * up; transformed.xz += ft / max(fl, 0.02) * 0.10 * fk; transformed.y *= 1.0 - 0.62 * fk;
           transformed += vec3(gp.x, 0.0, gp.y); vGD = gm.a; vGT = vec3(uv.y, clamp(gN2(gp * 0.22) * 1.5 - 0.35 + (gN2(gp * 0.9 + 7.0) - 0.5) * 0.35, 0.0, 1.0), aR.w);`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGT; varying float vGD; uniform float uWetG;').replace('#include <map_fragment>', `#include <map_fragment>
           diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.74) * mix(vec3(1.12, 1.18, 0.70), vec3(1.70, 1.34, 0.80), vGT.y * 0.7 + vGT.z * 0.2) * mix(mix(0.92, 0.46, vGD), 1.22, smoothstep(0.0, 0.62, vGT.x)) * mix(1.0, 0.75, uWetG);
@@ -833,7 +833,7 @@ export function createVillageKit(C) {
         vec3 gN = mix(mix(texture2D(gAN, ua).xyz, texture2D(gBN, ub).xyz, wB), texture2D(gCN, uc).xyz, wC) * 2.0 - 1.0; gN.xy *= mix(0.9, 1.5, wC) * (1.0 - pud * 0.96);
         if (uRain > 0.02 && pud > 0.05) for (int i = 0; i < 2; i++) {      // 웅덩이에 번지는 동그라미
           vec2 rp = vG * (5.0 + float(i) * 2.3) + float(i) * 7.7, ri = floor(rp); float rh = gH(ri), rt = fract(uTm * (0.9 + rh * 0.5) + rh * 9.0); vec2 rq = fract(rp) - 0.5 - (vec2(gH(ri + 3.1), gH(ri + 8.7)) - 0.5) * 0.5; float rl = length(rq), rw = sin((rl - rt * 0.45) * 46.0) * exp(-abs(rl - rt * 0.45) * 18.0) * (1.0 - rt);
-          gN.xy += rq / max(rl, 0.02) * rw * 0.55 * uRain * pud * smoothstep(9.0, 3.0, length(vViewPosition));
+          gN.xy += rq / max(rl, 0.02) * rw * 0.55 * uRain * pud * (1.0 - smoothstep(3.0, 9.0, length(vViewPosition)));
         }
         normal = normalize(normal + (viewMatrix * vec4(gN.x, 0.0, -gN.y, 0.0)).xyz);`);
     };
