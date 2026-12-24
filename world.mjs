@@ -83,6 +83,8 @@ export const VILLAGE = (() => {
       { kind: 'lamp',  x: 13.1, z: 4.3, r: 0.12 },
       { kind: 'field', x: 28.2, z: 4.9, hw: 3.1, hd: 2.7 },
       { kind: 'yard',  x: 28.2, z: 16.2, hw: 3.1, hd: 1.9 },
+      { kind: 'hunt',  x: 10.72, z: 4.4, r: 0.4 },
+      { kind: 'crane', x: 41.3, z: 13.65, r: 0.5 },
     ],
     spawn: { x: 12, z: 14 },
     mineFront: { x: 12, z: 4.2 },

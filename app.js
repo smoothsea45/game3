@@ -251,8 +251,8 @@ function drawUses() {
   const key = JSON.stringify([fg, w && [w.t, w.sub, w.icon], list.map((u) => [u.k, u.sub, u.hide]), touchOn, padOn]); if (key === usesKey) return; usesKey = key;
   const box = $('uses'); box.classList.toggle('fg', fg);
   box.innerHTML = (w && w.t ? `<button class="work" data-w>${touchOn ? '' : `<kbd>${padOn ? 'X' : 'Space'}</kbd>`}${w.icon ? ic(w.icon) : w.html || ''}${w.t}${w.sub ? `<small>${w.sub}</small>` : ''}</button>` : '') +
-    list.map((u, i) => (u.hide ? '' : `<button data-u="${i}" class="${i ? 'sub' : ''}">${touchOn ? '' : `<kbd>${u.key && i ? u.key : K[i] || ''}</kbd>`}${u.icon ? ic(u.icon) : ''}${u.t}${u.sub ? `<small>${u.sub}</small>` : ''}</button>`)).join('');
-  const act = w || (list[0] && { icon: list[0].icon, t: list[0].sub === '말 걸기' ? '말 걸기' : list[0].t.split(' ').pop() });
+    list.map((u, i) => (u.hide ? '' : `<button data-u="${i}" class="${i ? 'sub' : ''}${!i && !w ? ' main' : ''}">${touchOn ? '' : `<kbd>${u.key && i ? u.key : K[i] || ''}</kbd>`}${u.icon ? ic(u.icon) : ''}${u.t}${u.sub ? `<small>${u.sub}</small>` : ''}</button>`)).join('');
+  const act = w || (list[0] && { icon: list[0].icon, html: list[0].sub === '말 걸기' ? gl('talk') : '', t: list[0].sub === '말 걸기' ? `${list[0].t}와 말하기`.replace(/^(.*)와/, (_, n) => n + ((n.charCodeAt(n.length - 1) - 0xAC00) % 28 ? '과' : '와')) : list[0].t.split(' ').pop() });
   $('actIc').innerHTML = act ? (act.icon ? ic(act.icon) : act.html || '') : ic(`pick${state.pick}`); $('actTx').textContent = act ? act.t : ''; $('act').classList.toggle('idle', !act); $('padPickIc').innerHTML = ic(`pick${state.pick}`);
 }
 $('uses').addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); unlock(); if (b.dataset.u != null) doUse(+b.dataset.u); else { b.setPointerCapture(e.pointerId); actionDown(); } });

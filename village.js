@@ -299,6 +299,20 @@ export function createVillageKit(C) {
     const h = mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.16, 10), b); h.rotation.x = Math.PI / 2; g.add(h);
     return g;
   }
+  // 갱 수레(훈트): 위가 벌어진 널 상자에 쇠띠, 작은 쇠테 바퀴 넷, 뒤에 미는 가로대. 길이 z
+  function hunt() {
+    const g = new THREE.Group(), p = M.plank(0x8c7054), b = M.beam(0x6a5442), ir = M.iron(), r = rng(626), L = 0.78, W0 = 0.36, y0 = 0.23, HH = 0.36, sl = 0.16;
+    box(g, W0 - 0.02, 0.035, L - 0.02, p, 0, y0, 0); for (const s of [-1, 1]) { box(g, 0.06, 0.07, L + 0.18, b, s * 0.115, y0 - 0.055, 0); }
+    for (let k = 0; k < 3; k++) { const y = y0 + 0.06 + k * 0.122, o = sl * (y - y0);
+      for (const s of [-1, 1]) { const q = box(g, 0.030, 0.116, L + o * 1.4, p, s * (W0 / 2 + o), y, 0); q.rotation.z = -s * sl * 0.95; const e = box(g, W0 + o * 2, 0.116, 0.030, p, 0, y, s * (L / 2 + o * 0.7)); e.rotation.x = s * sl * 0.65; } }
+    for (const z of [-0.27, 0, 0.27]) for (const s of [-1, 1]) { const q = box(g, 0.010, HH + 0.03, 0.040, ir, s * (W0 / 2 + 0.018 + sl * HH / 2), y0 + HH / 2, z); q.rotation.z = -s * sl * 0.95; for (const y of [0.07, 0.19, 0.31]) g.add(mesh(new THREE.SphereGeometry(0.010, 6, 5), ir, s * (W0 / 2 + 0.024 + sl * y), y0 + y, z)); }
+    { const t = HH * sl, x = W0 / 2 + t, z = L / 2 + t * 0.7; for (const s of [-1, 1]) { box(g, 0.042, 0.022, z * 2 + 0.03, ir, s * x, y0 + HH + 0.008, 0); box(g, x * 2 + 0.03, 0.022, 0.042, ir, 0, y0 + HH + 0.008, s * z); } }
+    for (const z of [-0.25, 0.25]) { const a = cyl(g, 0.018, 0.018, W0 + 0.20, 8, ir, 0, 0.105, z); a.rotation.z = Math.PI / 2; for (const s of [-1, 1]) { const w = new THREE.Group(); w.position.set(s * (W0 / 2 + 0.055), 0.105, z); w.rotation.z = Math.PI / 2; g.add(w); w.add(mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.036, 18), b), mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.024, 22, 1, true), ir), mesh(new THREE.TorusGeometry(0.099, 0.012, 6, 22).rotateX(Math.PI / 2), ir), mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.060, 10), ir)); } }
+    for (const s of [-1, 1]) strut(g, V3(s * 0.13, y0 + 0.20, -L / 2 - 0.03), V3(s * 0.13, y0 + 0.44, -L / 2 - 0.17), 0.032, 0.032, b); { const h = cyl(g, 0.017, 0.017, 0.40, 8, b, 0, y0 + 0.44, -L / 2 - 0.17); h.rotation.z = Math.PI / 2; }
+    const rk = [W('rockv', 0xb0a08c, 1.5, {}, 1.2), W('rockv', 0x9a7a5c, 1.5, {}, 1.2), W('rockv', 0x6f8a72, 1.5, {}, 1.2)]; box(g, W0 + 0.03, 0.02, L - 0.03, rk[0], 0, y0 + 0.23, 0);
+    for (let i = 0; i < 34; i++) { const R0 = 0.045 + r() * 0.045, x = (r() - 0.5) * (W0 - 0.02), z = (r() - 0.5) * (L - 0.10), k = 1 - Math.hypot(x / 0.24, z / 0.46), m = mesh(lumpy(R0, 1, 640 + i, 0.30), rk[i % 9 === 0 ? 2 : i % 3 === 0 ? 1 : 0], x, y0 + 0.27 + Math.max(0, k) * 0.13 * r() + R0 * 0.3, z); m.rotation.set(r() * 6, r() * 6, 0); g.add(m); }
+    return g;
+  }
   function hayHeap(R, seed, h = 0.8) {
     const m = mesh(lumpy(R, 3, seed, 0.2), U('thatch', 0xf4d890, {}, 3)); m.scale.y = h; return m;
   }
@@ -894,5 +908,5 @@ export function createVillageKit(C) {
     return group;
   }
 
-  return { scarecrow, nearGrass, setHour, wetU, rainU, coalBed, hangSign, stakeSign, fingerPost, signMat, M, box, cyl, strut, roof, house, lanternPost, feast, liftPost, well, cart, woodpile, sack, railFence, awning, banner, shop, smithy, board, windmill, wheel, hayHeap, card, folMat, plantTrees, plantBushes, plantGrass, wheat, cabbageRows, groundMat, makeMask, smokes, bake };
+  return { hunt, scarecrow, nearGrass, setHour, wetU, rainU, coalBed, hangSign, stakeSign, fingerPost, signMat, M, box, cyl, strut, roof, house, lanternPost, feast, liftPost, well, cart, woodpile, sack, railFence, awning, banner, shop, smithy, board, windmill, wheel, hayHeap, card, folMat, plantTrees, plantBushes, plantGrass, wheat, cabbageRows, groundMat, makeMask, smokes, bake };
 }

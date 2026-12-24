@@ -906,8 +906,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     chisel.position.copy(chiselAt);
     hamPivot.rotation.y = phi;
     // 등불 흔들림
-    lamp.position.set(-1.52 + Math.sin(time * 7) * 0.01, floorY + 1.86, 1.25);
-    lamp.intensity = 11 * (0.86 + Math.sin(time * 11) * 0.06 + Math.sin(time * 6.3) * 0.06);
+    lamp.position.set((aspect < 1 ? -1.0 : -1.52) + Math.sin(time * 7) * 0.01, floorY + 1.86, aspect < 1 ? 1.7 : 1.25);   // 세로 화면은 횃불이 화면 밖이라 빛을 안쪽으로 당긴다
+    lamp.intensity = (aspect < 1 ? 15 : 11) * (0.86 + Math.sin(time * 11) * 0.06 + Math.sin(time * 6.3) * 0.06);
     lampGlow.position.copy(lamp.position);
     const dist = camera.userData.dist || 5;
     // 확대: 가까이 다가가고, 겨눈 자리 쪽으로 화면이 따라간다 (면 밖으로는 안 나감)

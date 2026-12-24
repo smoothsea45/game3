@@ -156,7 +156,7 @@ const GradeShader = {
       c = pow(max(c, 0.0), vec3(gam)) * 1.05;   // gam < 1: 그늘을 들어 올린다
       float d = distance(vUv, vec2(0.5));
       c *= mix(1.0, smoothstep(0.85, 0.25, d), vignette);
-      c += (rand(vUv * 731.0) - 0.5) * 0.01;
+      c += (rand(vUv * 731.0) - 0.5) * (0.0009 + 0.016 * min(l, 0.5));   // 어두운 곳이 지글거리지 않게 밝기에 견준다
       gl_FragColor = vec4(c, 1.0);
     }`,
 };
@@ -1117,16 +1117,10 @@ export function createScene(canvas) {
       for (let i = 0; i < 6; i++) { const q = mesh(new THREE.BoxGeometry(0.46, 0.06, 0.9), kit.M.plank(0x8a7058), -1.18 + i * 0.47, 2.5, 0.05); q.rotation.x = 0.16; g.add(q); }
       { const l = hangingLantern(); l.position.set(0, 1.72, 0.05); g.add(l); }
       for (const sx of [-1.7, 1.7]) { const b = brazier(); b.position.set(sx, 0, 0.5); g.add(b); }
-      const rail = W('metal', 0x8a8480, 1.5, { metalness: 0.85 });
+      const rail = W('metal', 0x8c867e, 1.5, { metalness: 0.42, roughness: 0.55 });
       for (const sx of [-0.3, 0.3]) g.add(mesh(new THREE.BoxGeometry(0.05, 0.06, 5.2), rail, sx, 0.05, 0.6));
       for (let z = -1.8; z < 3.2; z += 0.42) g.add(mesh(new THREE.BoxGeometry(0.9, 0.06, 0.15), wood(0x7a6048), 0, 0.015, z));
-      const cart = new THREE.Group();
-      cart.add(mesh(new THREE.BoxGeometry(0.75, 0.42, 0.55), wood(), 0, 0.38, 0));
-      for (const sx of [-0.33, 0.33]) for (const sz of [-0.2, 0.2]) cart.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 14), ironM(), sx, 0.12, sz).rotateZ(Math.PI / 2));
-      for (let i = 0; i < 4; i++) cart.add(mesh(lumpy(0.13, 1, 300 + i, 0.25), stone(0xa89078), (i % 2 - 0.5) * 0.25, 0.62, (Math.floor(i / 2) - 0.5) * 0.2));
-      cart.position.set(0, 0, 2.2);
-      cart.rotation.y = Math.PI / 2;
-      g.add(cart);
+      { const cart = kit.hunt(), q = VILLAGE.props.find((o) => o.kind === 'hunt'); cart.position.set(q.x - st.x, 0, q.z - st.z); cart.rotation.y = 0.62; g.add(cart); }
     } else if (st.type === 'up') {
       // 위로 뚫린 갱: 벽에 기댄 사다리, 위에서 비쳐 드는 바깥빛
       const d = wallDir(map, st) || [0, -1], ry = Math.atan2(-d[0], -d[1]), lad = new THREE.Group(), wd = wood(0x9a7a58), top = 3.6;
