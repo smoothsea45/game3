@@ -14,6 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { LuminosityHighPassShader } from 'three/addons/shaders/LuminosityHighPassShader.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ITEMS, ORES, HOSTS, FACE, STONES, BLOCKS, HOUSE } from './data.mjs';
@@ -139,6 +140,10 @@ function noise2(x, z, seed = 0) {
 
 const PICK_COLORS = [0x6a6862, 0x85807a, 0x9aa2aa, 0xa4acb4, 0xb8c4d0];
 
+// 깨진 값(NaN·Inf) 막기. 한 화소만 깨져도 번짐(bloom)이 화면을 네모나게 까맣게 덮는다. 휴대폰 그래픽 칩은 isnan을 지워 버리기도 해서 비트로 가린다
+const SOUND = 'bool okv(vec3 c) { uvec3 b = floatBitsToUint(c) & uvec3(0x7f800000u); return b.x != 0x7f800000u && b.y != 0x7f800000u && b.z != 0x7f800000u && dot(c, c) < 1e9; }';
+LuminosityHighPassShader.fragmentShader = LuminosityHighPassShader.fragmentShader.replace('void main() {', SOUND + '\nvoid main() {').replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv ); texel.rgb = okv(texel.rgb) ? min(vec3(64.0), max(vec3(0.0), texel.rgb)) : vec3(0.0); texel.a = 1.0;');
+
 // 색보정: 살짝 채도 낮추기, 어두운 곳은 푸르게·밝은 곳은 따뜻하게, 비네트, 필름 입자
 const GradeShader = {
   uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.5 }, sat: { value: 0.9 }, gam: { value: 1.04 } },
@@ -146,8 +151,11 @@ const GradeShader = {
   fragmentShader: `
     uniform sampler2D tDiffuse; uniform float time; uniform float vignette; uniform float sat; uniform float gam; varying vec2 vUv;
     float rand(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time) * 43758.5453); }
+    ${SOUND}
+    vec4 near(vec2 o){ vec3 q = texture2D(tDiffuse, vUv + o).rgb; return okv(q) ? vec4(q, 1.0) : vec4(0.0); }
     void main(){
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      vec3 c = texture2D(tDiffuse, vUv).rgb; vec2 px = vec2(dFdx(vUv.x), dFdy(vUv.y)) * 2.0;
+      if (!okv(c)) { vec4 q = near(vec2(px.x, 0.0)) + near(vec2(-px.x, 0.0)) + near(vec2(0.0, px.y)) + near(vec2(0.0, -px.y)); c = q.rgb / max(q.a, 1.0); }      // 깨진 화소는 옆 화소로 메운다
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, sat);
       float sh = 1.0 - smoothstep(0.0, 0.3, l);
@@ -165,7 +173,9 @@ const GradeShader = {
 THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace('1.0 / max( pow( lightDistance, decayExponent ), 0.01 )', '1.0 / ( pow( lightDistance, decayExponent ) + 0.15 )');
 
 // 불 바로 곁 쇠붙이에서 한 화소가 터무니없이 밝아지면 번짐이 네모난 흰 덩이로 부풀린다: 물체 빛의 위를 자른다
-THREE.ShaderChunk.opaque_fragment = 'outgoingLight = min(outgoingLight, vec3(5.0));\n' + THREE.ShaderChunk.opaque_fragment;
+THREE.ShaderChunk.opaque_fragment = `{ uvec3 nb = floatBitsToUint(outgoingLight) & uvec3(0x7f800000u); if (nb.x == 0x7f800000u || nb.y == 0x7f800000u || nb.z == 0x7f800000u) outgoingLight = diffuseColor.rgb * 0.3; }
+outgoingLight = min(vec3(5.0), max(vec3(0.0), outgoingLight));
+` + THREE.ShaderChunk.opaque_fragment;
 
 // 삼면 투영: 월드 좌표로 질감을 입혀 이음매·늘어짐이 없다 (바위·목재·흙)
 // 면이 빛을 등졌으면 법선 그림의 돌기만 밝아지지 않는다

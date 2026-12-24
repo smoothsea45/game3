@@ -337,7 +337,7 @@ function hairMat() {
       .replace('#include <map_fragment>', 'hairX = texture2D(map, vMapUv); diffuseColor.a *= hairX.a; diffuseColor.rgb *= .16 + 1.25 * hairX.r;')
       // 가닥 끝을 여러 점 표본으로 부드럽게 (alpha to coverage)
       .replace('#include <alphatest_fragment>', 'diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 1e-3) + .5, 0., 1.) * smoothstep(-.03, .15, 1. - vMapUv.y + (hairX.b - .5) * .12); if (diffuseColor.a < .04) discard;')
-      .replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, diffuseColor.a);')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor = vec4(outgoingLight, diffuseColor.a);')
       .replace('#include <normal_fragment_maps>', `normal *= faceDirection;      // 머리채는 어느 면에서 보든 머리 바깥쪽 법선을 쓴다 (면의 앞뒤로 뒤집지 않는다)
       { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vMapUv), s1 = dFdy(vMapUv); vec3 a = cross(q1, normal), b = cross(normal, q0); vec3 tu = a * s0.x + b * s1.x, tv = a * s0.y + b * s1.y; float k = inversesqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-20)); hairT = normalize(tv * k + 1e-5); vec3 sd = normalize(tu * k + 1e-5); normal = normalize(normal + sd * (hairX.g - .5) * 1.1); }`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
