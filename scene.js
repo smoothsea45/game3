@@ -302,7 +302,7 @@ export function createScene(canvas) {
   const lampLight = new THREE.PointLight(0xffa860, 0, 5.5, 1.6);
   aura.shadow.camera.near = 0.2;
   scene.add(hemi, sun, sun.target, aura);
-  const glowLights = Array.from({ length: 3 }, () => { const l = new THREE.PointLight(0xffffff, 0, 4.5, 1.6); scene.add(l); return l; });
+  const glowLights = Array.from({ length: MOBILE ? 1 : 3 }, () => { const l = new THREE.PointLight(0xffffff, 0, 4.5, 1.6); scene.add(l); return l; });
   const fireLights = Array.from({ length: MOBILE ? 3 : 4 }, () => { const l = new THREE.PointLight(0xff8a3a, 0, 9, 1.5); scene.add(l); return l; });
 
   // ---- 소재 불러오기 ----
@@ -356,17 +356,18 @@ export function createScene(canvas) {
   const cache = new Map();
   const memo = (key, make) => { if (!cache.has(key)) cache.set(key, track(make())); return cache.get(key); };
   // 카메라 코앞의 기둥·짐·나뭇가지는 점점이 걷힌다 (uNear: 근접 화면을 그릴 때는 끈다)
-  const nearU = { value: 1 };
+  const nearU = { value: 1 }, clearU = { value: 0 };   // clearU: 이야기 화면에서 얼굴보다 앞에 있는 풀·잎은 걷는다 (그 거리)
   function nearFade(m) {
     if (!m || !m.isMeshStandardMaterial || m.userData.nf) return m;
     m.userData.nf = 1;
     const prev = m.onBeforeCompile, k0 = m.customProgramCacheKey, own = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey');
     m.onBeforeCompile = (sh, r) => {
-      prev.call(m, sh, r); sh.uniforms.uNear = nearU;
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      prev.call(m, sh, r); sh.uniforms.uNear = nearU; sh.uniforms.uClear = clearU; const fol = m.userData.fol ? 'if (uClear > 0.0 && length(vViewPosition) < uClear) discard;' : '';
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear; uniform float uClear;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        ${fol}
         if (uNear > 0.0) { float nd = length(vViewPosition); if (nd < 1.1 && smoothstep(0.42, 1.05, nd) < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) + 0.002) discard; }`);
     };
-    m.customProgramCacheKey = () => 'nf' + (own ? k0.call(m) : prev.toString().length);
+    m.customProgramCacheKey = () => 'nf' + (m.userData.fol ? 'f' : '') + (own ? k0.call(m) : prev.toString().length);
     return m;
   }
   // 그냥 색
@@ -560,7 +561,7 @@ export function createScene(canvas) {
   scene.add(lampLight);
   manager.itemStart('hero');
   hero.load().then(() => { hero.root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) track(m, m.envMapIntensity ?? 1); }); }).catch((e) => console.error('사람 모형', e)).finally(() => manager.itemEnd('hero'));
-  let built = false;
+  let built = false, shOdd = false;
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // ---- 광맥 반짝임·표시 ----
@@ -736,7 +737,7 @@ export function createScene(canvas) {
     return out > 1 ? Math.pow(Math.min(1, (out - 1) / 14), 1.5) * (3 + noise2(x * 0.12, z * 0.12, 3) * 9) : 0;
   };
   const uWind = { value: 0 }, uCut = { value: new THREE.Vector4(0, 0, 0, 1) };
-  const kit = createVillageKit({ THREE, mesh, W, B, U, G, grainUV, T, FOL, lumpy, noise2, model, boulder, makeFire, glow: glowSprite, track, terrainTime: uWind, uCut, MOBILE });
+  const kit = createVillageKit({ THREE, mesh, W, B, U, G, grainUV, T, FOL, lumpy, noise2, model, boulder, makeFire, glow: glowSprite, track, nearFade, terrainTime: uWind, uCut, MOBILE });
 
   let groundMask = null, maskRect = null, groundMatV = null, nearG = null, lastS = null;
   // 이 자리가 길(흙·돌)인 정도: 땅 그림에서 읽는다
@@ -1521,6 +1522,7 @@ export function createScene(canvas) {
     folk.talk = ui.talk || null; folk.update(dt, s, { camera, hero: heroHead, wind: 0.4 });
     tickPeople(dt);
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
+    clearU.value = view.key && view.shot ? camera.position.distanceTo(view.key) - 0.16 : 0;
     if (view.key && view.shot) { const n = view.key, dd = tv2.copy(view.shot.pos).sub(n); dd.y = 0; dd.normalize(); aura.position.set(n.x + dd.x * 0.62 - dd.z * 0.42 * view.keySide, n.y + 0.30, n.z + dd.z * 0.62 + dd.x * 0.42 * view.keySide); aura.intensity = (mode === 'village' && sky0 ? 0.42 + 0.30 * sky0.dark : 0.6); aura.color.setHex(0xffe8cc); }
     else if (aura.color.setHex(0xffd0a0), hero.lamp) aura.position.set(hero.lamp.x + tv.x * 0.12, Math.max(0.95, hero.lamp.y + 0.12), hero.lamp.z + tv.z * 0.12);
 
@@ -1538,6 +1540,8 @@ export function createScene(canvas) {
     view.update(dt, { x: p.x, y: 0, z: p.z, heading: hero.heading, speed: hero.speed });
     if (mode === 'village') daylight(s, dt);
     grade.uniforms.time.value = time % 100;
+    // 휴대폰: 그림자 그림은 두 프레임에 한 번만 새로 그린다
+    if (MOBILE) { shOdd = !shOdd; sun.shadow.autoUpdate = aura.shadow.autoUpdate = false; sun.shadow.needsUpdate = aura.shadow.needsUpdate = shOdd; }
     composer.render(dt);
   }
 

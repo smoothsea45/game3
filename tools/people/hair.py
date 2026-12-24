@@ -165,12 +165,13 @@ def hairline(line, side=.052, ear=-.012):
         return y > y0
     return fn
 
-def crop(m, H, line=.060, gap=.0215, length=.105, g=(0, .85, -.55), spread=1.2, lift=.011, thick=.0048, width=.030, grav=.30, wave=False, part=None, below=None, layers=2, sway=.05, stiff=.42, seed=5, zone=None, vary=.35, curl=0.0, face=None):
+def crop(m, H, line=.060, gap=.0215, length=.105, g=(0, .85, -.55), spread=1.2, lift=.011, thick=.0048, width=.030, grav=.30, wave=False, part=None, below=None, layers=2, sway=.05, stiff=.42, seed=5, zone=None, vary=.35, curl=0.0, face=None, whorl=None):
     """머리 전체를 머리채로 덮는다. g = 빗은 쪽(고른 방향, 겉면에 눕힌다). part = 가르마 x 자리(양옆으로 가른다). below = 이보다 내려가면 멈춘다(바가지 머리)"""
     hl = zone or hairline(line); inside = hl if face is None else (lambda x, y, z: hl(x, y, z) and z < face)      # face: 모자 밑 앞머리는 심지 않는다 (이 깊이보다 뒤만)
     def fn(p, n, k):
         x, y, z = k; s_ = 1 if x > (part or 0) else -1; q = Vector(g) + Vector((x * spread * 6, 0, 0))
         if g[1] > .3: q.z += 1.7 * max(0, min(1, (z + .085) / .06)) * max(0, min(1, (y - line + .045) / .03)); q.x *= 1 - .7 * max(0, min(1, (z + .085) / .06))      # 넘긴 머리: 앞머리선은 위로 섰다가 뒤로 눕는다
+        if whorl is not None: d = Vector((p.x, p.y - m.j['head-2'].y - whorl, 0)); q = q + d * (1.5 * max(0, n.z) ** .7 / max(d.length, .004))      # 가마에서 사방으로
         if part is not None: q = q + Vector((s_ * .9 * max(0, min(1, (y - .01) / .05)), 0, 0))
         return q
     for layer in range(layers):

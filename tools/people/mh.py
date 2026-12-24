@@ -3,7 +3,7 @@
 import os, gzip, json, functools
 import numpy as np
 
-MPFB = os.environ.get('MPFB', '/tmp/claude-0/s/214790760411/scratchpad/dl/an/anny/data/mpfb2')
+MPFB = os.environ.get('MPFB', 'mpfb2')
 NV = 19158
 
 @functools.lru_cache(None)

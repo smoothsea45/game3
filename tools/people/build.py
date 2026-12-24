@@ -7,7 +7,7 @@ from mathutils.kdtree import KDTree
 import mh, wear, skin
 from wear import *
 
-HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.environ.get('OUT', os.path.join(HERE, '../../assets/people')); TEX = os.environ.get('PH', '/tmp/claude-0/s/214790760411/scratchpad/ph2'); TMP = os.environ.get('TMPD', '/tmp/claude-0/s/214790760411/scratchpad/q/out')
+HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.environ.get('OUT', os.path.join(HERE, '../../assets/people')); TEX = os.environ.get('PH', 'ph'); TMP = os.environ.get('TMPD', __import__('tempfile').gettempdir())
 
 # ───────── 재질 (굽기용): 색·거칠기·갈래(피부 0, 가죽 .33, 천 .66, 쇠 1)·울퉁불퉁
 class Mat:
@@ -359,7 +359,7 @@ def run(name, draft=False, shot=False):
     sys.stdout.reconfigure(line_buffering=True)
     import folk; t0 = time.time(); R = folk.FOLK[name]; s = Person(name, R['body'], draft); folk.dress(s, R); wear.cull(s.parts, keep=('eyes', 'buckle', 'tongue', 'tail')); print('입힘', round(time.time() - t0, 1)); size = R.get('size', 1024) // (2 if draft else 1); s.rig(); folk.grow(s, R); s.hair += [C.mesh(s, weigh=lambda V: s.weigh(Part('trim', None, None, None, skirt=1.0 if s.chains else None), V, None)) for C in getattr(s, 'late', [])]; s.assemble(size); print('펴기', round(time.time() - t0, 1)); s.bake(size); print('굽기', round(time.time() - t0, 1)); s.export(size, True); print('끝', round(time.time() - t0, 1))
     if shot:
-        sys.path.insert(0, '/tmp/claude-0/s/214790760411/scratchpad/q'); import rend
+        sys.path.insert(0, os.environ.get('REND', '.')); import rend
         for o in s.bk: o.hide_render = True
         s.lp.hide_render = True; cam = rend.setup(420, 620, 16); h = s.m.h; E = s.m.j['l-eye']
         for i, (y, at, d, p) in enumerate(((22, (0, 0, h * .52), 3.3, 5), (160, (0, 0, h * .52), 3.3, 6), (18, (0, -.05, E.z - .03), .72, 2), (200, (0, 0, h * .8), 1.7, 8))): rend.shot(cam, f'{TMP}/{name}_{i}.png', yaw=y, at=at, dist=d, pitch=p)

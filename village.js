@@ -3,7 +3,7 @@
 import { rng } from './world.mjs';
 
 export function createVillageKit(C) {
-  const { THREE, mesh, W, B, U, G, grainUV, T, FOL, lumpy, noise2, model, boulder, makeFire, glow, track, terrainTime, uCut, MOBILE } = C;
+  const { THREE, mesh, W, B, U, G, grainUV, T, FOL, lumpy, noise2, model, boulder, makeFire, glow, track, nearFade, terrainTime, uCut, MOBILE } = C;
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const UP = V3(0, 1, 0);
 
@@ -604,7 +604,7 @@ export function createVillageKit(C) {
   }
   function folMat(key, { sway = 0.05, color = 0xffffff, alpha = 0.4, cut = false } = {}) { const foot = key === 'grass', leafy = key === 'leaf';
     const k = key + sway + color + cut; if (folMats.has(k)) return folMats.get(k);
-    const m = track(new THREE.MeshStandardMaterial({ map: FOL[key], color, alphaTest: alpha, side: THREE.DoubleSide, roughness: 0.8, metalness: 0 }), 0.7);
+    const m = track(new THREE.MeshStandardMaterial({ map: FOL[key], color, alphaTest: alpha, side: THREE.DoubleSide, roughness: 0.8, metalness: 0 }), 0.7); m.userData.fol = 1;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = uTime; sh.uniforms.uSway = { value: sway };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uSway;' + (cut ? CUT_V : ''))
@@ -626,7 +626,7 @@ export function createVillageKit(C) {
       // 카드 뒷면이 새까매지지 않게: 법선을 뒤집지 않는다 (덩어리 바깥 법선 그대로)
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;');
     };
-    m.customProgramCacheKey = () => 'fol' + cut + foot + leafy;
+    m.customProgramCacheKey = () => 'fol' + cut + foot + leafy; nearFade(m);
     folMats.set(k, m);
     return m;
   }
@@ -723,7 +723,7 @@ export function createVillageKit(C) {
     const src = c.geo(), g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, src.attributes[k]); g.setIndex(src.index); g.instanceCount = N;
     const A = new Float32Array(N * 4); for (let i = 0; i < A.length; i++) A[i] = r(); g.setAttribute('aR', new THREE.InstancedBufferAttribute(A, 4));
     const U0 = { uC: { value: new THREE.Vector4(0, 0, R, 0) }, uFoot: { value: new THREE.Vector2() }, gMask: { value: mask }, gRect: { value: new THREE.Vector4(...rect) }, uTime, uWetG: wetU };
-    const m = track(new THREE.MeshStandardMaterial({ map: FOL.grass, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85 }), 0.7);
+    const m = track(new THREE.MeshStandardMaterial({ map: FOL.grass, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85 }), 0.7); m.userData.fol = 1;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U0);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
@@ -745,7 +745,7 @@ export function createVillageKit(C) {
         .replace('#include <alphatest_fragment>', 'diffuseColor.a = clamp((diffuseColor.a * (1.0 + max(0.0, log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * 512.0)) * 0.32) - alphaTest) / max(fwidth(diffuseColor.a), 1e-3) + 0.5, 0.0, 1.0); if (diffuseColor.a < 0.5) discard;')
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;');
     };
-    m.customProgramCacheKey = () => 'nearg'; const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.receiveShadow = true; q.userData.noAO = true; q.userData.live = true;
+    m.customProgramCacheKey = () => 'nearg'; nearFade(m); const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.receiveShadow = true; q.userData.noAO = true; q.userData.live = true;
     q.userData.at = (x, z, yaw, fx, fz) => { U0.uC.value.set(x - Math.sin(yaw) * R * 0.72, z - Math.cos(yaw) * R * 0.72, R, 0); U0.uFoot.value.set(fx, fz); }; return q;
   }
   // 밀: 누런 풀 줄

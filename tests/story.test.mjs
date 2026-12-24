@@ -88,3 +88,11 @@ test('가까운 장소: 바라보는 쪽을 고르고 등 뒤의 것은 안 고�
   const s = S.createState(5), P = s.player; Object.assign(P, { x: 12, z: 4.4 }); assert.equal(S.nearStation(s, Math.PI).type, 'mine');
   Object.assign(P, { x: 12, z: 6.55 }); const q = S.nearStation(s, Math.PI); assert.ok(!q || q.type !== 'shop');
 });
+
+test('이미 물은 말은 다시 나오지 않는다: 늘 첫 줄만 골라도 대화가 끝난다', () => {
+  for (const k of Object.keys(ST.T)) {
+    const s = fresh(), seen = new Set(); let key = k, n = 0;
+    for (; key && n < 20; n++) { seen.add(key); const node = ST.nodeOf(key), o = ST.optsOf(s, node, seen); assert.ok(!node.opt || o.length, k); key = (node.opt ? o[0][1] : node.go) || null; }
+    assert.ok(n < 12, `${k}: 돌고 돈다`);
+  }
+});

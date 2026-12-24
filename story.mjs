@@ -232,15 +232,16 @@ function chat(s, id, wx) {
 }
 export const nodeOf = (key) => T[key];
 export const lineOf = (s, l) => (typeof l === 'function' ? l(s) : l);
-export const optsOf = (s, node) => (node.opt || []).filter((o) => !o[3] || o[3](s));
+/** 고를 수 있는 말. seen = 이 대화에서 이미 들은 마디(열쇠) — 다시 묻지 않는다(그것뿐이면 남긴다) */
+export const optsOf = (s, node, seen = null) => { const L = (node.opt || []).filter((o) => !o[3] || o[3](s)), R = seen ? L.filter((o) => !(o[1] && !o[2] && seen.has(o[1]))) : L; return R.length ? R : L; };
 /** 하는 일 문자열을 푼다: 'rice:2|next' → { notes, ev } */
 export function runAct(s, act) {
   const ev = [], notes = []; if (!act) return { ev, notes };
   for (const a of act.split('|')) { const [k, ...p] = a.split(':'), r = ACT[k](s, ev, ...p); if (r) notes.push(r); } return { ev, notes };
 }
 /** 마디를 끝낸다(고른 말 i, 없으면 -1) → { next: 다음 마디 열쇠 | null, ev, notes } */
-export function endNode(s, node, i = -1) {
-  if (i >= 0) { const o = optsOf(s, node)[i], r = runAct(s, o[2]); return { next: o[1] || null, ...r }; }
+export function endNode(s, node, i = -1, seen = null) {
+  if (i >= 0) { const o = optsOf(s, node, seen)[i], r = runAct(s, o[2]); return { next: o[1] || null, ...r }; }
   const r = runAct(s, node.act); return { next: node.go || null, ...r };
 }
 /** 무사등을 켤 수 있는 자리·때 */

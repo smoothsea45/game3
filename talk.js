@@ -6,17 +6,17 @@ import { esc } from './ui.js';
 const UP = new THREE.Vector3(0, 1, 0), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 /** o = { get, scene, el, sfx, opt, touch(), onEnd(ev, notes, more) } */
 export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
-  const K = { on: false, who: null }; let node = null, key = '', line = 0, text = '', n = 0, t = 0, choices = [], sel = 0, shotKey = '', side = 1, own = false, born = 0, still = 0;
+  const K = { on: false, who: null }; let node = null, key = '', line = 0, text = '', n = 0, t = 0, choices = [], sel = 0, shotKey = '', side = 1, own = false, born = 0, still = 0; const seen = new Set();
   const P = new THREE.Vector3(), N = new THREE.Vector3(), d = new THREE.Vector3(), r = new THREE.Vector3(), shot = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 34, k: 2.2, cut: false }, p0 = new THREE.Vector3(), l0 = new THREE.Vector3();
   const speed = () => ({ slow: 20, mid: 34, fast: 70, now: 1e4 }[opt.text || 'mid'] || 34);
   K.open = (q) => {
-    const s = get(); K.on = true; K.who = q.who; born = performance.now(); still = 0; document.body.classList.add('talking'); el.talk.hidden = false; face(s); pickSide(); shotKey = ''; start(q.node, q.key);
+    const s = get(); K.on = true; K.who = q.who; born = performance.now(); still = 0; document.body.classList.add('talking'); el.talk.hidden = false; face(s); pickSide(); shotKey = ''; seen.clear(); start(q.node, q.key);
   };
   K.close = () => { K.on = false; K.who = null; node = null; scene.rig.shot = null; scene.rig.key = null; scene.folk.speak(last, false); document.body.classList.remove('talking', 'choosing'); el.talk.hidden = true; el.tkOpt.innerHTML = ''; };
   let last = null;
   /** 마주 보고 선다 */
   function face(s) { const q = scene.folk.list.find((o) => o.id === K.who); if (!q) return; s.player.face = Math.atan2(q.x - s.player.x, q.z - s.player.z); }
-  function start(nd, k) { node = nd; key = k; line = 0; choices = []; el.tkOpt.innerHTML = ''; document.body.classList.remove('choosing'); if (nd.who && nd.who !== K.who && scene.folk.get(nd.who)) { K.who = nd.who; face(get()); pickSide(); } say(); }
+  function start(nd, k) { node = nd; key = k; if (k && k !== 'chat') seen.add(k); line = 0; choices = []; el.tkOpt.innerHTML = ''; document.body.classList.remove('choosing'); if (nd.who && nd.who !== K.who && scene.folk.get(nd.who)) { K.who = nd.who; face(get()); pickSide(); } say(); }
   function say() {
     const s = get(); let l = ST.lineOf(s, node.say[line]) || ''; own = false; let think = false;
     if (l.startsWith('나:')) { own = true; l = l.slice(2).trim(); } if (l.startsWith('(')) { think = true; l = l.replace(/^\(|\)$/g, ''); }
@@ -35,11 +35,11 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   Object.defineProperty(K, 'choosing', { get: () => choices.length > 0 });
   function mark() { el.tkOpt.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === sel)); }
   function offer() {
-    const s = get(); choices = ST.optsOf(s, node); if (!choices.length) return; sel = 0; document.body.classList.add('choosing'); el.tkOpt.innerHTML = choices.map((c, i) => `<button data-i="${i}"><kbd>${i + 1}</kbd><span>${esc(c[0])}</span></button>`).join('');
+    const s = get(); choices = ST.optsOf(s, node, seen); if (!choices.length) return; sel = 0; document.body.classList.add('choosing'); el.tkOpt.innerHTML = choices.map((c, i) => `<button data-i="${i}"><kbd>${i + 1}</kbd><span>${esc(c[0])}</span></button>`).join('');
     el.tkOpt.querySelectorAll('button').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); K.choose(+b.dataset.i); }; b.onpointerenter = () => { sel = +b.dataset.i; mark(); }; }); if (!touch()) mark(); frame();
   }
   function finish(i) {
-    const s = get(), was = node, q = ST.endNode(s, was, i); choices = []; const nx = q.next ? ST.nodeOf(q.next) : null; onEnd(q.ev, q.notes, !!nx); if (!K.on) return; if (nx) start(nx, q.next); else { K.close(); onEnd(null, [], false); }
+    const s = get(), was = node, q = ST.endNode(s, was, i, seen); choices = []; const nx = q.next ? ST.nodeOf(q.next) : null; onEnd(q.ev, q.notes, !!nx); if (!K.on) return; if (nx) start(nx, q.next); else { K.close(); onEnd(null, [], false); }
   }
   function show() { el.tkText.innerHTML = `${esc(text.slice(0, n))}<i>${esc(text.slice(n))}</i>`; if (n >= text.length) { if (line === node.say.length - 1 && node.opt) offer(); else el.tkGo.classList.add('on'); } }
 

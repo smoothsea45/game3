@@ -338,7 +338,7 @@ async function roll() {
 // ---- 첫 화면·새로 시작 ----
 let demo = null, demoT = 0;
 function toTitle() {
-  save(); lockOut(); relock = false; $('dim').style.opacity = 0; demo = S.deserialize(S.serialize(state)); if (demo.where !== 'village') { S.goVillage(demo); demo.visits++; } Object.assign(demo, { clock: 18.15, day: 1, dig: null, work: null, sled: null }); demoT = 0; phase = 'title'; cine(false); hush = false;
+  save(); lockOut(); relock = false; $('dim').style.opacity = 0; demo = S.deserialize(S.serialize(state)); if (demo.where !== 'village') { S.goVillage(demo); demo.visits++; } Object.assign(demo, { clock: 18.15, day: 1, dig: null, work: null, sled: null }); if (demo.story) demo.story.flags = { ...demo.story.flags, lamps: 1 }; demoT = 0; phase = 'title'; cine(false); hush = false;
   const st = saved ? state : null, items = [];
   if (st) items.push({ name: '이어 하기', sub: `${st.day}일째 · ${ST.stepOf(st).ch}장`, run: () => begin(false) });
   items.push({ name: st ? '새로 시작하기' : '시작하기', sub: '', run: () => { if (st && !sure) { sure = 1; const b = $('shell').querySelectorAll('nav button')[1]; b.innerHTML = '<b>정말 새로 시작할까</b><small>지금 이야기는 지워진다. 한 번 더</small>'; setTimeout(() => { sure = 0; }, 4000); return; } sure = 0; begin(true); } }, { name: '설정', run: () => panels.show('opt') }, { name: '만든 것들', run: showCredits });
