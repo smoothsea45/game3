@@ -90,7 +90,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   composer.addPass(new OutputPass());
 
   // 빛: 버팀목에 건 기름등 + 머리 등불(카메라 쪽) + 약한 바깥빛
-  const hemi = new THREE.HemisphereLight(0x8a9ab8, 0x4a3c30, 1.15);
+  const hemi = new THREE.HemisphereLight(0x8a9ab8, 0x4a3c30, 1.32);
   const lamp = new THREE.PointLight(0xffb878, 15, 9, 1.35);
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(MOBILE ? 512 : 1024, MOBILE ? 512 : 1024);
@@ -907,7 +907,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     hamPivot.rotation.y = phi;
     // 등불 흔들림
     lamp.position.set(-1.52 + Math.sin(time * 7) * 0.01, floorY + 1.86, 1.25);
-    lamp.intensity = 15 * (0.86 + Math.sin(time * 11) * 0.06 + Math.sin(time * 6.3) * 0.06);
+    lamp.intensity = 11 * (0.86 + Math.sin(time * 11) * 0.06 + Math.sin(time * 6.3) * 0.06);
     lampGlow.position.copy(lamp.position);
     const dist = camera.userData.dist || 5;
     // 확대: 가까이 다가가고, 겨눈 자리 쪽으로 화면이 따라간다 (면 밖으로는 안 나감)

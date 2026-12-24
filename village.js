@@ -14,7 +14,7 @@ export function createVillageKit(C) {
     plaster: (c = 0xf4e6cc) => W('clay', c, 0.55, {}, 0.8),
     wall: (c = 0xc8bca8) => W('stonewall', c, 0.62, {}, 1.3),
     bark: (c = 0xa09080) => G('bark', c, 'bark'),
-    iron: () => W('metal', 0x6a6460, 1.2, { metalness: 0.75 }),
+    iron: () => W('metal', 0x8c867e, 1.2, { metalness: 0.38, roughness: 0.62 }),
     shingle: (c = 0xc8b8a8) => U('shingle', c, { side: THREE.DoubleSide }, 1),
     tile: (c = 0xd8b0a0) => U('tile', c, { side: THREE.DoubleSide }, 1),
     thatch: (c = 0xf0d8a8) => U('thatch', c, { side: THREE.DoubleSide }, 1),
@@ -237,6 +237,24 @@ export function createVillageKit(C) {
     box(g, 0.4, 0.045, 0.045, b, 0.14, h - 0.08, 0); strut(g, V3(0.02, h - 0.3, 0), V3(0.22, h - 0.1, 0), 0.032, 0.032, b);
     const l = model('lantern', 0.52); l.position.set(0.29, h - 0.39, 0); g.add(l);
     const f = makeFire(0.30, 1.5); f.userData.night = true; f.userData.on = (s) => !s.story || !!s.story.flags.lamps; f.position.set(0.29, h - 0.31, 0); g.add(f);
+    return g;
+  }
+  // 집들이 상: 판자 상에 무명 깔개, 솥·사발·빵·항아리·등 둘 (잔칫날만 보인다). 앞이 +z
+  function feast() {
+    const g = new THREE.Group(), pl = M.plank(0x9a7a58), bm = M.beam(0x7a5e44), H = 0.46, clay = W('clay', 0xb8805a, 2.2, { roughness: 0.55 }), glaze = W('clay', 0xd8ccb4, 2.2, { roughness: 0.4 }), linen = clothMat(0xdcd0b8), r = rng(515);
+    for (const z of [-0.17, 0, 0.17]) box(g, 2.45, 0.032, 0.165, pl, 0, H - 0.016, z);
+    for (const x of [-0.95, 0.95]) { for (const s of [-1, 1]) strut(g, V3(x, 0, s * 0.22), V3(x, H - 0.05, s * 0.08), 0.045, 0.045, bm); box(g, 0.05, 0.045, 0.44, bm, x, H - 0.055, 0); } strut(g, V3(-0.95, 0.20, 0), V3(0.95, 0.20, 0), 0.04, 0.04, bm);
+    box(g, 1.5, 0.004, 0.36, linen, 0.1, H + 0.003, 0.02); { const G2 = new THREE.PlaneGeometry(1.5, 0.15, 40, 4), p = G2.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 26) * 0.010 * (0.5 - p.getY(i) / 0.15) + 0.004); G2.computeVertexNormals(); const m = clothMat(0xdcd0b8); m.side = THREE.DoubleSide; g.add(mesh(G2, m, 0.1, H - 0.073, 0.254)); }
+    const bowl = (x, z, R0, m, fill) => { g.add(mesh(lathe([[0, 0.004], [R0 * 0.45, 0], [R0 * 0.5, 0.006], [R0 * 0.92, R0 * 0.55], [R0, R0 * 0.72], [R0 * 0.93, R0 * 0.72], [R0 * 0.80, R0 * 0.5], [0, R0 * 0.20]], 20), m, x, H + 0.005, z)); if (fill) { const c = mesh(new THREE.CircleGeometry(R0 * 0.84, 18), fill, x, H + 0.005 + R0 * 0.56, z, false); c.rotation.x = -Math.PI / 2; g.add(c); } };
+    const stew = W('mud', 0xb07a42, 2.4, { roughness: 0.3 }), rice = W('clay', 0xf4eee0, 3.0);
+    for (const [x, z, k] of [[-0.42, -0.10, 0], [-0.12, 0.13, 1], [0.16, -0.12, 0], [0.42, 0.12, 1], [0.70, -0.10, 0], [0.95, 0.10, 1]]) bowl(x, z, 0.052 + r() * 0.006, k ? glaze : clay, k ? rice : stew);
+    // 솥 (해미가 들고 온 것): 귀 달린 무쇠솥에 김 오르는 국
+    { const ir = M.iron(), x = -0.80; g.add(mesh(lathe([[0, 0.012], [0.075, 0.006], [0.135, 0.040], [0.158, 0.095], [0.146, 0.142], [0.160, 0.150], [0.152, 0.158], [0.134, 0.146], [0.142, 0.095], [0, 0.050]], 26), ir, x, H + 0.004, -0.02)); const c = mesh(new THREE.CircleGeometry(0.138, 22), stew, x, H + 0.118, -0.02, false); c.rotation.x = -Math.PI / 2; g.add(c); for (const s of [-1, 1]) { const e = mesh(new THREE.TorusGeometry(0.030, 0.0075, 6, 12, Math.PI), ir, x + s * 0.158, H + 0.112, -0.02); e.rotation.set(Math.PI / 2, 0, s > 0 ? -Math.PI / 2 : Math.PI / 2); g.add(e); } strut(g, V3(x + 0.03, H + 0.115, 0.02), V3(x + 0.15, H + 0.235, 0.085), 0.010, 0.010, M.bark(0x9a7a58)); }
+    // 빵 덩이·항아리·잔
+    const crust = W('clay', 0xb8783c, 3.4, { roughness: 0.75 }); for (const [x, z, q] of [[0.02, 0.0, 0.4], [0.16, 0.03, 1.1], [0.09, 0.02, 0.8]]) { const m = mesh(lumpy(0.062, 2, 31 + Math.round(q * 10), 0.05), crust, x, H + (q === 0.8 ? 0.098 : 0.036), z); m.scale.set(1.45, 0.72, 0.95); m.rotation.y = q; g.add(m); }
+    g.add(mesh(lathe([[0, 0], [0.052, 0], [0.078, 0.050], [0.074, 0.110], [0.036, 0.150], [0.040, 0.176], [0.033, 0.176], [0.028, 0.150], [0, 0.145]], 20), clay, 0.60, H + 0.004, 0.04));
+    for (const [x, z] of [[-0.30, 0.14], [0.30, -0.02], [0.83, 0.16], [0.55, 0.17]]) g.add(mesh(lathe([[0, 0.004], [0.024, 0], [0.027, 0.055], [0.024, 0.055], [0.021, 0.010], [0, 0.010]], 14), M.beam(0xa88460), x, H + 0.005, z));
+    for (const x of [-0.58, 1.08]) { const l = model('lantern', 0.46); l.position.set(x, H + 0.004, -0.10); g.add(l); const f = makeFire(0.26, 2.6); f.userData.on = (s) => !!(s.story && s.story.place && s.story.place.maro === 'p1'); f.position.set(x, H + 0.075, -0.10); g.add(f); }
     return g;
   }
   // 광산 앞 무사등 기둥: 굵은 각재에 쇠 고리. 등(userData.lamp)은 따로 걸고 내린다
@@ -876,5 +894,5 @@ export function createVillageKit(C) {
     return group;
   }
 
-  return { scarecrow, nearGrass, setHour, wetU, rainU, coalBed, hangSign, stakeSign, fingerPost, signMat, M, box, cyl, strut, roof, house, lanternPost, liftPost, well, cart, woodpile, sack, railFence, awning, banner, shop, smithy, board, windmill, wheel, hayHeap, card, folMat, plantTrees, plantBushes, plantGrass, wheat, cabbageRows, groundMat, makeMask, smokes, bake };
+  return { scarecrow, nearGrass, setHour, wetU, rainU, coalBed, hangSign, stakeSign, fingerPost, signMat, M, box, cyl, strut, roof, house, lanternPost, feast, liftPost, well, cart, woodpile, sack, railFence, awning, banner, shop, smithy, board, windmill, wheel, hayHeap, card, folMat, plantTrees, plantBushes, plantGrass, wheat, cabbageRows, groundMat, makeMask, smokes, bake };
 }

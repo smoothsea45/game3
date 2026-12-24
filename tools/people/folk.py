@@ -76,7 +76,7 @@ def grow(s, R, only=None):
     def weigh(V):
         W = np.zeros((len(V), len(s.bones))); k = np.clip((V[:, 2] - (chin - .09)) / .08, 0, 1); k = k * k * (3 - 2 * k); W[:, s.bi['head']] = k; W[:, s.bi['neck_01']] = (1 - k) * .45; W[:, s.bi['spine_03']] = (1 - k) * .55; return W
     for fn, k in R.get('cards', []):
-        k = dict(k); on = [tree(p.lo) for p in s.parts if p.name == ('beard' if fn == 'whiskers' else 'haircap' if k.pop('over', 0) else None)]; C = hair.Tress(m, k.pop('rs', 5), k.pop('tint', hc), solid + on); base = C.roots      # on: 밑에 깔린 덩어리 겉에 눕힌다 (파묻혀 조각나 보이지 않게)
+        k = dict(k); on = [tree(p.lo) for p in s.parts if p.name == ('beard' if fn == 'whiskers' else 'haircap' if k.pop('over', 0) else None)]; C = hair.Tress(m, k.pop('rs', 5), k.pop('tint', hc), solid + on); C.cloth = solid; base = C.roots      # on: 밑에 깔린 덩어리 겉에 눕힌다 (파묻혀 조각나 보이지 않게)
         if caps: C.roots = lambda f, gap, seed=5, dense=14, base=base: [q for q in base(f, gap, seed, dense) if open_(q[0], q[1])]
         if caps: C.cover = lambda p, n: any(t.ray_cast(Vector(p) + Vector(n) * .001, Vector(n), .07)[0] is not None for t in caps)
         getattr(hair, fn)(m, C, **k); C.V and L.append(C.mesh(s, weigh=weigh))

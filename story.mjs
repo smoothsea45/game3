@@ -114,11 +114,11 @@ const ACT = {
   loan: (s) => { s.money -= LOAN; s.story.loan = 0; return `−${LOAN}닢 · 빚을 다 갚았다`; },
   mats: (s) => { s.metal.iron = Math.round((s.metal.iron - NEED.iron) * 10) / 10; takeOre(s, 'crystal', NEED.crystal); return '쇠와 석영을 건넸다'; },
   quartz: (s) => { takeOre(s, 'crystal', 4); s.money += 520; return '석영 −4kg · +520닢'; }, mill: (s) => { s.sled = null; return '화강암을 내려놓았다'; }, gift: (s) => { addLump(s, 'emerald', 0.4, 1); return '초록 돌 0.4kg'; },
-  panel: (s, ev, p) => { ev.push({ type: 'panel', panel: p }); }, party: (s, ev) => { s.clock = 18.6; s.story.place = { maro: 'p1', haemi: 'p2', dodam: 'p3', nuri: 'p4', bori: 'p5', beom: 'p6', hansol: 'p7', dolmi: 'p8' }; ev.push({ type: 'party' }); }, scatter: (s, ev) => { s.story.place = {}; ev.push({ type: 'scatter' }); },
+  panel: (s, ev, p) => { ev.push({ type: 'panel', panel: p }); }, party: (s, ev) => { s.clock = 19.1; s.story.place = { maro: 'p1', haemi: 'p2', dodam: 'p3', nuri: 'p4', bori: 'p5', beom: 'p6', hansol: 'p7', dolmi: 'p8' }; ev.push({ type: 'party' }); }, scatter: (s, ev) => { s.story.place = {}; ev.push({ type: 'scatter' }); },
   gather: (s, ev) => { s.story.place = { beom: 'end4', maro: 'end3', dodam: 'end5', nuri: 'end2', haemi: 'end1', hansol: 'end8', dolmi: 'end6', bori: 'end10', f2: 'end9', f1: 'end7' }; ev.push({ type: 'gather' }); }, light: (s, ev) => { F(s).lit = 1; ev.push({ type: 'light' }); }, credits: (s, ev) => { s.story.place = {}; ev.push({ type: 'credits' }); },
 };
 // 집들이 자리: 새 집 앞마당
-Object.assign(SPOT, { p1: [18.2, 17.0, 0.6, 'arms'], p2: [18.9, 17.75, 1.2, 'stand'], p3: [20.9, 16.95, -0.7, 'arms'], p4: [21.3, 17.7, -1.3, 'stand'], p5: [19.4, 18.35, 2.4, 'play'], p6: [20.3, 18.5, -2.7, 'stand'], p7: [17.6, 17.9, 1.5, 'arms'], p8: [21.6, 18.4, -2.0, 'arms'] });
+Object.assign(SPOT, { p1: [18.25, 17.0, 0.75, 'arms'], p2: [19.32, 16.60, 0.1, 'stand'], p3: [20.02, 16.52, -0.05, 'arms'], p4: [20.72, 16.66, -0.4, 'stand'], p5: [21.42, 17.45, -1.2, 'stand'], p6: [17.95, 17.85, 1.35, 'stand'], p7: [18.72, 16.48, 0.4, 'arms'], p8: [21.55, 18.15, -1.7, 'arms'] });
 
 // ---- 대화 ---- say: 차례로 나오는 말('나:'로 시작하면 내 말, '(…)'는 속말). opt: [글, 갈 곳, 하는 일, 조건]. act: 끝날 때 하는 일
 export const T = {

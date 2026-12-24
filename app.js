@@ -323,7 +323,7 @@ let chapterQ = 0;
 function story(e) { if (e.type === 'chapter') chapterQ = e.ch; else if (e.type === 'feat') featQ.push(e.feat); else if (e.type === 'step') { sfx.quest(); save(); } }
 function stand(x, z, face, yaw = face + Math.PI) { Object.assign(state.player, { x, z, face }); scene.hero.face(face); scene.rig.snap(x, z, yaw); }
 // 집들이
-async function party() { cine(true); await shell.fade(true, 900); stand(19.6, 16.75, 0.1); shell.say('그날 저녁'); await wait(1300); await shell.fade(false, 1300); cine(false); open({ who: 'haemi', key: 'party1' }); }
+async function party() { cine(true); await shell.fade(true, 900); stand(19.75, 18.2, Math.PI); shell.say('그날 저녁'); scene.rig.shot = { pos: { x: 21.35, y: 1.52, z: 18.7 }, look: { x: 19.45, y: 0.86, z: 16.4 }, fov: 50, k: 99, cut: true }; await wait(1300); await shell.fade(false, 1300); await wait(2300); cine(false); open({ who: 'haemi', key: 'party1' }); }
 // 무사등을 켠다: 모두 광산 앞에 모인다
 async function ending() {
   cine(true); const s = state; s.story.flags.lit = 0; await shell.fade(true, 1100); s.clock = Math.max(s.clock, 19.1); stand(12.35, 5.75, 2.75); await wait(700);

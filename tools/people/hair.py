@@ -155,9 +155,12 @@ def whiskers(m, H, length=.040, chin=1.5, gap=.0072, lift=.0026, thick=.0014, wi
     top = lambda a: cheek - max(0, .034 - a) * .75 if a > .012 else -.0905
     def zone(x, y, z): a = abs(x); return z > -.068 and low < y < top(a) and a < wide and not (a < .026 and y > -.0885)
     fn = lambda p, n, k: Vector((-k[0] * 3.0, -.30, -1.0))
+    cloth = getattr(H, 'cloth', []); by = lambda p: min([t.find_nearest(p)[3] or 9 for t in cloth] or [9]); under = lambda p, n: any(t.ray_cast(Vector(p) + Vector(n) * .001, Vector(n), .06)[0] is not None for t in cloth)
     for p, nr, (x, y, z) in sorted(H.roots(zone, gap, 7), key=lambda q: q[0].z):
-        a = abs(x); c = max(0, 1 - a / .042); e = max(0, min(1, (top(a) - y) / .016)); b = max(0, min(1, (z + .068) / .030)); k = (.45 + .55 * e) * (.50 + .50 * b)      # 볼 위쪽·턱 뒤쪽 가장자리는 짧고 가늘게
-        L = length * (.60 + (chin - .60) * c ** 1.2) * (.8 + .4 * H.rng.random()) * (.55 + .45 * k); P, N = H.flow(p, nr, fn, L, 4, lift * (.8 + .5 * H.rng.random()), .60, grav, .55, sway); H.lock(P, N, width * k * (.8 + .5 * H.rng.random()), thick * k * (.8 + .5 * H.rng.random()), 6 if not wave else H.col(True), tip=.12, twist=float(H.rng.normal() * curl), shade=.92 + .22 * H.rng.random(), dark=.90, vid=kd.find(p)[1], E=(-1, 0, 1))
+        a = abs(x)
+        if a > .024 and (under(p, nr) or by(Vector(p)) < .007): continue      # 깃에 덮인 자리에는 심지 않고, 옆 수염은 깃에 닿으면 끝난다 (옷 사이로 조각나 보이지 않게)
+        stop = (lambda q, k: by(q) < .007) if a > .024 else None; c = max(0, 1 - a / .042); e = max(0, min(1, (top(a) - y) / .016)); b = max(0, min(1, (z + .068) / .030)); k = (.45 + .55 * e) * (.50 + .50 * b)      # 볼 위쪽·턱 뒤쪽 가장자리는 짧고 가늘게
+        L = length * (.60 + (chin - .60) * c ** 1.2) * (.8 + .4 * H.rng.random()) * (.55 + .45 * k); P, N = H.flow(p, nr, fn, L, 4, lift * (.8 + .5 * H.rng.random()), .60, grav, .55, sway, stop); H.lock(P, N, width * k * (.8 + .5 * H.rng.random()), thick * k * (.8 + .5 * H.rng.random()), 6 if not wave else H.col(True), tip=.12, twist=float(H.rng.normal() * curl), shade=.92 + .22 * H.rng.random(), dark=.90, vid=kd.find(p)[1], E=(-1, 0, 1))
     if not mous: return
     f = H.f; n = 7
     for row in range(2):
