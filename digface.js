@@ -14,13 +14,14 @@ import { faceUniforms, setFace, faceShader } from './veinlook.js';
 import { oreTex, objTri, brokenGeo, makeLumpModel, gemMat, makePickModel } from './orekit.js';
 
 const Wd = FACE.w, Hd = FACE.h, M = 1.2;   // 면 둘레 여유
-// 막장 면 그물 (화면용, 상태 점과 무관): 캐는 면 안은 1.25cm로 촘촘히(떨어진 조각 모양이 또렷하게), 둘레 벽은 6cm
+// 막장 면 그물 (화면용, 상태 점과 무관): 캐는 면 안은 1.25cm로 촘촘히(떨어진 조각 모양이 또렷하게), 둘레 벽은 3~5cm
 function axis(len) {
   const a = [];
-  for (let v = -M; v < -1e-6; v += 0.06) a.push(v);
+  const out = []; for (let v = 0.03; v < M + 1e-6; v += v < 0.44 ? 0.03 : 0.05) out.push(v); if (out[out.length - 1] < M - 1e-6) out.push(M);
+  for (let i = out.length - 1; i >= 0; i--) a.push(-out[i]);
   const n = Math.round(len / 0.0125);
   for (let k = 0; k <= n; k++) a.push((k / n) * len);
-  for (let v = len + 0.06; v < len + M + 1e-6; v += 0.06) a.push(v);
+  for (const v of out) a.push(len + v);
   return a;
 }
 const GX = axis(Wd), GY = axis(Hd), SX = GX.length - 1, SY = GY.length - 1;
@@ -39,31 +40,30 @@ function noise2(seed) {
   };
   return (x, y) => one(x * 9, y * 9) * 0.55 + one(x * 23 + 7, y * 23 + 3) * 0.3 + one(x * 61 + 11, y * 61 + 5) * 0.15 - 0.5;
 }
-// 깨진 바위 결: 가까운 점마다 기울기가 다른 판 → 턱·모서리가 진 면 (보로노이 판)
+// 깨진 바위 결: 가까운 점마다 기울기가 다른 판 → 턱·모서리가 진 면 (보로노이 판). 판 사이 턱은 살짝 모를 죽인다(그물 칸에 톱니가 지지 않게)
 function facetLayer(r, S, A, G) {
-  const sites = [];
-  for (let gy = -2; gy <= Hd / S + 2; gy++) for (let gx = -2; gx <= Wd / S + 2; gx++) {
-    sites.push({ x: (gx + r()) * S, y: (gy + r()) * S, a: (r() - 0.5) * A, sx: (r() - 0.5) * G, sy: (r() - 0.5) * G });
-  }
+  const E = Math.ceil(M / S) + 2, nx = Math.ceil(Wd / S) + 2 * E, ny = Math.ceil(Hd / S) + 2 * E, sites = [], B = S * 0.03 + 0.012;
+  for (let gy = 0; gy < ny; gy++) for (let gx = 0; gx < nx; gx++) sites.push({ x: (gx - E + r()) * S, y: (gy - E + r()) * S, a: (r() - 0.5) * A, sx: (r() - 0.5) * G, sy: (r() - 0.5) * G });
   return (x, y) => {
-    let b = null, bd = 1e9;
-    for (const s of sites) { const d = (s.x - x) ** 2 + (s.y - y) ** 2; if (d < bd) { bd = d; b = s; } }
-    return b.a + b.sx * (x - b.x) + b.sy * (y - b.y);
+    const cx = Math.floor(x / S) + E, cy = Math.floor(y / S) + E; let b = sites[0], c = b, bd = 1e9, cd = 1e9;
+    for (let q = Math.max(0, cy - 2); q <= Math.min(ny - 1, cy + 2); q++) for (let p = Math.max(0, cx - 2); p <= Math.min(nx - 1, cx + 2); p++) { const s = sites[q * nx + p], d = (s.x - x) ** 2 + (s.y - y) ** 2; if (d < bd) { cd = bd; c = b; bd = d; b = s; } else if (d < cd) { cd = d; c = s; } }
+    const hb = b.a + b.sx * (x - b.x) + b.sy * (y - b.y), e = Math.min(1, (Math.sqrt(cd) - Math.sqrt(bd)) / B); if (e >= 1) return hb;
+    const hc = c.a + c.sx * (x - c.x) + c.sy * (y - c.y); return hc + (hb - hc) * (0.5 + 0.5 * e * e * (3 - 2 * e));
   };
 }
-// 통바위 절리: 바위를 곧게 가르는 금 몇 줄. 한쪽이 살짝 들어가 턱이 진다
-function joints(seed) {
+// 통바위 절리: 바위를 가르는 금 몇 줄. 한쪽이 살짝 들어가 턱이 진다. 결을 따라 조금씩 흔들리고, 군데군데 붙어 안 보인다 (nz: 값 잡음)
+function joints(seed, nz) {
   const r = rng(seed), js = [];
   for (let k = 0; k < 4; k++) {
     const a = (k < 2 ? 0.15 : 1.3) + (r() - 0.5) * 0.9;   // 눕은 결 둘, 선 결 둘
-    js.push({ nx: Math.cos(a), ny: Math.sin(a), c: Wd / 2 * Math.cos(a) + Hd / 2 * Math.sin(a) + (r() - 0.5) * 1.6, h: (r() - 0.5) * 0.09 });
+    js.push({ nx: Math.cos(a), ny: Math.sin(a), c: Wd / 2 * Math.cos(a) + Hd / 2 * Math.sin(a) + (r() - 0.5) * 1.6, h: (r() - 0.5) * 0.09, o: r() * 9 });
   }
   const f = (x, y) => {
-    let z = 0, g = 1;
+    let z = 0, g = 1; const q = Math.min(1, Math.max(0, -x, x - Wd, -y, y - Hd) / 0.4), w = 0.011 + q * 0.024, b = 0.026 + q * 0.055, wob = nz(x, y) * 0.055;      // 그물이 성긴 둘레에서는 턱도 완만하게
     for (const j of js) {
-      const t = x * j.nx + y * j.ny - j.c;
-      z += j.h * (1 / (1 + Math.exp(-t / 0.012)));
-      g *= Math.min(1, 0.45 + Math.abs(t) / 0.03);
+      const t = x * j.nx + y * j.ny - j.c + wob + nz(x * 0.23 + j.o + 20, y * 0.23 + 20) * 0.22;
+      z += j.h * (1 / (1 + Math.exp(-t / w)));
+      if (Math.abs(t) < b) { const a = Math.abs(t) / b, k = Math.min(1, Math.max(0, 0.75 + nz(x * 0.31 + 30, y * 0.31 + j.o + 30) * 2.6)); g *= 1 - 0.62 * k * (1 - a * a * (3 - 2 * a)); }
     }
     f.ao = g;
     return z;
@@ -71,9 +71,9 @@ function joints(seed) {
   return f;
 }
 // 큰 덩이(떼어낸 자국) + 잔 판(쪼개진 결)
-function facets(seed) {
+function facets(seed, nz) {
   const r = rng(seed), big = facetLayer(r, 0.75, 0.12, 0.32), small = facetLayer(r, 0.3, 0.05, 0.36);
-  return (x, y) => big(x, y) + small(x, y);
+  return (x, y) => { const a = x + nz(x, y) * 0.05, b = y + nz(y + 40, x + 40) * 0.05; return big(a, b) + small(a, b); };
 }
 
 export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv, TP, lumpy, flame }) {
@@ -95,7 +95,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(MOBILE ? 512 : 1024, MOBILE ? 512 : 1024);
   lamp.shadow.bias = -0.002;
-  lamp.shadow.camera.near = 0.05;
+  lamp.shadow.camera.near = 0.05; lamp.shadow.radius = MOBILE ? 2 : 2.6;
   const head = new THREE.SpotLight(0xffe2c0, 6.2, 0, 0.72, 0.9, 1.4);   // 머리 등불: 겨눈 곳 둘레를 가장 밝게. 닿는 거리 끝 없음(휴대폰 세로 화면은 카메라가 멀다)
   head.position.set(0.5, 0.9, 4);
   head.target.position.set(0, 0, 0);
@@ -119,7 +119,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   let aim = null;   // { x, y, power, held, shake }
   let stopT = 0, punch = 0;   // 곡괭이가 박히는 순간 잠깐 멈춤(hit-stop)·화면이 앞으로 쿵
   const X = (x) => x - Wd / 2, Y = (y) => Hd / 2 - y;   // 면 좌표(m) → 장면 좌표
-  const floorY = -1.2;
+  let floorY = -1.2;   // 세로 화면은 더 낮게: 바위가 화면을 채운다 (resize)
 
   // ---- 상태 읽기 (겹선형) ----
   const cw = FACE.w / FACE.gw, ch = FACE.h / FACE.gh;
@@ -677,8 +677,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     slabs.length = 0;
     d0 = face.d.slice();
     noiseFn = noise2(hash(nodeId, 377));
-    facetFn = facets(hash(nodeId, 515));
-    jointFn = joints(hash(nodeId, 516));
+    facetFn = facets(hash(nodeId, 515), noiseFn);
+    jointFn = joints(hash(nodeId, 516), noiseFn);
     const r = rng(hash(nodeId, 913));
     // 채석 면은 광맥이 없다: 돌 빛깔로 채운 가짜 광석 겉모습
     const hc = HOSTS[face.host].color;
@@ -710,6 +710,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     const torchPost = mk(new THREE.CylinderGeometry(0.035, 0.05, 1.7, 8), W('bark', 0x8a7058, 1.4, {}, 1.2), -1.45, floorY + 0.85, 1.25);
     torchPost.rotation.z = 0.08;
     const torchHead = mk(new THREE.CylinderGeometry(0.06, 0.045, 0.16, 8), new THREE.MeshStandardMaterial({ color: 0x2a2018, roughness: 0.9 }), -1.52, floorY + 1.72, 1.25);
+    torchPost.castShadow = torchHead.castShadow = false;      // 불꽃은 그릇보다 커서 발밑이 또렷하게 그늘지지 않는다 (점 하나인 빛이면 화면 한 귀퉁이가 까맣게 잘린다)
     if (!day) root.add(torchPost, torchHead); if (flame && !day) { const f = flame(); f.scale.setScalar(0.30); f.position.set(-1.525, floorY + 1.80, 1.25); f.renderOrder = 3; root.add(f); }
     // 캐는 면 (무더기 앞면)
     // 막장 면
@@ -723,14 +724,12 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     geo.userData.base = new Float32Array(N);
     geo.userData.edge = new Float32Array(N);
     geo.userData.ao = new Float32Array(N);
-    // 바위 겉 굴곡은 성긴 그물(2.7cm)에서 재고 촘촘한 그물엔 보간한다 (깨진 판 턱이 톱니처럼 보이지 않게)
-    const CX = 190, CY = 150, cb = new Float32Array((CX + 1) * (CY + 1)), ca = new Float32Array((CX + 1) * (CY + 1));
+    // 바위 겉 굴곡은 성긴 그물(2.7cm)에서 재고 촘촘한 그물엔 보간한다
+    const CX = 190, CY = 150, cb = new Float32Array((CX + 1) * (CY + 1));
     for (let j = 0; j <= CY; j++) for (let i = 0; i <= CX; i++) {
       const x = (i / CX) * (Wd + M * 2) - M, y = (j / CY) * (Hd + M * 2) - M;
       const ex = Math.max(0, -x, x - Wd), eyT = Math.max(0, -y);
-      cb[j * (CX + 1) + i] = base(x, y) + noiseFn(x, y) * 0.025 + ex * ex * 0.45 - eyT * eyT * 0.35;
-      jointFn(x, y);
-      ca[j * (CX + 1) + i] = jointFn.ao;
+      cb[j * (CX + 1) + i] = faceBase(face, x, y) + veinAt(face, x, y) * 0.012 + noiseFn(x, y) * 0.025 + ex * ex * 0.45 - eyT * eyT * 0.35;
     }
     const lerpC = (arr, x, y) => {
       const fx = Math.min(CX - 1e-6, Math.max(0, ((x + M) / (Wd + M * 2)) * CX)), fy = Math.min(CY - 1e-6, Math.max(0, ((y + M) / (Hd + M * 2)) * CY));
@@ -742,8 +741,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       // 벽은 화면 밖까지 이어진다: 양옆은 갱 벽처럼 앞으로 굽고, 위는 뒤로 기운다
       const ex = Math.max(0, -x, x - Wd), eyT = Math.max(0, -y), e = Math.hypot(ex, Math.max(eyT, y - Hd));
       geo.userData.edge[i] = e;
-      geo.userData.base[i] = lerpC(cb, x, y);
-      geo.userData.ao[i] = lerpC(ca, x, y);
+      geo.userData.base[i] = lerpC(cb, x, y) + facetFn(x, y) + jointFn(x, y);      // 턱이 지는 것은 점마다 바로 잰다 (성긴 그물에서 보간하면 톱니가 진다)
+      geo.userData.ao[i] = jointFn.ao;
       aFp.setXY(i, x, y);
     }
     rockMesh = new THREE.Mesh(geo, rockMat());
@@ -1160,6 +1159,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
       fit();
+      const fy = w < h ? -1.58 : -1.2; if (fy !== floorY) { floorY = fy; if (!ending) face = null; }      // 바닥 높이가 바뀌면 다음 그리기에서 다시 짓는다
     },
     scene, camera,
     /** 셰이더를 미리 만들 수 있게 면을 한 번 지어 둔다 */
@@ -1167,7 +1167,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     start(view, dark = 0) {
       const was = face && face.q; night = dark > 0.55; camC.x = camC.y = panC.x = panC.y = 0; active = true; ending = 0; swing = tap = null; theta = HIT - 0.5; handsSnap = true; aim = null; face = null; build(view); fit(); shake = 0.2;
       // 채석: 떠낼 덩어리가 화면의 반쯤 차게 다가가서 시작한다
-      if (face.q) { warmSlab(); zoom = 1; const hh = halfView(), q = face.q; zoom = zoomT = Math.max(1, Math.min(2.3, 0.46 * 2 * hh * aspect / (q.x1 - q.x0), 0.42 * 2 * hh / (q.y1 - q.y0))); camC.x = panC.x = X((q.x0 + q.x1) / 2); camC.y = panC.y = Y((q.y0 + q.y1) / 2) - (aspect < 1 ? 0.16 * halfView() : 0); } else if (was) zoom = zoomT = 1;
+      if (face.q) { warmSlab(); zoom = 1; const hh = halfView(), q = face.q; zoom = zoomT = Math.max(1, Math.min(2.3, 0.46 * 2 * hh * aspect / (q.x1 - q.x0), 0.42 * 2 * hh / (q.y1 - q.y0))); camC.x = panC.x = X((q.x0 + q.x1) / 2); camC.y = panC.y = Y((q.y0 + q.y1) / 2) - (aspect < 1 ? 0.16 * halfView() : 0); } else if (aspect < 1) { zoom = zoomT = 1.32; camC.y = panC.y = -0.09 * halfView(); } else if (was) zoom = zoomT = 1;
     },
     stop() { active = false; ending = 0; aim = null; },
     faceAt,
