@@ -22,7 +22,7 @@ import { createVillageKit } from './village.js';
 import { createDigFace } from './digface.js';
 import { createSmithFace } from './smithface.js';
 import { faceUniforms, setFace, faceShader } from './veinlook.js';
-import { oreTex } from './orekit.js';
+import { oreTex, makeLumpModel, lumpMat, gemMat } from './orekit.js';
 import { rng, hash, isWall, wallDir, VW, VH, VILLAGE } from './world.mjs';
 import { previewFace, faceBase, cellAt as faceCell, veinAt, weatherOf } from './sim.mjs';
 
@@ -241,7 +241,6 @@ function terrain(mat, A, B, scale, normalScale = 1) {
 // ---- 장면 ----
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -397,7 +396,7 @@ export function createScene(canvas) {
   let wallMesh = null, wallItems = [];
   let mode = 'village';
   let lids = [], spinners = [], pulses = [], sky = null;
-  let signs = [], turning = [], smoke = null;
+  let turning = [], smoke = null, musa = null;
 
   // ---- 모델 꺼내 쓰기 ----
   function model(key, scale = 1) {
@@ -665,27 +664,16 @@ export function createScene(canvas) {
   }
 
   // ---- 공통 소품 ----
-  function sign(text) {
-    const c = document.createElement('canvas');
-    c.width = 384; c.height = 80;
-    const x = c.getContext('2d');
-    x.font = '700 34px "Noto Serif KR", serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    const w = Math.min(340, x.measureText(text).width + 56), l = 192 - w / 2;
-    // 가운데가 짙고 양 끝이 스러지는 띠 + 금빛 가는 줄
-    const g = x.createLinearGradient(l - 20, 0, l + w + 20, 0);
-    for (const [o, a] of [[0, 0], [0.18, 0.72], [0.82, 0.72], [1, 0]]) g.addColorStop(o, `rgba(12,9,6,${a})`);
-    x.fillStyle = g; x.fillRect(l - 20, 14, w + 40, 52);
-    const e = x.createLinearGradient(l - 10, 0, l + w + 10, 0);
-    for (const [o, a] of [[0, 0], [0.5, 0.8], [1, 0]]) e.addColorStop(o, `rgba(210,170,100,${a})`);
-    x.fillStyle = e; x.fillRect(l - 10, 14, w + 20, 1.5); x.fillRect(l - 10, 64.5, w + 20, 1.5);
-    x.shadowColor = '#000'; x.shadowBlur = 5; x.fillStyle = '#f2dcae'; x.fillText(text, 192, 42);
-    const tx = new THREE.CanvasTexture(c);
-    tx.colorSpace = THREE.SRGBColorSpace;
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthWrite: false, depthTest: false, toneMapped: false, transparent: true }));
-    sp.renderOrder = 20;
-    sp.scale.set(2.0, 0.417, 1);
-    signs.push(sp);
-    return sp;
+  // 원석 더미: 채굴 화면과 같은 덩이 모형을 한 도형으로 모은다 (진열 상자·수레)
+  function orePile(type, seed = 0, { n = 9, w = 0.34, d = 0.30, r0 = 0.052, p = 0.82 } = {}) {
+    const g = new THREE.Group(), r = rng(500 + seed * 37), A = { b: [[], [], []], g: [[], [], []] }, m4 = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3(), o3 = new THREE.Object3D();
+    for (let i = 0; i < n; i++) {
+      const R0 = r0 * (0.72 + r() * 0.55), L = makeLumpModel(T, type, { r: 1, p, seed: seed * 20 + i + 1, detail: 2 }); const lay = i < n * 0.68 ? 0 : 1, a = i * 2.4, q = lay ? 0.36 : 1;
+      o3.position.set(Math.cos(a) * w * 0.42 * Math.sqrt((i % 7 + 0.5) / 7) * q, R0 * 0.7 + lay * r0 * 1.1, Math.sin(a) * d * 0.42 * Math.sqrt((i % 7 + 0.5) / 7) * q); o3.rotation.set(r() * 6, r() * 6, r() * 6); o3.scale.setScalar(R0); o3.updateMatrix(); L.updateMatrixWorld(true);
+      L.traverse((o) => { if (!o.isMesh) return; const t = o.material.vertexColors ? A.g : A.b, P = o.geometry.attributes.position, N = o.geometry.attributes.normal, e = o.geometry.attributes.aOre || o.geometry.attributes.color; m4.multiplyMatrices(o3.matrix, o.matrixWorld); nm.getNormalMatrix(m4); for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(m4); t[0].push(v.x, v.y, v.z); v.fromBufferAttribute(N, k).applyMatrix3(nm).normalize(); t[1].push(v.x, v.y, v.z); if (t === A.g) t[2].push(e.getX(k), e.getY(k), e.getZ(k)); else t[2].push(e.getX(k)); } o.geometry.dispose(); });
+    }
+    for (const [k, mat, name, c] of [['b', lumpMat(T, type, 0x9c9088, 16), 'aOre', 1], ['g', type === 'crystal' ? gemMat(type) : null, 'color', 3]]) { const q = A[k]; if (!q[0].length || !mat) continue; const G0 = new THREE.BufferGeometry(); G0.setAttribute('position', new THREE.Float32BufferAttribute(q[0], 3)); G0.setAttribute('normal', new THREE.Float32BufferAttribute(q[1], 3)); G0.setAttribute(name, new THREE.Float32BufferAttribute(q[2], c)); const M0 = new THREE.Mesh(G0, mat); M0.castShadow = M0.receiveShadow = true; M0.userData.live = true; g.add(M0); }
+    return g;
   }
   const wood = (c = 0x9a8270) => G('cutwood', c, 'beam');
   const bark = (c = 0xa09080) => G('bark', c, 'bark');
@@ -948,8 +936,10 @@ export function createScene(canvas) {
       // 도담의 모루 (대장간 안)
       { log(19.12, 8.52, 0.15, 0.24, 0.1); const G = new THREE.Group(); G.position.set(19.12, 0.345, 8.52); const ir = ironM(); G.add(mesh(new THREE.BoxGeometry(0.20, 0.03, 0.12), ir, 0, 0.0, 0), mesh(new THREE.BoxGeometry(0.11, 0.07, 0.075), ir, 0, 0.045, 0), mesh(new THREE.BoxGeometry(0.27, 0.05, 0.095), ir, 0, 0.10, 0)); const h = mesh(new THREE.ConeGeometry(0.036, 0.14, 12), ir, 0.20, 0.105, 0); h.rotation.z = -Math.PI / 2; h.scale.z = 1.1; G.add(h, mesh(new THREE.BoxGeometry(0.05, 0.016, 0.26), new THREE.MeshStandardMaterial({ color: 0x2a1008, emissive: 0xff5a10, emissiveIntensity: 1.7, roughness: 0.8 }), -0.03, 0.134, -0.05)); still.add(G); }
     }
-    // 길가 등불·짐
-    for (const [x, z, ry] of [[10.2, 5.3, 3.1], [13.9, 5.3, 0], [10.3, 12.9, 0], [7.7, 9.9, 3.1], [16.6, 11.95, 0], [21.9, 11.9, 3.1], [13.9, 17.4, 3.1]]) put(kit.lanternPost(), x, z, ry);
+    // 길가 등불(길등: 2장 끝에 기름을 대 준 뒤로 밤마다 켜진다)·짐
+    for (const [x, z, ry] of [[10.2, 5.3, 3.1], [10.3, 12.9, 0], [7.7, 9.9, 3.1], [16.6, 11.95, 0], [21.9, 11.9, 3.1], [13.9, 17.4, 3.1]]) put(kit.lanternPost(), x, z, ry);
+    // 무사등: 광산 앞 높은 기둥의 빈 고리. 다시 짠 등이 걸리면 밤낮으로 켜져 있다
+    { const q = kit.liftPost(); put(q, 13.1, 4.3, Math.PI); musa = q.userData.lamp; musa.position.set(13.1 - 0.42, 1.60, 4.3); g.add(musa); }
     // 짐은 벽·울타리에 기대어 모아 둔다
     put(model('barrel', 0.85), 7.55, 7.6); put(model('barrel', 0.75), 7.5, 8.3, 1); put(model('crate', 0.9), 7.45, 9.0, 0.2);
     put(kit.woodpile(1.5, 6, 3), 3.45, 8.0, Math.PI / 2); put(kit.woodpile(1.3, 5, 5), 20.4, 8.1, Math.PI / 2);
@@ -1064,7 +1054,7 @@ export function createScene(canvas) {
     g.position.set(st.x, 0, st.z);
     if (st.type === 'home') g.add(kit.house({ w: 3.1, d: 2.4, h: 1.7, rise: 1.4, kind: 'thatch', seed: 2, door: -0.45, shutter: 0x4a6a72, chim: [0.3, -0.22] }));
     else if (st.type === 'shop') {
-      g.add(kit.shop(['copper', 'iron', 'gold', 'crystal'].map((k) => ({ mat: track(new THREE.MeshStandardMaterial({ color: ITEMS[k].color, metalness: k === 'crystal' ? 0.1 : 0.75, roughness: k === 'crystal' ? 0.15 : 0.42, flatShading: true }), 1.4) }))));
+      g.add(kit.shop(orePile));
     } else if (st.type === 'smith') {
       g.add(kit.smithy());
       g.userData.sparkAt = { x: st.x - 0.6, y: 0.95, z: st.z - 0.3 };
@@ -1163,6 +1153,16 @@ export function createScene(canvas) {
       const po = mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.35, 9), tim, -0.86, 0.66, -0.80); g.add(po);
       const arm = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 7), tim, -0.70, 1.26, -0.72); arm.rotation.set(0, -0.45, Math.PI / 2); g.add(arm);
       const l = hangingLantern(); l.scale.setScalar(0.6); l.position.set(-0.54, 0.98, -0.65); g.add(l, mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.1, 4), ironM(), -0.54, 1.21, -0.65));
+      return g;
+    } else if (st.type === 'relic') {
+      // 무너진 갱: 부러진 버팀목, 쏟아진 돌, 그 밑의 꺼진 등
+      const d = wallDir(map, st) || [0, -1], h0 = new THREE.Group(), wd = wood(0x7a6048), r = rng(41); h0.rotation.y = Math.atan2(-d[0], -d[1]); g.add(h0);
+      const bar = (L, w, x, y, z, rx, ry, rz) => { const q = mesh(new THREE.BoxGeometry(w, L, w), wd, x, y, z); q.rotation.set(rx, ry, rz); h0.add(q); return q; };
+      bar(1.15, 0.13, -0.46, 0.52, -0.14, 0.12, 0.2, 0.10); bar(0.9, 0.13, 0.44, 0.34, -0.06, 0.5, 0.4, -0.72); bar(1.35, 0.14, 0.02, 0.60, -0.20, 0.1, 0.1, 1.12);
+      for (let i = 0; i < 5; i++) { const q = mesh(new THREE.ConeGeometry(0.016 + r() * 0.012, 0.13 + r() * 0.1, 4), wd, -0.52 + r() * 0.12, 1.08 + r() * 0.05, -0.08 + r() * 0.08); q.rotation.set(r() - 0.5, r() * 6, r() - 0.5); h0.add(q); }
+      for (let i = 0; i < 17; i++) { const R0 = 0.07 + r() * r() * 0.2, q = mesh(lumpy(R0, 2, 700 + i, 0.3), stone(0x8a8076), (r() - 0.5) * 1.35, R0 * 0.45, -0.34 + r() * 0.42 + (i % 4 === 0 ? 0.18 : 0)); q.rotation.set(r() * 6, r() * 6, 0); h0.add(q); }
+      const l = model('lantern', 0.46); l.position.set(0.08, 0.045, 0.24); l.rotation.set(0.1, 0.7, 1.18); h0.add(l);
+      const gl0 = glowSprite(0xffc070, 0.34, 0.34); gl0.position.set(0.10, 0.17, 0.26); h0.add(gl0); pulses.push(gl0);
       return g;
     } else if (st.type === 'chest') {
       const wd = wood(0x8a6a50), iron = ironM();
@@ -1394,7 +1394,7 @@ export function createScene(canvas) {
     for (const e of EM) e.life = 0;
     if (sledG && sledG.userData.rope.parent) sledG.userData.rope.parent.remove(sledG.userData.rope);
     wallMesh = null; sledG = null; wallItems = []; fires = []; pendingFires = []; lids = []; spinners = []; pulses = [];
-    signs = []; turning = []; smoke = null;
+    turning = []; smoke = null; musa = null;
     home.reset();
     home.root.visible = s.where === 'village';
     world = s.where === 'village' ? buildVillage(s) : buildMine(s);
@@ -1471,7 +1471,7 @@ export function createScene(canvas) {
       l.intensity = n ? 2.5 + Math.sin(time * 2 + i) * 0.5 : 0;
       if (n) { l.position.set(n.x, 0.8, n.z); l.color.set(ITEMS[ORES[n.type].item].color); }
     });
-    const dk = mode === 'village' && sky0 ? Math.min(1, Math.max(0, (sky0.dark - 0.15) * 2.2)) : 1, nearF = fires.filter((f) => !f.night || dk > 0.05).sort((a, b) => d2(a) - d2(b));
+    const dk = mode === 'village' && sky0 ? Math.min(1, Math.max(0, (sky0.dark - 0.15) * 2.2)) : 1, burn = (f) => (f.obj.userData.on ? f.obj.userData.on(s) : true), nearF = fires.filter((f) => (!f.night || dk > 0.05) && burn(f)).sort((a, b) => d2(a) - d2(b));
     fireLights.forEach((l, i) => {
       const f = nearF[i];
       if (!f) { l.intensity = 0; return; }
@@ -1483,7 +1483,7 @@ export function createScene(canvas) {
     flameU.value = time;
     for (const f of fires) {
       const k = 0.85 + Math.sin(time * 15 + f.phase) * 0.1 + Math.sin(time * 23 + f.phase) * 0.05;
-      if (f.night) f.obj.visible = dk > 0.05;
+      if (f.night || f.obj.userData.on) f.obj.visible = (!f.night || dk > 0.05) && burn(f);
       f.outer.material.opacity = 0.34 * k * (f.night ? dk : 1);
       f.outer.scale.setScalar(0.9 * f.size * k);
     }
@@ -1496,20 +1496,18 @@ export function createScene(canvas) {
     }
 
     if (mode === 'village') {
+      if (musa) musa.visible = !!(s.story && s.story.flags.lit);
       uWind.value = time;
       uCut.value.set(p.x, p.z, Math.sin(view.yaw), Math.cos(view.yaw));
       if (nearG) nearG.userData.at(camera.position.x, camera.position.z, view.yaw, p.x, p.z);
-      const sk = 156 * 2 * Math.tan(camera.fov * Math.PI / 360) / innerHeight;   // 이름표는 화면에서 늘 같은 크기
       for (const o of turning) o.rotation.z += dt * o.userData.spin;
       if (smoke) smoke.step(time);
-      // 이름표: 가까운 곳만 또렷하게, 멀면 사라진다
-      for (const o of signs) { o.getWorldPosition(tv); const d = Math.hypot(tv.x - p.x, tv.z - p.z); o.material.opacity = Math.max(0, Math.min(1, (9.5 - d) / 3)); o.visible = o.material.opacity > 0.02; const k = sk * camera.position.distanceTo(tv); o.scale.set(k, k * 0.208, 1); }
       updateSled(s);
       home.sync(s, dt, camera.position, ui.spot || null);
     }
     // 주인공
     hero.update(dt, s, ui, { look: ui.look || null, dark: mode === 'village' && sky0 ? sky0.dark : 0, y: 0 });
-    hero.show(view.near > 0.62);
+    hero.show(!ui.title && view.near > 0.62);
     if (hero.actor) hero.actor.bone('head').getWorldPosition(heroHead).y += 0.03;
     folk.talk = ui.talk || null; folk.update(dt, s, { camera, hero: heroHead, wind: 0.4 });
     tickPeople(dt);
@@ -1617,12 +1615,27 @@ export function createScene(canvas) {
   function project(x, y, z) {
     v3.set(x, y, z).project(camera);
     const r = canvas.getBoundingClientRect();
-    return { x: r.left + (v3.x + 1) / 2 * r.width, y: r.top + (1 - v3.y) / 2 * r.height };
+    return { x: r.left + (v3.x + 1) / 2 * r.width, y: r.top + (1 - v3.y) / 2 * r.height, front: v3.z < 1 };
   }
 
+  // ---- 그림 품질: 해상도·그림자·GTAO. 자동이면 프레임 시간을 재어 해상도를 천천히 맞춘다 ----
+  const Q = { mode: 'auto', pr: 1, cap: 1, lo: 0.6, t: 0, n: 0, wait: 0 };
+  function applyPr(pr) { pr = Math.round(pr * 20) / 20; if (pr === Q.pr) return; Q.pr = pr; renderer.setPixelRatio(pr); composer.setPixelRatio(pr); if (digFace) digFace.ratio(pr); if (smithFace) smithFace.ratio(pr); resize(); }
+  function quality(mode) {
+    Q.mode = mode; const dpr = devicePixelRatio || 1, hi = mode === 'high' || (mode === 'auto' && !MOBILE); Q.cap = Math.min(dpr, mode === 'low' ? 0.75 : mode === 'mid' ? (MOBILE ? 1.15 : 1) : mode === 'high' ? (MOBILE ? 1.75 : 2) : MOBILE ? 1.5 : 1.5); Q.lo = MOBILE ? 0.7 : 0.6; Q.t = Q.n = 0; Q.wait = 2.5;
+    if (gtao) gtao.enabled = hi; const m = mode === 'low' ? 1024 : MOBILE ? (mode === 'high' ? 2048 : 1536) : mode === 'mid' ? 2048 : 3072; if (sun.shadow.mapSize.x !== m) { sun.shadow.mapSize.set(m, m); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    applyPr(mode === 'auto' && MOBILE ? Math.min(Q.cap, 1.25) : Q.cap);
+  }
+  // 자동: 2초마다 평균을 보고 한 단계씩 (느리면 내리고, 한참 넉넉하면 올린다)
+  function autoRes(raw) {
+    if (Q.mode !== 'auto' || document.hidden || raw > 0.25) return; if (Q.wait > 0) { Q.wait -= raw; return; } Q.t += raw; Q.n++; if (Q.t < 2) return; const ms = Q.t / Q.n * 1000; Q.t = Q.n = 0;
+    if (ms > 24 && Q.pr > Q.lo) { applyPr(Math.max(Q.lo, Q.pr * (ms > 40 ? 0.75 : 0.86))); Q.up = 0; Q.wait = 1; if (Q.pr <= Q.lo * 1.2 && gtao && gtao.enabled) gtao.enabled = false; } else if (ms < 17.6 && Q.pr < Q.cap) { if (++Q.up >= 4) { applyPr(Math.min(Q.cap, Q.pr * 1.1)); Q.up = 0; Q.wait = 1; } } else Q.up = 0;
+  }
+  Q.up = 0; quality('auto');
   resize();
   return {
-    render, resize, pick, project, onSwing, reveal,
+    render, resize, pick, project, onSwing, reveal, quality, autoRes, get res() { return Q.pr; },
+    refresh: () => { worldKey = ''; },
     orbit: (dx, dy, k) => view.orbit(dx, dy, k),
     zoom: (f) => view.zoom(f),
     rig: view, hero, folk, onWork: (fn) => { workFn = fn; }, get sky() { return sky0; },

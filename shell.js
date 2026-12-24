@@ -15,6 +15,8 @@ export function createShell({ $, scene }) {
   const el = $('shell'), veil = $('veil'), card = $('chapter'); const X = { title: false, busy: false }; let skip = null;
   /** 어둠: on이면 덮고 아니면 걷는다 */
   X.fade = async (on, ms = 700, text = '') => { veil.style.transitionDuration = `${ms}ms`; if (on) { veil.innerHTML = text ? `<p>${text}</p>` : ''; veil.hidden = false; void veil.offsetWidth; veil.classList.add('on'); } else veil.classList.remove('on'); await wait(ms + 40); if (!on) { veil.hidden = true; veil.innerHTML = ''; } };
+  /** 어둠 속에 뜨는 글 */
+  X.say = (t, sub = '') => { veil.innerHTML = `<p>${esc(t)}</p>${sub ? `<small>${esc(sub)}</small>` : ''}`; };
   /** 장 제목 */
   let chT = 0; X.chapter = (n, name, line) => { clearTimeout(chT); card.innerHTML = `<small>${n}장</small><h1>${esc(name)}</h1><i></i>${line ? `<p>${esc(line)}</p>` : ''}`; card.hidden = false; card.classList.remove('in'); void card.offsetWidth; card.classList.add('in'); chT = setTimeout(() => { card.hidden = true; }, 6200); };
   /** 아버지 친구의 편지: 한 줄씩 나타난다. 누르면 넘어간다 */

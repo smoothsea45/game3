@@ -1059,6 +1059,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     render,
     onHit,
     setOnImpact(fn) { onImpact = fn; },
+    ratio(pr) { composer.setPixelRatio(pr); },
     resize(w, h) {
       composer.setSize(w, h);
       camera.fov = w < h ? 52 : 40;

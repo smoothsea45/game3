@@ -48,7 +48,7 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   function heads() { const s = get(); if (!scene.hero.actor || !scene.folk.head(K.who, N)) return false; scene.hero.actor.bone('head').getWorldPosition(P); P.x = s.player.x; P.z = s.player.z; const q = scene.folk.list.find((o) => o.id === K.who); if (q) { N.x = N.x * 0.5 + q.x * 0.5; N.z = N.z * 0.5 + q.z * 0.5; } return true; }
   function pickSide() { if (!heads()) { side = 1; return; } let best = 9e9; for (const k of [1, -1]) { side = k; over(p0, l0); const b = sees(p0, l0) + (k < 0 ? 0.5 : 0); if (b < best) { best = b; r.w = k; } } side = r.w || 1; }
   // 어깨 너머
-  function over(pos, look) { d.copy(N).sub(P); d.y = 0; const L = d.length() || 1; d.multiplyScalar(1 / L); r.crossVectors(d, UP).normalize(); pos.copy(P).addScaledVector(d, -0.42).addScaledVector(r, 0.34 * side); pos.y = P.y + 0.10; look.copy(N).addScaledVector(r, 0.10 * side); look.y = N.y + 0.005; }
+  function over(pos, look) { d.copy(N).sub(P); d.y = 0; const L = d.length() || 1; d.multiplyScalar(1 / L); r.crossVectors(d, UP).normalize(); pos.copy(P).addScaledVector(d, Math.max(-0.42, L - 1.45)).addScaledVector(r, 0.34 * side); pos.y = P.y + 0.10; look.copy(N).addScaledVector(r, 0.10 * side); look.y = N.y + 0.005; }
   // 얼굴
   function close(pos, look, k) { d.copy(P).sub(N); d.y = 0; d.normalize(); r.crossVectors(d, UP).normalize(); const a = own ? -1 : 1, A = own ? P : N, f = own ? -1 : 1; pos.copy(A).addScaledVector(d, f * (k || 0.74)).addScaledVector(r, -0.26 * side * a); pos.y = A.y + 0.035; look.copy(A); look.y = A.y + 0.012; }
   function frame() { shotKey = choices.length ? 'opt' : own ? `own` : line === 0 && !choices.length ? 'over' : line % 3 === 2 ? 'over' : 'near'; }

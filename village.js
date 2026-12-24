@@ -224,7 +224,23 @@ export function createVillageKit(C) {
     box(g, 0.075, h, 0.075, b, 0, h / 2, 0); box(g, 0.17, 0.1, 0.17, M.wall(), 0, 0.05, 0); box(g, 0.095, 0.04, 0.095, b, 0, h + 0.015, 0);
     box(g, 0.4, 0.045, 0.045, b, 0.14, h - 0.08, 0); strut(g, V3(0.02, h - 0.3, 0), V3(0.22, h - 0.1, 0), 0.032, 0.032, b);
     const l = model('lantern', 0.52); l.position.set(0.29, h - 0.39, 0); g.add(l);
-    const f = makeFire(0.30, 1.5); f.userData.night = true; f.position.set(0.29, h - 0.31, 0); g.add(f);
+    const f = makeFire(0.30, 1.5); f.userData.night = true; f.userData.on = (s) => !s.story || !!s.story.flags.lamps; f.position.set(0.29, h - 0.31, 0); g.add(f);
+    return g;
+  }
+  // 광산 앞 무사등 기둥: 굵은 각재에 쇠 고리. 등(userData.lamp)은 따로 걸고 내린다
+  function liftPost(h = 2.15) {
+    const g = new THREE.Group(), b = M.beam(), ir = M.iron();
+    box(g, 0.115, h, 0.115, b, 0, h / 2, 0); box(g, 0.15, 0.05, 0.15, b, 0, h + 0.02, 0); box(g, 0.60, 0.075, 0.075, b, 0.24, h - 0.16, 0); strut(g, V3(0.03, h - 0.62, 0), V3(0.36, h - 0.19, 0), 0.05, 0.05, b);
+    for (let i = 0; i < 6; i++) { const q = mesh(lumpy(0.10 + (i % 3) * 0.02, 2, 520 + i, 0.25), M.wall(), Math.cos(i * 1.05) * 0.17, 0.03, Math.sin(i * 1.05) * 0.17); q.scale.y = 0.75; g.add(q); }
+    const hook = mesh(new THREE.TorusGeometry(0.030, 0.007, 6, 12, Math.PI * 1.5), ir, 0.42, h - 0.235, 0); hook.rotation.z = 0.8; g.add(hook); box(g, 0.012, 0.05, 0.012, ir, 0.42, h - 0.205, 0);
+    // 등: 나무틀에 석영 창, 쇠 갓
+    const L = new THREE.Group(); L.userData.live = true; const w = 0.125, H = 0.25, fr = b;
+    for (const x of [-1, 1]) for (const z of [-1, 1]) box(L, 0.024, H, 0.024, fr, x * w, 0, z * w);
+    for (const y of [-H / 2, H / 2]) { for (const x of [-1, 1]) { box(L, 0.024, 0.024, w * 2, fr, x * w, y, 0); box(L, w * 2, 0.024, 0.024, fr, 0, y, x * w); } } box(L, w * 2.1, 0.02, w * 2.1, fr, 0, -H / 2 - 0.012, 0);
+    const cap = mesh(new THREE.ConeGeometry(0.225, 0.115, 4), ir, 0, H / 2 + 0.07, 0); cap.rotation.y = Math.PI / 4; L.add(cap); const rg = mesh(new THREE.TorusGeometry(0.036, 0.007, 6, 14), ir, 0, H / 2 + 0.16, 0); L.add(rg);
+    const pane = track(new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffa04a, emissiveIntensity: 0.9, roughness: 0.25, transparent: true, opacity: 0.30, depthWrite: false, side: THREE.DoubleSide }));
+    for (const [x, z, r] of [[0, w, 0], [0, -w, 0], [w, 0, Math.PI / 2], [-w, 0, Math.PI / 2]]) { const q = mesh(new THREE.PlaneGeometry(w * 1.9, H * 0.95), pane, x, 0, z, false); q.rotation.y = r; L.add(q); }
+    const f = makeFire(0.55, 2.6); f.position.y = -0.085; f.userData.on = (s) => !!(s.story && s.story.flags.lit); L.add(f); g.userData.lamp = L;
     return g;
   }
   function well() {
@@ -337,32 +353,76 @@ export function createVillageKit(C) {
   }
 
   // ---- 광물 상점: 줄무늬 천막 노점 ----
-  function shop(items) {
-    const g = new THREE.Group(), b = M.beam(0x7a5c40), p = M.plank(0xa88460), r = rng(21);
+  // ---- 가게 물건: 도기·병·천 두루마리·밧줄 타래·마른 약초 ----
+  const lathe = (pts, seg = 22) => { const g = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg); g.computeVertexNormals(); return g; };
+  const glaze = (c, k = 0.42) => W('clay', c, 2.6, { roughness: k }, 0.35);
+  // 물레로 빚은 항아리·단지·병 (안벽까지 두께가 있다)
+  const POTS = {
+    jar: [[0, 0], [0.055, 0], [0.078, 0.02], [0.098, 0.075], [0.096, 0.125], [0.070, 0.172], [0.058, 0.186], [0.062, 0.196], [0.068, 0.200], [0.066, 0.205], [0.052, 0.202], [0.048, 0.185], [0.05, 0.17]],
+    crock: [[0, 0], [0.070, 0], [0.078, 0.012], [0.080, 0.12], [0.074, 0.142], [0.080, 0.150], [0.080, 0.158], [0.068, 0.158], [0.064, 0.14], [0.066, 0.03], [0, 0.03]],
+    jug: [[0, 0], [0.056, 0], [0.076, 0.03], [0.082, 0.085], [0.066, 0.14], [0.040, 0.172], [0.036, 0.20], [0.044, 0.222], [0.040, 0.224], [0.030, 0.20]],
+    bowl: [[0, 0], [0.040, 0], [0.044, 0.010], [0.086, 0.050], [0.092, 0.062], [0.086, 0.062], [0.040, 0.018], [0, 0.014]],
+    bottle: [[0, 0], [0.040, 0], [0.044, 0.008], [0.044, 0.105], [0.034, 0.135], [0.015, 0.152], [0.014, 0.198], [0.019, 0.201], [0.018, 0.212], [0.012, 0.212]],
+  };
+  const potGeo = new Map(); function pot(kind, mat, k = 1) { if (!potGeo.has(kind)) { const g = lathe(POTS[kind]); g.userData.keep = true; potGeo.set(kind, g); } const m = mesh(potGeo.get(kind), mat); m.scale.setScalar(k); return m; }
+  function jug(mat, k = 1) { const g = new THREE.Group(); g.add(pot('jug', mat, k)); const h = mesh(new THREE.TorusGeometry(0.045 * k, 0.0095 * k, 7, 14, Math.PI * 1.15), mat, 0.062 * k, 0.140 * k, 0); h.rotation.z = -1.75; g.add(h); return g; }
+  function corked(mat, k = 1) { const g = new THREE.Group(); g.add(pot('bottle', mat, k), mesh(new THREE.CylinderGeometry(0.012 * k, 0.010 * k, 0.026 * k, 8), M.beam(0xb09068), 0, 0.220 * k, 0)); return g; }
+  const glassy = (c) => track0(`glass${c}`, () => new THREE.MeshStandardMaterial({ color: c, roughness: 0.12, metalness: 0.0, envMapIntensity: 1.3 }));
+  // 천 두루마리: 끝에 감긴 결이 보인다
+  function clothBolt(c, L = 0.36, R0 = 0.045) {
+    const g = new THREE.Group(), m = clothMat(c), a = mesh(new THREE.CylinderGeometry(R0, R0, L, 16, 3, true), m); { const p = a.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const t = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.05 * Math.sin(t * 2 + p.getY(i) * 9); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } a.geometry.computeVertexNormals(); } a.rotation.z = Math.PI / 2; g.add(a);
+    for (const s of [-1, 1]) { const P = [], I = [], n = 60; for (let i = 0; i <= n; i++) { const t = i / n * Math.PI * 7, r0 = R0 * (0.16 + 0.84 * i / n); for (const w of [0, 0.62]) { const r1 = r0 + w * R0 * 0.12; P.push(s * L / 2 + (w ? 0 : -s * 0.004), Math.cos(t) * r1, Math.sin(t) * r1); } if (i < n) { const k = i * 2; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } } const e = mesh(geoFrom(P, P.map((v) => v * 6).filter((_, i) => i % 3 < 2), I), m); g.add(e); const c0 = mesh(new THREE.CircleGeometry(R0 * 0.98, 16), clothMat(new THREE.Color(c).multiplyScalar(0.45).getHex()), s * (L / 2 - 0.006), 0, 0); c0.rotation.y = s * Math.PI / 2; g.add(c0); }
+    return g;
+  }
+  const hemp = () => clothMat(0xb0925e);
+  function coil(R0 = 0.09, n = 4, seed = 1) { const g = new THREE.Group(), r = rng(seed); for (let i = 0; i < n; i++) { const t = mesh(new THREE.TorusGeometry(R0 * (1 - (i % 2) * 0.10 + r() * 0.05), 0.0125, 6, 26), hemp(), (r() - 0.5) * 0.012, 0.013 + i * 0.021, (r() - 0.5) * 0.012); t.rotation.set(Math.PI / 2 + (r() - 0.5) * 0.08, 0, r() * 6); g.add(t); } return g; }
+  // 거꾸로 매단 마른 약초 다발
+  function herbBunch(seed, c = 0x8a8a58) {
+    const g = new THREE.Group(), r = rng(seed), st = B(0x7a6a42, { roughness: 1 }), P = [], N = [], I = []; for (let i = 0; i < 9; i++) { const a = r() * 6.28, sp = 0.02 + r() * 0.035, L = 0.15 + r() * 0.07; strut(g, V3(0, 0, 0), V3(Math.cos(a) * sp, -L, Math.sin(a) * sp), 0.003, 0.003, st); for (let k = 0; k < 11; k++) { const u = 0.35 + 0.65 * k / 11, x = Math.cos(a) * sp * u, y = -L * u, z = Math.sin(a) * sp * u, b = r() * 6.28, w = 0.010 + r() * 0.012, h = 0.022 + r() * 0.018, n = P.length / 3, ux = Math.cos(b), uz = Math.sin(b); P.push(x, y, z, x + ux * w + uz * w * 0.4, y - h * 0.5, z + uz * w - ux * w * 0.4, x + ux * w * 1.4, y - h, z + uz * w * 1.4, x + ux * w * 0.3 - uz * w * 0.5, y - h * 0.6, z + uz * w * 0.3 + ux * w * 0.5); I.push(n, n + 1, n + 2, n, n + 2, n + 3); } }
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); q.setIndex(I); q.computeVertexNormals(); g.add(mesh(q, B(c, { roughness: 0.95, side: THREE.DoubleSide }))); g.add(mesh(new THREE.TorusGeometry(0.010, 0.005, 5, 10), hemp(), 0, -0.018, 0).rotateX(Math.PI / 2)); return g;
+  }
+  function garlic(seed) { const g = new THREE.Group(), r = rng(seed), m = W('clay', 0xf0e6d6, 4, { roughness: 0.55 }, 0.3); for (let i = 0; i < 9; i++) { const q = mesh(lathe([[0, -0.020], [0.014, -0.019], [0.0235, -0.006], [0.020, 0.008], [0.008, 0.018], [0.003, 0.034], [0, 0.035]], 9), m, Math.cos(i * 2.2) * 0.020, -0.035 - i * 0.026, Math.sin(i * 2.2) * 0.020); q.rotation.set((r() - 0.5) * 1.1, r() * 6, Math.cos(i * 2.2) * -0.9); g.add(q); } strut(g, V3(0, 0.02, 0), V3(0, -0.27, 0), 0.007, 0.007, hemp()); return g; }
+
+  /** 누리의 노점. ore(종류, 크기들, 씨앗) = 진짜 원석 모형 더미 (scene.js가 준다) */
+  function shop(ore) {
+    const g = new THREE.Group(), b = M.beam(0x7a5c40), p = M.plank(0xa88460), dk = M.plank(0x7a5e44), r = rng(21);
     for (const [x, z, h] of [[-1.25, 0.75, 1.95], [1.25, 0.75, 1.95], [-1.25, -0.85, 2.4], [1.25, -0.85, 2.4]]) { box(g, 0.1, h, 0.1, b, x, h / 2, z); box(g, 0.2, 0.12, 0.2, M.wall(), x, 0.06, z); }
     for (const [z, y] of [[0.75, 1.92], [-0.85, 2.36]]) box(g, 2.7, 0.08, 0.08, b, 0, y, z);
+    for (const x of [-1.25, 1.25]) { strut(g, V3(x, 1.92, 0.75), V3(x, 2.36, -0.85), 0.06, 0.06, b); strut(g, V3(x - Math.sign(x) * 0.02, 1.55, 0.75), V3(x - Math.sign(x) * 0.34, 1.89, 0.75), 0.055, 0.055, b); }
     const aw = awning(2.9, 2.1, 0.55, stripeMat('#5f3a30', '#a8987a')); aw.position.set(0, 2.62, 0); g.add(aw);
-    // 판매대: 널판 앞면·상판·비스듬한 진열 상자
-    for (let i = 0; i < 9; i++) box(g, 0.265, 0.72, 0.04, p, -1.08 + i * 0.27, 0.38, 0.98 + (i % 2) * 0.008);
-    box(g, 2.6, 0.07, 0.62, M.plank(0xb8946c), 0, 0.77, 0.74); box(g, 0.05, 0.72, 0.5, p, -1.2, 0.38, 0.74); box(g, 0.05, 0.72, 0.5, p, 1.2, 0.38, 0.74);
-    items.forEach((it, i) => {
-      const n = new THREE.Group(); n.position.set(-0.93 + i * 0.62, 0.84, 0.78); n.rotation.x = 0.28; g.add(n);
-      box(n, 0.52, 0.03, 0.42, p, 0, 0, 0); for (const s of [-1, 1]) { box(n, 0.03, 0.11, 0.42, p, s * 0.25, 0.05, 0); box(n, 0.52, 0.11, 0.03, p, 0, 0.05, s * 0.2); }
-      for (let k = 0; k < 11; k++) { const m = mesh(lumpy(0.055 + r() * 0.035, 1, 800 + i * 20 + k, 0.35), it.mat, (r() - 0.5) * 0.38, 0.05 + r() * 0.06, (r() - 0.5) * 0.28); m.rotation.set(r() * 6, r() * 6, 0); n.add(m); }
+    // 판매대: 널판 앞면·상판. 한가운데는 흥정하는 자리라 비워 둔다
+    for (let i = 0; i < 9; i++) box(g, 0.265, 0.66 + (i % 3) * 0.006, 0.035, p, -1.08 + i * 0.27, 0.35, 0.98 + (i % 2) * 0.010);
+    for (const y of [0.16, 0.58]) box(g, 2.44, 0.07, 0.03, b, 0, y, 1.008); box(g, 2.62, 0.055, 0.64, M.plank(0xb8946c), 0, 0.715, 0.74); for (const x of [-1.2, 1.2]) box(g, 0.05, 0.68, 0.5, p, x, 0.34, 0.74);
+    const cl = mesh(new THREE.PlaneGeometry(0.56, 0.72, 10, 14), clothMat(0x7c3428), 0, 0, 0); { const q = cl.geometry.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), v = 0.36 - q.getY(i); const over = v > 0.56 ? v - 0.56 : 0; q.setXYZ(i, x + Math.sin(v * 7) * 0.006, 0.749 - over + Math.sin(x * 40 + v * 9) * 0.0016, 0.505 + Math.min(v, 0.56) + (over ? 0.012 + Math.sin(x * 26) * 0.007 * over * 6 : 0)); } cl.geometry.computeVertexNormals(); } g.add(cl);
+    // 비스듬한 진열 상자와 진짜 원석
+    ['copper', 'iron', 'gold', 'crystal'].forEach((k, i) => {
+      const n = new THREE.Group(); n.position.set([-0.99, -0.53, 0.53, 0.99][i], 0.785, 0.79); n.rotation.set(0.24, (i - 1.5) * -0.05, 0); g.add(n);
+      box(n, 0.42, 0.02, 0.38, dk, 0, 0, 0); for (const s of [-1, 1]) { box(n, 0.022, 0.085, 0.38, p, s * 0.205, 0.035, 0); box(n, 0.42, 0.085, 0.022, p, 0, 0.035, s * 0.185); }
+      if (ore) { const o = ore(k, i); o.position.y = 0.012; n.add(o); }
     });
-    // 저울
-    { const s = new THREE.Group(); s.position.set(0.05, 0.8, 0.5); g.add(s); const br = track0('brass', () => new THREE.MeshStandardMaterial({ color: 0xc89a48, metalness: 0.9, roughness: 0.35 }));
-      cyl(s, 0.02, 0.09, 0.05, 12, br, 0, 0.025, 0); cyl(s, 0.012, 0.012, 0.42, 6, br, 0, 0.22, 0); box(s, 0.5, 0.018, 0.018, br, 0, 0.42, 0);
-      for (const q of [-1, 1]) { cyl(s, 0.09, 0.05, 0.03, 12, br, q * 0.24, 0.18, 0); for (const e of [-1, 1]) strut(s, V3(q * 0.24, 0.42, 0), V3(q * 0.24 + e * 0.08, 0.19, 0), 0.005, 0.005, br); } }
-    // 뒤 선반과 짐
-    box(g, 2.3, 0.05, 0.3, p, 0, 1.15, -0.8); box(g, 2.3, 0.05, 0.3, p, 0, 0.6, -0.8);
-    for (let i = 0; i < 7; i++) cyl(g, 0.07, 0.085, 0.2 + r() * 0.08, 9, B([0x8a4a30, 0x5a6a5a, 0xb08a50][i % 3], { roughness: 0.6 }), -0.95 + i * 0.31, 1.29, -0.8);
+    // 저울: 추와 접시 (판매대 왼쪽 뒤)
+    { const q0 = new THREE.Group(); q0.position.set(-0.30, 0.742, 0.52); q0.rotation.y = 0.5; g.add(q0); const br = track0('brass', () => new THREE.MeshStandardMaterial({ color: 0xa87a3a, metalness: 0.9, roughness: 0.42 }));
+      q0.add(mesh(lathe([[0, 0], [0.065, 0], [0.066, 0.010], [0.030, 0.022], [0.012, 0.045], [0.009, 0.20], [0.014, 0.215], [0.008, 0.235], [0, 0.262]], 16), br)); strut(q0, V3(-0.135, 0.232, 0), V3(0.135, 0.222, 0), 0.008, 0.010, br);
+      for (const e of [-1, 1]) { const y0 = 0.232 - (e + 1) * 0.005, pan = mesh(lathe([[0, 0], [0.030, 0.003], [0.048, 0.014], [0.050, 0.014], [0.031, 0.0], [0, -0.003]], 16), br, e * 0.133, y0 - 0.150, 0); q0.add(pan); for (let a = 0; a < 3; a++) strut(q0, V3(e * 0.133, y0, 0), V3(e * 0.133 + Math.cos(a * 2.09) * 0.046, y0 - 0.138, Math.sin(a * 2.09) * 0.046), 0.0022, 0.0022, br); }
+      for (let i = 0; i < 4; i++) q0.add(mesh(lathe([[0, 0], [0.013 - i * 0.002, 0], [0.013 - i * 0.002, 0.020 - i * 0.003], [0.005, 0.023 - i * 0.003], [0.005, 0.029 - i * 0.003], [0, 0.030 - i * 0.003]], 10), br, 0.03 + i * 0.030, 0, 0.085)); }
+    // 장부와 깃펜
+    { const L = new THREE.Group(); L.position.set(0.20, 0.747, 0.60); L.rotation.y = -0.25; g.add(L); const pg = W('clay', 0xe8d8b4, 3, { roughness: 0.9 }, 0.3); box(L, 0.215, 0.012, 0.155, U('leather', 0x6a4630, {}, 1), 0, 0.006, 0); for (const e of [-1, 1]) { const q = box(L, 0.098, 0.012, 0.142, pg, e * 0.050, 0.018, 0); q.rotation.z = e * -0.06; } }
+    // 뒤 선반(머리 위): 도기·병·천, 아래 선반: 단지와 상자
+    for (const y of [1.60, 0.52]) { box(g, 2.44, 0.045, 0.30, p, 0, y, -0.80); for (const x of [-0.85, 0, 0.85]) strut(g, V3(x, y - 0.02, -0.68), V3(x, y - 0.17, -0.90), 0.035, 0.03, b); }
+    const E = [0xb0714a, 0x8a6a4c, 0x5c6a5c, 0xa88a5c, 0x7a4632, 0x6a7078];
+    [['jar', 0, 1.15, -1.04], ['crock', 3, 1.05, -0.82], ['jar', 2, 0.95, -0.62], ['jug', 1, 1.1, -0.42], ['bottle', 0x2c4a30, 1.0, -0.24], ['bottle', 0x4a3018, 1.08, -0.13], ['bottle', 0x2c4a30, 0.92, -0.03]].forEach(([k, c, sc, x], i) => { const q = k === 'jug' ? jug(glaze(E[c]), sc) : k === 'bottle' ? corked(glassy(c), sc) : pot(k, glaze(E[c]), sc); q.position.set(x, 1.6225, -0.80 + (r() - 0.5) * 0.06); q.rotation.y = r() * 6; g.add(q); });
+    [[0x6a3a34, 0.32, 0.0], [0x4c5e6a, 0.42, 0.0], [0x9a8248, 0.52, 0.0], [0x5e6a48, 0.37, 0.078], [0x8a7a66, 0.47, 0.078]].forEach(([c, z, y], i) => { const q = clothBolt(c, 0.40 + (i % 2) * 0.03, 0.044); q.position.set(0.40, 1.667 + y, -1.10 + z * 0.82 - 0.04); q.rotation.y = (r() - 0.5) * 0.12; g.add(q); });
+    { const q = coil(0.105, 5, 4); q.position.set(0.80, 1.6225, -0.78); g.add(q); const q2 = pot('crock', glaze(E[5]), 1.1); q2.position.set(1.06, 1.6225, -0.80); g.add(q2); }
+    [['crock', 4, 1.5, -0.95], ['jar', 1, 1.45, -0.62], ['crock', 0, 1.35, 0.45], ['jar', 4, 1.5, 0.85]].forEach(([k, c, sc, x]) => { const q = pot(k, glaze(E[c], 0.6), sc); q.position.set(x, 0.5425, -0.80); g.add(q); });
+    // 들보에 매단 것: 약초·마늘·국자·프라이팬
+    for (const [x, z, k] of [[-0.92, 0.70, 1], [-0.76, 0.70, 2], [0.62, 0.70, 3]]) { const h = herbBunch(k * 9, [0x8c8a56, 0x9a7a6a, 0x74804e][k - 1]); h.position.set(x, 1.875, z); h.scale.setScalar(1.15); g.add(h); } { const q = garlic(5); q.position.set(0.80, 1.86, 0.70); g.add(q); }
+    { const ir = M.iron(), q = new THREE.Group(); q.position.set(-0.58, 1.86, 0.70); g.add(q); box(q, 0.010, 0.20, 0.006, ir, 0, -0.11, 0); const pn = mesh(lathe([[0, 0], [0.066, 0], [0.080, 0.022], [0.077, 0.022], [0.064, 0.004], [0, 0.004]], 18), ir, 0, -0.285, 0.010); pn.rotation.x = Math.PI / 2; q.add(pn); }
     const c1 = model('crate', 0.85); c1.position.set(-1.75, 0, 0.1); c1.rotation.y = 0.25; g.add(c1);
-    const c2 = model('crate', 0.7); c2.position.set(-1.72, 0.48, 0.08); c2.rotation.y = -0.2; g.add(c2);
-    const b1 = model('barrel', 0.8); b1.position.set(1.75, 0, 0.05); g.add(b1);
-    for (const [x, z, k] of [[1.65, 0.75, 1], [1.95, 0.6, 2], [-1.55, 0.85, 3]]) { const s = sack(k * 17, [0x9c8458, 0x8a7450, 0xa89064][k % 3], k === 1); s.position.set(x, 0, z); g.add(s); }
-    const lamp = model('lantern', 0.7); lamp.position.set(0.95, 1.42, 0.7); g.add(lamp);
-    const f = makeFire(0.36, 1.2); f.userData.night = true; f.position.set(0.95, 1.53, 0.7); g.add(f);
+    const c2 = model('crate', 0.7); c2.position.set(-1.72, 0.48, 0.08); c2.rotation.y = -0.2; g.add(c2); { const q = coil(0.13, 5, 9); q.position.set(-1.70, 0.86, 0.10); g.add(q); }
+    const b1 = model('barrel', 0.8); b1.position.set(1.75, 0, 0.05); g.add(b1); { const q = jug(glaze(E[0]), 1.4); q.position.set(1.70, 0.80, 0.08); q.rotation.y = 0.7; g.add(q); }
+    for (const [x, z, k] of [[1.65, 0.75, 1], [1.95, 0.6, 2], [-1.55, 0.85, 3]]) { const q = sack(k * 17, [0x9c8458, 0x8a7450, 0xa89064][k % 3], k === 1); q.position.set(x, 0, z); g.add(q); }
+    const lamp = model('lantern', 0.62); lamp.position.set(1.02, 1.46, 0.70); g.add(lamp);
+    const f = makeFire(0.34, 1.2); f.userData.night = true; f.position.set(1.02, 1.56, 0.70); g.add(f);
     { const q = hangSign('광물 상점', 0.66, 0.19); q.position.set(1.30, 1.80, 0.75); g.add(q); }
     g.scale.setScalar(0.78); return g;
   }
@@ -786,5 +846,5 @@ export function createVillageKit(C) {
     return group;
   }
 
-  return { nearGrass, setHour, wetU, rainU, coalBed, hangSign, stakeSign, fingerPost, signMat, M, box, cyl, strut, roof, house, lanternPost, well, cart, woodpile, sack, railFence, awning, banner, shop, smithy, board, windmill, wheel, hayHeap, card, folMat, plantTrees, plantBushes, plantGrass, wheat, cabbageRows, groundMat, makeMask, smokes, bake };
+  return { nearGrass, setHour, wetU, rainU, coalBed, hangSign, stakeSign, fingerPost, signMat, M, box, cyl, strut, roof, house, lanternPost, liftPost, well, cart, woodpile, sack, railFence, awning, banner, shop, smithy, board, windmill, wheel, hayHeap, card, folMat, plantTrees, plantBushes, plantGrass, wheat, cabbageRows, groundMat, makeMask, smokes, bake };
 }

@@ -19,7 +19,7 @@ const LOAN = 300, NEED = { char: 10, iron: 4, crystal: 3 };
 export const STEPS = [
   { id: 'maro1', ch: 1, goal: '촌장 마로와 이야기한다', who: 'maro', talk: 'maro1' },
   { id: 'beom1', ch: 1, goal: '광산 앞의 범을 찾아간다', who: 'beom', talk: 'beom1' },
-  { id: 'mine1', ch: 1, goal: (s) => `구리 광맥을 캔다 (${oreKg(s, 'copper')} / 3kg)`, ok: (s) => oreKg(s, 'copper') >= 3 || s.stats.earned > 0, st: 'mine', ore: 'copper', tip: '벽에서 푸른 녹이 슨 자리를 찾는다. 같은 데를 거푸 치면 금이 이어진다' },
+  { id: 'mine1', ch: 1, goal: (s) => `구리 광맥을 캔다 (${oreKg(s, 'copper')} / 3kg)`, did: '구리 광맥을 캤다', ok: (s) => oreKg(s, 'copper') >= 3 || s.stats.earned > 0, st: 'mine', ore: 'copper', tip: '벽에서 푸른 녹이 슨 자리를 찾는다. 같은 데를 거푸 치면 금이 이어진다' },
   { id: 'nuri1', ch: 1, goal: '누리에게 원석을 보여 준다', who: 'nuri', talk: 'nuri1' },
   { id: 'sell1', ch: 1, goal: '원석을 판다', ok: (s) => s.stats.earned > 0, who: 'nuri', st: 'shop' },
   { id: 'haemi1', ch: 1, goal: '해미네 솥에서 배를 채운다', who: 'haemi', talk: 'haemi1' },
@@ -28,22 +28,22 @@ export const STEPS = [
   { id: 'hansol1', ch: 2, goal: '나무꾼 한솔에게 벌목을 배운다', who: 'hansol', talk: 'hansol1' },
   { id: 'fell1', ch: 2, goal: '숲에서 나무를 한 그루 넘긴다', ok: (s) => (s.stats.trees || 0) > 0, at: [12, 25], tip: '넘길 쪽을 먼저 굵기의 1/4쯤 파고, 반대쪽을 친다' },
   { id: 'kiln1', ch: 2, goal: '토막을 숯가마에 쌓고 불을 지핀다', ok: (s) => !!(s.kiln && s.kiln.lit != null) || s.charcoal >= NEED.char, st: 'kiln', tip: '누운 나무를 톱으로 켜 썰매에 싣고 숯가마로 끈다' },
-  { id: 'char1', ch: 2, goal: (s) => `숯을 도담에게 가져간다 (${Math.min(NEED.char, s.charcoal)} / ${NEED.char}kg)`, who: 'dodam', talk: (s) => (s.charcoal >= NEED.char ? 'char1' : 'char0'), st: (s) => (s.charcoal >= NEED.char ? null : 'kiln'), tip: '숯은 하룻밤이 지나야 구워진다' },
+  { id: 'char1', ch: 2, goal: (s) => `숯을 도담에게 가져간다 (${Math.min(NEED.char, s.charcoal)} / ${NEED.char}kg)`, who: 'dodam', did: '숯을 도담에게 가져다주었다', talk: (s) => (s.charcoal >= NEED.char ? 'char1' : 'char0'), st: (s) => (s.charcoal >= NEED.char ? null : 'kiln'), tip: '숯은 하룻밤이 지나야 구워진다' },
   { id: 'forge1', ch: 2, goal: '쇠부리로 쇠를 얻어 하나를 벼린다', ok: (s) => (s.stats.forged || 0) > 0, st: (s) => (Object.values(s.metal || {}).some((v) => v > 0.2) ? 'hearth' : 'furnace'), tip: '구리 원석이면 구리 대접, 철 원석이면 못이나 호미를 벼릴 수 있다' },
   { id: 'dodam2', ch: 2, goal: '도담에게 벼린 것을 보인다', who: 'dodam', talk: 'dodam2' },
   { id: 'maro2', ch: 2, goal: '마로에게 길등을 켜자고 한다', who: 'maro', talk: 'maro2' },
   { id: 'garam1', ch: 3, goal: '상단 서기 가람과 이야기한다', who: 'garam', talk: 'garam1', enter: (s) => { s.story.garam = true; } },
-  { id: 'loan1', ch: 3, goal: (s) => `아버지의 빚을 갚는다 (${Math.min(LOAN, s.money)} / ${LOAN}닢)`, who: 'garam', talk: (s) => (s.money >= LOAN ? 'loan1' : 'loan0'), ok: (s) => s.story.loan <= 0 },
+  { id: 'loan1', ch: 3, goal: (s) => `아버지의 빚을 갚는다 (${Math.min(LOAN, s.money)} / ${LOAN}닢)`, who: 'garam', did: '아버지의 빚을 갚았다', talk: (s) => (s.money >= LOAN ? 'loan1' : 'loan0'), ok: (s) => s.story.loan <= 0 },
   { id: 'plot1', ch: 3, goal: `집터를 산다 (${HOUSE.price.toLocaleString()}닢)`, ok: (s) => !!s.house, st: 'plot', enter: (s) => { s.story.garam = false; } },
   { id: 'dolmi1', ch: 3, goal: '석공 돌미에게 돌 다루는 법을 듣는다', who: 'dolmi', talk: 'dolmi1' },
-  { id: 'build1', ch: 3, goal: (s) => (s.house && HOUSE.stages[s.house.stage] ? `집을 짓는다 · ${HOUSE.stages[s.house.stage].name}` : '집을 짓는다'), ok: (s) => !!(s.house && s.house.done), st: 'plot' },
+  { id: 'build1', ch: 3, goal: (s) => (s.house && HOUSE.stages[s.house.stage] ? `집을 짓는다 · ${HOUSE.stages[s.house.stage].name}` : '집을 짓는다'), did: '집을 다 지었다', ok: (s) => !!(s.house && s.house.done), st: 'plot' },
   { id: 'maro3', ch: 3, goal: '마로에게 집을 다 지었다고 알린다', who: 'maro', talk: 'maro3' },
   { id: 'beom2', ch: 4, goal: '광산 앞에서 범의 이야기를 듣는다', who: 'beom', talk: 'beom2' },
-  { id: 'deep1', ch: 4, goal: (s) => `갱 5층까지 내려간다 (${Math.min(5, s.deepest)} / 5)`, ok: (s) => s.deepest >= 5, st: 'mine', down: true, tip: '깊을수록 돌이 단단하다. 좋은 곡괭이와 주먹밥을 챙긴다' },
+  { id: 'deep1', ch: 4, goal: (s) => `갱 5층까지 내려간다 (${Math.min(5, s.deepest)} / 5)`, did: '갱 5층까지 내려갔다', ok: (s) => s.deepest >= 5, st: 'mine', down: true, tip: '깊을수록 돌이 단단하다. 좋은 곡괭이와 주먹밥을 챙긴다' },
   { id: 'deep2', ch: 4, goal: '8층 무너진 갱에서 아버지의 등을 찾는다', enter: (s) => { F(s).seek = 1; }, ok: (s) => has(s, 'lamp'), st: 'mine', down: true, tip: '8층 어딘가, 버팀목이 부러진 막다른 곳' },
   { id: 'beom3', ch: 4, goal: '범에게 등을 보여 준다', who: 'beom', talk: 'beom3' },
   { id: 'dodam3', ch: 5, goal: '도담에게 등을 맡긴다', who: 'dodam', talk: 'dodam3' },
-  { id: 'mats1', ch: 5, goal: (s) => `쇠 ${NEED.iron}kg과 석영 ${NEED.crystal}kg을 도담에게 준다 (쇠 ${Math.min(NEED.iron, s.metal.iron || 0)} · 석영 ${Math.min(NEED.crystal, oreKg(s, 'crystal'))})`, who: 'dodam', talk: (s) => ((s.metal.iron || 0) >= NEED.iron && oreKg(s, 'crystal') >= NEED.crystal ? 'mats1' : 'mats0') },
+  { id: 'mats1', ch: 5, goal: (s) => `쇠 ${NEED.iron}kg과 석영 ${NEED.crystal}kg을 도담에게 준다 (쇠 ${Math.min(NEED.iron, s.metal.iron || 0)} · 석영 ${Math.min(NEED.crystal, oreKg(s, 'crystal'))})`, who: 'dodam', did: '쇠와 석영을 도담에게 건넸다', talk: (s) => ((s.metal.iron || 0) >= NEED.iron && oreKg(s, 'crystal') >= NEED.crystal ? 'mats1' : 'mats0') },
   { id: 'wait1', ch: 5, goal: '등이 다 되기를 하룻밤 기다린다', ok: (s) => s.day > (F(s).d5 ?? s.day), st: 'home', enter: (s) => { F(s).d5 = s.day; } },
   { id: 'light1', ch: 5, goal: '해 질 녘, 광산 앞에서 무사등을 켠다', ok: (s) => has(s, 'lit'), at: [12.75, 4.7], tip: '저녁 6시부터 켤 수 있다' },
   { id: 'free', ch: 6, goal: null },
@@ -71,6 +71,14 @@ export function tickStory(s) {
   return ev;
 }
 export const goalText = (s) => { if (!s.story) return null; const g = stepOf(s).goal; return typeof g === 'function' ? g(s) : g; };
+
+/** 일지: 이 장에서 한 일·지금 할 일·덤 이야기·업적 */
+export function journal(s) {
+  const q = stepOf(s), C0 = CHAPTERS[q.ch], fix = (g) => (typeof g === 'function' ? g(s) : g);
+  return { ch: q.ch, name: C0.name, line: C0.line, now: goalText(s), tip: q.tip || '', done: STEPS.filter((x, i) => x.ch === q.ch && i < s.story.step).map((x) => x.did || fix(x.goal)),
+    past: CHAPTERS.slice(1, q.ch).map((c, i) => ({ ch: i + 1, name: c.name })), sides: Object.entries(SIDES).filter(([k]) => s.story.side[k]).map(([k, S0]) => ({ key: k, name: S0.name, who: FOLK[S0.who].name, goal: fix(S0.goal), done: s.story.side[k] === 3 })),
+    feats: FEATS.map((f) => ({ ...f, got: s.story.feats.includes(f.id) })), met: Object.keys(s.story.met).filter((k) => FOLK[k]).map((k) => ({ id: k, ...FOLK[k] })) };
+}
 
 /** 지금 갈 곳(나침반 표시): { x, z, who?, up?, down? } 또는 null */
 export function markOf(s) {

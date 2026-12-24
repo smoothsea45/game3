@@ -37,11 +37,13 @@ function play(name, vol, rate = 1, delay = 0) {
   lastPlayed[name] = i;
   const src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = list[i]; src.playbackRate.value = rate; g.gain.value = vol;
-  src.connect(g).connect(ctx.destination); src.start(ctx.currentTime + delay);
+  src.connect(g).connect(line('sfx')); src.start(ctx.currentTime + delay);
   return true;
 }
-export const setMuted = (m) => { muted = m; };
-export const isMuted = () => muted;
+// 줄기: 일하는 소리(sfx)·둘레 소리(amb)·음악(music) → 설정의 볼륨이 곱해진다
+const VOL = { sfx: 1, amb: 0.8, music: 0.7 }, lines = {};
+function line(k) { if (!lines[k]) { const g = ctx.createGain(); g.gain.value = VOL[k] ** 1.6; g.connect(ctx.destination); lines[k] = g; } return lines[k]; }
+export function setVolumes(o) { for (const k of Object.keys(VOL)) { if (o[k] != null) VOL[k] = o[k]; if (lines[k]) lines[k].gain.setTargetAtTime(VOL[k] ** 1.6, ctx.currentTime, 0.05); } muted = VOL.sfx <= 0; }
 
 function tone(freq, dur, type = 'sine', vol = 0.2, slide = 1, delay = 0) {
   if (!ctx || muted) return;
@@ -52,7 +54,7 @@ function tone(freq, dur, type = 'sine', vol = 0.2, slide = 1, delay = 0) {
   o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(ctx.destination);
+  o.connect(g).connect(line('sfx'));
   o.start(t);
   o.stop(t + dur + 0.02);
 }
@@ -71,7 +73,7 @@ function noise(dur, vol = 0.3, cutoff = 2000, delay = 0) {
   f.frequency.value = cutoff;
   const g = ctx.createGain();
   g.gain.value = vol;
-  src.connect(f).connect(g).connect(ctx.destination);
+  src.connect(f).connect(g).connect(line('sfx'));
   src.start(t);
 }
 
@@ -82,7 +84,7 @@ function out() {
     bus = ctx.createDynamicsCompressor();
     bus.threshold.value = -16; bus.knee.value = 8; bus.ratio.value = 5; bus.attack.value = 0.002; bus.release.value = 0.12;
     const mk = ctx.createGain(); mk.gain.value = 1.85;   // 눌린 만큼 다시 키운다
-    bus.connect(mk).connect(ctx.destination);
+    bus.connect(mk).connect(line('sfx'));
   }
   return bus;
 }

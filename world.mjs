@@ -80,6 +80,7 @@ export const VILLAGE = (() => {
       { kind: 'house', x: 19.9, z: 3.1, hw: 1.85, hd: 1.4 },
       { kind: 'well',  x: 15.5, z: 12.7, r: 0.44 },
       { kind: 'cart',  x: 8.3,  z: 5.0, r: 0.75 },
+      { kind: 'lamp',  x: 13.1, z: 4.3, r: 0.12 },
       { kind: 'field', x: 28.2, z: 4.9, hw: 3.1, hd: 2.7 },
       { kind: 'yard',  x: 28.2, z: 16.2, hw: 3.1, hd: 1.9 },
     ],

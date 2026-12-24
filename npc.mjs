@@ -24,7 +24,7 @@ export const NET = {
   e2: [17.0, 11.3], sm: [18.5, 10.7], e3: [21.6, 11.6], ge: [23.6, 11.5], q1: [30, 11], q2: [38.6, 11], ql: [39.6, 6.6], qm: [39.6, 15.4],
   h1a: [7.6, 6.2], h1: [4.6, 5.0], h2a: [16.4, 5.9], h2: [19.0, 5.1], bd: [14.6, 15.7], pl: [17.4, 15.4], fd: [27.9, 8.2], wl: [14.6, 12.2],
 };
-const LINK = 'mine-nw mine-ne nw-w1 ne-e1 w1-pz e1-pz w1-rw rw-hm hm-mw mw-ms rw-fr fr-pz fr-so pz-so so-gs gs-fo fo-kl e1-e2 pz-wl wl-e2 e2-sm e2-e3 sm-e3 e3-ge ge-q1 q1-q2 q2-ql q2-qm nw-h1a h1a-h1 ne-h2a h2a-h2 so-bd bd-pl q1-fd wl-bd'.split(' ').map((x) => x.split('-'));
+export const LINK = 'mine-nw mine-ne nw-w1 ne-e1 w1-pz e1-pz w1-rw rw-hm hm-mw mw-ms rw-fr fr-pz fr-so pz-so so-gs gs-fo fo-kl e1-e2 pz-wl wl-e2 e2-sm e2-e3 sm-e3 e3-ge ge-q1 q1-q2 q2-ql q2-qm nw-h1a h1a-h1 ne-h2a h2a-h2 so-bd bd-pl q1-fd wl-bd'.split(' ').map((x) => x.split('-'));
 const NB = {}; for (const k of Object.keys(NET)) NB[k] = []; for (const [a, b] of LINK) { NB[a].push(b); NB[b].push(a); }
 const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const near = (p) => Object.keys(NET).reduce((m, k) => (len(NET[k], p) < len(NET[m], p) ? k : m), 'pz');

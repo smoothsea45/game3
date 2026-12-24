@@ -14,11 +14,9 @@ const SWEET = [0.65, 0.9];   // 자귀: 너무 약하면 안 먹고 너무 세�
 const LIFT_T = 1.0, PUSH_T = 0.45, STRAIN_T = 2.6;
 const TOOL = { level: 'tamp', hew: 'adze' };
 
-export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText, el }) {
+export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText, teach, el }) {
   let job = null;       // 누르고 있는 일
   let beat = null;      // 박자 일: { key, at, T, zone }
-  const taught = {};
-  const teach = (k, text, ms = 7000) => { if (taught[k]) return; taught[k] = true; toast(text, ms); };
 
   // 지금 Space로 할 일: 집 짓는 자리 > 톱질 자리 > 선 나무
   function target() {
@@ -44,16 +42,16 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
     if (!w) return false;
     if (w.kind === 'fell') {
       if (!S.axeOf(s)) { sfx.no(); toast('도끼가 없다 — 마을 대장간에서 산다', 2400); return true; }
-      teach('fell', '넘길 쪽에 서서 먼저 찍어 홈을 내고, 반대편으로 돌아가 베면 홈 쪽으로 넘어간다. 한쪽만 찍으면 내 쪽으로 넘어온다!', 9000);
+      teach('fell', '넘길 쪽을 먼저 찍어 홈을 낸다 · 반대편으로 돌아가 베면 홈 쪽으로 넘어간다', 10000);
       job = { ...w, t0: nowS() + Math.max(0, s.player.cool) };
       return true;
     }
     if (w.kind === 'saw' && !s.tools.saw) { sfx.no(); toast('톱이 없다 — 대장간에서 산다', 2400); return true; }
     if (w.kind === 'build' && w.st.tool && !s.tools[w.st.tool]) { sfx.no(); toast(`${TOOLS[w.st.tool].name}가 있어야 한다 — 대장간에서 산다`, 2400); return true; }
     if (w.how === 'rhythm') { rhythmPress(w); return true; }
-    if (w.how === 'swing') { teach('hew', '자귀: 누르고 있다가 막대가 밝은 칸에 들었을 때 놓는다. 약하면 안 먹고 세면 결을 뜯는다'); job = { ...w, t0: nowS() + Math.max(0, s.player.cool) }; return true; }
+    if (w.how === 'swing') { teach('hew', '누르고 있다가 밝은 칸에서 뗀다 · 세면 결을 뜯는다'); job = { ...w, t0: nowS() + Math.max(0, s.player.cool) }; return true; }
     if (w.how === 'heave') {
-      teach('heave', '누르고 버티면 들어 올려 조금씩 자리를 잡는다. 붉은 막대가 차기 전에 떼고 숨을 돌리자 — 오래 버티면 놓친다', 8000);
+      teach('heave', '누르고 버티면 들린다 · 붉은 막대가 차기 전에 떼고 숨을 고른다', 8000);
       job = { ...w, t0: nowS(), next: 0, strain: 0 };
       return true;
     }
@@ -127,8 +125,8 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
       const e = Math.abs(now - beat.at - T);
       q = e <= zone ? 1 - (0.25 * e) / zone : Math.max(0.1, 0.75 - (e - zone) * 2.2);
     }
-    if (w.kind === 'saw') teach('saw', '톱질: 막대가 밝은 칸에 들 때마다 Space — 서두르면 톱이 끼고 늘어지면 헛심 쓴다', 7000);
-    else teach('rhythm', `${w.st.verb}: 박자 맞춰 누른다 (밝은 칸)`, 5000);
+    if (w.kind === 'saw') teach('saw', '막대가 밝은 칸에 들 때마다 누른다 · 서두르면 톱이 낀다', 8000);
+    else teach('rhythm', '막대가 밝은 칸에 들 때마다 누른다', 6000);
     beat = { key: w.key, at: now, T, zone, kind: w.kind, tool: w.tool, q };
     if (w.kind === 'saw') {
       const r = S.sawStroke(s, w.id, q);
@@ -141,7 +139,7 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
         scene.dust(r.log.x, r.log.z, 0xd8c090, 10);
         sfx.thud();
         toast(`${TREES[r.log.sp].name} 토막 ${r.log.dia * 100 | 0}cm · ${r.log.kg}kg${r.log.split ? ' (밑동이 쪼개져 값이 적다)' : ''}${r.done ? ' — 다 켰다' : ''}`, 2400);
-        teach('log', '토막은 E로 썰매에 싣는다. 썰매를 끌고(G) 석재·목재 마당에 팔거나 집터로 나르자', 7000);
+        teach('log', '토막은 썰매에 싣는다 · 끌고 가 숯가마·집터·돌미의 마당에 부린다', 8000);
         beat = null;
         save();
       }

@@ -8,7 +8,7 @@ const EYE = 0.93;                         // 바라보는 높이: 주인공 어�
 export const VIEW = { min: 1.5, max: 6.5, near: 2.9 };
 
 export function createRig(camera, { solid = () => false, ground = () => 0 } = {}) {
-  const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9 };
+  const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9, calm: false };
   const d = new THREE.Vector3(), r = new THREE.Vector3(), s = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), m = new THREE.Matrix4(), sp = new THREE.Vector3(), sl = new THREE.Vector3();
   let solidAt = solid, groundAt = ground;
   /** from에서 dir로 갈 수 있는 거리 (곁 여유 pad) */
@@ -42,10 +42,10 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
     const lim = free(s, d, want); R.cut = lim < R.cut ? damp(R.cut, lim, 26, dt) : damp(R.cut, lim, 3.2, dt); if (R.cut > lim + 0.5) R.cut = lim + 0.5;
     p.copy(s).addScaledVector(d, R.cut); const gy = groundAt(p.x, p.z) + 0.2; if (p.y < gy) p.y = gy;
     look.copy(s); R.near = p.distanceTo(q);
-    R.shake = Math.max(0, R.shake - dt * 3); const k = R.shake * 0.035; if (k > 0) { p.x += (Math.random() - 0.5) * k; p.y += (Math.random() - 0.5) * k; look.y += (Math.random() - 0.5) * k * 0.6; }
+    R.shake = Math.max(0, R.shake - dt * 3); const k = R.calm ? 0 : R.shake * 0.035; if (k > 0) { p.x += (Math.random() - 0.5) * k; p.y += (Math.random() - 0.5) * k; look.y += (Math.random() - 0.5) * k * 0.6; }
     m.lookAt(p, look, up); qa.setFromRotationMatrix(m);
     // 정해 둔 장면: { pos, look, fov } 로 부드럽게 옮아간다
-    R.sk = clamp(R.sk + (R.shot ? dt : -dt) * (R.shot ? R.shot.k || 1.6 : 1.8), 0, 1); if (R.shot) { R.s0 = R.shot; }
+    R.sk = clamp(R.sk + (R.shot ? dt : -dt) * (R.shot ? R.shot.k || 1.6 : (R.s0 && R.s0.out) || 1.8), 0, 1); if (R.shot) { R.s0 = R.shot; }
     let fov = R.fovT + R.kick * 5 + (f ? -6 * fk : 0);
     if (R.sk > 0 && R.s0) { const w = R.s0.cut ? (R.shot ? 1 : 0) : smooth(R.sk); sp.copy(R.s0.pos); sl.copy(R.s0.look); m.lookAt(sp, sl, up); qb.setFromRotationMatrix(m); p.lerp(sp, w); qa.slerp(qb, w); fov = lerp(fov, R.s0.fov || fov, w); if (w > 0.5) R.near = 9; }
     R.kick = damp(R.kick, o.speed > 3.7 ? 1 : 0, 3, dt); R.fov = damp(R.fov, fov, R.s0 && R.s0.cut && R.shot ? 99 : 9, dt);

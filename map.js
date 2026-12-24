@@ -1,0 +1,58 @@
+// map.js — 손으로 그린 약도 (그리기만): 마을 전체, 또는 갱에서 지나온 자리. 붓선이라 조금씩 떨린다
+import { VILLAGE, VW, VH, isWall } from './world.mjs';
+import { HOUSE, KILN } from './data.mjs';
+import { NET, LINK, SPOT, FOLK, present, whereIs } from './npc.mjs';
+
+const INK = '#3a2614', RED = '#9a2f1d', PALE = 'rgba(74,48,18,.55)';
+const rnd = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+
+export function drawMap(cv, s, o = {}) {
+  const D = Math.min(2, devicePixelRatio || 1), r = cv.getBoundingClientRect(), W = r.width || 700, mine = s.where === 'mine';
+  const m = s.map, X0 = mine ? -0.6 : -1.2, Z0 = mine ? -0.6 : -3.4, WW = mine ? m.w + 1.2 : 46.4, HH = mine ? m.h + 1.2 : 32.4, H = W * HH / WW; cv.style.aspectRatio = `${WW} / ${HH}`;
+  cv.width = Math.round(W * D); cv.height = Math.round(H * D); const g = cv.getContext('2d'), k = W / WW; g.setTransform(k * D, 0, 0, k * D, -X0 * k * D, -Z0 * k * D); g.lineCap = g.lineJoin = 'round';
+  const px = 1 / k; let seed = 1;   // px = 화면 1점의 길이(칸)
+  // 붓선: 잘게 나눠 조금 떨고, 굵기도 흔들린다
+  const line = (P, w = 1.4, c = INK, dash = 0) => {
+    g.strokeStyle = c; for (let i = 0; i + 1 < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1], L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(L / 0.55)); let x = ax, y = ay;
+      for (let j = 1; j <= n; j++) { const t = j / n, q = j === n ? 0 : 0.055, nx = ax + (bx - ax) * t + (rnd(seed++) - 0.5) * q, ny = ay + (by - ay) * t + (rnd(seed++) - 0.5) * q; if (!dash || j % 2) { g.lineWidth = w * px * (0.75 + rnd(seed) * 0.5); g.beginPath(); g.moveTo(x, y); g.lineTo(x + (nx - x) * (dash ? 0.75 : 1), y + (ny - y) * (dash ? 0.75 : 1)); g.stroke(); } x = nx; y = ny; } }
+  };
+  const box = (x, z, w, h, lw, c) => line([[x - w, z - h], [x + w, z - h], [x + w, z + h], [x - w, z + h], [x - w, z - h]], lw, c);
+  const text = (t, x, z, size = 13, c = INK, font = 'Song, serif') => { g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${Math.max(size, 10.5) * px}px ${font}`; g.strokeStyle = 'rgba(236,222,190,.85)'; g.lineWidth = 3 * px; g.strokeText(t, x, z); g.fillText(t, x, z); };
+  const house = (x, z, w = 1.5) => { const h = w * 0.62; g.fillStyle = 'rgba(120,80,34,.16)'; g.beginPath(); g.moveTo(x - w, z); g.lineTo(x, z - h * 1.35); g.lineTo(x + w, z); g.fill(); line([[x - w * 1.12, z + 0.04], [x, z - h * 1.4], [x + w * 1.12, z + 0.04]], 1.8); line([[x - w * 0.84, z - 0.12], [x - w * 0.84, z + h], [x + w * 0.84, z + h], [x + w * 0.84, z - 0.12]], 1.3); line([[x - 0.2, z + h], [x - 0.2, z + h * 0.35], [x + 0.24, z + h * 0.35], [x + 0.24, z + h]], 1); };
+  const tree = (x, z, q = 1) => { line([[x, z], [x, z - 0.34 * q]], 1, PALE); g.strokeStyle = PALE; g.lineWidth = 1.1 * px; g.beginPath(); g.moveTo(x - 0.34 * q, z - 0.3 * q); g.lineTo(x, z - 1.15 * q); g.lineTo(x + 0.34 * q, z - 0.3 * q); g.closePath(); g.stroke(); };
+  const me = () => { const p = s.player, a = p.face; g.save(); g.translate(p.x, p.z); g.rotate(-a); g.fillStyle = RED; g.strokeStyle = '#f3e6c8'; g.lineWidth = 1.5 * px; const q = Math.max(0.55, 9 * px); g.beginPath(); g.moveTo(0, q); g.lineTo(q * 0.62, -q * 0.7); g.lineTo(0, -q * 0.32); g.lineTo(-q * 0.62, -q * 0.7); g.closePath(); g.fill(); g.stroke(); g.restore(); };
+  const goal = (q) => { if (!q) return; const c = Math.max(0.42, 7 * px); g.save(); g.translate(q.x, q.z - (q.who ? c * 2.4 : 0)); g.rotate(Math.PI / 4); g.fillStyle = '#c8871f'; g.strokeStyle = INK; g.lineWidth = 1.4 * px; g.fillRect(-c / 2, -c / 2, c, c); g.strokeRect(-c / 2, -c / 2, c, c); g.restore(); };
+
+  if (mine) {
+    const seen = o.seen || new Set(), on = (x, z) => !isWall(m, x, z) && seen.has(z * m.w + x);
+    g.fillStyle = 'rgba(120,82,38,.15)'; for (let z = 0; z < m.h; z++) for (let x = 0; x < m.w; x++) if (on(x, z)) g.fillRect(x - 0.02, z - 0.02, 1.04, 1.04);
+    for (let z = 0; z < m.h; z++) for (let x = 0; x < m.w; x++) { if (!on(x, z)) continue; if (isWall(m, x, z - 1)) line([[x, z], [x + 1, z]], 1.9); if (isWall(m, x, z + 1)) line([[x, z + 1], [x + 1, z + 1]], 1.9); if (isWall(m, x - 1, z)) line([[x, z], [x, z + 1]], 1.9); if (isWall(m, x + 1, z)) line([[x + 1, z], [x + 1, z + 1]], 1.9); }
+    const near = (q) => seen.has(Math.floor(q.z) * m.w + Math.floor(q.x)); const NAME = { up: '올라가는 길', down: '내려가는 길', chest: '궤짝' };
+    for (const q of s.nodes) if (near(q)) { g.fillStyle = RED; g.globalAlpha = 0.55; g.beginPath(); g.arc(q.x, q.z, Math.max(0.1, 2.6 * px), 0, 7); g.fill(); g.globalAlpha = 1; }
+    for (const q of s.stations) if (NAME[q.type] && near(q) && !q.opened) { if (q.type === 'up') { line([[q.x - 0.2, q.z - 0.5], [q.x - 0.2, q.z + 0.5]], 1.5); line([[q.x + 0.2, q.z - 0.5], [q.x + 0.2, q.z + 0.5]], 1.5); for (const t of [-0.3, 0, 0.3]) line([[q.x - 0.2, q.z + t], [q.x + 0.2, q.z + t]], 1.2); } else { g.strokeStyle = INK; g.lineWidth = 1.6 * px; g.beginPath(); g.arc(q.x, q.z, 0.4, 0, 7); g.stroke(); } text(NAME[q.type], q.x, q.z + 0.95, 12); }
+    goal(o.mark && near(o.mark) ? o.mark : null); me(); return;
+  }
+  // 산·벼랑
+  for (let i = 0; i < 17; i++) { const x = -1 + i * 2.9 + rnd(i) * 1.2, h = 1.5 + rnd(i + 40) * 1.2, b = 0.2 - rnd(i + 9) * 0.5; line([[x - 1.5, b], [x - 0.35, b - h], [x + 0.15, b - h * 0.86], [x + 1.6, b]], 1.4, PALE); for (let j = 0; j < 3; j++) line([[x + 0.1 + j * 0.3, b - h * (0.72 - j * 0.2)], [x + 0.32 + j * 0.42, b - h * (0.32 - j * 0.1)]], 0.8, PALE); }
+  for (let z = 2; z < 19; z += 1.5) line([[43.2 + rnd(z) * 0.4, z], [43.9, z + 0.6], [43.3, z + 1.5]], 1.5, PALE);
+  // 길·울타리
+  for (const [a, b] of LINK) line([NET[a], NET[b]], 2.2, 'rgba(120,82,38,.34)');
+  const F = 0.5, E = VW - 0.5, B = VH - 0.5; line([[11, B], [F, B], [F, F], [8.5, F]], 1.6); line([[15.5, F], [E, F], [E, 10]], 1.6); line([[E, 13], [E, B], [14, B]], 1.6); for (let i = 0; i < 38; i++) { const x = F + 0.6 + i * 0.6; if (x < 11 || (x > 14 && x < E)) line([[x, B - 0.22], [x, B + 0.2]], 0.9); }
+  // 숲
+  const T = (s.trees || []).filter((t) => t.st === 'up'); for (const t of T) if (t.x < 44 && t.z < 28.6) tree(t.x, t.z + 0.4, 0.95);
+  // 건물·자리
+  const st = (t) => VILLAGE.stations.find((q) => q.type === t); { const q = st('mine'); g.strokeStyle = INK; g.fillStyle = 'rgba(40,24,10,.72)'; g.lineWidth = 2 * px; g.beginPath(); g.moveTo(q.x - 1.1, q.z); g.arc(q.x, q.z - 0.5, 1.1, Math.PI, 0); g.lineTo(q.x + 1.1, q.z); g.closePath(); g.fill(); g.stroke(); text('광산', q.x, q.z + 0.75, 15); }
+  for (const q of VILLAGE.props) { if (q.kind === 'house') house(q.x, q.z + 0.2, 1.5); if (q.kind === 'well') { g.strokeStyle = INK; g.lineWidth = 1.6 * px; g.beginPath(); g.arc(q.x, q.z, 0.42, 0, 7); g.stroke(); text('우물', q.x + 1.35, q.z, 11.5); } if (q.kind === 'field') { box(q.x, q.z, q.hw, q.hd, 1.3); for (let i = 1; i < 7; i++) line([[q.x - q.hw + i * 0.88, q.z - q.hd + 0.2], [q.x - q.hw + i * 0.88, q.z + q.hd - 0.2]], 0.8, PALE); text('밭', q.x, q.z, 13); } }
+  house(5.5, 8, 1.6); text(s.house && s.house.done ? '옛집' : '우리 집', 5.5, 9.75, 13); house(12, 8.5, 1.4); text('상점', 12, 10.05, 13); house(18.5, 8, 1.6); text('대장간', 18.5, 9.8, 13);
+  if (s.house && s.house.done) { house(HOUSE.x, HOUSE.z, 1.9); text('내 집', HOUSE.x, HOUSE.z + 1.95, 13.5, RED); } else { box(HOUSE.x, HOUSE.z, HOUSE.w / 2, HOUSE.d / 2, 1.1, PALE); text('집터', HOUSE.x, HOUSE.z, 12.5); }
+  { const q = st('mason'); line([[q.x - 0.9, q.z - 0.3], [q.x - 0.1, q.z - 0.7], [q.x + 0.8, q.z - 0.3], [q.x + 0.8, q.z + 0.4], [q.x - 0.1, q.z + 0.8], [q.x - 0.9, q.z + 0.4], [q.x - 0.9, q.z - 0.3]], 1.3); text('석재 마당', q.x, q.z + 1.35, 12.5); }
+  { const [x, z] = SPOT.pot; g.strokeStyle = INK; g.lineWidth = 1.4 * px; g.beginPath(); g.arc(x + 0.3, z + 0.4, 0.42, 0, 7); g.stroke(); text('해미네 솥', x + 0.3, z + 1.35, 12); }
+  { const q = st('board'); box(q.x, q.z, 0.4, 0.28, 1.4); text('게시판', q.x, q.z + 0.85, 11.5); }
+  { g.strokeStyle = INK; g.lineWidth = 1.6 * px; g.beginPath(); g.arc(KILN.x, KILN.z, 0.75, Math.PI, 0); g.closePath(); g.stroke(); text('숯가마', KILN.x, KILN.z + 0.75, 12.5); }
+  text('숲', 17.4, 24.6, 20); text('채석장', 38.4, 11, 18); for (const q of VILLAGE.stations.filter((t) => t.type === 'bed')) text({ limestone: '석회암', granite: '화강암', marble: '대리석' }[q.key], q.x - 1.4, q.z, 11.5, PALE);
+  // 만난 사람들
+  if (s.story) for (const id of present(s)) { if (!s.story.met[id]) continue; const q = whereIs(s, id); if (!q || q.in) continue; g.fillStyle = '#4a3218'; g.beginPath(); g.arc(q.x, q.z, Math.max(0.16, 3.2 * px), 0, 7); g.fill(); text(FOLK[id].name, q.x, q.z - Math.max(0.55, 10 * px), 11, '#5a3a18', 'UiSans, sans-serif'); }
+  goal(o.mark); me();
+  // 방위
+  text('북', 44.3, -2.2, 13, RED); line([[44.3, -0.6], [44.3, -1.6]], 1.6, RED); line([[44.05, -1.2], [44.3, -1.65], [44.55, -1.2]], 1.6, RED);
+}
