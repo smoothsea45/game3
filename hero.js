@@ -3,18 +3,35 @@ import * as THREE from 'three';
 import { loadPerson } from './people.js';
 import { Actor, WAY } from './actor.js';
 import { createGear } from './gear.js';
+import { wornOf } from './cloth.mjs';
+import { clothTone } from './loomkit.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 export function createHero({ scene, T, lamp }) {
   const gear = createGear(T), root = new THREE.Group(); scene.add(root);
   const H = { gear, root, actor: null, speed: 0, heading: 0, onStep: null, ready: false, lift: 0 };
   let A = null, px = null, pz = null, step = 0, wear = {}, idle = 0, use = 0, lampAt = new THREE.Vector3();
-  H.load = (name = 'hero') => loadPerson(name).then((t) => {
-    A = H.actor = new Actor(t, gear); root.add(A.root); A.relaxed = 1;
+  // 옷: 지은 옷을 입으면 그 옷을 입은 모형으로 갈아 끼운다. 처음 입을 때 불러오고, 셰이더가 다 되면(H.fresh → scene heat) 바꾼다
+  const LOOK = { jeoksam: 'hero_mosi' }, bodies = {}; let look = 'hero', asked = '', next = null, dyed = '', pre = false;
+  const rest = (t) => { for (const k in t.geos) t.geos[k].G.dispose(); for (const k of ['c', 'n', 'm']) t[k].dispose(); };      // 벗어 둔 모형은 그래픽 메모리에서 내린다 (다시 입으면 저절로 올라간다)
+  const mount = (name, t) => {
+    const old = A; A = H.actor = bodies[name] ||= new Actor(t, gear); if (old && old !== A) { old.root.removeFromParent(); rest(old.t); } root.add(A.root); A.relaxed = 1; look = name; wear = A.worn || {}; if (A.skirt) A.skirt.reset(); if (A.worn) return; A.worn = wear;
     // 허리 등(왼쪽)·손에 든 등
     wear.belt = A.hang('pelvis', gear.make('lantern'), [0.205, 0.99, 0.06], null, 0.12); wear.belt.userData.over = [0.96, 0.28]; const palm = A.rest('hand_l').add(A.side.l); wear.hand = A.hang('hand_l', gear.make('lantern'), [palm.x / A.K, palm.y / A.K, palm.z / A.K], null, 0.13); wear.hand.visible = false;
-    H.ready = true; return H;
-  });
+  };
+  H.load = (name = 'hero') => loadPerson(name).then((t) => { mount(name, t); H.ready = true; return H; });
+  /** 입은 옷에 맞춘다: 모형 갈아 끼우기 + 물든 빛깔 */
+  function clothes(s) {
+    const w = wornOf(s), to = w ? LOOK[w.k] || 'hero' : 'hero', C = s.cloth; if (!pre && C && (C.wear.length || (C.on && C.on.k === 'sew'))) { pre = true; loadPerson(LOOK.jeoksam).catch(() => {}); }      // 바느질을 잡으면 미리 불러 둔다
+    if (to !== look && asked !== to) { asked = to; loadPerson(to).then((t) => { next = { name: to, t, L: null }; }).catch((e) => { console.error('옷', e); }); }
+    if (next && next.name === to && to !== look && !A.busy) { if (next.ok || (bodies[to] && bodies[to].worn)) { mount(to, next.t); asked = ''; next = null; dyed = ''; } }
+    const D = A.t.dye; if (w && D && look === to) { const k = `${w.id}:${w.c}:${w.w}:${w.u}`; if (k !== dyed) { dyed = k; const c = clothTone(w); D.value.set(c[0], c[1], c[2], w.u || 0); } }
+  }
+  /** 갈아입을 모형의 재질을 미리 만들게 내준다 (한 번) */
+  H.fresh = () => { if (!next || next.L) return null; const n = next, P = bodies[n.name] ||= new Actor(n.t, gear); next.L = []; P.root.traverse((o) => { if (o.isMesh) next.L.push(o); }); if (H.onLook) H.onLook(P.root); return n.L; };
+  /** 입은 옷이 모형에 나타났나 */
+  Object.defineProperty(H, 'dressed', { get: () => !next && !asked });
+  H.warmed = () => { if (next) next.ok = true; };
   // 등짐(가방 단계)과 그 위에 꽂은 곡괭이
   function dress(s, pick, onBack) {
     const bag = s.bag || 1; if (wear.bagLv !== bag) { if (wear.pack) wear.pack.removeFromParent(); wear.bagLv = bag; wear.pack = A.hang('spine_03', gear.make('pack', bag), [0, 1.235, -0.125]); }
@@ -22,7 +39,7 @@ export function createHero({ scene, T, lamp }) {
   }
   /** 매 프레임. ui.act = 하는 일 { kind, tool, p, strain, u } */
   H.update = (dt, s, ui, o = {}) => {
-    if (!A) return; const p = s.player, a = ui.act || null, mine = s.where === 'mine'; if (px == null || Math.hypot(p.x - px, p.z - pz) > 3) { px = p.x; pz = p.z; H.heading = p.face; if (A.skirt) A.skirt.reset(); }
+    if (!A) return; clothes(s); const p = s.player, a = ui.act || null, mine = s.where === 'mine'; if (px == null || Math.hypot(p.x - px, p.z - pz) > 3) { px = p.x; pz = p.z; H.heading = p.face; if (A.skirt) A.skirt.reset(); }
     const v = Math.min(5.2, Math.hypot(p.x - px, p.z - pz) / Math.max(dt, 1e-3)); px = p.x; pz = p.z; H.speed = damp(H.speed, v, 14, dt); if (H.speed < 0.04) H.speed = 0;
     let df = p.face - H.heading; df = Math.atan2(Math.sin(df), Math.cos(df)); const turn = clamp(df * 11, -9, 9); H.heading += Math.abs(turn * dt) > Math.abs(df) ? df : turn * dt;
     if (A.glad && !(a && (a.glad || a.calm))) A.faceT.smile = A.faceT.brow = A.glad = 0;

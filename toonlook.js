@@ -55,11 +55,13 @@ function dress(m, key, rim, lift, { vs = (s) => s, fs = (s) => s, uni = {} } = {
 }
 
 /** 몸·옷·얼굴. 갈래 그림(B): 피부 0 · 가죽 .33 · 천 .66 · 쇠 1. legs = 자락을 다리 밖으로 미는 셰이더 조각 */
-export function toonBody(c, n, m, rim, { lift = .035, legs = null, legU = null } = {}) {
+export function toonBody(c, n, m, rim, { lift = .035, legs = null, legU = null, dye = null } = {}) {
   const mat = new THREE.MeshStandardMaterial({ map: c, normalMap: n, roughnessMap: m, aoMap: m, metalness: 0, roughness: 1, side: THREE.DoubleSide }); if (legU) mat.userData.leg = legU;
-  return dress(mat, legs ? 'toonbody' : 'toonface', rim, lift, {
-    uni: legU ? { uLeg: legU } : {}, vs: (s) => legs ? legs(s) : s,
-    fs: (s) => s.replace('#include <roughnessmap_fragment>', `float roughnessFactor = 1.; { vec4 k = texture2D(roughnessMap, vRoughnessMapUv); tSkin = 1. - smoothstep(.10, .24, k.b); tMetal = smoothstep(.84, .95, k.b); tHide = smoothstep(.22, .30, k.b) * (1. - smoothstep(.38, .48, k.b)); tAO = (k.r - 1.) * .95 * (1. - tSkin * .6); tSoft = mix(.06, .11, tSkin); tRim = mix(1., .45, tSkin);
+  // dye: 지어 입은 옷. 정점의 dye = 물들일 천, uDye = 옷감 빛깔(rgb)과 얼룩(w)
+  return dress(mat, (legs ? 'toonbody' : 'toonface') + (dye ? 'dye' : ''), rim, lift, {
+    uni: { ...(legU ? { uLeg: legU } : {}), ...(dye ? { uDye: dye } : {}) }, vs: (s) => { const q = legs ? legs(s) : s; return dye ? q.replace('#include <common>', '#include <common>\nattribute float dye; varying vec4 vDye;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDye = vec4(position, dye);') : q; },
+    fs: (s) => (dye ? s.replace('#include <common>', '#include <common>\nuniform vec4 uDye; varying vec4 vDye;').replace('#include <map_fragment>', `#include <map_fragment>
+      { vec3 q = vDye.xyz; float b = sin(q.x * 21. + 2. * sin(q.y * 13.)) * sin(q.y * 17. + 2. * sin(q.z * 19. + q.x * 7.)); diffuseColor.rgb *= pow(max(uDye.rgb, vec3(.0002)), vec3(clamp(vDye.w, 0., 1.))) * (1. + uDye.w * .55 * b * clamp(vDye.w, 0., 1.)); }`) : s).replace('#include <roughnessmap_fragment>', `float roughnessFactor = 1.; { vec4 k = texture2D(roughnessMap, vRoughnessMapUv); tSkin = 1. - smoothstep(.10, .24, k.b); tMetal = smoothstep(.84, .95, k.b); tHide = smoothstep(.22, .30, k.b) * (1. - smoothstep(.38, .48, k.b)); tAO = (k.r - 1.) * .95 * (1. - tSkin * .6); tSoft = mix(.06, .11, tSkin); tRim = mix(1., .45, tSkin);
         tShade = mix(vec3(.95, .93, 1.05), vec3(1.16, .93, .88), tSkin); if (tMetal > .5) { float g = dot(normalize(vNormal), ${up}); diffuseColor.rgb *= mix(.55, 1.15, smoothstep(-.10, .10, g)) * mix(1., .72, smoothstep(.55, .62, g)); } }`),
   });
 }

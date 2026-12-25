@@ -211,7 +211,7 @@ export const KN = V(-0.055, 0.815, 0.175);
 export const stripWay = (d, out = V()) => out.set(KN.x + d * 0.935, KN.y + d * 0.21, KN.z - d * 0.29);
 // 무릎에 펼친 천: 허리 앞에서 무릎을 넘어 드리운다
 const LAP = new THREE.SplineCurve([[-0.165, 0.660], [-0.06, 0.650], [0.045, 0.632], [0.125, 0.604], [0.185, 0.540], [0.212, 0.440], [0.224, 0.340], [0.226, 0.255]].map(([a, b]) => new THREE.Vector2(a, b))), LP = new THREE.Vector2(), SEAM = 0.335;
-const lapAt = (x, v, lift = 0) => { LAP.getPoint(clamp(v, 0, 1), LP); const e = Math.max(0, Math.abs(x) - 0.205); return [x * (1 - 0.10 * v), LP.y + lift - 0.010 * Math.cos(Math.PI * x / 0.12) * (1 - v * 0.6) - e * 1.5 - e * e * 5 + 0.004 * Math.sin(x * 31 + v * 7), LP.x + lift * 0.4 + 0.012 * Math.sin(x * 24 + 1) * v * v]; };
+const lapAt = (x, v, lift = 0) => { LAP.getPoint(clamp(v, 0, 1), LP); const e = Math.max(0, Math.abs(x) - 0.238), kn = clamp((v - 0.42) / 0.26, 0, 1), up = 0.017 * kn * kn * (3 - 2 * kn); return [x * (1 - 0.05 * v), LP.y + lift + up * (1 - 0.5 * v) - 0.010 * Math.cos(Math.PI * x / 0.12) * (1 - v * 0.6) - e * 1.5 - e * e * 5 + 0.004 * Math.sin(x * 31 + v * 7), LP.x + lift * 0.4 + up * 1.2 + 0.012 * Math.sin(x * 24 + 1) * v * v]; };
 export const seamAt = (u, out = V()) => out.set(...lapAt(lerp(-0.172, 0.172, u), SEAM + 0.008 * Math.sin(u * 5), 0.0088));
 
 /** C = { kit, nearFade, track, burst, puff, groundY(x, z), MOBILE, time } */

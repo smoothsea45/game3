@@ -323,7 +323,7 @@ export function createPanels(A) {
     panelKey = pk;
     p.querySelector('.wb').scrollTop = top;
     wire(p);
-    if (panel === 'menu' && menuTab === 'map') drawMap($('mapCv'), A.s, { mark: ST.markOf(A.s), seen: A.seen() });
+    if (panel === 'menu' && menuTab === 'map') { const y = drawMap($('mapCv'), A.s, { mark: ST.markOf(A.s), seen: A.seen() }), b = p.querySelector('.wb'); if (b.scrollHeight > b.clientHeight + 8) b.scrollTop = y - b.clientHeight / 2; }
   }
   function wire(p) {
     const s = A.s, all = (q, fn) => p.querySelectorAll(q).forEach((b) => (b.onclick = () => fn(b))), on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
@@ -360,7 +360,7 @@ export function createPanels(A) {
     on('clGo', () => { close(); A.clothResume(); }); on('clDrop', () => { if (Date.now() - dropArmed > 4000) { dropArmed = Date.now(); render(); return; } dropArmed = 0; CL.dropCloth(s); sfx.thud(); save(); render(); });
     all('[data-warp]', (b) => { const r = CL.setWarp(s, +b.dataset.warp); if (r.ok) { sfx.cloth(); sfx.treadle && sfx.treadle(); toast('날실을 걸고 풀을 먹였다 · 내일 짠다', 2600); save(); } render(); });
     all('[data-sellcl]', (b) => { const [k, i] = b.dataset.sellcl.split(':'), r = CL.sellCloth(s, k, +i); if (r.ok) { sfx.coin(); toast(`${{ tae: '태모시 한 타래', yarn: '실 한 굿', bolt: '베 한 감', wear: '옷 한 벌' }[k]} 💰${r.gain}`); save(); } render(); });
-    all('[data-wear]', (b) => { const r = CL.wearIt(s, +b.dataset.wear); if (r.ok) { sfx.cloth(); toast(r.on ? `${CL.wearName(r.w)} · 입었다` : '벗어 두었다'); save(); } render(); });
+    all('[data-wear]', (b) => { const r = CL.wearIt(s, +b.dataset.wear); if (r.ok) { sfx.cloth(); toast(r.on ? `${CL.wearName(r.w)} · 입었다` : '벗어 두었다'); save(); if (r.on && s.where === 'village') { close(); A.dressUp(); return; } } render(); });
     all('[data-smelt]', (b) => {
       const r = S.startSmelt(s, b.dataset.smelt);
       if (!r.ok) { toast({ char: `숯이 모자라다 (${r.need}kg)`, money: '가마 빌릴 돈이 없다', busy: '하던 일부터 끝내자', none: '넣을 광석이 없다' }[r.why] || '못 한다', 2600); return render(); }

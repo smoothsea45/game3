@@ -23,7 +23,7 @@ function unpack(buf, H, at0) {
   };
   for (const g of H.meshes) {
     un(g.pos, g.n, 3, 2); un(g.nor, g.n, 3, 1); un(g.uv, g.n, 2, 2); un(g.j, g.n, 4, 1); un(g.w, g.n, 4, 1); un(g.idx, g.tri, 3, g.wide ? 4 : 2);
-    if (g.col != null) un(g.col, g.n, 3, 1); if (g.lay != null) un(g.lay, g.n, 1, 1); for (const m of g.morph || []) un(m.at, g.n, 3, 1);
+    if (g.col != null) un(g.col, g.n, 3, 1); if (g.lay != null) un(g.lay, g.n, 1, 1); if (g.dye != null) un(g.dye, g.n, 1, 1); for (const m of g.morph || []) un(m.at, g.n, 3, 1);
   }
 }
 
@@ -182,14 +182,14 @@ export function loadPerson(name, { max = mobile ? 1024 : 2048, aux = max } = {})
       G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setAttribute('skinIndex', new THREE.BufferAttribute(sub(Uint8Array, g.j, g.n * 4), 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(sub(Uint8Array, g.w, g.n * 4), 4, true)); G.setIndex(new THREE.BufferAttribute(g.wide ? sub(Uint32Array, g.idx, g.tri * 3) : sub(Uint16Array, g.idx, g.tri * 3), 1));
       if (g.morph) { G.morphAttributes.position = g.morph.map(mo => { const d = Float32Array.from(sub(Int8Array, mo.at, g.n * 3), x => x / 127 * mo.k), a = new THREE.BufferAttribute(d, 3); a.name = mo.n; return a; }); G.morphTargetsRelative = true; }
       if (g.col != null) G.setAttribute('color', new THREE.BufferAttribute(sub(Uint8Array, g.col, g.n * 3), 3, true));
-      if (g.lay != null) G.setAttribute('lay', new THREE.BufferAttribute(sub(Uint8Array, g.lay, g.n), 1, true));
+      if (g.lay != null) G.setAttribute('lay', new THREE.BufferAttribute(sub(Uint8Array, g.lay, g.n), 1, true)); if (g.dye != null) G.setAttribute('dye', new THREE.BufferAttribute(sub(Uint8Array, g.dye, g.n), 1, true));
       if (g.name === 'hair' && H.style !== 'toon') { const C = G.attributes.color.array; for (let i = 0; i < C.length; i += 3) { const l = (C[i] + C[i + 1] + C[i + 2]) / 765, k = 1 + 1.5 * Math.exp(-l / .035); for (let e = 0; e < 3; e++) C[i + e] = Math.min(255, C[i + e] * k + (e ? 0 : 1)); }      // 검은 머리도 빛 아래에서는 짙은 갈색으로 보인다
         // 머리채 면마다 따로 둥글어 국수처럼 보이지 않게, 법선을 머리 바깥쪽으로 고루 섞는다
         const c = H.bones.find(b => b.n === 'head').at, k = H.h / 1.75, N = G.attributes.normal.array; for (let i = 0; i < g.n; i++) { const x = P[i * 3] - c[0], y0 = P[i * 3 + 1] - c[1] - .070 * k, y = y0 < 0 ? y0 * .15 : y0, z = P[i * 3 + 2] - c[2] - .012 * k, l = 1.15 / (Math.hypot(x, y, z) || 1); const nx = N[i * 3] * .7 + x * l, ny = N[i * 3 + 1] * .7 + y * l, nz = N[i * 3 + 2] * .7 + z * l, m = 1 / (Math.hypot(nx, ny, nz) || 1); N[i * 3] = nx * m; N[i * 3 + 1] = ny * m; N[i * 3 + 2] = nz * m; }
       }
       G.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, H.h * .5, 0), H.h * .85); G.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -.2, -1), new THREE.Vector3(1, H.h + .3, 1)); geos[g.name] = { G, morph: g.morph && g.morph.map(x => x.n) };
     }
-    if (H.style === 'toon') { const legU = { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, body = toonBody(c, n, m, shared, { legs: legPush, legU }), hair = toonHair(H.crown, shared); return { name, H, geos, mat: body, c, n, m, mats: { body, far: body, head: toonBody(c, n, m, shared, { lift: .30 }), hair, hairfar: hair, eyes: toonEye(H.eye, shared) } }; }
+    if (H.style === 'toon') { const legU = { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, dye = H.meshes.some((g) => g.dye != null) ? { value: new THREE.Vector4(1, 1, 1, 0) } : null, body = toonBody(c, n, m, shared, { legs: legPush, legU, dye }), hair = toonHair(H.crown, shared); return { name, H, geos, mat: body, c, n, m, dye, mats: { body, far: body, head: toonBody(c, n, m, shared, { lift: .30 }), hair, hairfar: hair, eyes: toonEye(H.eye, shared) } }; }
     const mat = skinCloth(new THREE.MeshStandardMaterial({ map: c, normalMap: n, roughnessMap: m, metalnessMap: m, aoMap: m, metalness: 1, roughness: 1, side: THREE.DoubleSide, envMapIntensity: 1 }), H.upm || .35); mat.normalScale.set(1, 1);
     return { name, H, geos, mat, c, n, m };
   }));

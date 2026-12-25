@@ -40,7 +40,24 @@ export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatT
   const skillUp = () => setTimeout(() => toast(`길쌈 ${get().skills.weave.lv}레벨`, 2000), 1200);
   /** 다 된 것을 거둔다: keep 두기 · again 이어서 · wear 입기 */
   function take(how) {
-    const s = get(), C = job(); if (!C || !C.res) return; const k = C.k, arg = V.arg, r = CL.takeCloth(s); el.ckDish.hidden = true; if (how === 'again') { if (CL.canDo(s, k, arg).ok) { off(); start(k, arg); return; } } if (how === 'wear') { CL.wearIt(s, r.id); sfx.cloth(); toast(`${CL.wearName(r)} · 입었다`, 2400); } else sfx.cloth(); off();
+    const s = get(), C = job(); if (!C || !C.res) return; const k = C.k, arg = V.arg, r = CL.takeCloth(s); el.ckDish.hidden = true; if (how === 'again') { if (CL.canDo(s, k, arg).ok) { off(); start(k, arg); return; } } if (how === 'wear') { CL.wearIt(s, r.id); sfx.cloth(); toast(`${CL.wearName(r)} · 입었다`, 2400); off(); dressUp(); return; } sfx.cloth(); off();
+  }
+
+  // ---- 입어 보기: 갈아입은 차림을 앞에서 한 바퀴 돌아 보여 준다 (움직이거나 누르면 그친다) ----
+  const FIT = 4.6; let fit = null;
+  function dressUp() { const p = get().player; if (get().where !== 'village') return; fit = { t: 0, w: 0, x: p.x, z: p.z, az: 0.55 }; const f = (a) => fitShot(a, 0); let best = -1; for (const a of [0.55, -0.55, 0.95, -0.95, 0.1, 1.5, -1.5]) { const q = f(a), k = scene.los(q.look, q.pos); if (k > best + 0.05) { best = k; fit.az = a; } if (k === Infinity) break; } }
+  const fitEnd = () => { if (!fit) return false; fit = null; if (scene.rig.shot && scene.rig.shot.fit) scene.rig.shot = null; return true; };
+  function fitShot(az, u) { const p = get().player, tall = innerWidth / innerHeight < 0.8, d = lerp(tall ? 1.95 : 1.62, tall ? 1.45 : 1.02, u), a = p.face + az * (1 - 0.72 * u), y = lerp(0.60, 0.80, u); return { look: new Vector3(p.x, y, p.z), pos: new Vector3(p.x + Math.sin(a) * d, y + lerp(0.10, 0.03, u), p.z + Math.cos(a) * d), fov: 40 }; }
+  function fitTick(dt) {
+    const p = get().player; if (active() || Math.hypot(p.x - fit.x, p.z - fit.z) > 0.05 || fit.t > FIT) { fitEnd(); return; } if (!scene.hero.dressed && fit.w < 5) fit.w += dt; else fit.t += dt;      // 옷 모형이 다 올 때까지는 서서 기다린다
+    const q = fitShot(fit.az, ease((fit.t - 0.5) / 2.9)), o = scene.rig.shot && scene.rig.shot.fit ? scene.rig.shot : null; if (!o) { scene.rig.shot = { fit: true, gat: true, arc: true, ...q, k: 2.2, out: 2.2, focus: q.look.clone(), dof: 0.5 }; return; } o.pos.copy(q.pos); o.look.copy(q.look); o.focus.copy(q.look);
+  }
+  /** 눈길: 소매 → 앞섶 → 앞 */
+  function fitLook() { const p = get().player, t = fit.t, s = Math.sin(p.face), c = Math.cos(p.face), at = (x, y, z) => look.set(p.x + (c * x + s * z) * 0.62, y * 0.62, p.z + (c * z - s * x) * 0.62); return t < 1.0 ? at(-0.42, 1.02, 0.36) : t < 1.75 ? at(0.42, 1.02, 0.36) : t < 2.9 ? at(0, 1.05, 0.42) : scene.rig.shot ? look.copy(scene.rig.shot.pos) : at(0, 1.4, 2); }
+  /** 소매를 펴 보고, 깃을 여미고, 고개를 든다 */
+  function fitAct() {
+    const t = fit.t, a = ease((t - 0.15) / 0.5) * (1 - ease((t - 1.75) / 0.45)), b = ease((t - 1.75) / 0.5) * (1 - ease((t - 3.05) / 0.5)), w = Math.sin(t * 2.6), h = (e) => { const x = lerp(lerp(0.24, 0.40, a), 0.055, b), y = lerp(lerp(0.80, 1.05, a), 1.245, b), z = lerp(lerp(0.06, 0.24, a), 0.185, b); return { l: [e * x, y + 0.012 * w * a * e, z], fist: lerp(lerp(0.35, 0.10, a), 0.82, b), fast: 9, f: b > 0.4 ? [-e * 0.62, 0.62, 0.40] : a > 0.3 ? [e * 0.62, 0.05, 0.75] : [0, -1, 0.15], z: b > 0.4 ? [-e * 0.2, 0.55, -0.7] : a > 0.3 ? [e * 0.75, 0.35, -0.55] : [-e * 0.3, 0.1, 0.95], pinch: 0.03 * b }; };
+    return { kind: 'gather', bare: true, glad: t > 2.9 ? 1 : 0, calm: 0.35 + 0.4 * a, tool: null, reach: 0.5, side: 0.16 * a * Math.sin(clamp((t - 0.4) / 1.3, 0, 1) * Math.PI * 2), body: { clip: 'idle', t: 0.4, lean: 0.03 * a, nod: 0.24 * a + 0.10 * b - 0.04, k: 6 }, left: h(1), right: h(-1) };
   }
 
   // ---- 화면 잡기 ----
@@ -166,7 +183,7 @@ export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatT
   const needle = (st) => { void st; const a = lerp(0.20, -0.40, V.h), c = Math.cos(a); return { p: V.R, u: [c * 0.985, a > 0 ? -Math.sin(a) * 0.5 : Math.sin(a), 0.16 * c] }; };
   /** actor.js에 넘길 자세 */
   function act() {
-    const C = job(); if (!C || !active()) return null; if (!here(C)) return { kind: 'walk' }; const st = C.st, Q = Y(), L = V.L, R = V.R, P = (v, dx = 0, dy = 0, dz = 0) => Q.me(v.x + dx, v.y + dy, v.z + dz), o = { kind: 'gather', bare: true, calm: 0.45, tool: null, reach: 0.5, side: 0 }; if (C.res) return held(C, o);
+    if (fit) return fitAct(); const C = job(); if (!C || !active()) return null; if (!here(C)) return { kind: 'walk' }; const st = C.st, Q = Y(), L = V.L, R = V.R, P = (v, dx = 0, dy = 0, dz = 0) => Q.me(v.x + dx, v.y + dy, v.z + dz), o = { kind: 'gather', bare: true, calm: 0.45, tool: null, reach: 0.5, side: 0 }; if (C.res) return held(C, o);
     if (C.k === 'reap') { const d = on('cut') ? 1 : 0; return { ...o, calm: 0.2, tool: 'sickle', lv: +get().tools.sickle || 1, reach: lerp(0.56, 0.68, Math.max(V.g, d)), up: 0.35, side: lerp(0.05, 0.42, hump('lay')), pose: { tip: P(R), u: [0.16, -0.22, 0.95], b: [1, 0.02, -0.1], len: 0.31, bl: 0.11, k: d ? 40 : 16 }, left: { p: P(L), fist: lerp(0.25, 0.80, Math.max(V.g, d)), fast: 26, f: [-0.72, -0.10, 0.66], z: [0.1, 0.98, 0.1], pinch: 0.03 } }; }
     if (C.k === 'strip') { const w = hump('stow'); return { ...o, body: { ...BENCH, lean: 0.05, nod: 0.26 }, side: 0.10 + 0.25 * w + (L.x - 0.2) * 0.3, tool: 'mosi', pose: { tip: P(R, 0, -0.004, -0.006), u: [0.16, 0.74, 0.62], b: [-0.95, 0.10, 0.1], len: 0.086, bl: 0.004, k: 30 }, left: { p: P(L), fist: 0.90, fast: 44, f: [-0.35, -0.10, 0.92], z: [-0.55, 0.80, 0.1], pinch: 0.030 } }; }
     if (C.k === 'split') {
@@ -183,5 +200,5 @@ export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatT
   }
   const lookPt = () => { const C = job(); if (!C || !C.there) return null; const L = V.L, R = V.R; if (C.res) return V.rest > 0 ? Y().me(V.H.x, V.H.y, V.H.z, look) : null; if (C.k === 'split' && C.st.ph !== 'roll') return Y().me(0, 1.0, 1.2, look); if (C.k === 'weave') return Y().me(V.x * 0.7, 0.70, 0.40, look); if (C.k === 'reap') return Y().me(0.16, 0.45, 0.75, look); return Y().me((L.x + R.x) / 2, Math.min(L.y, R.y), (L.z + R.z) / 2 + 0.05, look); };
   void floatText;
-  return { start, resume, quit, drop, active, tick, view, act, down, up, alt, log() {}, pull() {}, aimAt() {}, lookPt, zoom: (k) => { V.zoom = clamp(V.zoom * k, 0.72, 1.45); }, verb: () => { const C = job(); return C && C.res ? '' : CL.clothVerb(get()).main.t; }, hold: () => !!CL.clothVerb(get()).main.hold, icon: () => { const C = job(); return C ? ic(C.st && C.st.ph === 'roll' ? 'yarn' : C.k === 'weave' ? 'shoe' : JOB[C.k].icon) : ''; }, aims: () => false, V };
+  return { start, resume, quit, drop, active, dressUp, fitEnd, fitTick, fitLook, fitting: () => !!fit, fitTime: () => (fit ? fit.t : 99), tick, view, act, down, up, alt, log() {}, pull() {}, aimAt() {}, lookPt, zoom: (k) => { V.zoom = clamp(V.zoom * k, 0.72, 1.45); }, verb: () => { const C = job(); return C && C.res ? '' : CL.clothVerb(get()).main.t; }, hold: () => !!CL.clothVerb(get()).main.hold, icon: () => { const C = job(); return C ? ic(C.st && C.st.ph === 'roll' ? 'yarn' : C.k === 'weave' ? 'shoe' : JOB[C.k].icon) : ''; }, aims: () => false, V };
 }

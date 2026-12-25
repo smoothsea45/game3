@@ -1,6 +1,6 @@
 // map.js — 손으로 그린 약도 (그리기만): 마을 전체, 또는 갱에서 지나온 자리. 붓선이라 조금씩 떨린다
 import { VILLAGE, VW, VH, isWall } from './world.mjs';
-import { HOUSE, KILN } from './data.mjs';
+import { HOUSE, KILN, YARD } from './data.mjs';
 import { NET, LINK, SPOT, FOLK, present, whereIs } from './npc.mjs';
 
 const INK = '#3a2614', RED = '#9a2f1d', PALE = 'rgba(74,48,18,.55)';
@@ -8,8 +8,9 @@ const rnd = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x
 
 export function drawMap(cv, s, o = {}) {
   const D = Math.min(2, devicePixelRatio || 1), r = cv.getBoundingClientRect(), W = r.width || 700, mine = s.where === 'mine';
-  const m = s.map, X0 = mine ? -0.6 : -1.2, Z0 = mine ? -0.6 : -3.4, WW = mine ? m.w + 1.2 : 46.4, HH = mine ? m.h + 1.2 : 32.4, H = W * HH / WW; cv.style.aspectRatio = `${WW} / ${HH}`;
-  cv.width = Math.round(W * D); cv.height = Math.round(H * D); const g = cv.getContext('2d'); let k = W / WW, ox = X0, oz = Z0; g.lineCap = g.lineJoin = 'round';
+  const m = s.map, X0 = mine ? -0.6 : -1.2, Z0 = mine ? -0.6 : -3.4, FULL = 46.4, part = !mine && W < 480 && innerHeight > innerWidth, WW = mine ? m.w + 1.2 : part ? 26.4 : FULL, HH = mine ? m.h + 1.2 : 32.4, H = W * HH / WW; cv.style.aspectRatio = `${WW} / ${HH}`;
+  cv.width = Math.round(W * D); cv.height = Math.round(H * D); const g = cv.getContext('2d'); let k = W / WW, ox = part ? Math.min(X0 + FULL - WW, Math.max(X0, s.player.x - WW / 2)) : X0, oz = Z0;      // 폰을 세워 들면 주인공 둘레만 크게
+  g.lineCap = g.lineJoin = 'round';
   if (mine) {      // 지나온 자리에 맞춰 종이를 꽉 채운다
     let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const i of o.seen || []) { const x = i % m.w, z = Math.floor(i / m.w); if (isWall(m, x, z)) continue; a = Math.min(a, x); c = Math.max(c, x + 1); b = Math.min(b, z); d = Math.max(d, z + 1); }
     if (c > a) { const w = Math.min(WW, Math.max(13, c - a + 3, (d - b + 3) * WW / HH)), h = w * HH / WW; k = W / w; ox = Math.min(X0 + WW - w, Math.max(X0, (a + c - w) / 2)); oz = Math.min(Z0 + HH - h, Math.max(Z0, (b + d - h) / 2)); }
@@ -28,6 +29,7 @@ export function drawMap(cv, s, o = {}) {
   const write = () => {
     const R = []; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3 * px; g.strokeStyle = 'rgba(236,222,190,.85)';
     for (const o of TX.sort((a, b) => a.pri - b.pri)) {
+      if (part && (o.x < ox + 0.4 || o.x > ox + WW - 0.4)) continue;
       g.font = `${o.h}px ${o.font}`; const w = g.measureText(o.t).width + 3 * px, h = o.h * 1.08, y = o.pri >= 1 ? h * 1.0 : 0, C = o.pri >= 1 ? [[0, -y], [0, y], [w * 0.5 + h * 0.5, 0], [-w * 0.5 - h * 0.5, 0], [w * 0.4, -y], [-w * 0.4, -y], [w * 0.4, y], [-w * 0.4, y]] : [[0, 0], [0, h * 0.5], [0, -h * 0.5], [w * 0.3, 0], [-w * 0.3, 0], [0, h], [w * 0.55, h * 0.4], [-w * 0.55, h * 0.4]];
       let at = null; for (const [dx, dz] of C) { const b = [o.x + dx - w / 2, o.z + dz - h / 2, w, h]; if (!R.some((r) => b[0] < r[0] + r[2] && r[0] < b[0] + b[2] && b[1] < r[1] + r[3] && r[1] < b[1] + b[3])) { at = b; break; } } if (!at) { if (o.pri) continue; at = [o.x - w / 2, o.z - h / 2, w, h]; }
       R.push(at); g.fillStyle = o.c; g.strokeText(o.t, at[0] + w / 2, at[1] + h / 2); g.fillText(o.t, at[0] + w / 2, at[1] + h / 2);
@@ -36,7 +38,8 @@ export function drawMap(cv, s, o = {}) {
   const house = (x, z, w = 1.5) => { const h = w * 0.62; g.fillStyle = 'rgba(120,80,34,.16)'; g.beginPath(); g.moveTo(x - w, z); g.lineTo(x, z - h * 1.35); g.lineTo(x + w, z); g.fill(); line([[x - w * 1.12, z + 0.04], [x, z - h * 1.4], [x + w * 1.12, z + 0.04]], 1.8); line([[x - w * 0.84, z - 0.12], [x - w * 0.84, z + h], [x + w * 0.84, z + h], [x + w * 0.84, z - 0.12]], 1.3); line([[x - 0.2, z + h], [x - 0.2, z + h * 0.35], [x + 0.24, z + h * 0.35], [x + 0.24, z + h]], 1); };
   const tree = (x, z, q = 1) => { line([[x, z], [x, z - 0.34 * q]], 1, PALE); g.strokeStyle = PALE; g.lineWidth = 1.1 * px; g.beginPath(); g.moveTo(x - 0.34 * q, z - 0.3 * q); g.lineTo(x, z - 1.15 * q); g.lineTo(x + 0.34 * q, z - 0.3 * q); g.closePath(); g.stroke(); };
   const me = () => { const p = s.player, a = p.face; g.save(); g.translate(p.x, p.z); g.rotate(-a); g.fillStyle = RED; g.strokeStyle = '#f3e6c8'; g.lineWidth = 1.5 * px; const q = Math.max(0.55, 9 * px); g.beginPath(); g.moveTo(0, q); g.lineTo(q * 0.62, -q * 0.7); g.lineTo(0, -q * 0.32); g.lineTo(-q * 0.62, -q * 0.7); g.closePath(); g.fill(); g.stroke(); g.restore(); };
-  const goal = (q) => { if (!q) return; const c = Math.max(0.42, 7 * px); g.save(); g.translate(q.x, q.z - (q.who ? c * 2.4 : 0)); g.rotate(Math.PI / 4); g.fillStyle = '#c8871f'; g.strokeStyle = INK; g.lineWidth = 1.4 * px; g.fillRect(-c / 2, -c / 2, c, c); g.strokeRect(-c / 2, -c / 2, c, c); g.restore(); };
+  const goal = (q) => { if (!q) return; const c = Math.max(0.42, 7 * px), e = c * 0.9; if (part && (q.x < ox + e || q.x > ox + WW - e)) q = { x: q.x < ox + e ? ox + e : ox + WW - e, z: q.z };      // 종이 밖이면 그쪽 가장자리에
+    g.save(); g.translate(q.x, q.z - (q.who ? c * 2.4 : 0)); g.rotate(Math.PI / 4); g.fillStyle = '#c8871f'; g.strokeStyle = INK; g.lineWidth = 1.4 * px; g.fillRect(-c / 2, -c / 2, c, c); g.strokeRect(-c / 2, -c / 2, c, c); g.restore(); };
 
   if (mine) {
     const seen = o.seen || new Set(), on = (x, z) => !isWall(m, x, z) && seen.has(z * m.w + x);
@@ -53,7 +56,7 @@ export function drawMap(cv, s, o = {}) {
     const near = (q) => seen.has(Math.floor(q.z) * m.w + Math.floor(q.x)); const NAME = { up: '올라가는 길', down: '내려가는 길', chest: '궤짝' };
     for (const q of s.nodes) if (near(q)) { g.fillStyle = RED; g.globalAlpha = 0.55; g.beginPath(); g.arc(q.x, q.z, Math.max(0.1, 2.6 * px), 0, 7); g.fill(); g.globalAlpha = 1; }
     for (const q of s.stations) if (NAME[q.type] && near(q) && !q.opened) { if (q.type === 'up') { line([[q.x - 0.2, q.z - 0.5], [q.x - 0.2, q.z + 0.5]], 1.5); line([[q.x + 0.2, q.z - 0.5], [q.x + 0.2, q.z + 0.5]], 1.5); for (const t of [-0.3, 0, 0.3]) line([[q.x - 0.2, q.z + t], [q.x + 0.2, q.z + t]], 1.2); } else { g.strokeStyle = INK; g.lineWidth = 1.6 * px; g.beginPath(); g.arc(q.x, q.z, 0.4, 0, 7); g.stroke(); } const low = isWall(m, Math.floor(q.x), Math.floor(q.z + 1)) || isWall(m, Math.floor(q.x), Math.floor(q.z + 2)); text(NAME[q.type], q.x, q.z + (low ? -1 : 1) * (0.75 + 12 * px), 12); }
-    write(); goal(o.mark && near(o.mark) ? o.mark : null); me(); return;
+    write(); goal(o.mark && near(o.mark) ? o.mark : null); me(); return (s.player.z - oz) * k;
   }
   // 산·벼랑
   for (let i = 0; i < 17; i++) { const x = -1 + i * 2.9 + rnd(i) * 1.2, h = 1.5 + rnd(i + 40) * 1.2, b = 0.2 - rnd(i + 9) * 0.5; line([[x - 1.5, b], [x - 0.35, b - h], [x + 0.15, b - h * 0.86], [x + 1.6, b]], 1.4, PALE); for (let j = 0; j < 3; j++) line([[x + 0.1 + j * 0.3, b - h * (0.72 - j * 0.2)], [x + 0.32 + j * 0.42, b - h * (0.32 - j * 0.1)]], 0.8, PALE); }
@@ -71,6 +74,7 @@ export function drawMap(cv, s, o = {}) {
   { const q = st('mason'); line([[q.x - 0.9, q.z - 0.3], [q.x - 0.1, q.z - 0.7], [q.x + 0.8, q.z - 0.3], [q.x + 0.8, q.z + 0.4], [q.x - 0.1, q.z + 0.8], [q.x - 0.9, q.z + 0.4], [q.x - 0.9, q.z - 0.3]], 1.3); text('석재 마당', q.x, q.z + 1.35, 12.5); }
   { const [x, z] = SPOT.pot; g.strokeStyle = INK; g.lineWidth = 1.4 * px; g.beginPath(); g.arc(x + 0.3, z + 0.4, 0.42, 0, 7); g.stroke(); text('솥', x + 0.3, z + 1.25, 12); }
   { const q = st('cook'); g.strokeStyle = INK; g.lineWidth = 1.4 * px; g.beginPath(); g.arc(q.x, q.z, 0.36, 0, 7); g.stroke(); text('한데솥', q.x, q.z + 0.85, 11.5); }
+  { for (const [x, z] of YARD.patch) line([[x - 0.10, z - 0.12], [x, z + 0.12], [x + 0.10, z - 0.12]], 1.1, PALE); text('모시밭', 2.4, 7.75, 11.5); if (s.cloth && s.cloth.have) { const l = YARD.loom; box(l.x, l.z, 0.32, 0.6, 1.3); for (let i = -1; i < 2; i++) line([[l.x + i * 0.16, l.z - 0.6], [l.x + i * 0.16, l.z + 0.6]], 0.8, PALE); text('베틀', l.x + 1.1, l.z, 11.5); } if (s.cloth && s.cloth.vat) { const v = YARD.vat; g.strokeStyle = INK; g.lineWidth = 1.4 * px; g.beginPath(); g.arc(v.x, v.z, 0.26, 0, 7); g.stroke(); text('쪽독', v.x, v.z + 0.7, 11); } }
   { const q = st('board'); box(q.x, q.z, 0.4, 0.28, 1.4); text('게시판', q.x, q.z + 0.85, 11.5); }
   { g.strokeStyle = INK; g.lineWidth = 1.6 * px; g.beginPath(); g.arc(KILN.x, KILN.z, 0.75, Math.PI, 0); g.closePath(); g.stroke(); text('숯가마', KILN.x, KILN.z + 0.75, 12.5); }
   text('숲', 17.4, 24.6, 20); text('채석장', 36.6, 7.6, 18); for (const q of VILLAGE.stations.filter((t) => t.type === 'bed')) text({ limestone: '석회암', granite: '화강암', marble: '대리석' }[q.key], q.x - 1.4, q.z, 11.5, '#6a4a26');
@@ -78,5 +82,5 @@ export function drawMap(cv, s, o = {}) {
   if (s.story) for (const id of present(s)) { if (!s.story.met[id]) continue; const q = whereIs(s, id); if (!q || q.in) continue; g.fillStyle = '#4a3218'; g.beginPath(); g.arc(q.x, q.z, Math.max(0.16, 3.2 * px), 0, 7); g.fill(); text(FOLK[id].name, q.x, q.z, 11, '#6a2a18', 'UiSans, sans-serif', 1); }
   // 방위
   text('북', 44.3, -2.2, 13, RED); line([[44.3, -0.6], [44.3, -1.6]], 1.6, RED); line([[44.05, -1.2], [44.3, -1.65], [44.55, -1.2]], 1.6, RED);
-  write(); goal(o.mark); me();
+  write(); goal(o.mark); me(); return (s.player.z - oz) * k;      // 주인공이 그려진 높이(점): 낮은 화면에서는 거기까지 굴려 보여 준다
 }

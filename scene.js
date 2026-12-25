@@ -699,7 +699,8 @@ export function createScene(canvas) {
   folk.onHit = (kind, p, d) => { if (d < 16) { if (kind === 'anvil') sparkle(p.x, p.y, p.z, 0xffb050, 9, 0.6); else if (kind === 'wood') burst(p.x, p.y, p.z, 0xc8a06a, 5, 0.4, 'chip'); else if (kind === 'stone') { burst(p.x, p.y, p.z, 0xa8a094, 6, 0.3); puff(p.x, p.y - 0.05, p.z, 0xa8a094, 0.16, 0.16, 0.7); } else burst(p.x, 0.05, p.z, 0x5a4630, 4, 0.3, 'soil'); } workFn && workFn(kind, p.x, p.z, d); };
   scene.add(lampLight);
   manager.itemStart('hero');
-  hero.load().then(() => { hero.root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) track(m, m.envMapIntensity ?? 1); }); }).catch((e) => console.error('사람 모형', e)).finally(() => manager.itemEnd('hero'));
+  hero.onLook = (r) => r.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) track(m, m.envMapIntensity ?? 1); }); let suit = null;   // suit: 갈아입을 모형의 셰이더가 다 되기를 기다린다
+  hero.load().then(() => hero.onLook(hero.root)).catch((e) => console.error('사람 모형', e)).finally(() => manager.itemEnd('hero'));
   let built = false, shOdd = false;
   const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -1712,6 +1713,7 @@ export function createScene(canvas) {
     }
     // 주인공
     { const y = standAt(p.x, p.z); heroY += (y - heroY) * (1 - Math.exp(-13 * dt)); if (Math.abs(y - heroY) < 0.002) heroY = y; }
+    if (suit) { if (hot(suit.L) || performance.now() - suit.t > 6000) { suit = null; hero.warmed(); } } else { const L = scene.environment && hero.fresh(); if (L) suit = { L: heat(scene, camera, L), t: performance.now() }; }
     hero.update(dt, s, ui, { look: ui.look || null, dark: mode === 'village' && sky0 ? sky0.dark : 0, y: heroY });
     hero.show(!ui.title && view.near > 0.62);
     if (hero.actor) hero.actor.bone('head').getWorldPosition(heroHead).y += 0.03;

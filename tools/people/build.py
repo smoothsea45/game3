@@ -168,7 +168,7 @@ def seam_by(o, cls):
 # ───────── 옷 한 점
 class Part:
     def __init__(s, name, lo, hi, mat, dens=1.0, w=None, skirt=None, uv='panel', cls=None, rigid=None, keepuv=False):
-        s.name, s.lo, s.hi, s.mat, s.dens, s.w, s.skirt, s.uv, s.cls, s.rigid = name, lo, hi, mat, dens, w, skirt, uv, cls, rigid
+        s.name, s.lo, s.hi, s.mat, s.dens, s.w, s.skirt, s.uv, s.cls, s.rigid = name, lo, hi, mat, dens, w, skirt, uv, cls, rigid; s.dye = 0      # dye = 게임에서 물들인 빛깔을 입힐 천
 
 WIDE = ('tunic', 'surcoat', 'vest', 'cape', 'hood')      # 주름이 깊은 옷: 굽는 거리를 넉넉히
 NSK = 12         # 자락 뼈 줄 수
@@ -316,23 +316,25 @@ class Person:
         C = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float); bi = s.bi
         for b in s.bones: H['bones'].append({'n': b['n'], 'p': bi[b['p']] if b['p'] else -1, 'at': Y(b['at']).round(5).tolist(), 'R': (C @ b['R'] @ C.T).round(6).ravel().tolist()})
         def put(a): nonlocal blob; at = len(blob); blob += a.tobytes(); blob += b'\0' * (-len(blob) % 4); return at
-        def mesh(name, tri, loops_uv, loops_n, vid, J, W, V, morphs=None, col=None):
+        mark = np.concatenate([np.full(len(p.lo.data.vertices), round(p.dye * 255), 'u1') for p in s.parts])
+        def mesh(name, tri, loops_uv, loops_n, vid, J, W, V, morphs=None, col=None, dye=None):
             key = np.concatenate([vid[:, None], np.round(loops_uv * 8192).astype(int), np.round(loops_n * 64).astype(int)], 1); u, inv = np.unique(key[tri.ravel()], axis=0, return_inverse=True); inv = inv.reshape(-1); first = np.full(len(u), -1); order = tri.ravel(); first[inv[::-1]] = order[::-1]; idx = inv.reshape(-1, 3); vv = vid[first]; p = Y(V[vv]); lo, hi = p.min(0), p.max(0); m = {'name': name, 'n': len(first), 'tri': len(idx), 'lo': lo.round(5).tolist(), 'hi': hi.round(5).tolist()}
             m['pos'] = put(np.round((p - lo) / (hi - lo) * 65535).astype('<u2')); m['nor'] = put(np.round(np.clip(Y(loops_n[first]), -1, 1) * 127).astype('i1')); m['uv'] = put(np.round(np.clip(loops_uv[first], 0, 1) * 65535).astype('<u2')); m['j'] = put(J[vv].astype('u1')); w = np.round(W[vv] * 255).astype(int); w[:, 0] += 255 - w.sum(1); m['w'] = put(w.astype('u1')); m['idx'] = put(idx.astype('<u2' if len(first) < 65536 else '<u4').ravel()); m['wide'] = int(len(first) >= 65536)
+            if dye is not None and dye.any(): m['dye'] = put(dye[vv].astype('u1'))
             if col is not None: m['col'] = put(np.round(np.clip(col[vv], 0, 1) * 255).astype('u1'))
             if morphs:
                 m['morph'] = []
                 for k, d in morphs.items(): e = Y(d[vv]); mx = float(np.abs(e).max()) or 1; m['morph'].append({'n': k, 'k': round(mx, 6), 'at': put(np.round(e / mx * 127).astype('i1'))})
             H['meshes'].append(m)
         mor = s.morphs(s.MI) if morph else None
-        mesh('body', T[~hd], uv, nr, vi, s.J, s.WW, s.V); mesh('head', T[hd], uv, nr, vi, s.J, s.WW, s.V, mor)
+        mesh('body', T[~hd], uv, nr, vi, s.J, s.WW, s.V, dye=mark); mesh('head', T[hd], uv, nr, vi, s.J, s.WW, s.V, mor)
         if s.hair: h = merge(s.hair); mesh('hair', h['tri'], h['uv'], h['n'], h['vid'], h['J'], h['W'], h['v'], s.morphs(h['root']) if morph and (h['root'] >= 0).any() else None, h['col'])
         for nm, h, bind in s.more(): mesh(nm, h['tri'], h['uv'], h['n'], np.arange(len(h['v'])), h['J'], h['W'], h['v'], s.morphs(bind) if morph and bind else None, h['col'])
         H.update(s.header())
         # 멀리서 보는 성긴 그물
         o = s.lp.copy(); o.data = s.lp.data.copy(); link(o); d = o.modifiers.new('d', 'DECIMATE'); d.ratio = .24; d.use_collapse_triangulate = True; apply(o, 'd'); q = o.data; kd = KDTree(len(s.V)); [kd.insert(x, i) for i, x in enumerate(s.V)]; kd.balance(); near = [kd.find(v.co)[1] for v in q.vertices]; n2 = len(q.loops); v2 = np.empty(n2, int); q.loops.foreach_get('vertex_index', v2); u2 = np.empty(n2 * 2, np.float32); q.uv_layers['atlas'].data.foreach_get('uv', u2); r2 = np.empty(n2 * 3, np.float32); q.corner_normals.foreach_get('vector', r2); q.calc_loop_triangles(); t2 = np.empty(len(q.loop_triangles) * 3, int); q.loop_triangles.foreach_get('loops', t2); c2 = np.empty(len(q.vertices) * 3); q.vertices.foreach_get('co', c2)
-        mesh('far', t2.reshape(-1, 3), u2.reshape(-1, 2), r2.reshape(-1, 3), v2, s.J[near], s.WW[near], c2.reshape(-1, 3))
-        if s.chains: H['skirt'] = {'n': NSK, 'k': s.sk[2], 'r': s.legr(), 'end': [Y(np.array(c[-1])).round(4).tolist() for c in s.chains]}
+        mesh('far', t2.reshape(-1, 3), u2.reshape(-1, 2), r2.reshape(-1, 3), v2, s.J[near], s.WW[near], c2.reshape(-1, 3), dye=mark[near])
+        if s.chains: H['skirt'] = {'n': NSK, 'k': s.sk[2], 'r': [round(x + getattr(s, 'pad', 0), 4) for x in s.legr()] if getattr(s, 'pad', 0) else s.legr(), 'end': [Y(np.array(c[-1])).round(4).tolist() for c in s.chains]}
         uvw = np.array([[uv[t] for t in tri] for tri in T[~hd][::7]]); e1, e2 = uvw[:, 1] - uvw[:, 0], uvw[:, 2] - uvw[:, 0]; pw = s.V[vi[T[~hd][::7]]]; ar = np.linalg.norm(np.cross(pw[:, 1] - pw[:, 0], pw[:, 2] - pw[:, 0]), axis=1).sum(); H['upm'] = round(float(math.sqrt(np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]).sum() / ar)), 4)     # 1미터가 그림에서 차지하는 폭
         H['size'] = size; js = json.dumps(H, separators=(',', ':'), ensure_ascii=False).encode(); js += b' ' * (-len(js) % 4); open(f'{OUT}/{s.name}.bin', 'wb').write(pack.pack(struct.pack('<I', len(js)) + js + blob)); import layers; print('겹', layers.add(f'{OUT}/{s.name}.bin')); print(s.name, [(m['name'], m['n'], m['tri']) for m in H['meshes']], len(blob) // 1024, 'KB', '뼈', len(s.bones))
 

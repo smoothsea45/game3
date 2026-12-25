@@ -349,7 +349,7 @@ export function createVillageKit(C) {
     for (let k = 0; k < rows; k++) for (let i = 0; i < n - (k % 2); i++) {
       const rr = R * (0.85 + r() * 0.28), x = -L / 2 + R + i * R * 2.05 + (k % 2) * R, y = R + k * R * 1.78, z = (r() - 0.5) * 0.08;
       const a = mesh(new THREE.CylinderGeometry(rr, rr, 0.55, 8, 1, true), bk, x, y, z); a.rotation.x = Math.PI / 2; g.add(a);
-      g.add(mesh(new THREE.CircleGeometry(rr, 8), cut, x, y, z + 0.276, false));
+      for (const s of [1, -1]) { const e = mesh(new THREE.CircleGeometry(rr, 8), cut, x, y, z + s * 0.276, false); if (s < 0) e.rotation.y = Math.PI; g.add(e); }      // 마구리는 앞뒤 다: 한쪽만 막으면 뒤에서 볼 때 통나무 속이 뚫려 보인다
     }
     for (const s of [-1, 1]) box(g, 0.08, rows * R * 2 + 0.15, 0.08, M.beam(), s * (L / 2 + 0.05), rows * R + 0.05, 0);
     return g;
