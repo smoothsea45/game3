@@ -46,8 +46,8 @@ export function route(a, b) {
 const N = Math.PI, E = Math.PI / 2, W = -Math.PI / 2, S0 = 0;
 export const SPOT = {
   h1: [4.6, 4.7, N, 'in'], h2: [19.0, 4.8, N, 'in'], out: [12.5, 27.5, S0, 'in'], hmIn: [4.4, 9.4, N, 'in'], hOut: [12.0, -0.6, N, 'in'],
-  gate: [11.75, 16.9, S0, 'lean'], fireW: [7.13, 13.75, 1.75, 'sit'], fireE: [9.62, 14.55, -2.3, 'sit'], fireN: [8.95, 12.02, 0.25, 'sit'], fireS: [8.0, 14.55, 2.75, 'stand'],
-  pot: [7.95, 12.85, 0.7, 'stir'], board: [14.35, 15.35, N, 'read'], well: [15.05, 13.45, 2.6, 'water'], plaza: [12.9, 12.2, -2.4, 'arms'],
+  gate: [11.75, 16.9, S0, 'lean'], fireW: [7.36, 13.75, 1.79, 'sit'], fireE: [9.50, 14.25, -2.33, 'sit'], fireN: [8.84, 12.35, -0.29, 'sit'], fireS: [8.0, 14.55, 2.75, 'stand'],
+  pot: [7.95, 12.85, 0.7, 'stir'], board: [14.35, 15.35, N, 'read'], well: [15.05, 13.45, 2.6, 'water'], plaza: [12.9, 12.2, -2.4, 'arms'], plaza2: [12.22, 11.55, 0.8, 'arms'],
   shop: [12.0, 8.62, S0, 'trade'], smith: [19.12, 7.97, S0, 'hammer'], smithIdle: [18.0, 9.62, S0, 'arms'],
   mineSeat: [14.05, 5.0, -1.15, 'sitlow'], chop: [15.75, 17.75, -0.6, 'split'], wood: [10.2, 25.0, 0.6, 'axe'], kiln: [9.55, 22.35, -1.9, 'arms'],
   stoneQ: [38.9, 9.1, 0.9, 'chisel'], stoneM: [4.95, 16.25, 0.25, 'chisel'], hoe: [27.2, 5.15, 0.5, 'hoe'], hoe2: [29.0, 4.7, -1.2, 'hoe'], wash: [7.9, 3.0, 2.4, 'hang'], herb: [21.2, 13.4, 2.2, 'kneel'], herb2: [8.7, 16.7, -2.5, 'kneel'], guard: [14.05, 18.35, S0, 'guard'], guardE: [22.6, 13.05, E, 'guard'], ledger: [13.35, 13.0, -0.9, 'ledger'],
@@ -62,17 +62,17 @@ export const DAY = {
   haemi:  [[5.7, 'pot'], [21.9, 'h1']],
   dodam:  [[6.3, 'smith'], [12.2, 'smithIdle'], [13.2, 'smith'], [19.4, 'fireS'], [22.4, 'h2']],
   hansol: [[6.8, 'wood'], [12.0, 'fireE'], [13.3, 'chop'], [17.4, 'kiln'], [19.0, 'fireE'], [22.0, 'out']],
-  dolmi:  [[6.9, 'stoneQ'], [12.6, 'stoneM'], [19.2, 'plaza'], [21.4, 'h1']],
+  dolmi:  [[6.9, 'stoneQ'], [12.6, 'stoneM'], [19.2, 'plaza2'], [21.4, 'h1']],
   f2:     [[7.6, 'herb'], [10.6, 'well'], [11.6, 'herb2'], [16.0, 'fireE'], [18.6, 'h1']],
   m1:     [[6.4, 'hoe'], [12.3, 'board'], [13.4, 'hoe2'], [18.2, 'plaza'], [20.6, 'out']],
-  f1:     [[7.2, 'well'], [8.6, 'wash'], [11.0, 'well'], [12.4, 'fireS'], [13.6, 'wash'], [17.0, 'well'], [18.4, 'h1']],
+  f1:     [[7.2, 'well'], [8.6, 'wash'], [11.7, 'well'], [12.4, 'fireS'], [13.6, 'wash'], [17.0, 'well'], [18.4, 'h1']],
   m2:     [[6.0, 'guard'], [14.0, 'guardE'], [20.0, 'guard'], [23.5, 'out']],
   garam:  [[9.0, 'ledger'], [17.5, 'out']],
 };
 // 보리: 마당 이곳저곳을 뛰어다닌다
 {
   const B = [[10.7, 12.4, 2.2], [13.7, 11.0, -1.0], [9.4, 10.6, 1.2], [6.5, 11.9, 0.4], [11.4, 16.2, 3.0], [13.4, 13.8, -2.0], [14.9, 11.9, 2.4], [10.2, 7.3, 0.6], [12.6, 12.9, -2.6]];
-  B.forEach(([x, z, f], i) => { SPOT['b' + i] = [x, z, f, 'play']; }); SPOT.bEat = [9.05, 14.95, -2.7, 'sit'];
+  B.forEach(([x, z, f], i) => { SPOT['b' + i] = [x, z, f, 'play']; }); SPOT.bEat = [9.11, 14.66, -2.33, 'sit'];
   const D = DAY.bori = []; for (let h = 7.8, i = 0; h < 19.3; h += 0.26, i++) { if (h > 12.1 && h < 13.0) { if (D[D.length - 1][1] !== 'bEat') D.push([h, 'bEat']); continue; } D.push([Math.round(h * 100) / 100, 'b' + (i * 4) % B.length]); } D.push([19.4, 'h1']);
 }
 export const WALK = 1.05, JOG = 2.6;   // 걷기·뛰기 빠르기(칸/초)

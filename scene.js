@@ -1098,8 +1098,8 @@ export function createScene(canvas) {
       const f = makeFire(1.15, 2.0);
       f.position.y = 0.10;
       fire.add(f);
-      // 앉는 통나무: 한쪽을 깎아 평평하게, 양 끝은 나이테
-      for (const [lx, lz, ry] of [[-1.35, 0.3, 1.35], [1.05, 1.0, 2.5], [0.4, -1.35, 0.1]]) {
+      // 앉는 통나무 셋: 불을 둘러 가로로 놓인다 (앉는 자리는 npc.mjs의 fireW·fireE·fireN), 양 끝은 나이테
+      for (const [lx, lz, ry] of [[-1.35, 0.3, -1.35], [1.05, 1.0, 0.81], [0.4, -1.35, -0.29]]) {
         const lg = new THREE.Group(); lg.position.set(lx, 0.115, lz); lg.rotation.y = ry;
         const a = mesh(new THREE.CylinderGeometry(0.17, 0.18, 1.2, 12, 1, true), bark(0xb09880)); a.rotation.z = Math.PI / 2; lg.add(a);
         for (const sx of [-1, 1]) { const c = mesh(new THREE.CircleGeometry(0.175, 12), W('cutwood', 0xe0c498, 2.2), sx * 0.6, 0, 0); c.rotation.y = sx * Math.PI / 2; lg.add(c); }
@@ -1116,7 +1116,7 @@ export function createScene(canvas) {
     // 마을 사람들이 일하는 자리: 그루터기 의자·모탕·다듬는 돌·대장간 모루
     {
       const cut = W('cutwood', 0xd8b888, 2.0), log = (x, z, R0, H0, y = 0) => { const a = mesh(new THREE.CylinderGeometry(R0 * 0.97, R0, H0, 14, 1, true), bark(0xa89078), x, y + H0 / 2, z), c = mesh(new THREE.CircleGeometry(R0 * 0.97, 14), cut, x, y + H0 + 0.001, z); c.rotation.x = -Math.PI / 2; still.add(a, c); return a; };
-      log(14.05, 5.0, 0.17, 0.27);
+      log(14.22, 4.92, 0.165, 0.25);      // 범이 앉는 자리 (npc.mjs의 mineSeat): 엉덩이가 그루터기 위에 온다
       const bx = 15.75 + Math.sin(-0.6) * 0.62, bz = 17.75 + Math.cos(-0.6) * 0.62; log(bx, bz, 0.19, 0.28);
       for (let i = 0; i < 9; i++) { const a = mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.34, 7, 1, false, 0, Math.PI * (i % 2 ? 1 : 0.6)), i % 3 ? cut : bark(), bx + Math.cos(i * 2.4) * (0.42 + (i % 3) * 0.12), 0.05, bz + Math.sin(i * 2.4) * (0.40 + (i % 2) * 0.15)); a.rotation.set(Math.PI / 2, 0, i * 1.7); still.add(a); }
       put(kit.woodpile(1.5, 5, 21), 17.2, 18.3, 0.1);
@@ -1720,7 +1720,7 @@ export function createScene(canvas) {
     folk.talk = ui.talk || null; folk.update(dt, s, { camera, hero: heroHead, wind: 0.4, stand: standAt });
     tickPeople(dt);
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
-    clearU.value = view.key && view.shot ? camera.position.distanceTo(view.key) - 0.16 : view.shot && view.shot.gat ? Math.max(0, camera.position.distanceTo(view.shot.focus) - 0.34) * Math.min(1, view.sk * 1.4) : 0;
+    clearU.value = view.key && view.shot ? camera.position.distanceTo(view.key) - 0.16 : view.shot && view.shot.gat && view.shot.focus ? Math.max(0, camera.position.distanceTo(view.shot.focus) - 0.34) * Math.min(1, view.sk * 1.4) : 0;
     nearU.value = view.shot ? 0 : 1;   // 정해진 장면에서는 코앞의 것도 또렷이
     if (view.shot || view.focus) heroU.value.w = 0;
     else {

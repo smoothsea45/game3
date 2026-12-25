@@ -18,6 +18,12 @@ test('길과 일자리는 건물·담을 뚫지 않는다', () => {
   for (const id of Object.keys(N.DAY)) for (let h = CLOCK.wake; h < CLOCK.late; h += 0.02) { s.clock = h; const q = N.whereIs(s, id); if (q.in || ['trade', 'hammer'].includes(q.act)) continue; if (id === 'nuri' || id === 'dodam') continue; assert.ok(!bad(q.x, q.z), `${id} ${h.toFixed(2)}시 (${q.x.toFixed(1)}, ${q.z.toFixed(1)}) ${q.act}`); }
 });
 
+test('일하거나 쉬는 두 사람이 한자리에 겹쳐 서지 않는다', () => {
+  const s = S.createState(3), bad = new Set(); s.story = { ch: 5, garam: true, place: {} };
+  for (let h = CLOCK.wake; h < CLOCK.late; h += 0.02) { s.clock = h; const L = N.present(s).map((id) => [id, N.whereIs(s, id)]).filter(([, q]) => q && !q.in && !q.v); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (Math.hypot(L[i][1].x - L[j][1].x, L[i][1].z - L[j][1].z) < 0.5) bad.add(`${L[i][0]}·${L[j][0]} ${h.toFixed(1)}시`); }
+  assert.deepEqual([...bad], []);
+});
+
 test('가까운 사람에게 말을 걸 수 있고, 겹치면 밀려난다', () => {
   const s = S.createState(3); s.story = { ch: 1, place: {} }; s.clock = 10; const q = N.whereIs(s, 'haemi'); Object.assign(s.player, { x: q.x - 0.8, z: q.z, face: Math.PI / 2 });
   assert.equal(N.nearFolk(s).id, 'haemi'); s.player.x = q.x - 0.1; N.pushOut(s, [q]); assert.ok(Math.hypot(s.player.x - q.x, s.player.z - q.z) > 0.35);

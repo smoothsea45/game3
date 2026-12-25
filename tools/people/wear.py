@@ -384,7 +384,7 @@ def under(parts, deep=.085, rim=.028):
         c = f.calc_center_median(); o = Vector((c.x, c.y + .02, 0)); 
         if o.length < 1e-4: continue
         o.normalize(); sd = Vector((-o.y, o.x, 0)); hit = lambda q: t.ray_cast(q - o * .012, o, deep)[0] is not None
-        if hit(c) and hit(c + sd * rim) and hit(c - sd * rim) and hit(c - Vector((0, 0, rim * 1.6))): dead.append(f)
+        if hit(c) and hit(c + sd * rim) and hit(c - sd * rim) and hit(c - Vector((0, 0, rim * 1.6))) and hit(c + Vector((0, 0, rim * 1.3))): dead.append(f)      # 위쪽도 남긴다: 가슴판 윗선 뒤로 구멍이 보이지 않게
     n = len(dead); bmesh.ops.delete(bm, geom=dead, context='FACES'); bm.to_mesh(tu[0].lo.data); bm.free(); tu[0].lo.data.update(); print('앞치마 밑', n)
 
 def cull(parts, keep=(), reach=0.4, leak=1, loose=()):

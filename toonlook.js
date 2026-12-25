@@ -17,12 +17,12 @@ export function paintOutput(pass, v = 1) {
 }
 /** 모든 만화풍 재질이 같이 쓰는 빛 계산. s = 밝은 쪽 1, 그늘 0 (경계가 또렷하다) */
 const CORE = `
-  uniform vec3 uRim, uRimD; uniform vec4 uTL; vec3 tGN = vec3(0., 0., 1.); float tK = .3, tLim = 0., tAO = 0., tSoft = .07, tSkin = 0., tMetal = 0., tHide = 0., tRim = 1., tBand = 0., tFlat = 0., tMap = 1.; vec3 tShade = vec3(1.);`;
+  uniform vec3 uRim, uRimD; uniform vec4 uTL; vec3 tGN = vec3(0., 0., 1.); float tK = .3, tLim = 0., tAO = 0., tSoft = .07, tSkin = 0., tMetal = 0., tHide = 0., tRim = 1., tBand = 0., tFlat = 0., tMap = 1., tOpen = 1.; vec3 tShade = vec3(1.);`;
 const DIRECT = `
   void RE_Direct_Toon(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
     vec3 L = directLight.direction, C = directLight.color * tK, dif = material.diffuseColor; if (tLim > .5) C /= 1. + max(C.r, max(C.g, C.b)) * .55;      /* 손에 든 횃불·곁의 모닥불에 하얗게 타지 않게 */ /* 천은 그늘 경계를 큰 모양이 정한다: 법선 그림의 잔주름 몫을 tMap만큼만 (얼룩 같은 그늘 점이 흩어지지 않게) */ float d = dot(normalize(mix(tGN, geometryNormal, tMap)), L) + tAO, s = mix(smoothstep(-.02, tSoft, d) * smoothstep(-.22, .02, dot(tGN, L)), 1., tFlat)      /* 등진 면에서 법선 그림의 돌기만 밝아지지 않게 */, nv = clamp(dot(geometryNormal, geometryViewDir), 0., 1.);
     reflectedLight.directDiffuse += C * dif * (s + s * (1. - s) * 2.2 * tSkin * vec3(.34, .04, 0.));                                                            // 살은 그늘 경계가 붉다
-    reflectedLight.directDiffuse += C * tRim * smoothstep(.62, .76, 1. - nv) * smoothstep(-.20, .40, d) * (dif * .60 + .035);                                  // 가장자리에 걸린 빛
+    reflectedLight.directDiffuse += C * tRim * tOpen * smoothstep(.62, .76, 1. - nv) * smoothstep(-.20, .40, d) * (dif * .60 + .035);                                  // 가장자리에 걸린 빛
     float h = clamp(dot(geometryNormal, normalize(L + geometryViewDir)), 0., 1.);
     reflectedLight.directSpecular += C * s * (tMetal * (smoothstep(.90, .93, h) * 1.6 + smoothstep(.62, .70, h) * .45) * (dif + .10) + tHide * smoothstep(.78, .96, h) * (dif * .45 + .02) + tBand * (dif * .60 + .012));
   }
@@ -39,7 +39,7 @@ const AMBIENT = `vec3 tAmb = irradiance * uTL.z;
     tAmb += directionalLights[0].color * uTL.y;
   #endif
   reflectedLight.indirectDiffuse = material.diffuseColor * tShade * tAmb;`;
-const RIM = `{ float nv = clamp(dot(normal, normalize(vViewPosition)), 0., 1.); outgoingLight += uRim * smoothstep(.58, .80, 1. - nv) * smoothstep(-.15, .55, dot(normal, uRimD)) * (.10 + .9 * diffuseColor.rgb) * (1. - tFlat); }
+const RIM = `{ float nv = clamp(dot(normal, normalize(vViewPosition)), 0., 1.); outgoingLight += uRim * tOpen * smoothstep(.58, .80, 1. - nv) * smoothstep(-.15, .55, dot(normal, uRimD)) * (.10 + .9 * diffuseColor.rgb) * (1. - tFlat); }
   #include <opaque_fragment>`;
 /** 제 몸이 드리우는 얼룩 그림자를 피해 해 쪽으로 lift만큼 옮긴 자리에서 그림자를 잰다 (지붕·나무 그림자는 그대로 받는다) */
 const LIFT = chunk.shadowmap_vertex.replace('shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias, 0 );', 'shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias + uSunW * uLift, 0 );');
@@ -59,10 +59,10 @@ export function toonBody(c, n, m, rim, { lift = .035, legs = null, legU = null, 
   const mat = new THREE.MeshStandardMaterial({ map: c, normalMap: n, roughnessMap: m, aoMap: m, metalness: 0, roughness: 1, side: THREE.DoubleSide }); if (legU) mat.userData.leg = legU;
   // dye: 지어 입은 옷. 정점의 dye = 물들일 천, uDye = 옷감 빛깔(rgb)과 얼룩(w)
   return dress(mat, (legs ? 'toonbody' : 'toonface') + (dye ? 'dye' : ''), rim, lift, {
-    uni: { ...(legU ? { uLeg: legU } : {}), ...(dye ? { uDye: dye } : {}) }, vs: (s) => { const q = legs ? legs(s) : s; return dye ? q.replace('#include <common>', '#include <common>\nattribute float dye; varying vec4 vDye;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDye = vec4(position, dye);') : q; },
-    fs: (s) => (dye ? s.replace('#include <common>', '#include <common>\nuniform vec4 uDye; varying vec4 vDye;').replace('#include <map_fragment>', `#include <map_fragment>
-      { vec3 q = vDye.xyz; float b = sin(q.x * 21. + 2. * sin(q.y * 13.)) * sin(q.y * 17. + 2. * sin(q.z * 19. + q.x * 7.)); diffuseColor.rgb *= pow(max(uDye.rgb, vec3(.0002)), vec3(clamp(vDye.w, 0., 1.))) * (1. + uDye.w * .55 * b * clamp(vDye.w, 0., 1.)); }`) : s).replace('#include <roughnessmap_fragment>', `float roughnessFactor = 1.; { vec4 k = texture2D(roughnessMap, vRoughnessMapUv); tSkin = 1. - smoothstep(.10, .24, k.b); tMetal = smoothstep(.84, .95, k.b); tHide = smoothstep(.22, .30, k.b) * (1. - smoothstep(.38, .48, k.b)); tAO = (k.r - 1.) * .95 * (1. - tSkin * .6); tSoft = mix(.06, .11, tSkin); tRim = mix(1., .45, tSkin); tMap = mix(1., .55, smoothstep(.24, .60, k.b) * (1. - tMetal));
-        tShade = mix(vec3(.95, .93, 1.05), vec3(1.16, .93, .88), tSkin); if (tMetal > .5) { float g = dot(normalize(vNormal), ${up}); diffuseColor.rgb *= mix(.55, 1.15, smoothstep(-.10, .10, g)) * mix(1., .72, smoothstep(.55, .62, g)); } }`),
+    uni: { ...(legU ? { uLeg: legU } : {}), ...(dye ? { uDye: dye } : {}) }, vs: (s) => { const q = legs ? legs(s) : s.replace('#include <common>', '#include <common>\nattribute float nk; varying float vNk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNk = nk;'); return dye ? q.replace('#include <common>', '#include <common>\nattribute float dye; varying vec4 vDye;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDye = vec4(position, dye);') : q; },
+    fs: (s) => (legs ? (q) => q : (q) => q.replace('#include <common>', '#include <common>\nvarying float vNk;').replace('tOpen = smoothstep(.40, .92, k.r);', 'tOpen = 1. - .94 * vNk;'))((dye ? s.replace('#include <common>', '#include <common>\nuniform vec4 uDye; varying vec4 vDye;').replace('#include <map_fragment>', `#include <map_fragment>
+      { vec3 q = vDye.xyz; float b = sin(q.x * 21. + 2. * sin(q.y * 13.)) * sin(q.y * 17. + 2. * sin(q.z * 19. + q.x * 7.)); diffuseColor.rgb *= pow(max(uDye.rgb, vec3(.0002)), vec3(clamp(vDye.w, 0., 1.))) * (1. + uDye.w * .55 * b * clamp(vDye.w, 0., 1.)); }`) : s).replace('#include <roughnessmap_fragment>', `float roughnessFactor = 1.; { vec4 k = texture2D(roughnessMap, vRoughnessMapUv); tSkin = 1. - smoothstep(.10, .24, k.b); tMetal = smoothstep(.84, .95, k.b); tHide = smoothstep(.22, .30, k.b) * (1. - smoothstep(.38, .48, k.b)); tAO = (k.r - 1.) * .95 * (1. - tSkin * .6); tOpen = smoothstep(.40, .92, k.r);      /* 턱 밑·옷 속처럼 가려진 데에는 테두리 빛이 들지 않는다 */ tSoft = mix(.06, .11, tSkin); tRim = mix(1., .45, tSkin); tMap = mix(1., .55, smoothstep(.24, .60, k.b) * (1. - tMetal));
+        tShade = mix(vec3(.95, .93, 1.05), vec3(1.16, .93, .88), tSkin); if (tMetal > .5) { float g = dot(normalize(vNormal), ${up}); diffuseColor.rgb *= mix(.55, 1.15, smoothstep(-.10, .10, g)) * mix(1., .72, smoothstep(.55, .62, g)); } }`)),
   });
 }
 

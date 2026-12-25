@@ -46,7 +46,7 @@ export function createFolk({ scene, gear, MOBILE = false }) {
         if (D.pump) A.lift = 0.5 - 0.5 * Math.cos(c.pt = (c.pt || 0) + dt * 2.6);
         if (D.every && settled && A.way) { c.next -= dt; A.raiseTo = c.next < 0.75 ? clamp(1 - c.next / 0.75, 0, 1) : 0; if (c.next <= 0 && !A.busy) { c.next = D.every * (0.9 + Math.random() * 0.25); const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw); v.set(q.x + fx * D.hit[0], D.hit[1], q.z + fz * D.hit[0]); const p = v.clone(); A.strike(p, () => F.onHit && F.onHit(D.kind, p, c.d)); } }
       }
-      A.sink = act === 'sitlow' ? -0.10 : 0; A.look = talk || (!go && Math.hypot(px - q.x, pz - q.z) < 2.3 && !D.every) ? o.hero : null; A.faceT = talk ? { smile: 0.18, ...(c.mood || {}) } : { smile: id === 'bori' || id === 'nuri' ? 0.25 : 0.06 }; A.wind = o.wind ?? 0.4;
+      A.seat = SEAT[act] ? (act === 'sitlow' ? 0.40 : 0.465) : 0; A.look = talk || (!go && Math.hypot(px - q.x, pz - q.z) < 2.3 && !D.every) ? o.hero : null; A.faceT = talk ? { smile: 0.18, ...(c.mood || {}) } : { smile: id === 'bori' || id === 'nuri' ? 0.25 : 0.06 }; A.wind = o.wind ?? 0.4;
       // 멀거나 안 보이면 성기게 움직인다
       ball.center.set(q.x, 0.55, q.z); ball.radius = 1.0; const seen = fr.intersectsSphere(ball), every = talk ? 1 : !seen ? 12 : d > 20 ? 4 : d > 11 ? 2 : 1; c.acc += dt; A.setFar(!talk && d > (MOBILE ? 5 : 10)); if (every > 1 && (frame + c.id.length) % every) continue; const st = Math.min(c.acc, 0.12); c.acc = 0; A.update(st, { speed: sp, turn: go ? turn : 0, gait: id === 'beom' ? 'stroll' : 'walk' });
       if (A.walking > 0.4 && d < 9) { const side = A.phase < 0.5 ? 0 : 1; if (side !== c.side) { c.side = side; F.onStep && F.onStep(q.x, q.z, sp, d); } }

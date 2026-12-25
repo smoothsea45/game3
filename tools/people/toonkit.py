@@ -59,9 +59,12 @@ class ToonPerson(B.Person):
             if not hasattr(s, 'bt'): ids = m.g['body']; s.bti = ids[(m.v[ids][:, 2] > m.j['l-shoulder'].z - .22) & (m.v[ids][:, 2] < m.j['neck'].z + .06)]; s.bt = cKDTree(m.v[s.bti])
             z = m.j['l-shoulder'].z; q = toon.sm(z - .10, z - .035, co[:, 2]) * (1 - toon.sm(.12, .19, np.abs(co[:, 0])))
             if q.max() > 0: d, i = s.bt.query(co, k=5); k = 1 / (d + .003) ** 2; k /= k.sum(1, keepdims=True); W = W * (1 - q[:, None]) + (s.W1[s.bti[i]] * k[..., None]).sum(1) * q[:, None]
+        if p.name == 'tunic':      # 넓은 소매 끝은 손이 아니라 아래팔을 따라간다 (손목을 굽힐 때 소맷부리가 뾰족하게 끌려 나오지 않게)
+            for sd, g in (('l', 1), ('r', -1)):
+                _, e, w = arm(s.m, g); e, w = np.array(e), np.array(w); u = (w - e) / np.linalg.norm(w - e); x = co - e; r = np.linalg.norm(x - (x @ u)[:, None] * u, axis=1); H = [i for n, i in s.bi.items() if n.endswith(f'_{sd}') and (n.startswith('hand') or n.split('_')[0] in FINGERS)]; d = W[:, H] * toon.sm(.036, .056, r)[:, None]; W[:, H] -= d; W[:, s.bi[f'lowerarm_{sd}']] += d.sum(1)
         if p.w: W = p.w(s, co, W)
-        if p.skirt is not None and s.chains:
-            N = B.NSK; top, hem, m = s.sk; t = np.clip((top - co[:, 2]) / (top - hem), 0, 1); c = np.mean([[q[0].x, q[0].y] for q in s.chains], 0); ang = np.arctan2(co[:, 0] - c[0], -(co[:, 1] - c[1])) / (2 * np.pi) * N % N; i0 = np.floor(ang).astype(int) % N; f = ang - np.floor(ang); lv = np.clip(t / .96 * m - .03 * m, 0, m - 1e-3); blend = np.clip((t - .02) / .22, 0, 1) * p.skirt; S = np.zeros_like(W); a = np.arange(len(co)); q = lv.astype(int); g = lv - q; g = g * g * (3 - 2 * g); up = np.where(g < .5, np.maximum(0, q - 1), q); mk = np.where(g < .5, .5 + g, 1.0); I = np.array([[s.bi[f'sk{i}_{j}'] for j in range(m)] for i in range(N)])
+        if p.skirt is not None and s.chains:      # 허리보다 낮게 처진 소맷부리는 자락이 아니라 팔이다
+            N = B.NSK; top, hem, m = s.sk; t = np.clip((top - co[:, 2]) / (top - hem), 0, 1); c = np.mean([[q[0].x, q[0].y] for q in s.chains], 0); ang = np.arctan2(co[:, 0] - c[0], -(co[:, 1] - c[1])) / (2 * np.pi) * N % N; i0 = np.floor(ang).astype(int) % N; f = ang - np.floor(ang); lv = np.clip(t / .96 * m - .03 * m, 0, m - 1e-3); blend = np.clip((t - .02) / .22, 0, 1) * p.skirt * (1 - toon.sm(.15, .5, W[:, [i for x, i in s.bi.items() if x.startswith(('lowerarm', 'hand'))]].sum(1))); S = np.zeros_like(W); a = np.arange(len(co)); q = lv.astype(int); g = lv - q; g = g * g * (3 - 2 * g); up = np.where(g < .5, np.maximum(0, q - 1), q); mk = np.where(g < .5, .5 + g, 1.0); I = np.array([[s.bi[f'sk{i}_{j}'] for j in range(m)] for i in range(N)])
             for i, wi in ((i0, 1 - f), ((i0 + 1) % N, f)): np.add.at(S, (a, I[i, q]), wi * mk); np.add.at(S, (a, I[i, up]), wi * (1 - mk))
             W = W * (1 - blend[:, None]) + S * blend[:, None]
         return W

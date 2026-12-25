@@ -337,7 +337,7 @@ class Person:
         if getattr(s, 'out', 0): H['out'] = s.out      # 팔을 이만큼(라디안) 벌리고 선다: 배나 두꺼운 겉옷에 팔이 파묻히지 않게
         if s.chains: H['skirt'] = {'n': NSK, 'k': s.sk[2], 'r': [round(x + getattr(s, 'pad', 0), 4) for x in s.legr()] if getattr(s, 'pad', 0) else s.legr(), 'end': [Y(np.array(c[-1])).round(4).tolist() for c in s.chains]}
         uvw = np.array([[uv[t] for t in tri] for tri in T[~hd][::7]]); e1, e2 = uvw[:, 1] - uvw[:, 0], uvw[:, 2] - uvw[:, 0]; pw = s.V[vi[T[~hd][::7]]]; ar = np.linalg.norm(np.cross(pw[:, 1] - pw[:, 0], pw[:, 2] - pw[:, 0]), axis=1).sum(); H['upm'] = round(float(math.sqrt(np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]).sum() / ar)), 4)     # 1미터가 그림에서 차지하는 폭
-        H['size'] = size; js = json.dumps(H, separators=(',', ':'), ensure_ascii=False).encode(); js += b' ' * (-len(js) % 4); open(f'{OUT}/{s.name}.bin', 'wb').write(pack.pack(struct.pack('<I', len(js)) + js + blob)); import layers; print('겹', layers.add(f'{OUT}/{s.name}.bin')); print(s.name, [(m['name'], m['n'], m['tri']) for m in H['meshes']], len(blob) // 1024, 'KB', '뼈', len(s.bones))
+        H['size'] = size; js = json.dumps(H, separators=(',', ':'), ensure_ascii=False).encode(); js += b' ' * (-len(js) % 4); open(f'{OUT}/{s.name}.bin', 'wb').write(pack.pack(struct.pack('<I', len(js)) + js + blob)); import layers; print('겹', layers.add(f'{OUT}/{s.name}.bin')); import undercoat; print('머리털 밑바탕', undercoat.add(f'{OUT}/{s.name}.bin', s.ims['c'])); print(s.name, [(m['name'], m['n'], m['tri']) for m in H['meshes']], len(blob) // 1024, 'KB', '뼈', len(s.bones))
 
     def morphs(s, MI):
         """표정: 눈 감기·입 벌림·웃음·찡그림·눈썹 올림 (얼굴 단위 자료를 얼굴 크기에 맞춰)"""

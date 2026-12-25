@@ -183,6 +183,7 @@ export function loadPerson(name, { max = mobile ? 1024 : 2048, aux = max } = {})
       G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setAttribute('skinIndex', new THREE.BufferAttribute(sub(Uint8Array, g.j, g.n * 4), 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(sub(Uint8Array, g.w, g.n * 4), 4, true)); G.setIndex(new THREE.BufferAttribute(g.wide ? sub(Uint32Array, g.idx, g.tri * 3) : sub(Uint16Array, g.idx, g.tri * 3), 1));
       if (g.morph) { G.morphAttributes.position = g.morph.map(mo => { const d = Float32Array.from(sub(Int8Array, mo.at, g.n * 3), x => x / 127 * mo.k), a = new THREE.BufferAttribute(d, 3); a.name = mo.n; return a; }); G.morphTargetsRelative = true; }
       if (g.col != null) G.setAttribute('color', new THREE.BufferAttribute(sub(Uint8Array, g.col, g.n * 3), 3, true));
+      if (g.name === 'head' && H.style === 'toon') { const hb = H.bones.findIndex(b => b.n === 'head'), J = G.attributes.skinIndex.array, W = G.attributes.skinWeight.array, K = new Uint8Array(g.n); for (let i = 0; i < g.n; i++) { let h = 0; for (let e = i * 4; e < i * 4 + 4; e++) if (J[e] === hb) h += W[e] / 255; K[i] = 255 * clamp((1 - h) / .22, 0, 1); } G.setAttribute('nk', new THREE.BufferAttribute(K, 1, true)); }      // 목(머리뼈만 따르지 않는 살): 뒤에서 드는 테두리 빛이 턱 밑에 허옇게 걸리지 않게
       if (g.lay != null) G.setAttribute('lay', new THREE.BufferAttribute(sub(Uint8Array, g.lay, g.n), 1, true)); if (g.dye != null) G.setAttribute('dye', new THREE.BufferAttribute(sub(Uint8Array, g.dye, g.n), 1, true));
       if (g.name === 'hair' && H.style !== 'toon') { const C = G.attributes.color.array; for (let i = 0; i < C.length; i += 3) { const l = (C[i] + C[i + 1] + C[i + 2]) / 765, k = 1 + 1.5 * Math.exp(-l / .035); for (let e = 0; e < 3; e++) C[i + e] = Math.min(255, C[i + e] * k + (e ? 0 : 1)); }      // 검은 머리도 빛 아래에서는 짙은 갈색으로 보인다
         // 머리채 면마다 따로 둥글어 국수처럼 보이지 않게, 법선을 머리 바깥쪽으로 고루 섞는다
@@ -288,6 +289,7 @@ export class Person {
     this.act && this.act(dt);
     this.gaze(dt); this.expression(dt);
     this.root.updateMatrixWorld(true);
+    if (this.seat || this.seatK > 0) this.sitOn(dt);
     if (this.ik) this.ik(dt);
     if (this.skirt && !this.far) { this.skirt.step(dt); }
     if (this.skirt) this.legPos();
@@ -320,6 +322,12 @@ export class Person {
     set('blink', clamp(b * 1.15, 0, 1) * (1 - (this.shut || 0)) + (this.shut || 0));
     let op = 0, oo = 0; if (this.talkT > 0) { this.talkT -= dt; const t = this.time * 11; op = Math.max(0, Math.sin(t) * .5 + Math.sin(t * .63 + 1) * .4 + Math.sin(t * 1.9) * .25) * .55; oo = Math.max(0, Math.sin(t * .47 + 2)) * .5; }
     for (const [k, v] of Object.entries({ open: op, ooh: oo, smile: this.faceT.smile || 0, frown: this.faceT.frown || 0, brow: (this.faceT.brow || 0) + op * .25 })) { this.face[k] = (this.face[k] || 0) + (v - (this.face[k] || 0)) * Math.min(1, dt * (k === 'open' || k === 'ooh' ? 22 : 6)); set(k, this.face[k]); }
+  }
+  /** 걸터앉기: 엉덩이를 앉을 것의 높이(seat, 땅에서 m)와 그 가운데에 맞추고 발은 하던 자리에 둔다 (키가 달라도 통나무에 묻히거나 뜨지 않는다) */
+  sitOn(dt) {
+    this.seatK = clamp((this.seatK || 0) + (this.seat ? dt : -dt) * 2.2, 0, 1); if (this.seat) this.seatY = this.seat; const k = ease(this.seatK), b = this.bones[0]; if (k <= 0) return;
+    M4.copy(this.fit.matrixWorld).invert(); const F = ['l', 'r'].map(s => new THREE.Vector3().setFromMatrixPosition(this.bones[this.bi[`foot_${s}`]].matrixWorld)); T1.setFromMatrixPosition(this.bones[this.bi.pelvis].matrixWorld).applyMatrix4(M4);
+    b.position.y += (this.seatY + .117 * this.hip - T1.y) * k; b.position.z += (-.27 - T1.z) * k; b.updateMatrixWorld(true); const pole = new THREE.Vector3(0, .35, 1).transformDirection(this.fit.matrixWorld); ['l', 'r'].forEach((s, i) => this.legTo(s, F[i], k, pole));
   }
   setFar(f) { if (f === this.far || !this.mesh.far) return; this.far = f; for (const [k, m] of Object.entries(this.mesh)) m.visible = k === 'eyes' || k.endsWith('far') === f; }
   /** 두 마디 IK: 팔(또는 다리) 끝을 장면 자리 target으로. pole = 팔꿈치가 향할 쪽(장면 방향) */
