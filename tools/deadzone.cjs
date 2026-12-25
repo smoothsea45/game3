@@ -1,10 +1,11 @@
 // 까만 화면(깨진 화소) 찾기: python3 -m http.server 8123 을 켜 두고  node tools/deadzone.cjs [구역 …]
-//   구역 = 이름:x0,x1,z0,z1,간격:시각[:층]   없으면 마을·숲·채석장(낮·밤)과 갱 네 곳을 훑는다. URL0 = 다른 주소
+//   구역 = 이름:x0,x1,z0,z1,간격:시각[:층]   또는 @길쌈·@요리·@채집[:시각] (그 일을 하는 화면을 차례로)   없으면 전부 훑는다. URL0 = 다른 주소
 // 휴대폰 그래픽 칩은 음수의 거듭제곱·0벡터 normalize 같은 '정해지지 않은' 셈을 NaN으로 내지만 이 컴퓨터의 소프트웨어 그리기는 그럴듯한 값을 낸다.
 // 그래서 셰이더에 그런 셈을 NaN으로 내는 함수를 끼우고(STRICT) 안전장치(scene.js의 SOUND·opaque_fragment)를 뗀 채, 빛 화소에 NaN·Inf가 있는지 센다.
 const { chromium } = require('playwright');
 const URL0 = process.env.URL0 || 'http://localhost:8123/';
-const ZONES = process.argv.slice(2).length ? process.argv.slice(2) : ['마을:2,31,2,18,2.5:9', '마을밤:2,31,2,18,3:20.5', '숲:2,21,20,34,2.5:9.5', '숲밤:2,21,20,34,4:21', '채석장:32,42,4,18,2.5:13', '갱1:1,40,1,40,2:9:1', '갱5:1,40,1,40,2:9:5', '갱9:1,40,1,40,2:9:9', '갱14:1,40,1,40,2:9:14'];
+const ZONES = process.argv.slice(2).length ? process.argv.slice(2) : ['마을:2,31,2,18,2.5:9', '마을밤:2,31,2,18,3:20.5', '숲:2,21,20,34,2.5:9.5', '숲밤:2,21,20,34,4:21', '채석장:32,42,4,18,2.5:13', '갱1:1,40,1,40,2:9:1', '갱5:1,40,1,40,2:9:5', '갱9:1,40,1,40,2:9:9', '갱14:1,40,1,40,2:9:14', '@길쌈:10', '@요리:10', '@채집:10'];
+const WORKS = { 길쌈: ['reap', 'strip', 'split', 'weave', 'sew', 'dye', 'wear'], 요리: ['season', 'guk', 'toen', 'bap', 'gui', 'dora', 'blanch', 'gosa'], 채집: ['gosari', 'chwi', 'pyogo', 'deodeok', 'doraji'] };
 
 const STRICT = () => {
   const T = ['float', 'vec2', 'vec3', 'vec4'], C = { float: [''], vec2: ['.x', '.y'], vec3: ['.x', '.y', '.z'], vec4: ['.x', '.y', '.z', '.w'] }, D = ['float sN_() { return uintBitsToFloat(0x7fc00000u); }'];
@@ -17,19 +18,46 @@ const STRICT = () => {
   };
 };
 
+// 한 화면을 그려 깨진 화소를 세고(shot), 어느 물건인지 하나씩 그려 찾는다(blame)
+const TOOLS = async () => {
+  const T3 = await import('three'), { scene, camera, renderer } = window.__game.scene._d, w = 240, h = 520, rt = new T3.WebGLRenderTarget(w, h, { type: T3.HalfFloatType, samples: 2 }), buf = new Uint16Array(w * h * 4);
+  const shot = () => { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera); renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf); renderer.setRenderTarget(null); let c = 0; for (let i = 0; i < buf.length; i++) if (i % 4 < 3 && (buf[i] & 0x7c00) === 0x7c00) c++; return c; };
+  const blame = () => {
+    const vis = [], who = []; scene.traverseVisible((o) => { if ((o.isMesh || o.isPoints || o.isSprite) && o.material) vis.push(o); }); const lay = vis.map((o) => o.layers.mask); vis.forEach((o) => { o.layers.mask = 0; });
+    vis.forEach((o, i) => { o.layers.mask = lay[i]; if (shot()) who.push([].concat(o.material).map((m) => `${m.type} ${m.customProgramCacheKey ? String(m.customProgramCacheKey()).slice(0, 30) : ''}`).join(',')); o.layers.mask = 0; }); vis.forEach((o, i) => { o.layers.mask = lay[i]; }); return who;
+  };
+  window.__dz = { shot, blame };
+};
+// 일하는 화면: 시작해서 누르고 놓기를 되풀이하며 본다
+const WORK = async ([kind, list]) => {
+  const g = window.__game, s = g.state, { shot, blame } = window.__dz, W = (ms) => new Promise((r) => setTimeout(r, ms)), out = [], K = await import('/cook.mjs'), G = await import('/gather.mjs'), D = await import('/data.mjs'); let n = 0; Object.assign(s.tools, { hoe: 2, sickle: 2 }); s.skills.weave.lv = 3;
+  const c = s.cloth; Object.assign(c, { have: 1, vat: 1, sew: 1, wear: [{ id: 901, k: 'jeoksam', sae: 1, q: 2, v: 0.8, w: 0.8, c: 0.5, u: 0.2 }] });
+  for (const k of list) {
+    s.stamina = 900; g.panels.close(); let up = () => {}, down = () => {}, end = () => {};
+    if (kind === '길쌈') {
+      if (k === 'wear') { s.player.x = 6.5; s.player.z = 13.5; c.worn = 901; g.cloth.dressUp(); } else {
+        if (k === 'reap') { c.stand.forEach((p) => { p.n = 7; p.age = 9; }); Object.assign(s.player, { x: 2.3, z: 8 }); } else { const q = g.CL.seatOf(k, {}); Object.assign(s.player, { x: q.x, z: q.z - 0.3 }); }
+        Object.assign(c, { cut: { n: 60, q: 0.95, d: s.day }, tae: [{ q: 0.9, w: 0.8, hang: 0, wet: 0 }, { q: 0.9, w: 0.6, hang: 1, wet: 1 }], yarn: [{ sae: 1, q: 0.9, w: 0.8 }, { sae: 1, q: 0.9, w: 0.8 }], bolt: [{ id: 1, sae: 1, q: 2, v: 0.8, w: 0.85, c: 0, u: 0 }], loom: { sae: 1, q: 0.9, w: 0.8, N: 34, rows: Array.from({ length: 8 }, () => 0.95), ready: 0, weft: null } }); g.cloth.start(k, 0);
+      } down = g.cloth.down; up = g.cloth.up; end = () => { if (g.CL.working(s)) { g.CL.dropCloth(s); s.cloth.on = null; } };
+    } else if (kind === '요리') {
+      const E = D.DISHES[k]; s.basket = []; s.kitchen.pot = E.tame ? 0 : 1; s.kitchen.soak = E.soak ? { q: 0.9, day: s.day - 1 } : null; for (const [h, w] of Object.entries(E.herb || {})) G.addHerb(s, h, w + 20, 0.9); for (const [u, m] of Object.entries(E.use || {})) s.kitchen.hold[u] = m + 2; Object.assign(s.player, { x: 2.1, z: 8.85 }); g.cook.start(k); down = g.cook.down; up = g.cook.up; end = () => { if (s.kitchen.on) K.dropCook(s); };
+    } else { const h = s.herbs.find((q) => q.k === k && !q.wait); if (!h) continue; Object.assign(s.player, { x: h.x + 0.35, z: h.z + 0.85 }); g.gather.start(h.id); down = g.gather.down; up = g.gather.up; end = () => g.gather.stop(); }
+    await W(2600); for (let i = 0; i < 8; i++) { (i % 2 ? up : down)(); await W(420); n++; const px = shot(); if (px) { out.push({ k, i, pixels: px, who: blame() }); break; } if (kind === '요리' && i % 3 === 2 && s.kitchen.on && !s.kitchen.on.res) { const C = s.kitchen.on, st = D.DISHES[k].steps; if (C.i + 1 < st.length) { C.sc.push({ k: C.st.k, v: 0.9, t: [] }); C.i++; C.st = K.STEP[st[C.i]].make(C, Math.random); C.wait = 0.2; } } } end(); await W(300);
+  }
+  return { n, out };
+};
+
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); let bad = 0;
   for (const z of ZONES) {
-    const [name, box, hour, floor = ''] = z.split(':'), ctx = await b.newContext({ viewport: { width: 240, height: 520 }, hasTouch: true, isMobile: true }), p = await ctx.newPage(); p.on('pageerror', (e) => console.log('ERR', e.message)); await p.addInitScript(STRICT);
+    const work = z[0] === '@', [name, box, hour, floor = ''] = work ? [z.slice(1).split(':')[0], '', z.split(':')[1] || '10'] : z.split(':'), ctx = await b.newContext({ viewport: { width: 240, height: 520 }, hasTouch: true, isMobile: true }), p = await ctx.newPage(); p.on('pageerror', (e) => console.log('ERR', e.message)); await p.addInitScript(STRICT);
     await p.goto(URL0 + 'shop/'); await p.evaluate(async ([hour, floor]) => { const S = await import('/sim.mjs'), s = S.createState(7); Object.assign(s, { clock: hour, day: 3, level: 6, deepest: 20 }); if (floor) { S.enterMine(s, floor < 5 ? 1 : 5 * Math.floor(floor / 5)); for (let k = 0; k < 9 && s.floor < floor; k++) S.descend(s); } localStorage.setItem('uisikju-mine-v1', S.serialize(s)); }, [+hour, +floor]);
-    await p.goto(URL0 + '?play&hold'); await p.waitForFunction(() => window.__game && window.__game.phase === 'play' && window.__game.scene.settled, null, { timeout: 240000 }); await p.waitForTimeout(4000);
-    const r = await p.evaluate(async (B) => {
-      const T3 = await import('three'), g = window.__game, { scene, camera, renderer } = g.scene._d, w = 240, h = 520, rt = new T3.WebGLRenderTarget(w, h, { type: T3.HalfFloatType, samples: 2 }), buf = new Uint16Array(w * h * 4), out = [], [x0, x1, z0, z1, st] = B, T = performance.now(); renderer.shadowMap.autoUpdate = false; let n = 0;
-      const shot = () => { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera); renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf); let c = 0; for (let i = 0; i < buf.length; i++) if (i % 4 < 3 && (buf[i] & 0x7c00) === 0x7c00) c++; return c; };
+    await p.goto(URL0 + '?play&hold'); await p.waitForFunction(() => window.__game && window.__game.phase === 'play' && window.__game.scene.settled, null, { timeout: 240000 }); await p.waitForTimeout(4000); await p.evaluate(TOOLS);
+    const r = work ? await p.evaluate(WORK, [name, WORKS[name]]) : await p.evaluate(async (B) => {
+      const g = window.__game, { camera, renderer } = g.scene._d, { shot, blame } = window.__dz, out = [], [x0, x1, z0, z1, st] = B, T = performance.now(); renderer.shadowMap.autoUpdate = false; let n = 0;
       for (let x = x0; x <= x1; x += st) for (let z = z0; z <= z1; z += st) { if (g.S.blocked(g.state, x, z)) continue; for (let a = 0; a < 8; a++) for (const pt of [0.05, 0.5]) {
         const ya = a / 8 * Math.PI * 2; camera.position.set(x, 1.05 + pt * 1.4, z); camera.lookAt(x - Math.sin(ya) * Math.cos(pt), camera.position.y - Math.sin(pt), z - Math.cos(ya) * Math.cos(pt)); camera.updateMatrixWorld(); const c = shot(); n++; if (!c) continue;
-        const vis = [], who = []; scene.traverseVisible((o) => { if ((o.isMesh || o.isPoints || o.isSprite) && o.material) vis.push(o); }); const lay = vis.map((o) => o.layers.mask); vis.forEach((o) => { o.layers.mask = 0; });      // 어느 물건인가: 하나씩 그려 본다
-        vis.forEach((o, i) => { o.layers.mask = lay[i]; if (shot()) who.push([].concat(o.material).map((m) => `${m.type} ${m.customProgramCacheKey ? String(m.customProgramCacheKey()).slice(0, 30) : ''}`).join(',')); o.layers.mask = 0; }); vis.forEach((o, i) => { o.layers.mask = lay[i]; }); out.push({ x, z, yaw: +ya.toFixed(2), pitch: pt, pixels: c, who }); if (out.length > 9) return { n, out };
+        out.push({ x, z, yaw: +ya.toFixed(2), pitch: pt, pixels: c, who: blame() }); if (out.length > 9) return { n, out };
       } if (performance.now() - T > 480000) return { n, out, cut: [x, z] }; }
       return { n, out };
     }, box.split(',').map(Number)); await ctx.close(); bad += r.out.length; console.log(`${r.out.length ? '✗' : '✓'} ${name}: ${r.n}개 시점, 깨진 시점 ${r.out.length}${r.cut ? ` (시간이 다 되어 ${r.cut}까지)` : ''}`); for (const q of r.out) console.log('   ', JSON.stringify(q));

@@ -1,10 +1,11 @@
 // story.mjs — 이야기·대화·일지·업적 (순수). 화면은 app.js·talk.js가 이 결과를 읽어 그린다
-import { FOOD, CLOCK, HOUSE, HUNGER, PANTRY, COOK, CLOTH } from './data.mjs';
+import { FOOD, CLOCK, HOUSE, HUNGER, PANTRY, COOK, CLOTH, SKILLS } from './data.mjs';
 import { oreKg, takeOre, addLump } from './sim.mjs';
 import { FOLK, SPOT, present, whereIs } from './npc.mjs';
 import { herbG } from './gather.mjs';
 import { tamed, packed, dishName } from './cook.mjs';
 import { wornOf } from './cloth.mjs';
+import { asksOf, haveAsk, giveAsk, askName, askThanks } from './asks.mjs';
 
 export const LETTER = ['구름골의 범이 쓴다.', '가온이 떠난 지 열두 해다. 이제는 너에게 말해야겠다.', '상단이 네 아비 집을 치우겠다고 한다. 벽에는 아직 그 사람 곡괭이가 걸려 있다.', '늙은이 손으로는 더 못 막겠구나. 와서 네 눈으로 보고, 네가 정해라.', '길은 잊었겠지만, 산이 너를 기억할 게다.'];
 export const CHAPTERS = [null,
@@ -130,6 +131,7 @@ const ACT = {
   panel: (s, ev, p) => { ev.push({ type: 'panel', panel: p }); }, party: (s, ev) => { s.clock = 19.1; s.story.place = { maro: 'p1', haemi: 'p2', dodam: 'p3', nuri: 'p4', bori: 'p5', beom: 'p6', hansol: 'p7', dolmi: 'p8' }; ev.push({ type: 'party' }); }, scatter: (s, ev) => { s.story.place = {}; ev.push({ type: 'scatter' }); },
   sickle: (s) => { s.tools.sickle = Math.max(1, +s.tools.sickle || 0); return '낫과 모시칼을 얻었다'; },
   loom: (s) => { const c = s.cloth; c.have = 1; if (!c.loom) c.loom = { sae: 1, q: 0.94, w: 0.72, N: CLOTH.mom + CLOTH.rows, rows: Array.from({ length: CLOTH.mom }, (_, i) => 0.95 + 0.04 * Math.sin(i * 1.7)), ready: s.day, weft: null, mom: CLOTH.mom }; return '베틀이 돌아왔다'; },
+  ask: (s, ev, i) => { const r = giveAsk(s, +i); if (!r.ok) return; s.story.gave = { id: r.ask.id, t: r.ask.t }; return `+${r.reward}닢${r.skillUp ? ` · ${SKILLS[r.skill]} ${s.skills[r.skill].lv}레벨` : ''}`; },
   sew: (s) => { s.cloth.sew = 1; return '바느질을 배웠다'; }, vat: (s) => { s.cloth.vat = 1; return '쪽독을 얻었다'; },
   gather: (s, ev) => { s.story.place = { beom: 'end4', maro: 'end3', dodam: 'end5', nuri: 'end2', haemi: 'end1', hansol: 'end8', dolmi: 'end6', bori: 'end10', f2: 'end9', f1: 'end7' }; ev.push({ type: 'gather' }); }, light: (s, ev) => { F(s).lit = 1; ev.push({ type: 'light' }); }, credits: (s, ev) => { s.story.place = {}; ev.push({ type: 'credits' }); },
 };
@@ -213,6 +215,7 @@ export const T = {
   loom1b: { who: 'f1', say: ['씨실이 모자라니까 모시부터 베셔야 해요. 댁 뒤에 모시밭 있죠? 그것도 어머님이 심으신 거예요.', '베어서 훑고, 째고, 비벼 이으면 실이 돼요. 벤 날 바로 훑으세요. 마르면 고집을 부려요.', '낫이랑 모시칼은 이거 쓰세요. 이건 제 거예요. 드리는 거고요.'], act: 'sickle|loom|side:loom:1' },
   loom2: { who: 'f1', say: ['(샘은 손끝으로 베를 쓸어 내려갔다. 한 군데서 손이 멈췄다.)', '여기서부터네요. 결이 조금 달라요.', '다른데, 이어졌어요. 그럼 된 거예요.', '베는 옷이 돼야 끝나는 거래요. 솔기 박는 법은 지금 배우고 가세요. 바늘은 이걸로요.'], act: 'sew|side:loom:2' },
   loom3: { who: 'f1', say: [(s) => (wornOf(s) ? '입고 오셨네요.' : '입고 오시지. 개어 두면 접힌 자리만 기억하는데.'), (s) => (wornOf(s) ? '(샘은 깃을 한 번 바로잡아 주고 한참 보았다.) …어깨가 꼭 맞네요.' : '(샘은 적삼을 펼쳐 햇빛에 비춰 보았다.) …솔기가 곧네요.'), '어머님은 여름마다 쪽물을 들이셨어요. 그 쪽독도 저희 집에 있어요. 오늘 보낼게요.', '하나씩 다 돌려드리고 나니까, 이제 제 건 빨랫줄뿐이네요.'], act: 'vat|side:loom:3' },
+  thanks: { say: [(s) => askThanks(s.story.gave)] },
   mill2: { who: 'haemi', say: ['어이구, 이걸 혼자 끌고 왔어? 허리 부러지면 어쩌려고!', '약속은 약속이지. 국밥 반값. 평생이야.'], act: 'mill|side:mill:3' },
 };
 const bestQ = (s) => { let q = s.pickQ || 0; for (const a of Object.values(s.qual || {})) a.forEach((n, i) => { if (n > 0) q = Math.max(q, i); }); return q; };
@@ -248,9 +251,11 @@ export function startTalk(s, id, wx = { rain: 0 }) {
   else if (id === 'f1' && S.side.loom === 1 && momCloth(s)) key = 'loom2'; else if (id === 'f1' && S.side.loom === 2 && s.cloth.wear.length) key = 'loom3'; else if (id === 'f1' && !S.side.loom && !has(s, 'askl')) { key = 'loom1'; F(s).askl = 1; }
   return { who: id, key: key || 'chat', node: key ? T[key] : chat(s, id, wx) };
 }
+const EASY = ['dodam', 'bori', 'hansol'];      // 말을 놓는 사이
 /** 할 말이 따로 없을 때: 인사와 잡담, 그 사람이 하는 일 */
 function chat(s, id, wx) {
   const L = (C[id] || [['…']]).filter(([, c]) => !c || c(s, wx)), n = s.story.heard[id] = (s.story.heard[id] || 0) + 1, line = L[(n + s.day) % L.length][0], h = s.clock, opt = [];
+  asksOf(s).forEach((a, i) => { if (a.who === id && haveAsk(s, a).ok) opt.push([`${askName(a)}, 가져왔${EASY.includes(id) ? '어' : '습니다'}.`, 'thanks', `ask:${i}`]); });      // 게시판에 붙인 부탁을 직접 건넨다
   if (id === 'nuri') { opt.push(['거래합시다.', null, 'panel:shop']); if (s.story.ch >= 3 && s.deepest >= 5 && !s.story.side.quartz) opt.push(['좋은 일거리 있습니까?', 'quartz1']); }
   if (id === 'haemi') { opt.push([`국밥 한 그릇 (${stewPrice(s)}닢)`, null, 'stew', (q) => q.full < 98], [`주먹밥 하나 (${FOOD.rice.price}닢)`, null, 'buyrice']); if (s.story.side.cook === 3 && best(s)) opt.push(['만든 음식을 가져왔습니다.', null, 'panel:dish']); if (!s.story.side.cook && foraged(s)) opt.push(['솥을 써 보고 싶습니다.', 'cook1']); if (past(s, 'dolmi1') && !s.story.side.mill) opt.push(['도와드릴 일 있습니까?', 'mill1']); }
   if (id === 'dodam') opt.push(['연장을 보고 싶어.', null, 'panel:smith']);

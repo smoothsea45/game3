@@ -19,7 +19,7 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   function start(nd, k) { node = nd; key = k; if (k && k !== 'chat') seen.add(k); line = 0; choices = []; el.tkOpt.innerHTML = ''; document.body.classList.remove('choosing'); if (nd.who && nd.who !== K.who && scene.folk.get(nd.who)) { K.who = nd.who; face(get()); pickSide(); } say(); }
   function say() {
     const s = get(); let l = ST.lineOf(s, node.say[line]) || ''; own = false; let think = false;
-    if (l.startsWith('나:')) { own = true; l = l.slice(2).trim(); } if (l.startsWith('(')) { think = true; l = l.replace(/^\(|\)$/g, ''); }
+    if (l.startsWith('나:')) { own = true; l = l.slice(2).trim(); } if (/^\([^()]*\)$/.test(l)) { think = true; l = l.slice(1, -1); }
     text = l; n = 0; t = 0; const F = ST.FOLK[K.who] || { name: '', role: '' };
     el.tkName.innerHTML = own || think ? '<b>나</b>' : `<b>${esc(F.name)}</b><small>${esc(F.role)}</small>`; el.tkText.className = think ? 'think' : own ? 'own' : ''; el.tkText.innerHTML = ''; frame();
     if (last && last !== K.who) scene.folk.speak(last, false); last = K.who; el.tkGo.classList.remove('on');

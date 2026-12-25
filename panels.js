@@ -235,12 +235,12 @@ export function createPanels(A) {
   }
   function boardPanel(s) {
     const note = (o) => `<article class="note ${o.ok ? 'ok' : ''}">${o.icon}<h4>${o.name}</h4>${o.why ? `<small class="by"><b>${o.who}</b> ${o.why}</small>` : ''}${o.bar}<small>${o.have}</small><p>💰<b>${o.reward}</b> <span>${o.xp}</span></p><button class="${o.ok ? 'prim' : ''}" ${o.at} ${o.ok ? '' : 'disabled'}>건네기</button></article>`;
-    const L = AK.asksOf(s).map((a, i) => { const h = AK.haveAsk(s, a), ico = a.k === 'herb' ? a.id : a.k === 'dish' ? dishIcon(a.id) : a.k === 'goods' ? recipeIcon(a.id) : toneIcon(a.k, a); return note({ ok: h.ok, icon: ic(ico), name: AK.askName(a), who: FOLK[a.who].name, why: AK.askWhy(a), bar: a.k === 'herb' ? pct(h.have, h.need, h.ok ? 'green' : '') : '', have: a.k === 'herb' ? `가진 것 ${h.have} / ${h.need}g` : h.ok ? '가지고 있다' : '아직 없다', reward: a.reward, xp: `${SKILLS[AK.askSkill(a)]} 솜씨`, at: `data-ask="${i}"` }); });
+    const L = AK.asksOf(s).map((a, i) => { const h = AK.haveAsk(s, a), ico = a.k === 'herb' ? a.id : a.k === 'dish' ? dishIcon(a.id) : a.k === 'goods' ? recipeIcon(a.id) : toneIcon(a.k, a); return note({ ok: h.ok, icon: ic(ico), name: AK.askName(a), who: FOLK[a.who].name, why: AK.askWhy(a), bar: a.k === 'herb' ? pct(h.have, h.need, h.ok ? 'green' : '') : '', have: `${a.k === 'herb' ? `가진 것 ${h.have} / ${h.need}g` : h.ok ? '가지고 있다' : '아직 없다'} · ${AK.askLeft(s, a)}일 남음`, reward: a.reward, xp: `${SKILLS[AK.askSkill(a)]} 솜씨`, at: `data-ask="${i}"` }); });
     return win({ icon: 'scroll', title: '의뢰 게시판', purse: purse(s), body: `${L.length ? `<h3>마을 사람들의 부탁</h3><div class="notes">${L.join('')}</div><h3>원석</h3>` : ''}<div class="notes">${
       s.orders.map((o, i) => {
         const have = S.oreKg(s, o.item), ok = have >= o.n;
         return note({ ok, icon: dot(o.item), name: `${ITEMS[o.item].name} ${o.n}kg`, bar: pct(have, o.n, ok ? 'green' : ''), have: `가진 것 ${have} / ${o.n}kg`, reward: o.reward, xp: `경험치 ${o.xp}`, at: `data-deliver="${i}"` });
-      }).join('')}</div>` + hint('상점보다 값을 더 쳐 주고 솜씨도 는다. 해 본 일이 늘면 부탁도 늘고, 아침마다 새로 붙는다.'), foot: `<button class="big plain" id="reroll">새 의뢰 💰${S.REROLL_COST}</button>` });
+      }).join('')}</div>` + hint('상점보다 값을 더 쳐 주고 솜씨도 는다. 해 본 일이 늘면 부탁도 늘고, 아침마다 새로 붙는다. 부탁한 사람에게 직접 건네도 된다.'), foot: `<button class="big plain" id="reroll">새 의뢰 💰${S.REROLL_COST}</button>` });
   }
 
   // ---- 꾸러미: 일지·상태·가방·숙련·약도·설정 ----

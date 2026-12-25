@@ -17,6 +17,7 @@ import { kitchenNight, cooking, tamed } from './cook.mjs';
 import { createCloth } from './cloth.js';
 import * as CL from './cloth.mjs';
 import { asksOf, fillAsks } from './asks.mjs';
+import { trialState, TRY_TIP } from './trial.mjs';
 import { createScene } from './scene.js';
 import { createHud } from './hud.js';
 import { createTalk } from './talk.js';
@@ -26,16 +27,16 @@ import { createDigplay } from './digplay.js';
 import { CREDITS } from './credits.js';
 import { sfx, unlock, preload, ambience, soundState, setVolumes } from './sound.js';
 
-const SAVE_KEY = 'uisikju-mine-v1', OPT_KEY = 'uisikju-opt';
+const TRY = /[?&]try\b/.test(location.search), SAVE_KEY = 'uisikju-mine-v1', OPT_KEY = TRY ? 'uisikju-opt-try' : 'uisikju-opt';
 const $ = (id) => document.getElementById(id), wait = (ms) => new Promise((r) => setTimeout(r, ms)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const QUICK = /[?&]play\b/.test(location.search), HOLD = /[?&]hold\b/.test(location.search);   // 확인용: 첫 화면을 건너뛴다 · 해상도를 붙박는다
+const QUICK = TRY || /[?&]play\b/.test(location.search), HOLD = /[?&]hold\b/.test(location.search);   // 확인용: 맛보기(trial.mjs) · 첫 화면을 건너뛴다 · 해상도를 붙박는다
 
 // ---- 저장 ----
 const fresh = (seed) => ST.beginStory(S.createState(seed ?? ((Math.random() * 1e9) >>> 0)));
 function load() { try { const t = localStorage.getItem(SAVE_KEY); return t ? ST.adopt(S.deserialize(t)) : null; } catch { return null; } }
-let state = load(), saved = !!state; if (!state) state = fresh();
+let state = TRY ? trialState() : load(), saved = !!state; if (!state) state = fresh();
 let phase = 'load';   // load → title → play
-function save() { if (phase !== 'play') return; saved = true; try { localStorage.setItem(SAVE_KEY, S.serialize(state)); } catch { /* 무시 */ } }
+function save() { if (phase !== 'play' || TRY) return; saved = true; try { localStorage.setItem(SAVE_KEY, S.serialize(state)); } catch { /* 무시 */ } }
 setInterval(save, 5000);
 addEventListener('beforeunload', save);
 addEventListener('visibilitychange', () => { if (document.hidden) save(); });
@@ -471,7 +472,7 @@ function frame(now) {
     $('loadbar').style.width = `${Math.round(scene.ready ? (scene.settled ? 100 : 94) : scene.progress * 90)}%`;
     if (scene.ready) { if (!QUICK) demo ||= showcase(); scene.render(QUICK ? state : demo, dt, { title: !QUICK }); }
     if (!scene.settled) return;
-    preload(); const el = loadEl; el.classList.add('done'); setTimeout(() => el.remove(), 900); loadEl = null; if (QUICK) phase = 'play'; else toTitle();
+    preload(); const el = loadEl; el.classList.add('done'); setTimeout(() => el.remove(), 900); loadEl = null; if (QUICK) phase = 'play'; else toTitle(); if (TRY) { opt.seen.try = 0; teach('try', TRY_TIP, 14); }
   }
   padTick(dt); shell.tick(dt);
   if (phase === 'title' || phase === 'roll') { demo.clock = 18.45 - 1.15 * Math.cos((demoT += dt) * 0.0165); hearing(demo, dt); scene.render(demo, dt, { title: true }); return; }

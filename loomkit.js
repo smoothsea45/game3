@@ -51,13 +51,17 @@ function slab(g, x, y, z, w, h, d, o = {}) { return bar(g, V(x - w / 2, y + h / 
 const RH = 1.52;
 /** 한 대. ripe 0~1 = 밑동이 여문 만큼 (잎 진 자리는 마디로 남는다) */
 function stalkGeo(seed, lite = false) {
-  const g = new Paint(), r = rng(seed * 131 + 7), bx = (r() - 0.5) * 0.10, bz = (r() - 0.5) * 0.10, at = (t) => V(bx * Math.sin(t * 2.6), RH * t, bz * Math.sin(t * 2.2)), pts = []; const N = lite ? 4 : 6;
+  const far = [], g = new Paint(), r = rng(seed * 131 + 7), bx = (r() - 0.5) * 0.10, bz = (r() - 0.5) * 0.10, at = (t) => V(bx * Math.sin(t * 2.6), RH * t, bz * Math.sin(t * 2.2)), pts = []; const N = lite ? 4 : 6;
   for (let i = 0; i <= N; i++) { const t = i / N; pts.push({ p: at(t), r: 0.0105 * (1 - 0.62 * t), c: mixc(mixc(RA.ripe, RA.stem2, ease((t - 0.10) / 0.30)), RA.stem, clamp((t - 0.45) * 2, 0, 1)), cap: RA.cut, w: t * t * 1.3 }); } g.tube(pts, lite ? 4 : 5);
   const n = lite ? 8 : 10; for (let i = 0; i < n; i++) {
     const t = 0.30 + 0.70 * Math.pow(i / (n - 1), 0.92), p = at(t), a = i * 2.40 + seed + (r() - 0.5) * 0.4, L = (0.175 - 0.085 * Math.pow(Math.max(0, t - 0.45) / 0.55, 1.6)) * (0.88 + 0.24 * r()), d = V(Math.cos(a), 0, Math.sin(a)), e = 0.55 + 0.35 * t, pe = 0.062 * (1.15 - 0.6 * t), q = p.clone().addScaledVector(d, pe * Math.cos(e)).addScaledVector(UP, pe * Math.sin(e)), top = clamp((t - 0.72) / 0.28, 0, 1), c0 = mixc(RA.leaf, RA.leaf2, 0.15 + 0.35 * r() + 0.4 * top), c1 = mixc(c0, RA.young, 0.25 + 0.5 * top);
     g.tube([{ p, r: 0.0032, c: RA.stem, w: t * t }, { p: q, r: 0.0026, c: RA.rib, w: t * t + 0.1 }], 3, false);
-    g.leaf(q, d, e - 0.35 - 0.5 * (1 - t), L, (u) => L * 0.43 * Math.pow(Math.sin(Math.PI * clamp(Math.pow(u, 0.66) * 0.985 + 0.012, 0, 1)), 0.9) + 0.0015, { rows: lite ? 4 : 5, droop: 1.05, fold: 0.20, wave: 0.004, ph: i, serr: 1, tooth: 0.13, c0, c1, edge: RA.young, edgeK: 0.30, w0: t * t + 0.15, w1: t * t + 0.75 });
-  } return g.geo();
+    g.leaf(q, d, e - 0.35 - 0.5 * (1 - t), L, (u) => L * 0.43 * Math.pow(Math.sin(Math.PI * clamp(Math.pow(u, 0.66) * 0.985 + 0.012, 0, 1)), 0.9) + 0.0015, { rows: lite ? 4 : 5, droop: 1.05, fold: 0.20, wave: 0.004, ph: i, serr: 1, tooth: 0.13, c0, c1, edge: RA.young, edgeK: 0.30, w0: t * t + 0.15, w1: t * t + 0.75 }); far.push([q, d, e - 0.35 - 0.5 * (1 - t), L, c0, mixc(c1, RA.young, 0.2), t * t]);
+  }
+  // 멀리서와 그림자에 쓰는 성긴 모습(번호 뒤쪽): 세모 대 + 잎마다 마름모 하나
+  const main = g.I.length; g.tube([0, 2, 4].map((i) => pts[Math.round(i / 4 * N)]), 3, false);
+  for (const [q, d, e, L, c0, c1, w] of far) { const sx = -d.z, sz = d.x, W = L * 0.40, y = (u) => L * (Math.sin(e) * u - 0.50 * u * u), h = (u) => L * u * (0.55 + 0.45 * Math.cos(e)), v = (u, s, c, k) => g.v(q.x + d.x * h(u) + sx * W * s, q.y + y(u) + (s ? 0.10 * L : 0), q.z + d.z * h(u) + sz * W * s, c, w + k), a = v(0, 0, c0, 0.15), b = v(0.42, -1, c1, 0.4), c = v(0.42, 1, c1, 0.4), t = v(0.97, 0, c1, 0.75); g.I.push(a, t, b, a, c, t); }
+  const G = g.geo(); G.setDrawRange(0, main); G.userData.far = [main, g.I.length - main]; return G;
 }
 const stubGeo = (seed) => { const g = new Paint(), r = rng(seed * 17 + 5); for (let i = 0; i < CLOTH.stalks; i++) { const s = stalkAt(seed, i), h = 0.05 + r() * 0.03; g.tube([{ p: V(s.x, 0, s.z), r: 0.011, c: RA.ripe }, { p: V(s.x + s.lx * h, h, s.z + s.lz * h), r: 0.0098, c: mixc(RA.ripe, RA.stem2, 0.4), cap: RA.cut }], 5); } return g.geo(); };
 /** 포기 안의 대 하나가 선 자리와 기운 방향 */
@@ -242,7 +246,10 @@ export function createLoomScene(C) {
   function build() {
     built = true; const N = YARD.patch.length * CLOTH.stalks;
     // 모시밭: 대 셋 꼴 × 낱개
-    O.stalk = [0, 1, 2].map((v) => { const m = new THREE.InstancedMesh(stalkGeo(v + 1, MOBILE), leaf(), N); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; root.add(m); return m; });
+    O.stalk = [0, 1, 2].map((v) => {
+      const G = stalkGeo(v + 1, MOBILE), [n, k] = G.userData.far, m = new THREE.InstancedMesh(G, leaf(), N); m.castShadow = m.receiveShadow = true; m.count = 0; m.boundingSphere = new THREE.Sphere(V(2.4, groundY(2.4, 6.3) + 0.45, 6.3), 2.5); root.add(m);
+      m.userData.lod = (f) => { m.userData.far = f; G.setDrawRange(f ? n : 0, f ? k : n); }; m.onBeforeShadow = () => G.setDrawRange(n, k); m.onAfterShadow = () => m.userData.lod(m.userData.far); m.userData.lod(false); return m;
+    });
     O.stub = YARD.patch.map(([x, z], i) => { const m = mesh(stubGeo(i), food(), false); m.position.set(x, groundY(x, z), z); m.scale.setScalar(U); root.add(m); return m; });
     // 베틀
     const L = O.loom = new THREE.Group(), K = YARD.loom, add = (k, g, m = food(), sh = true) => { O[k] = mesh(g, m, sh); L.add(O[k]); return O[k]; }; L.position.set(K.x, groundY(K.x, K.z), K.z); L.rotation.y = K.ry; L.scale.setScalar(U); root.add(L); add('frame', frameGeo()); add('roll', rollGeo()).position.set(0, ...LM.roll); add('heddle', heddleGeo()); add('reed', reedGeo()); add('shuttle', shuttleGeo()); add('shoe', shoeGeo()); add('lap', lapGeo()); add('belt', beltGeo()); add('beam', beamGeo()); add('chwal', chwalGeo(), food(), false);
@@ -391,7 +398,7 @@ export function createLoomScene(C) {
   /** s 상태, a = cloth.js가 넘기는 것 */
   function sync(s, dt, cam, a, lum = 1) {
     const c = s.cloth, near = c && Math.hypot(2.2 - cam.x, 11 - cam.z) < (MOBILE ? 17 : 24); root.visible = !!near; if (!near) return; if (!built) build(); void lum;
-    if (!a || a.C.k !== 'reap') { laid.length = 0; lean.clear(); } field(c, a && a.reap, dt); rack(c); O.loom.visible = !!c.have; O.vat.visible = !!c.vat; if (c.have) { const L = O.loom, eye = L.worldToLocal(T4.copy(cam).clone()); loom(c, a && a.weave ? a.weave : IDLE, eye); } work(s, dt, cam, a);
+    if (!a || a.C.k !== 'reap') { laid.length = 0; lean.clear(); } field(c, a && a.reap, dt); rack(c); { const f = Math.hypot(2.4 - cam.x, 6.3 - cam.z) > (MOBILE ? 5.2 : 8); if (f !== O.far) { O.far = f; O.stalk.forEach((m) => m.userData.lod(f)); } } O.loom.visible = !!c.have; O.vat.visible = !!c.vat; if (c.have) { const L = O.loom, eye = L.worldToLocal(T4.copy(cam).clone()); loom(c, a && a.weave ? a.weave : IDLE, eye); } work(s, dt, cam, a);
   }
   const IDLE = { s: 0, h: 0, r: 0.75, x: 0.10, z: -0.03, from: 1 };
   function reset() { patchKey = hankKey = rowsKey = ''; laid.length = 0; lean.clear(); }

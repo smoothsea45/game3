@@ -3,6 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
 import * as A from '../asks.mjs';
+import * as ST from '../story.mjs';
+import * as CL from '../cloth.mjs';
+import * as K from '../cook.mjs';
+import { trialState } from '../trial.mjs';
 import { addHerb, herbG } from '../gather.mjs';
 import { boltValue, wearValue } from '../cloth.mjs';
 import { dishValue } from '../cook.mjs';
@@ -15,12 +19,12 @@ test('해 본 일이 없으면 부탁도 없다. 해 본 것만 부탁받는다'
   const s = town(); assert.deepEqual(A.fillAsks(s), []); s.stats.herbK = { chwi: 3 }; const L = A.fillAsks(s); assert.equal(L.length, 1); assert.equal(L[0].id, 'chwi');
   assert.ok(!A.known(all()).some(([, id]) => id === 'blanch' || id === 'season'), '밑손질은 음식이 아니다');
 });
-test('갈래가 겹치지 않게 셋까지 붙고, 닷새 묵으면 떨어진다', () => {
+test('갈래가 겹치지 않게 셋까지 붙고, 날이 다 되면 떨어진다', () => {
   const s = all(); A.fillAsks(s); assert.equal(s.asks.length, A.ASK.max); assert.equal(new Set(s.asks.map((a) => a.k)).size, 3); const was = JSON.stringify(s.asks);
-  s.day += 1; A.fillAsks(s); assert.equal(JSON.stringify(s.asks), was, '안 묵은 것은 그대로'); s.day += 5; A.fillAsks(s); assert.equal(s.asks.length, 3); assert.ok(s.asks.every((a) => a.d === s.day)); assert.ok(JSON.parse(S.serialize(s)).asks.length === 3);
+  s.day += 1; A.fillAsks(s); assert.equal(JSON.stringify(s.asks), was, '안 묵은 것은 그대로'); s.day += 14; A.fillAsks(s); assert.equal(s.asks.length, 3); assert.ok(s.asks.every((a) => a.d === s.day)); assert.ok(A.ASK.days.wear > A.ASK.days.herb, '옷은 짓는 데 여러 날이 든다'); assert.ok(JSON.parse(S.serialize(s)).asks.length === 3);
 });
 test('부탁 글은 비지 않고, 값은 상점보다 낫다', () => {
-  const s = all(), seen = new Set(); for (let i = 0; i < 400; i++) { s.day += 6; for (const a of A.fillAsks(s)) { seen.add(a.k + a.id); assert.ok(A.askName(a) && !/undefined|NaN/.test(A.askName(a) + A.askWhy(a) + a.reward + a.xp), JSON.stringify(a)); assert.ok(a.reward % 5 === 0 && a.reward > 0);
+  const s = all(), seen = new Set(); for (let i = 0; i < 400; i++) { s.day += 14; for (const a of A.fillAsks(s)) { seen.add(a.k + a.id); assert.ok(A.askName(a) && A.askWhy(a) && A.askThanks(a) && !/undefined|NaN/.test(A.askName(a) + A.askWhy(a) + A.askThanks(a) + a.reward + a.xp), JSON.stringify(a)); assert.ok(a.reward % 5 === 0 && a.reward > 0);
     if (a.k === 'herb') assert.ok(a.reward > HERBS[a.id].value * a.n / 100); if (a.k === 'dish') { assert.ok(a.reward > dishValue(a.id, a.q)); assert.ok(a.q <= s.kitchen.made[a.id] - 1, '지어 본 솜씨까지만 바란다'); } if (a.k === 'goods') assert.ok(a.reward > RECIPES[a.id].sell); if (a.k === 'bolt') assert.ok(a.reward > boltValue({ ...a, w: 0.8 })); if (a.k === 'wear') assert.ok(a.reward > wearValue({ ...a, w: 0.8 })); } }
   assert.ok(seen.size >= 5 + 3 + 2 + 3, [...seen].join());      // 낫은 샘·두레가 돌아온 다음에
 });
@@ -32,4 +36,13 @@ test('내주면 물건이 줄고 값과 솜씨를 얻는다', () => {
 test('입고 있는 옷과 어머니의 베는 내주지 않는다. 빛깔·새 수를 본다', () => {
   const s = all(), W = (o) => ({ id: s.cloth.next++, k: 'jeoksam', sae: 1, q: 2, v: 0.8, w: 0.8, c: 0, u: 0, ...o }), a = { k: 'wear', id: 'wear', who: 'haemi', t: 0, d: 6, sae: 1, q: 1, c: 0.5, reward: 700, xp: 4 }; s.asks = [a]; s.cloth.wear = [W({ c: 0.6 }), W({ c: 0.7, mom: 1 }), W({ c: 0.2 }), W({ c: 0.9, sae: 0 })]; s.cloth.worn = s.cloth.wear[0].id;
   assert.equal(A.haveAsk(s, a).ok, false); s.cloth.worn = 0; assert.equal(A.haveAsk(s, a).have, 1); assert.ok(A.giveAsk(s, 0).ok); assert.equal(s.cloth.wear.length, 3); assert.ok(s.cloth.wear.some((w) => w.mom));
+});
+test('부탁한 사람에게 말을 걸어 직접 건넬 수 있다', () => {
+  const s = ST.adopt(all()); s.story.side.cook = 3; s.asks = [{ k: 'herb', id: 'chwi', who: 'haemi', t: 0, d: 6, n: 100, reward: 40, xp: 2 }]; const txt = () => { const q = ST.startTalk(s, 'haemi'); return q.key === 'chat' ? ST.optsOf(s, q.node).map((o) => o[0]) : null; };
+  ST.startTalk(s, 'haemi'); assert.ok(!(txt() || []).some((t) => /가져왔습니다/.test(t) && /취나물/.test(t))); addHerb(s, 'chwi', 130, 0.9); const q = ST.startTalk(s, 'haemi'), L = ST.optsOf(s, q.node), i = L.findIndex((o) => /취나물 100g/.test(o[0])); assert.equal(i, 0, '맨 위에 뜬다');
+  const m = s.money, r = ST.endNode(s, q.node, i); assert.equal(s.money, m + 40); assert.equal(r.next, 'thanks'); assert.ok(r.notes.some((n) => /40닢/.test(n))); assert.match(ST.lineOf(s, ST.nodeOf('thanks').say[0]), /솥이 끓어/); assert.equal(s.asks.length, 0);
+});
+test('맛보기(?try) 상태: 저장되고, 채집·요리·길쌈·벼리기를 바로 시작할 수 있다', () => {
+  const s = S.deserialize(S.serialize(trialState())); assert.equal(s.asks.length, 3); for (const k of ['reap', 'strip', 'split', 'weave', 'sew', 'dye']) { const r = CL.startCloth(s, k, 0); assert.ok(r.ok, `${k} ${r.why}`); CL.dropCloth(s); s.cloth.on = null; if (k === 'strip') s.cloth.cut = null; }
+  for (const k of ['guk', 'toen', 'bap', 'gui', 'dora', 'gosa']) assert.ok(K.canCook(s, k).ok, k); assert.ok(S.canForge(s, 'hoe').ok); assert.equal(S.blocked(s, s.player.x, s.player.z), false);
 });
