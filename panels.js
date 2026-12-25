@@ -7,6 +7,8 @@ import { MAT_NAME, missing } from './house.mjs';
 import * as G from './gather.mjs';
 import * as CK from './cook.mjs';
 import * as CL from './cloth.mjs';
+import * as AK from './asks.mjs';
+import { FOLK } from './npc.mjs';
 import { ic, lump, lumpName, rich, esc, gl, win, card, req } from './ui.js';
 import { drawMap } from './map.js';
 
@@ -232,11 +234,13 @@ export function createPanels(A) {
       S.checkpoints(s).map((f) => card({ html: `<strong>${f}</strong>`, cls: 'floor', name: `${f}층`, chips: `<div class="mini">${seen(f).map(([, o]) => lump(o.item, 0, 1, 26)).join('')}</div>`, btn: `<button class="prim" data-floor="${f}">내려가기</button>` })).reverse().join('')}</div>` + hint('깊을수록 귀한 광물이 나온다. 5층마다 승강기로 바로 갈 수 있다.') });
   }
   function boardPanel(s) {
-    return win({ icon: 'scroll', title: '의뢰 게시판', purse: purse(s), body: `<div class="notes">${
+    const note = (o) => `<article class="note ${o.ok ? 'ok' : ''}">${o.icon}<h4>${o.name}</h4>${o.why ? `<small class="by"><b>${o.who}</b> ${o.why}</small>` : ''}${o.bar}<small>${o.have}</small><p>💰<b>${o.reward}</b> <span>${o.xp}</span></p><button class="${o.ok ? 'prim' : ''}" ${o.at} ${o.ok ? '' : 'disabled'}>건네기</button></article>`;
+    const L = AK.asksOf(s).map((a, i) => { const h = AK.haveAsk(s, a), ico = a.k === 'herb' ? a.id : a.k === 'dish' ? dishIcon(a.id) : a.k === 'goods' ? recipeIcon(a.id) : toneIcon(a.k, a); return note({ ok: h.ok, icon: ic(ico), name: AK.askName(a), who: FOLK[a.who].name, why: AK.askWhy(a), bar: a.k === 'herb' ? pct(h.have, h.need, h.ok ? 'green' : '') : '', have: a.k === 'herb' ? `가진 것 ${h.have} / ${h.need}g` : h.ok ? '가지고 있다' : '아직 없다', reward: a.reward, xp: `${SKILLS[AK.askSkill(a)]} 솜씨`, at: `data-ask="${i}"` }); });
+    return win({ icon: 'scroll', title: '의뢰 게시판', purse: purse(s), body: `${L.length ? `<h3>마을 사람들의 부탁</h3><div class="notes">${L.join('')}</div><h3>원석</h3>` : ''}<div class="notes">${
       s.orders.map((o, i) => {
         const have = S.oreKg(s, o.item), ok = have >= o.n;
-        return `<article class="note ${ok ? 'ok' : ''}">${dot(o.item)}<h4>${ITEMS[o.item].name} ${o.n}kg</h4>${pct(have, o.n, ok ? 'green' : '')}<small>가진 것 ${have} / ${o.n}kg</small><p>💰<b>${o.reward}</b> <span>경험치 ${o.xp}</span></p><button class="${ok ? 'prim' : ''}" data-deliver="${i}" ${ok ? '' : 'disabled'}>건네기</button></article>`;
-      }).join('')}</div>` + hint('마을 사람들의 부탁. 상점보다 값을 더 쳐 주고 숙련도도 오른다.'), foot: `<button class="big plain" id="reroll">새 의뢰 💰${S.REROLL_COST}</button>` });
+        return note({ ok, icon: dot(o.item), name: `${ITEMS[o.item].name} ${o.n}kg`, bar: pct(have, o.n, ok ? 'green' : ''), have: `가진 것 ${have} / ${o.n}kg`, reward: o.reward, xp: `경험치 ${o.xp}`, at: `data-deliver="${i}"` });
+      }).join('')}</div>` + hint('상점보다 값을 더 쳐 주고 솜씨도 는다. 해 본 일이 늘면 부탁도 늘고, 아침마다 새로 붙는다.'), foot: `<button class="big plain" id="reroll">새 의뢰 💰${S.REROLL_COST}</button>` });
   }
 
   // ---- 꾸러미: 일지·상태·가방·숙련·약도·설정 ----
@@ -337,7 +341,8 @@ export function createPanels(A) {
     all('[data-deliver]', (b) => { const r = S.deliver(s, Number(b.dataset.deliver)); if (r.ok) { sfx.coin(); toast(`의뢰를 마쳤다 💰${r.reward}`); A.onLevelUp(r.levelUp); } else toast(r.reason); render(); });
     on('upPick', () => { const r = S.upgradePick(s); r.ok ? (sfx.coin(), sfx.iron(), toast(`${S.pickOf(s).name}을(를) 만들었다`)) : toast(r.reason); render(); });
     on('upBag', () => { const r = S.upgradeBag(s); r.ok ? (sfx.coin(), sfx.cloth(), toast(`${S.bagOf(s).name}을(를) 샀다`)) : toast(r.reason); render(); });
-    on('reroll', () => { const r = S.rerollOrders(s); r.ok ? sfx.page() : toast(r.reason); render(); });
+    all('[data-ask]', (b) => { const r = AK.giveAsk(s, Number(b.dataset.ask)); if (r.ok) { sfx.coin(); toast(`${FOLK[r.ask.who].name}에게 보냈다 💰${r.reward}`, 2600); if (r.skillUp) setTimeout(() => toast(`${SKILLS[r.skill]} ${s.skills[r.skill].lv}레벨`, 2000), 1200); save(); } render(); });
+    on('reroll', () => { const r = S.rerollOrders(s); if (r.ok) { AK.rerollAsks(s); sfx.page(); } else toast(r.reason); render(); });
     all('[data-quarry]', (b) => { const k = bedKey, i = Number(b.dataset.quarry); close(); A.startQuarry(k, i); });
     on('sellStone', () => { const r = S.sellStone(s); if (r.ok) { sfx.coin(); toast(`짐을 팔았다 💰${r.gain}`); save(); } render(); });
     on('eatHome', () => { const r = S.eatHome(s); if (r.ok) { sfx.bowl(); sfx.eat(); toast('배가 든든하다'); } render(); });

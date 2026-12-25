@@ -16,6 +16,7 @@ import { createCook } from './cook.js';
 import { kitchenNight, cooking, tamed } from './cook.mjs';
 import { createCloth } from './cloth.js';
 import * as CL from './cloth.mjs';
+import { asksOf, fillAsks } from './asks.mjs';
 import { createScene } from './scene.js';
 import { createHud } from './hud.js';
 import { createTalk } from './talk.js';
@@ -321,9 +322,9 @@ async function travel(fn, name, snd) { if (cineOn) return; cine(true); panels.cl
 
 // 자고 일어나기
 async function sleep(note = '') {
-  if (cineOn) return; cine(true); panels.close(); sfx.sleep(); await shell.fade(true, 1000); const s = state, r = S.rest(s), own = s.house && s.house.done; basketNight(s); kitchenNight(s); CL.clothNight(s, S.weatherOf(s.seed, s.day - 1, 13).kind === '맑음');
+  if (cineOn) return; cine(true); panels.close(); sfx.sleep(); await shell.fade(true, 1000); const s = state, r = S.rest(s), own = s.house && s.house.done; basketNight(s); kitchenNight(s); CL.clothNight(s, S.weatherOf(s.seed, s.day - 1, 13).kind === '맑음'); const asked = asksOf(s).length; fillAsks(s);
   Object.assign(s.player, own ? { x: HOUSE.x + 0.2, z: 17.1, face: -1.2 } : { x: 5.6, z: 10.0, face: 1.1 }); scene.rig.snap(s.player.x, s.player.z, s.player.face + Math.PI); scene.hero.face(s.player.face);
-  const sub = [note, r.paid ? `살림값 ${r.paid}닢` : '', r.hungry ? '배가 고파 잠을 설쳤다' : '', r.unpaid ? `못 낸 ${r.unpaid}닢은 밀린 살림값` : '', r.repaid ? `밀린 ${r.repaid}닢을 갚았다` : ''].filter(Boolean).join(' · ');
+  const sub = [note, !asked && asksOf(s).length ? '게시판에 새 부탁이 붙었다' : '', r.paid ? `살림값 ${r.paid}닢` : '', r.hungry ? '배가 고파 잠을 설쳤다' : '', r.unpaid ? `못 낸 ${r.unpaid}닢은 밀린 살림값` : '', r.repaid ? `밀린 ${r.repaid}닢을 갚았다` : ''].filter(Boolean).join(' · ');
   shell.say(`${r.day}일째 아침`, sub); save(); hud.refresh(); await wait(QUICK ? 200 : 2100); await shell.fade(false, 1500); cine(false);
 }
 

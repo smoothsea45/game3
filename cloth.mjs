@@ -40,7 +40,7 @@ export const dyeName = (c) => DYE.reduce((n, [at, name]) => (c >= at ? name : n)
 /** 바탕빛 이름: 물 안 든 모시는 바랜 만큼 누런 → 흰 */
 export const toneName = (b) => (b.c >= 0.10 ? dyeName(b.c) : b.w >= 0.75 ? '흰' : b.w >= 0.45 ? '소색' : '누런');
 export const boltName = (b) => `${toneName(b)} ${SAE[b.sae].name}`;
-export const wearName = (w) => `${toneName(w)} ${WEAR[w.k].name}`;
+export const wearName = (w) => `${toneName(w)} ${w.sae ? `${SAE[w.sae].name} 적삼` : WEAR[w.k].name}`;
 export const wornOf = (s) => (s.cloth && s.cloth.worn ? s.cloth.wear.find((w) => w.id === s.cloth.worn) || null : null);
 const dyeK = (b) => (b.c >= 0.10 ? 1.18 + 0.30 * b.c - 0.5 * (b.u || 0) : 0.8 + 0.3 * b.w);
 export const taeValue = (t) => Math.round(CLOTH.value.tae * (0.6 + 0.5 * t.q + 0.5 * t.w));
