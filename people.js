@@ -324,6 +324,10 @@ export class Person {
   reach(side, target, w = 1, pole = null, hand = null) {
     const a = this.bones[this.bi[`upperarm_${side}`]], b = this.bones[this.bi[`lowerarm_${side}`]], c = this.bones[this.bi[`hand_${side}`]]; solve(a, b, c, target, w, pole); if (hand) { c.parent.getWorldQuaternion(Q1).invert(); Q2.copy(Q1).multiply(hand); c.quaternion.slerp(Q2, w); c.updateMatrixWorld(true); }
   }
+  /** 발을 장면 자리로 (발바닥은 하던 대로 둔다) */
+  legTo(side, target, w = 1, pole = null) {
+    const a = this.bones[this.bi[`thigh_${side}`]], b = this.bones[this.bi[`calf_${side}`]], c = this.bones[this.bi[`foot_${side}`]]; c.getWorldQuaternion(Q2); solve(a, b, c, target, w, pole); c.parent.getWorldQuaternion(Q1).invert(); c.quaternion.copy(Q1).multiply(Q2); c.updateMatrixWorld(true);
+  }
   dispose() { this.skel.dispose(); this.root.removeFromParent(); }
 }
 const E = new THREE.Euler(0, 0, 0, 'YXZ');

@@ -29,7 +29,7 @@ export function createHero({ scene, T, lamp }) {
     // 무엇을 쥐나: 일감 앞에 서면 연장을 겨눠 쥐고, 걸을 때는 늘어뜨린다. 광산에서는 곡괭이를 어깨에 멘다
     const tool = a && a.tool && a.tool !== 'none' ? a.tool : null, still = H.speed < 0.7, haul = !!(s.sled && s.sled.held && s.where === 'village'); let mode = 'none', kind = null, lv = 1;
     if (A.busy && A.way) { mode = A.mode; kind = A.heldKind; lv = A.heldLv || 1; }
-    else if (a && a.kind === 'gather') { mode = 'gather'; kind = a.tool; lv = (s.tools && +s.tools.hoe) || 1; A.gat = a; if (a.glad || a.calm) { A.faceT.smile = A.glad = a.glad ? 0.9 : a.calm; A.faceT.brow = a.calm || 0; } }
+    else if (a && a.kind === 'gather') { mode = 'gather'; kind = a.tool; lv = a.lv || (s.tools && +s.tools.hoe) || 1; A.gat = a; if (a.glad || a.calm) { A.faceT.smile = A.glad = a.glad ? 0.9 : a.calm; A.faceT.brow = a.calm || 0; } }
     else if (a && a.kind === 'saw') { mode = 'saw'; kind = 'saw'; } else if (a && a.kind === 'heave') mode = 'heave'; else if (a && a.kind === 'pump') mode = 'pump'; else if (haul) mode = 'haul';
     else if (tool) { kind = tool; lv = tool === 'axe' ? (s.tools && s.tools.axe) || 1 : tool === 'pick' ? ui.pick || 1 : 1; mode = tool === 'saw' ? 'trail' : still && WAY[tool] ? tool : 'trail'; if (o.bare) { mode = 'none'; kind = null; } }
     else if (mine) { kind = 'pick'; lv = ui.pick || 1; mode = 'shoulder'; }

@@ -74,14 +74,14 @@ export function createVillageKit(C) {
 
   // ---- 박공지붕 ----
   // 길이 L(x) · 폭 D(z) · 처마에서 용마루까지 rise. 널·기와는 단마다 아래 끝이 들려 겹치고, 이엉은 두툼하다. (0,0,0) = 벽 위 가운데
-  function roof(L, D, rise, kind = 'shingle', { over = 0.32, gable = 0.28, seed = 1, color, grow = 1 } = {}) {   // grow < 1: 이엉을 처마부터 이만큼만 이었다
+  function roof(L, D, rise, kind = 'shingle', { over = 0.32, gable = 0.28, seed = 1, color, grow = 1, sides = [1, -1] } = {}) {   // grow < 1: 이엉을 처마부터 이만큼만 이었다. sides [1]: 한쪽으로만 기운 지붕(용마루 없음)
     const g = new THREE.Group();
     const hd = D / 2, k = rise / hd, zE = hd + over, yE = -over * k, slope = Math.hypot(zE, rise - yE), X = L / 2 + gable;
     const mat = kind === 'tile' ? M.tile(color) : kind === 'thatch' ? M.thatch(color) : M.shingle(color);
     const straw = kind === 'thatch', th = straw ? 0.30 : 0.06, rows = straw ? Math.max(3, Math.round(slope / 0.42)) : Math.max(4, Math.round(slope / 0.25)), segs = Math.max(6, Math.round(X * 2 / 0.25));
     const uvK = straw ? 0.55 : 0.5, VR = straw ? 4 : 8;      // 그림 한 장에 짚 4단·널 8단: 지붕의 한 단이 그림의 한 단에 꼭 맞는다
     const ny = zE / slope, nz = (rise - yE) / slope;   // 지붕면 법선(+z 쪽)
-    for (const s of [1, -1]) {
+    for (const s of sides) {
       const P = [], UV = [], I = [];
       const at = (x, t, lift) => {   // t: 0 처마 → 1 용마루
         const e = Math.abs(x) / X, sag = -(1 - e * e) * 0.07 * (0.4 + t);   // 용마루가 살짝 처진다
@@ -117,7 +117,7 @@ export function createVillageKit(C) {
       for (const x of [-X, X]) strut(g, V3(...at(x, 0, 0.0)), V3(...at(x, 1, 0.0)), 0.06, bw, M.beam());
     }
     // 용마루
-    if (grow < 1) return g;
+    if (grow < 1 || sides.length < 2) return g;
     if (kind === 'thatch') {
       const r = mesh(new THREE.CylinderGeometry(0.20, 0.20, X * 2 + 0.02, 12, 10), mat, 0, rise + 0.15, 0);
       const p = r.geometry.attributes.position;
@@ -1032,11 +1032,12 @@ bloomG = { g, m: bloomMat() };
   }
 
   // 산나물 재질: 정점 빛깔 + 바람(aW: 흔들리는 몫). 얇은 잎이라 그늘 쪽도 빛이 비친다
-  function herbMat(hot = false) {      // hot: 지금 겨눈 낱개 (살짝 밝다)
-    return track0(hot ? 'herbHot' : 'herb', () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide }); if (hot) { m.color.setScalar(1.22); m.emissive.setRGB(0.20, 0.17, 0.07); m.emissiveIntensity = 0.55; }
-      m.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; attribute float aW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec3 go = modelMatrix[3].xyz; transformed.x += (sin(uTime * 2.1 + go.x * 2.1 + go.z + position.y * 3.0) * 0.010 + (sin(uTime * 1.25 + go.x * 0.55 + go.z * 0.4) * 0.5 + 0.5) * 0.022) * aW; transformed.z += cos(uTime * 1.7 + go.z * 1.9 + position.x * 5.0) * 0.008 * aW; }');
+  function herbMat(hot = false, back = 0) {      // hot: 지금 겨눈 낱개 (살짝 밝다), back: 잎 뒷면이 은빛으로 흰 정도(모시)
+    return track0(back ? 'herbBack' : hot ? 'herbHot' : 'herb', () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide }); if (hot) { m.color.setScalar(1.22); m.emissive.setRGB(0.20, 0.17, 0.07); m.emissiveIntensity = 0.55; }
+      m.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; attribute float aW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec3 go = modelMatrix[3].xyz;\n#ifdef USE_INSTANCING\n go = (modelMatrix * instanceMatrix[3]).xyz;\n#endif\n transformed.x += (sin(uTime * 2.1 + go.x * 2.1 + go.z + position.y * 3.0) * 0.010 + (sin(uTime * 1.25 + go.x * 0.55 + go.z * 0.4) * 0.5 + 0.5) * 0.022) * aW; transformed.z += cos(uTime * 1.7 + go.z * 1.9 + position.x * 5.0) * 0.008 * aW; }');
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT).replace('#include <lights_physical_fragment>', dull('0.45')).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;'); };
-      m.customProgramCacheKey = () => 'herb1'; return nearFade(m); });
+      if (back) { const f = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { f(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.71, 0.56) * (0.55 + 1.1 * dot(diffuseColor.rgb, vec3(0.33))), ${back.toFixed(2)});`); }; }
+      m.customProgramCacheKey = () => (back ? 'herbB' : 'herb1'); return nearFade(m); });
   }
   return { clearAround, uHole, herbMat, groundMat, aim: { P: uAimP, D: uAimD, C: uAimC }, oakCrown, hunt, scarecrow, nearGrass, setHour, wetU, rainU, coalBed, hangSign, stakeSign, fingerPost, signMat, M, box, cyl, strut, roof, house, lanternPost, feast, liftPost, well, cart, woodpile, sack, railFence, awning, banner, shop, smithy, board, windmill, wheel, hayHeap, card, folMat, plantTrees, plantBushes, plantGrass, wheat, cabbageRows, groundMat, makeMask, puffTex, smokes, bake };
 }

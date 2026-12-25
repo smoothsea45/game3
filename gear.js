@@ -88,6 +88,19 @@ export function createGear(T) {
       const back = [[0.012, 0.068], [0.013, 0.16], [0.006, 0.225], [-0.012, 0.256]], edge = curve([[-0.012, 0.256], [-0.030, 0.232], [-0.037, 0.17], [-0.036, 0.088]], 5);
       put(g, ...plate([...back, ...edge, [-0.030, 0.080], [-0.008, 0.074]], (z) => 0.0048 * Math.max(0.10, Math.min(1, (z + 0.038) / 0.040)), M.iron)); put(g, ...plate([[-0.030, 0.236], ...edge.slice(3), [-0.030, 0.090]], (z) => 0.0030 * Math.max(0.08, (z + 0.038) / 0.012), M.edge)); return g;
     },
+    // 낫: 자루 끝에서 ㄱ자로 꺾여 휜 날 (안쪽이 날)
+    sickle: (lv = 1) => {
+      const g = new THREE.Group(), L = 0.33, st = lv > 1 ? M.steel : M.iron; put(g, ...haft(L, 0.0135, 0.006)); put(g, new THREE.CylinderGeometry(0.0155, 0.0150, 0.022, 10), M.iron, 0, L - 0.012, 0);
+      const back = curve([[0.006, L - 0.004], [-0.020, L + 0.026], [-0.090, L + 0.034], [-0.170, L + 0.012], [-0.246, L - 0.052]], 5), edge = curve([[-0.246, L - 0.052], [-0.168, L - 0.016], [-0.092, L - 0.002], [-0.028, L - 0.010], [0.006, L - 0.022]], 5);
+      put(g, ...plate([...back, ...edge.slice(1)], (z, y) => 0.0044, st)); put(g, ...plate([...edge.slice(0, -6), ...edge.slice(0, -6).reverse().map(([z, y]) => [z, y + 0.011])], () => 0.0050, M.edge)); return g;
+    },
+    // 모시칼: 손바닥에 쥐는 짧은 나무에 박은 반달 날
+    mosi: () => {
+      const g = new THREE.Group(), h = put(g, new THREE.CylinderGeometry(0.0125, 0.0140, 0.088, 10, 2), M.wood, 0, 0.0, 0); h.scale.z = 1.3; put(g, new THREE.CylinderGeometry(0.0138, 0.0138, 0.009, 10), M.iron, 0, 0.046, 0).scale.z = 1.25;
+      const a = curve([[0.026, 0.050], [0.030, 0.088], [0.012, 0.118], [-0.018, 0.122]], 5), b = curve([[-0.018, 0.122], [-0.004, 0.098], [-0.002, 0.074], [-0.012, 0.050]], 5); put(g, ...plate([...a, ...b.slice(1)], () => 0.0030, M.steel)); put(g, ...plate([...b, ...b.slice().reverse().map(([z, y]) => [z + 0.006, y])], () => 0.0036, M.edge)); return g;
+    },
+    // 바늘
+    needle: () => { const g = new THREE.Group(); put(g, new THREE.CylinderGeometry(0.00095, 0.0002, 0.058, 6), M.edge, 0, 0.012, 0).rotation.x = Math.PI; put(g, new THREE.TorusGeometry(0.0014, 0.0005, 5, 8), M.edge, 0, -0.017, 0); return g; },
     // 방망이: 손잡이가 잘록한 통나무
     club: () => { const g = new THREE.Group(); put(g, new THREE.LatheGeometry([[0, -0.075], [0.016, -0.072], [0.018, -0.060], [0.0135, -0.048], [0.0130, 0.045], [0.0205, 0.085], [0.0265, 0.13], [0.0275, 0.27], [0.024, 0.292], [0, 0.297]].map(([x, y]) => new THREE.Vector2(x, y)), 16), M.wood); return g; },
     sticks: () => { const g = new THREE.Group(); for (const s of [-1, 1]) { const a = put(g, new THREE.CylinderGeometry(0.0022, 0.0042, 0.36, 6), M.wood, s * 0.007, 0.12, 0); a.rotation.z = s * 0.024; } return g; },

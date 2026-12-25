@@ -149,6 +149,9 @@ class Flock {
   done(n) { this.use = n; this.g.setDrawRange(0, n * this.ic); this.m.visible = n > 0; if (n) for (const a of ['position', 'normal', 'color']) this.g.attributes[a].needsUpdate = true; }
 }
 
+/** 손그림 도형 부품: 다른 살림(loomkit.js)도 같은 붓으로 빚는다 */
+export const craft = { geom, mat, plank, grain, ball, rock, Flock };
+
 /** C = { kit, nearFade, track, burst, puff, makeFire, flameMesh(), glow, groundY(x, z), MOBILE, time } */
 export function createCookScene(C) {
   const { kit, nearFade, track, burst, groundY, MOBILE, time } = C, root = new THREE.Group(); root.visible = false; let cur = -1, K = null;

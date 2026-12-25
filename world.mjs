@@ -1,5 +1,5 @@
 // 의식주 — 지도 만들기 (순수). 칸 (cx, cz)는 [cx, cx+1) × [cz, cz+1) 영역, 중심은 +0.5.
-import { ORES, VEIN_CHANCE, CHEST_CHANCE, SMITHY, KILN, KITCHEN } from './data.mjs';
+import { ORES, VEIN_CHANCE, CHEST_CHANCE, SMITHY, KILN, KITCHEN, YARD } from './data.mjs';
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -71,6 +71,12 @@ export const VILLAGE = (() => {
       { type: 'anvil',   ...SMITHY.anvil,   r: 0.2, name: '모루' },
       { type: 'kiln',    x: KILN.x, z: KILN.z, r: 0.9,  name: '숯가마' },
       { type: 'cook',    x: KITCHEN.at[0].x, z: KITCHEN.at[0].z, r: 0.5, name: '한데솥' },
+      // 길쌈 마당 (open = 걸음을 막지 않는다. 막는 것은 props, need = s.cloth에 그것이 있을 때만)
+      { type: 'loom',    x: YARD.loom.x, z: YARD.loom.z, r: 0.55, open: 1, need: 'have', name: '베틀' },
+      { type: 'bench',   x: YARD.bench.x, z: YARD.bench.z, r: 0.42, open: 1, name: '평상' },
+      { type: 'rack',    x: YARD.rack.x, z: YARD.rack.z, r: 0.35, open: 1, name: '널대' },
+      { type: 'vat',     x: YARD.vat.x, z: YARD.vat.z, r: 0.24, need: 'vat', name: '쪽독' },
+      { type: 'patch',   x: 2.4, z: 6.3, r: 1.0, open: 1, name: '모시밭' },
       { type: 'bed', key: 'limestone', x: 41.8, z: 5.5, r: 0.8, name: '석회암 채석 면' },
       { type: 'bed', key: 'granite',   x: 41.8, z: 11,  r: 0.8, name: '화강암 채석 면' },
       { type: 'bed', key: 'marble',    x: 41.8, z: 16.2, r: 0.8, name: '대리석 채석 면' },
@@ -86,6 +92,11 @@ export const VILLAGE = (() => {
       { kind: 'yard',  x: 28.2, z: 16.2, hw: 3.1, hd: 1.9 },
       { kind: 'hunt',  x: 10.72, z: 4.4, r: 0.4 },
       { kind: 'crane', x: 41.3, z: 13.65, r: 0.5 },
+      // 길쌈 마당: 헛간 기둥·베틀·평상·널대 기둥
+      ...YARD.shed.posts.map(([x, z]) => ({ kind: 'post', x, z, r: 0.07 })),
+      { kind: 'loom',  x: YARD.loom.x, z: YARD.loom.z + 0.10, hw: 0.30, hd: 0.72, need: 'have' },
+      { kind: 'bench', x: YARD.bench.x, z: YARD.bench.z, hw: 0.40, hd: 0.25 },
+      { kind: 'rackpost', x: YARD.rack.x, z: YARD.rack.z - YARD.rack.len * 0.31, r: 0.05 }, { kind: 'rackpost', x: YARD.rack.x, z: YARD.rack.z + YARD.rack.len * 0.31, r: 0.05 },
     ],
     spawn: { x: 12, z: 14 },
     mineFront: { x: 12, z: 4.2 },

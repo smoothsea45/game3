@@ -11,7 +11,7 @@ export const isRoot = (h) => HERBS[h.k].how === 'dig';
 
 // ---- 자리 ----
 // 도라지: 볕 드는 풀밭 (마을 안팎의 빈 풀밭 가운데 몇 곳)
-const MEADOW = [[2.1, 6.6], [1.7, 13.6], [16.4, 13.6], [22.4, 17.4], [25.0, 8.9], [32.2, 8.8], [24.9, 13.3], [32.4, 13.6], [9.7, 17.6]];
+const MEADOW = [[8.7, 7.7], [1.7, 17.4], [16.4, 13.6], [22.4, 17.4], [25.0, 8.9], [32.2, 8.8], [24.9, 13.3], [32.4, 13.6], [9.7, 17.6]];
 /** 숲과 풀밭에 난 포기들. trees = 숲 나무 (둥치에 겹치지 않게) */
 export function genHerbs(seed, trees) {
   const r = rng(hash(seed, 0x4e2b)), A = FOREST_AREA, out = [];
@@ -28,6 +28,8 @@ export function genHerbs(seed, trees) {
   let first = true; for (const h of out) if (h.k === 'pyogo') { h.wait = first ? 0 : 1; h.age = first ? 1 : 0; first = false; }
   return out;
 }
+/** 길쌈 마당이 들어선 자리에 났던 도라지를 옮긴다 (저장 19판) */
+export function moveOld(L) { for (const h of L || []) for (const [a, b] of [[[2.1, 6.6], MEADOW[0]], [[1.7, 13.6], MEADOW[1]]]) if (h.k === 'doraji' && Math.hypot(h.x - a[0], h.z - a[1]) < 0.5) { h.x = r3(h.x - a[0] + b[0]); h.z = r3(h.z - a[1] + b[1]); } }
 /** 지금 딸 것이 있나 */
 export const ready = (h) => !h.wait && left(h) > 0;
 export const left = (h) => (isRoot(h) ? 1 : piecesOf(h).filter((p) => !p.bud).length) - h.got.filter((i) => i >= 0).length;

@@ -99,6 +99,7 @@ test('깊을수록 귀한 광석이 섞인다', () => {
 test('마을에서 시작하고 벽을 뚫고 지나가지 못한다', () => {
   const s = S.createState(1);
   assert.equal(s.where, 'village');
+  s.player.z = 10.7;      // 한데솥과 헛간 사이
   for (let i = 0; i < 200; i++) S.move(s, -1, 0, 0.05);
   assert.ok(s.player.x > 1 + 0.29 - 1e-9);
   assert.ok(s.player.x < 1.6);

@@ -7,9 +7,10 @@ import { VILLAGE, genFloor, hash, isWall, openDir, rng, oreTable } from './world
 import * as FO from './forest.mjs';
 import * as HO from './house.mjs';
 import * as HB from './herbs.mjs';
+import { newCloth } from './cloth.mjs';
 import { LZ, NL, layerT, layerG, fragKey, cellOf, fragState, layerAt, fragDepth, fragPoly, fragTough } from './frag.mjs';
 
-export const SAVE_V = 18;   // 저장 판
+export const SAVE_V = 19;   // 저장 판
 export function createState(seed = 1) {
   const s = {
     v: SAVE_V,
@@ -28,13 +29,15 @@ export function createState(seed = 1) {
     logs: [],             // 땅에 놓인 통나무 토막 { id, sp, len, dia, kg, split, x, z, rot }
     house: null,          // 내 집터·집 { stage, started, prog[], mats: { stone, logs[], thatch, clay }, done }
     store: [],            // 집 광(창고)에 둔 원석 덩이
-    tools: { axe: 0, saw: false, adze: false, hoe: 0 },   // axe = AXES 몇 번째(0 = 없음), hoe = 0 없음 · 1 거친 호미 ~ 4 명품 호미
-    skills: { fell: { lv: 1, xp: 0 }, carp: { lv: 1, xp: 0 }, smith: { lv: 1, xp: 0 }, herb: { lv: 1, xp: 0 }, cook: { lv: 1, xp: 0 } },
+    tools: { axe: 0, saw: false, adze: false, hoe: 0, sickle: 0 },   // axe = AXES 몇 번째(0 = 없음), hoe·sickle = 0 없음 · 1 거친 것 ~ 4 명품
+    skills: { fell: { lv: 1, xp: 0 }, carp: { lv: 1, xp: 0 }, smith: { lv: 1, xp: 0 }, herb: { lv: 1, xp: 0 }, cook: { lv: 1, xp: 0 }, weave: { lv: 1, xp: 0 } },
     herbs: [],            // 숲과 풀밭에 난 산나물·버섯·뿌리 (herbs.mjs)
     basket: [],           // 다래끼에 든 것 [{ k 종류, g 무게, q 상태 0~1, d 딴 날 }]
     gather: null,         // 지금 뜯고 캐는 포기 (gather.mjs)
     kitchen: { pot: 0, hold: {}, soak: null, on: null, made: {}, pack: [] },   // 부엌(cook.mjs): 길든 솥 pot, 양념·쌀 hold, 물에 우리는 고사리 soak, 하던 요리 on, 해 본 요리 made, 싸 둔 음식 pack
     buff: null,           // 오늘 먹은 솥 음식의 기운 { k 음식, fx, v, q }
+    cloth: null,          // 길쌈·옷 (cloth.mjs): 모시밭 stand, 벤 모시 cut, 태모시 tae, 실 yarn, 베틀 loom, 베 bolt, 옷 wear, 입은 옷 worn, 하던 일 on
+    cool: 0,              // 입은 모시옷 덕에 한낮 바깥에서 덜 드는 기력
     charcoal: 0,          // 숯(kg) — 숯 자루에 따로 든다
     kiln: null,           // 숯가마 { kg: 쌓은 나무, lit: 불 지핀 날 | null }
     metal: {},            // 제련한 금속 덩이(kg): copper·iron·gold
@@ -58,7 +61,7 @@ export function createState(seed = 1) {
     nextId: 1,
     stats: { mined: 0, swings: 0, earned: 0, chests: 0, orders: 0 },
   };
-  s.herbs = HB.genHerbs(s.seed, s.trees);
+  s.herbs = HB.genHerbs(s.seed, s.trees); s.cloth = newCloth();
   goVillage(s, true);
   fillOrders(s);
   return s;
@@ -180,11 +183,13 @@ function hitsWall(map, x, z, rad) {
   return false;
 }
 
+// 얻어야 생기는 물건(베틀·쪽독): need = s.cloth에 그것이 있나
+const standsHere = (s, o) => !o.need || !!(s.cloth && s.cloth[o.need]);
 function solids(s) {
   const out = s.nodes.map((n) => ({ x: n.x, z: n.z, r: NODE_RADIUS }));
-  for (const st of s.stations) if (st.r) out.push(st);
+  for (const st of s.stations) if (st.r && !st.open && standsHere(s, st)) out.push(st);
   if (s.where === 'village') {
-    out.push(...VILLAGE.props);
+    for (const q of VILLAGE.props) if (standsHere(s, q)) out.push(q);
     for (const h of s.herbs || []) if (h.k === 'pyogo') for (const d of [-0.3, 0, 0.3]) out.push({ x: h.x + Math.cos(h.ry) * d, z: h.z + Math.sin(h.ry) * d, r: 0.12 });      // 버섯 난 통나무
     for (const t of s.trees || []) out.push({ x: t.x, z: t.z, r: t.dia / 2 + (t.st === 'up' || t.st === 'fall' ? 0.08 : 0.02) });      // 그루터기도 막는다. 누운 줄기는 넘어 다닌다
     // 세운 기둥
@@ -903,7 +908,7 @@ export function tick(s, dt) {
 export function nearStation(s, face = null) {
   let best = null, bd = Infinity;
   for (const st of s.stations) {
-    if (st.type === 'chest' && st.opened) continue;
+    if ((st.type === 'chest' && st.opened) || !standsHere(s, st)) continue;
     const D = distTo(s, st), d = D - st.r;
     if (d >= 1.3) continue;
     let w = d;
@@ -922,7 +927,7 @@ export const livingCost = (s) => (s && s.house && s.house.done ? 0 : LIVING.rent
 // ---- 배 ----
 // 기력을 쓴 만큼 배가 꺼진다
 export function spend(s, n) {
-  n *= 1 - mealK(s, 'light') - (s.where === 'mine' ? mealK(s, 'breath') : 0);
+  n *= 1 - mealK(s, 'light') - (s.where === 'mine' ? mealK(s, 'breath') : s.clock >= 8 && s.clock < 19 ? s.cool || 0 : 0);
   s.stamina -= n;
   s.full = r4(Math.max(0, s.full - n * HUNGER.perStamina * (1 - mealK(s, 'slow'))));
 }
@@ -1820,6 +1825,11 @@ export function deserialize(text) {
     Object.assign(s, { herbs: HB.genHerbs(s.seed, s.trees), basket: [], gather: null, kitchen: { pot: 0, hold: {}, soak: null, on: null, made: {}, pack: [] }, buff: null });
     s.tools.hoe = 0; s.skills.herb = { lv: 1, xp: 0 }; s.skills.cook = { lv: 1, xp: 0 };
     s.v = 18;
+  }
+  if (s.v === 18) {
+    // 19판: 길쌈(모시밭·베틀·옷). 모시밭과 평상 자리에 났던 도라지는 옆 풀밭으로
+    s.cloth = newCloth(); s.cool = 0; s.tools.sickle = 0; s.skills.weave = { lv: 1, xp: 0 }; HB.moveOld(s.herbs);
+    s.v = 19;
   }
   // 마을 지도는 저장하지 않은 최신 것으로 (채석장이 붙었다)
   if (s.where === 'village') {
