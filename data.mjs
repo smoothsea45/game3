@@ -197,15 +197,17 @@ export const AXES = [
 export const TOOLS = {
   saw:  { name: '톱',   cost: { money: 180 } },
   adze: { name: '자귀', cost: { money: 150 } },   // 통나무를 깎아 기둥을 다듬는 연장
+  hoe:  { name: '호미', cost: { money: 90 } },    // 뿌리를 캐는 연장 (벼려 만들면 더 잘 든다)
 };
 // 생활 숙련(마비노기·킹덤컴처럼 하는 만큼 오른다): 벌목·목수
-export const SKILLS = { fell: '벌목', carp: '목수', smith: '대장일' };
+export const SKILLS = { fell: '벌목', carp: '목수', smith: '대장일', herb: '채집', cook: '요리' };
 export const skillNeed = (lv) => 8 + lv * lv * 5;
 export const skillBonus = (lv) => ({
   power: Math.min(1.6, 0.6 + (lv - 1) * 0.07),   // 도끼·자귀가 먹히는 힘
   saw: Math.min(1.8, 0.8 + (lv - 1) * 0.08),     // 톱질 한 번에 켜는 양
   zone: Math.min(0.34, 0.16 + (lv - 1) * 0.015), // 박자를 맞출 너그러움(초)
   work: Math.min(1.8, 0.8 + (lv - 1) * 0.08),    // 집 짓는 일 한 번의 양
+  hand: Math.min(1.7, 0.9 + (lv - 1) * 0.07),    // 나물 뜯고 호미질하는 손놀림
 });
 
 // ---- 집 짓기 (마을 동남쪽 집터) ----
@@ -232,6 +234,35 @@ export const HOUSE = {
 export const SUPPLY = {
   thatch: { name: '볏짚 단', price: 6, pack: 10 },
   clay:   { name: '진흙 한 짐', price: 5, pack: 10 },
+};
+
+// ---- 산나물·버섯·뿌리 (채집) ----
+// how: snap = 줄기를 쥐고 당겨 꺾기, leaf = 잎자루 따기, twist = 비틀어 떼기, dig = 호미로 둘레 흙을 걷고 뿌리 뽑기
+// g = 낱개 하나 무게(g, 큰 것 기준), value = 상점·밥집에 파는 값(100g), wait = 다시 나기까지(일) [조금 남겼을 때, 다 땄을 때]
+// 현실: 고사리는 순이 펴지기 전 연한 데서 꺾고, 참취는 가운데 새순과 잎 몇 장을 남겨야 또 난다. 표고는 죽은 참나무에 나며
+//   밑동을 비틀어 뗀다(오리건주립대·코넬대 재배 안내). 뿌리는 둘레 흙부터 살살 걷어야 상하지 않는다.
+//   철이 저마다 다르고(고사리·참취 봄, 표고 봄·가을, 더덕·도라지 가을) 뿌리가 자라는 데 몇 해가 걸리지만 게임에서는 늘, 며칠 만에 난다 (게임 편의)
+export const HERBS = {
+  gosari:  { name: '고사리',   how: 'snap',  verb: '꺾기',   g: 15,  value: 22, wait: [2, 4], where: '숲의 볕 드는 빈터', desc: '날로는 못 먹는다. 삶아서 하룻밤 우려야 한다' },
+  chwi:    { name: '취나물',   how: 'leaf',  verb: '따기',   g: 7,   value: 26, wait: [2, 4], where: '큰 나무 그늘', desc: '쌉쌀하고 향이 짙다. 밥에도 국에도 넣는다' },
+  pyogo:   { name: '표고버섯', how: 'twist', verb: '비틀어 따기', g: 30, value: 34, wait: [1, 1], where: '쓰러진 참나무 · 비 온 뒤', desc: '갓이 덜 핀 것이 좋다. 국물 맛이 깊어진다' },
+  deodeok: { name: '더덕',     how: 'dig',   verb: '캐기',   g: 120, value: 60, wait: [5, 5], where: '숲 덤불 · 덩굴을 따라', desc: '곁에만 가도 향이 난다. 두들겨 펴서 굽는다' },
+  doraji:  { name: '도라지',   how: 'dig',   verb: '캐기',   g: 80,  value: 45, wait: [5, 5], where: '볕 드는 풀밭 · 보랏빛 꽃', desc: '쓴맛은 소금에 문질러 뺀다' },
+};
+// 채집 수치. 포기 안의 치수는 미터
+export const HERB = {
+  reach: 1.0,                 // 곁에 서는 거리(칸)
+  stand: 0.54, standDig: 0.68, // 포기에서 무릎 꿇는 자리까지(m): 손으로 딸 때·호미로 팔 때
+  cost: { snap: 1.2, leaf: 0.7, twist: 1.5, hoe: [1.6, 4.4], pull: 3 },   // 기력
+  grid: 46, span: 0.69,       // 흙 구덩이: 한 변 칸 수·길이(m)
+  scoop: [0.030, 0.095], len: 0.19, half: 0.066,   // 호미가 파고드는 깊이(힘 0 ~ 1)·당기는 길이·날 반폭
+  slope: 1.75,                // 흙이 무너지지 않는 비탈(기울기, 60° 남짓)
+  hoeCool: 0.42,              // 호미를 다시 치켜들기까지(초)
+  loose: 0.42,                // 뿌리를 문 흙이 이만큼 아래면 통째로 빠진다
+  rainFor: 3,                 // 비 온 뒤 버섯이 돋아 스러지기까지(일)
+  hoeK: [0, 0.9, 1.0, 1.12, 1.28],                // 호미 품질(거친·쓸 만한·잘 벼린·명품)만큼 흙이 잘 먹힌다
+  cap: 3000,                  // 다래끼에 드는 무게(g)
+  wilt: { gosari: 0.16, chwi: 0.2, pyogo: 0.12, deodeok: 0.04, doraji: 0.04 },   // 하루에 시드는 정도
 };
 
 // ---- 숯가마 (남문 밖 숲 어귀) ----

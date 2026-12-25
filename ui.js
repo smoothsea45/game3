@@ -5,8 +5,12 @@ const CELLS = ['copper_h0', 'copper_h1', 'copper_h2', 'copper_l0', 'copper_l1', 
   'pick1', 'pick2', 'pick3', 'pick4', 'pick5', 'bag1', 'bag2', 'bag3', 'bag4', 'axe1', 'axe2', 'axe3', 'saw', 'adze', 'hoe', 'sickle', 'nails', 'bowl', 'copperbar', 'ironbar', 'goldbar', 'charcoal', 'coin', 'rice', 'meal', 'thatch', 'clay',
   'limestone', 'granite', 'marble', 'log', 'sled', 'hammer', 'chisel', 'house', 'chest', 'anvil', 'kiln', 'lamp', 'fire', 'scroll', 'moon'];
 const AT = new Map(CELLS.map((n, i) => [n, i]));
+// 산나물·살림 그림 = assets/ui/items2.webp (tools/icons2.html, 8×6칸)
+const CELLS2 = ['gosari', 'chwi', 'pyogo', 'deodeok', 'doraji', 'darae', 'homi'];
+const AT2 = new Map(CELLS2.map((n, i) => [n, i]));
 // 그림 한 칸. px를 안 주면 글자 크기에 맞춘다(1.5em)
 export function ic(name, px = 0, cls = '') {
+  const j = AT2.get(name); if (j != null) return `<i class="ic two ${cls}" style="${px ? `--s:${px}px;` : ''}background-position:${((j % 8) / 7) * 100}% ${(Math.floor(j / 8) / 5) * 100}%"></i>`;
   const i = AT.get(name) ?? AT.get('limestone');
   return `<i class="ic ${cls}" style="${px ? `--s:${px}px;` : ''}background-position:${((i % 10) / 9) * 100}% ${(Math.floor(i / 10) / 7) * 100}%"></i>`;
 }

@@ -61,7 +61,10 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
     // 정해 둔 장면: { pos, look, fov } 로 부드럽게 옮아간다
     R.sk = clamp(R.sk + (R.shot ? dt : -dt) * (R.shot ? R.shot.k || 1.6 : (R.s0 && R.s0.out) || 1.8), 0, 1); if (R.shot) { R.s0 = R.shot; }
     let fov = R.fovT + R.kick * 5 + (f ? -6 * fk : 0);
-    if (R.sk > 0 && R.s0) { const w = R.s0.cut ? (R.shot ? 1 : 0) : smooth(R.sk); sp.copy(R.s0.pos); sl.copy(R.s0.look); m.lookAt(sp, sl, up); qb.setFromRotationMatrix(m); p.lerp(sp, w); qa.slerp(qb, w); fov = lerp(fov, R.s0.fov || fov, w); if (w > 0.5) R.near = 9; }
+    if (R.sk > 0 && R.s0) { const w = R.s0.cut ? (R.shot ? 1 : 0) : smooth(R.sk); sp.copy(R.s0.pos); sl.copy(R.s0.look); m.lookAt(sp, sl, up); qb.setFromRotationMatrix(m); fov = lerp(fov, R.s0.fov || fov, w); if (w > 0.5) R.near = 9;
+      if (R.s0.arc && w > 0 && w < 1) {      // 맞은편에서 보던 장면은 몸을 뚫지 않고 둘레로 돌아 나온다
+        const ax = p.x - o.x, az = p.z - o.z, bx = sp.x - o.x, bz = sp.z - o.z, r0 = Math.hypot(ax, az), a0 = Math.atan2(az, ax), a = a0 + wrap(Math.atan2(bz, bx) - a0) * w, rr = lerp(r0, Math.hypot(bx, bz), w); r.set(0, 0, -1).applyQuaternion(qa); look.copy(p).addScaledVector(r, r0).lerp(sl, w); p.set(o.x + Math.cos(a) * rr, lerp(p.y, sp.y, w), o.z + Math.sin(a) * rr); m.lookAt(p, look, up); qa.setFromRotationMatrix(m);
+      } else { p.lerp(sp, w); qa.slerp(qb, w); } }
     R.kick = damp(R.kick, o.speed > 3.7 ? 1 : 0, 3, dt); R.fov = damp(R.fov, fov, R.s0 && R.s0.cut && R.shot ? 99 : 9, dt);
     camera.position.copy(p); camera.quaternion.copy(qa); if (Math.abs(camera.fov - R.fov) > 0.01 || camera.userData.as !== camera.aspect) { camera.fov = R.fov; camera.userData.as = camera.aspect; camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
   };

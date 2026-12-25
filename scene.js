@@ -20,6 +20,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ITEMS, ORES, HOSTS, FACE, STONES, BLOCKS, HOUSE } from './data.mjs';
 import { createHomeScene } from './home-scene.js';
+import { createHerbScene } from './herbs.js';
 import { createVillageKit } from './village.js';
 import { createDigFace } from './digface.js';
 import { createQuarry } from './quarry.js';
@@ -735,7 +736,7 @@ export function createScene(canvas) {
   const EM = Array.from({ length: MAX_E }, () => ({ life: 0 }));
 
   // 튀는 조각: 돌 = 모난 부스러기, chip = 얇은 도끼밥(땅에 한동안 남는다), soil = 흙알, straw = 짚, leaf = 너울거리며 지는 잎. n 배수·크기·꼴·머무는 초·공기에 뜨는 빠르기
-  const KIND = { stone: [1.5, 0.42, [1, 0.8, 0.9], 1.2, 0], chip: [1.8, 0.52, [1.15, 0.17, 0.5], 6, 0], soil: [2.4, 0.24, [1, 0.85, 1], 1.0, 0], straw: [2.0, 0.62, [1.7, 0.07, 0.07], 3, 1.6], leaf: [1, 0.55, [0.9, 0.05, 0.6], 4, 0.75] };
+  const KIND = { stone: [1.5, 0.42, [1, 0.8, 0.9], 1.2, 0], chip: [1.8, 0.52, [1.15, 0.17, 0.5], 6, 0], soil: [2.4, 0.24, [1, 0.85, 1], 1.0, 0], crumb: [3.4, 0.062, [1, 0.8, 0.95], 0.55, 0], straw: [2.0, 0.62, [1.7, 0.07, 0.07], 3, 1.6], leaf: [1, 0.55, [0.9, 0.05, 0.6], 4, 0.75] };
   function burst(x, y, z, color, n, power = 1, kind = 'stone') {
     const [m, size, f, T, slow] = KIND[kind]; n = Math.round(n * m);
     for (let i = 0; i < n; i++) {
@@ -848,6 +849,7 @@ export function createScene(canvas) {
     yard: (w, d) => [[kit.woodpile(1.1), w / 2 + 0.42, -0.3, Math.PI / 2], [model('barrel', 0.8), w / 2 - 0.35, d / 2 + 0.42, 0.4], [kit.sack(7, 0x9c8458), w / 2 + 0.02, d / 2 + 0.50, 1]], folMat: (k, o) => kit.folMat(k, o), Bark, oakCrown: (r, o) => kit.oakCrown(r, o), MOBILE, smokes: (p, o) => kit.smokes(p, o), lum: () => lum, bake: (g) => kit.bake(g, 1e6, true), onTreeDown: (t) => treeDown(t) });
   home.root.visible = false;
   scene.add(home.root);
+  let herbs = null, herbSeed = null, groundMesh = null, holeMatV = null, pitMatV = null;      // 산나물·버섯·뿌리 (herbs.js). 마을을 지을 때 만든다
   // 나무가 땅에 닿는다: 흙먼지·땅울림
   function treeDown(t) {
     const L = t.h * 0.75;
@@ -901,6 +903,7 @@ export function createScene(canvas) {
   const uWind = { value: 0 }, uCut = { value: new THREE.Vector4(0, 0, 0, 1) };
   const kit = createVillageKit({ THREE, mesh, W, B, U, G, grainUV, T, FOL, lumpy, noise2, model, boulder, makeFire, glow: glowSprite, track, nearFade, terrainTime: uWind, uCut, MOBILE, Bark });
 
+  let groundY = () => 0;
   let groundMask = null, maskRect = null, groundMatV = null, nearG = null, lastS = null;
   // 이 자리가 길(흙·돌)인 정도: 땅 그림에서 읽는다
   const ground2 = (x, z) => { const t = groundMask.image, i = Math.floor((x + 6) / 54 * t.width), j = Math.floor((z + 6) / 46 * t.height); if (i < 0 || j < 0 || i >= t.width || j >= t.height) return 0; const k = (j * t.width + i) * 4; return Math.max(t.data[k], t.data[k + 1]) / 255; };
@@ -962,8 +965,14 @@ export function createScene(canvas) {
     }
     geo.computeVertexNormals();
     maskRect = rect; if (!groundMask) groundMask = kit.makeMask(rect, RES, ground);   // 마을 땅은 늘 같다: 한 번만 그린다
-    if (!groundMatV) groundMatV = kit.groundMat(groundMask, rect);
-    g.add(mesh(geo, groundMatV, cx, 0, cz, false));
+    if (!groundMatV) { groundMatV = kit.groundMat(groundMask, rect); holeMatV = kit.groundMat(groundMask, rect, 'hole'); pitMatV = kit.groundMat(groundMask, rect, 'pit'); }
+    g.add(groundMesh = mesh(geo, groundMatV, cx, 0, cz, false));
+    // 호미로 팔 때 쓰는 땅 셰이더를 미리 만들어 둔다 (보이지 않는 작은 판)
+    { const q = new THREE.PlaneGeometry(0.01, 0.01); q.setAttribute('aP', new THREE.Float32BufferAttribute(new Float32Array(8), 2)); for (const m of [holeMatV, pitMatV]) { const o = mesh(q, m, 0, -9, 0, false); o.visible = false; o.receiveShadow = true; o.userData.live = true; g.add(o); } }
+    // 땅 높이: 그물의 삼각형 위에서 잰다 (칸 1, 모서리 (0,1)-(1,0)을 잇는 빗금)
+    const corner = (i, j) => hillAt(i, j, w, h) + (noise2(i * 0.7, j * 0.7, 9) - 0.5) * 0.06;
+    groundY = (x, z) => { const i = Math.floor(x), j = Math.floor(z), a = x - i, b = z - j, hb = corner(i, j + 1), hd = corner(i + 1, j); if (a + b <= 1) { const ha = corner(i, j); return ha + a * (hd - ha) + b * (hb - ha); } const hc = corner(i + 1, j + 1); return hc + (1 - a) * (hb - hc) + (1 - b) * (hd - hc); };
+    if (!herbs) { herbs = createHerbScene({ kit, Bark, W, burst, puff, MOBILE, groundY: (x, z) => groundY(x, z), pitMat: () => pitMatV, holeOn: (on) => { if (groundMesh) groundMesh.material = on ? holeMatV : groundMatV; }, basket: () => hero.gear.make('darae'), homi: () => { const g = hero.gear.make('homi', 1); g.scale.setScalar(0.62); return g; } }); scene.add(herbs.root); }
 
     // 풀: 길·건물·밭을 피해 빽빽하게, 들꽃은 드문드문 무리지어
     {
@@ -1561,7 +1570,7 @@ export function createScene(canvas) {
     wallMesh = null; sledG = null; wallItems = []; fires = []; pendingFires = []; lids = []; spinners = []; pulses = [];
     turning = []; smoke = null; musa = null; feastG = null; relicG = null;
     if (homeSeed !== s.seed) { homeSeed = s.seed; home.reset(); }
-    home.root.visible = vil;
+    home.root.visible = vil; if (herbs) herbs.root.visible = vil;
     if (vil) openAir();
     if (vil && town && town.k === k) { ({ world, sledG, fires, lids, spinners, pulses, turning, smoke, musa, feastG } = town); scene.add(world); }
     else {
@@ -1588,16 +1597,16 @@ export function createScene(canvas) {
 
   // ---- 시각·날씨에 맞춘 바깥 빛 ----
   const PAINT = { ex: 0.62, gam: 0.94, sat: 1.06, vig: 0.22, toon: toonLight.k.clone() };      // 마을 그림의 밝기·빛깔 (toon: 사람이 받는 빛의 몫)
-  let sky0 = null, faceK = 0;      // faceK: 대화 장면에서는 햇볕과 노출을 눅여 얼굴이 하얗게 뜨지 않게 한다
+  let sky0 = null, faceK = 0, nearK = 0;     // faceK: 대화 장면에서는 햇볕과 노출을 눅여 얼굴이 하얗게 뜨지 않게 한다
   function daylight(s, dt) {
     const wx = weatherOf(s.seed, s.day, s.clock), K = sky0 = skyD.update(dt, s.clock, { ...wx, fly: 1 }, camera), L = K.L, fx = -Math.sin(view.yaw), fz = -Math.cos(view.yaw);
-    faceK += ((view.key && view.shot ? 1 : 0) - faceK) * Math.min(1, dt * 5); const soft = faceK * (1 - K.dark);
+    faceK += ((view.key && view.shot ? 1 : 0) - faceK) * Math.min(1, dt * 5); const soft = faceK * (1 - K.dark); nearK += ((view.shot && view.shot.gat ? 1 : 0) - nearK) * Math.min(1, dt * 3);
     sun.color.copy(L.sun); sun.intensity = L.si * (1 - 0.34 * soft); hemi.color.copy(L.hs); hemi.groundColor.copy(L.hg); hemi.intensity = L.hi;
-    scene.fog.color.copy(L.fog); scene.fog.density = L.fogD; scene.environment = K.env; renderer.toneMappingExposure = L.ex * PAINT.ex * (1 - 0.13 * soft); toonLight.sun.copy(K.key); toonLight.k.copy(PAINT.toon); paintU.value = 1;
+    scene.fog.color.copy(L.fog); scene.fog.density = L.fogD; scene.environment = K.env; renderer.toneMappingExposure = L.ex * PAINT.ex * (1 - 0.13 * soft + 0.14 * nearK); toonLight.sun.copy(K.key); toonLight.k.copy(PAINT.toon); paintU.value = 1;
     aimSun(K.key, camera.position.x + fx * SBOX * 0.72, camera.position.z + fz * SBOX * 0.72);
     kit.setHour(s.clock, K.dark); kit.wetU.value = K.wet; kit.rainU.value = K.rainK;
     if (!(view.key && view.shot)) aura.intensity = hero.lit ? 3.2 : 0;   // 대화 장면에서는 얼굴 빛(아래 view.key)이 쓴다
-    grade.uniforms.gam.value = PAINT.gam + 0.06 * K.dark; grade.uniforms.sat.value = PAINT.sat; grade.uniforms.vignette.value = PAINT.vig;
+    grade.uniforms.gam.value = PAINT.gam + 0.06 * K.dark; grade.uniforms.sat.value = PAINT.sat; grade.uniforms.vignette.value = PAINT.vig * (1 - 0.6 * nearK);
   }
 
   // ---- 매 프레임 ----
@@ -1689,6 +1698,8 @@ export function createScene(canvas) {
       if (smoke) smoke.step(time, Math.min(1.25, lum * 1.1)); if (feastG) feastG.visible = !!(s.story && s.story.place && s.story.place.maro === 'p1');
       updateSled(s);
       home.sync(s, dt, camera.position, ui.spot || null);
+      const hk = `${s.seed}:${(s.herbs || []).length}`; if (hk !== herbSeed) { herbSeed = hk; herbs.reset(); kit.clearAround((s.herbs || []).flatMap((q) => (q.k === 'pyogo' ? [-0.42, 0, 0.42] : [0]).map((t) => ({ x: q.x + Math.cos(q.ry) * t, z: q.z + Math.sin(q.ry) * t, r: q.k === 'pyogo' ? 0.42 : 0.38, k: 0.94 })))); }
+      herbs.sync(s, dt, camera.position, ui.gather || null);
     }
     // 주인공
     { const y = standAt(p.x, p.z); heroY += (y - heroY) * (1 - Math.exp(-13 * dt)); if (Math.abs(y - heroY) < 0.002) heroY = y; }
@@ -1698,7 +1709,7 @@ export function createScene(canvas) {
     folk.talk = ui.talk || null; folk.update(dt, s, { camera, hero: heroHead, wind: 0.4, stand: standAt });
     tickPeople(dt);
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
-    clearU.value = view.key && view.shot ? camera.position.distanceTo(view.key) - 0.16 : 0;
+    clearU.value = view.key && view.shot ? camera.position.distanceTo(view.key) - 0.16 : view.shot && view.shot.gat ? Math.max(0, camera.position.distanceTo(view.shot.focus) - 0.34) * Math.min(1, view.sk * 1.4) : 0;
     nearU.value = view.shot ? 0 : 1;   // 정해진 장면에서는 코앞의 것도 또렷이
     if (view.shot || view.focus) heroU.value.w = 0;
     else {
@@ -1768,7 +1779,7 @@ export function createScene(canvas) {
     return null;
   }
 
-  const v3 = new THREE.Vector3();
+  const v3 = new THREE.Vector3(), v2 = new THREE.Vector2();
   function project(x, y, z) {
     v3.set(x, y, z).project(camera);
     const r = canvas.getBoundingClientRect();
@@ -1802,6 +1813,9 @@ export function createScene(canvas) {
     refresh: () => { worldKey = ''; },
     orbit: (dx, dy, k) => view.orbit(dx, dy, k),
     zoom: (f) => view.zoom(f),
+    burst, puff, get herbs() { return herbs; },
+    /** 화면 점(px)을 지나는 광선 */
+    rayAt: (x, y) => { const r = canvas.getBoundingClientRect(); ray.setFromCamera(v2.set((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2), camera); return ray.ray; },
     rig: view, hero, folk, onWork: (fn) => { workFn = fn; }, get sky() { return sky0; },
     levelUp: (x, z) => {
       hero.use('yes', 'head');

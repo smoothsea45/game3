@@ -113,6 +113,9 @@ export const sfx = {
   crash() { play('treefall', 1.2); },
   thud() { play('woodSet', 0.75); },
   ram() { play('ram', 1.1); }, thatch() { play('thatch', 1.1); }, mud() { play('mud', 1); }, dig() { play('shovel', 1); }, drag() { play('drag', 1); },
+  // ---- 산나물·호미질
+  rustle(v = 0.5) { play('thatch', 0.55 * v, { rate: rnd(1.5, 1.8) }); }, bend(v = 0.5) { play('creak', 0.35 * v, { rate: rnd(1.7, 2.1) }); }, snap(r = 1) { play('fiber', 0.75, { rate: 1.9 * r }); play('chisel', 0.16, { rate: 0.62 * r }); }, pluck() { play('thatch', 0.55, { rate: rnd(1.9, 2.3) }); play('fiber', 0.28, { rate: 2.4 }); }, twist() { play('fiber', 0.5, { rate: 1.5 }); play('mud', 0.3, { rate: 1.6, delay: 0.05 }); },
+  hoe(p = 0.5, hit = 0) { play('shovel', 0.35 + 0.65 * p, { rate: 1.42 - 0.34 * p }); play('mud', 0.22 + 0.4 * p, { rate: 1.12 - 0.2 * p }); if (hit > 0.05) play('hew', 0.25 + 0.45 * hit * p, { rate: 0.78, delay: 0.02 }); }, tug(f = 0.5) { play('fiber', 0.12 + 0.25 * f, { rate: 0.8 + 0.5 * f }); play('mud', 0.12 + 0.12 * f, { rate: 0.8 }); }, uproot(v = 1) { play('mud', 1.0 * v, { rate: 0.8 }); play('fiber', 0.6 * v, { rate: 0.95, delay: 0.03 }); play('stones', 0.18 * v, { delay: 0.22, rate: 1.4 }); },
   // ---- 대장간
   anvil(p = 1, T = 0.8, dull = false) { const v = 0.5 + 0.5 * p; if (dull) play('anvilDull', 1.1 * v); else play('anvil', 1.05 * v, { rate: 0.97 + 0.12 * Math.max(0, 1 - T) }); },
   bellows(q = 1) { play('bellows', 0.8 + 0.35 * q); }, steam() { play('quench', 1.2); }, crack() { play('wedge', 0.9, { rate: 0.8 }); play('stones', 0.4, { delay: 0.05 }); }, kindle() { play('kindle', 1.3); },

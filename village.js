@@ -669,7 +669,7 @@ export function createVillageKit(C) {
   const LEAF_LIGHT = THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'reflectedLight.directDiffuse += clamp( dot( geometryNormal, directLight.direction ) * 0.68 + 0.32, 0.0, 1.0 ) * directLight.color * BRDF_Lambert( material.diffuseColor );');
   // 마른 풀·잎·흙의 겉반사: 결이 거칠어 비스듬히 봐도 허옇게 번들거리지 않는다 (기본값 0.04는 짙은 초록의 본색만큼 세다)
   const dull = (k) => '#include <lights_physical_fragment>\n material.specularColor *= ' + k + '; material.specularF90 = ' + k + ';';
-  function folMat(key, { sway = 0.05, color = 0xffffff, alpha = 0.4, cut = false } = {}) { const foot = key === 'grass', oak = key === 'oak';
+  function folMat(key, { sway = 0.05, color = 0xffffff, alpha = 0.4, cut = false } = {}) { const foot = key === 'grass', oak = key === 'oak', fern = key === 'fern';
     const k = key + sway + color + cut; if (folMats.has(k)) return folMats.get(k);
     const m = track(new THREE.MeshStandardMaterial({ map: FOL[key], color, alphaTest: alpha, side: THREE.DoubleSide, roughness: 0.8, metalness: 0, vertexColors: oak || key === 'fir' }), 0.7); m.userData.fol = 1;
     m.onBeforeCompile = (sh) => {
@@ -687,6 +687,8 @@ export function createVillageKit(C) {
           transformed.x += sin(uTime * 1.7 + fo.x * 0.9 + fo.z * 0.6 + position.y) * fw;
           transformed.z += cos(uTime * 1.3 + fo.z * 0.8 + position.x) * fw * 0.6;`);
       if (cut) { sh.uniforms.uCut = uCut; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCut;').replace('#include <map_fragment>', CUT_F + '\n#include <map_fragment>'); }
+      // 산나물 곁의 고비 덤불은 비킨다 (밑동 자리 aO)
+      if (fern) { Object.assign(sh.uniforms, HERB_U); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aO; ' + HERB_V).replace('#include <project_vertex>', '{ float hb = 0.0; for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472; hb = max(hb, bare(aO + vec2(cos(a), sin(a)) * 0.42)); } if (hb > 0.05 || bare(aO) > 0.05) transformed = vec3(aO.x, -2.0, aO.y); }\n#include <project_vertex>'); }
       if (foot) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.a *= smoothstep(0.0, 0.10, vMapUv.y - (fract(sin(floor(vMapUv.x * 74.0) * 12.9898) * 43758.5453) - 0.30) * 0.34);');
       // 옆으로 선 잎 카드는 칼날처럼 보인다: 비스듬해질수록 지운다
       if (!foot) sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', 'vec3 cF = cross(dFdx(vViewPosition), dFdy(vViewPosition)); diffuseColor.a *= smoothstep(0.05, 0.30, abs(dot(cF, vViewPosition)) / max(length(cF) * length(vViewPosition), 1e-9));\n#include <alphatest_fragment>');
@@ -696,7 +698,7 @@ export function createVillageKit(C) {
       // 카드 뒷면이 새까매지지 않게: 법선을 뒤집지 않는다 (덩어리 바깥 법선 그대로)
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;');
     };
-    m.customProgramCacheKey = () => 'fol4' + cut + foot + oak; nearFade(m);
+    m.customProgramCacheKey = () => 'fol4' + cut + foot + oak + fern; nearFade(m);
     folMats.set(k, m);
     return m;
   }
@@ -864,12 +866,20 @@ export function createVillageKit(C) {
     };
     m.customProgramCacheKey = () => 'blade' + key; return nearFade(m);
   }
+  // 산나물 둘레는 풀이 성글고(herbTex: 0~1), 호미로 판 자리(uHole: x·z·반지름)는 풀이 없다
+  const HRES = 256, herbD = new Uint8Array(HRES * HRES), herbTex = new THREE.DataTexture(herbD, HRES, HRES, THREE.RedFormat); herbTex.magFilter = herbTex.minFilter = THREE.LinearFilter; herbTex.needsUpdate = true; const uHole = { value: new THREE.Vector3() }, herbRect = { value: new THREE.Vector4(-6, -6, 54, 46) };
+  function clearAround(list) {
+    const [rx, rz, rw, rh] = herbRect.value.toArray(); herbD.fill(0);
+    for (const o of list) { const i0 = Math.floor((o.x - o.r * 1.5 - rx) / rw * HRES), i1 = Math.ceil((o.x + o.r * 1.5 - rx) / rw * HRES), j0 = Math.floor((o.z - o.r * 1.5 - rz) / rh * HRES), j1 = Math.ceil((o.z + o.r * 1.5 - rz) / rh * HRES); for (let j = Math.max(0, j0); j <= Math.min(HRES - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(HRES - 1, i1); i++) { const d = Math.hypot(rx + (i + 0.5) / HRES * rw - o.x, rz + (j + 0.5) / HRES * rh - o.z) / o.r, k = Math.max(0, Math.min(1, (1.45 - d) / 0.75)) * (o.k ?? 1); herbD[j * HRES + i] = Math.max(herbD[j * HRES + i], k * 255); } }
+    herbTex.needsUpdate = true;
+  }
+  const HERB_V = 'uniform sampler2D gHerb; uniform vec4 gHRect; uniform vec3 uHole; float bare(vec2 p) { return max(texture2D(gHerb, (p - gHRect.xy) / gHRect.zw).r, 1.0 - step(uHole.z * 1.10, distance(p, uHole.xy))); }', HERB_U = { gHerb: { value: herbTex }, gHRect: herbRect, uHole };
   // 심은 풀포기: 법선이 위를 봐서 땅과 같은 밝기로 이어진다. 구역(12m)마다 나눠 안 보이는 곳은 안 그린다
   function plantGrass(list) {
     const g = new THREE.Group(), geo = bladeGeo(MOBILE ? 6 : 9, 3, { R: 0.30, w: 0.052, h: 0.40 }), cells = new Map();
     for (const o of list) { const k = `${o.f ? 1 : 0}:${Math.floor(o.x / 12)}:${Math.floor(o.z / 12)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(o); }
-    const mat = bladeMat('far', {}, ['', `vec3 go = instanceMatrix[3].xyz; float up = uv.y * uv.y, gust = sin(uTime * 1.25 + go.x * 0.55 + go.z * 0.4) * 0.5 + 0.5;
-      vec3 transformed = position; transformed.x += (sin(uTime * 2.6 + go.x * 2.1 + go.z) * 0.02 + gust * 0.06) * up; transformed.z += cos(uTime * 2.1 + go.z * 1.9) * 0.016 * up; vGr = vec4(grassTone((modelMatrix * vec4(go, 1.0)).xz), uv.y); vGw = vec2(uv.x, gust);`]);
+    const mat = bladeMat('far', HERB_U, [HERB_V, `vec3 go = instanceMatrix[3].xyz; float up = uv.y * uv.y, gust = sin(uTime * 1.25 + go.x * 0.55 + go.z * 0.4) * 0.5 + 0.5;
+      vec3 transformed = position * (1.0 - step(0.3, bare(go.xz))); transformed.x += (sin(uTime * 2.6 + go.x * 2.1 + go.z) * 0.02 + gust * 0.06) * up; transformed.z += cos(uTime * 2.1 + go.z * 1.9) * 0.016 * up; vGr = vec4(grassTone((modelMatrix * vec4(go, 1.0)).xz), uv.y); vGw = vec2(uv.x, gust);`]);
     for (const [k, l] of cells) { const im = instanced(geo.clone(), mat, l, { shadow: false }); im.userData.noAO = true; g.add(im); if (k[0] === '1') g.add(flowers(l)); }
     return g;
   }
@@ -900,10 +910,10 @@ bloomG = { g, m: bloomMat() };
     const N = MOBILE ? 3800 : 13000, R = MOBILE ? 6.0 : 9.0, r = rng(19);
     const src = bladeGeo(MOBILE ? 4 : 5, MOBILE ? 4 : 5), g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, src.attributes[k]); g.setIndex(src.index); g.instanceCount = N;
     const A = new Float32Array(N * 4); for (let i = 0; i < A.length; i++) A[i] = r(); g.setAttribute('aR', new THREE.InstancedBufferAttribute(A, 4));
-    const U0 = { uC: { value: new THREE.Vector4(0, 0, R, 0) }, uFoot: { value: new THREE.Vector2() }, gMask: { value: mask }, gRect: { value: new THREE.Vector4(...rect) } };
-    const m = bladeMat('near', U0, ['attribute vec4 aR; uniform vec4 uC, gRect; uniform vec2 uFoot; uniform sampler2D gMask;', `
+    const U0 = { ...HERB_U, uC: { value: new THREE.Vector4(0, 0, R, 0) }, uFoot: { value: new THREE.Vector2() }, gMask: { value: mask }, gRect: { value: new THREE.Vector4(...rect) } };
+    const m = bladeMat('near', U0, ['attribute vec4 aR; uniform vec4 uC, gRect; uniform vec2 uFoot; uniform sampler2D gMask;' + HERB_V, `
           vec2 gp = mod(aR.xy * 2.0 * uC.z - uC.xy, 2.0 * uC.z) - uC.z + uC.xy; vec4 gm = texture2D(gMask, (gp - gRect.xy) / gRect.zw);
-          float gd = length(gp - uC.xy) / uC.z, on = step(aR.z * 0.96 + 0.02, gm.a) * (1.0 - smoothstep(0.72, 1.0, gd)), gn = gNo(gp * 0.9);
+          float gd = length(gp - uC.xy) / uC.z, on = step(aR.z * 0.96 + 0.02, gm.a) * (1.0 - smoothstep(0.72, 1.0, gd)) * (1.0 - bare(gp)), gn = gNo(gp * 0.9);
           float hh = on * (0.12 + 0.13 * aR.w * gm.a + 0.10 * gn * gm.a), ww = on * (0.24 + 0.14 * aR.z), ga = aR.x * 41.0, cs = cos(ga), sn = sin(ga);
           vec3 transformed = vec3(position.x * cs - position.z * sn, position.y, position.x * sn + position.z * cs) * vec3(ww, hh, ww);
           float up = uv.y * uv.y, gust = sin(uTime * 1.25 + gp.x * 0.55 + gp.y * 0.4) * 0.5 + 0.5; transformed.x += (sin(uTime * 2.6 + gp.x * 2.1 + gp.y) * 0.018 + gust * 0.05) * up; transformed.z += cos(uTime * 2.1 + gp.y * 1.9) * 0.014 * up;
@@ -937,19 +947,35 @@ bloomG = { g, m: bloomMat() };
   // ---- 땅 ----
   // 풀(A)·흙(B)·돌길(C)을 그림(mask: R 흙, G 돌길, B 그늘)으로 섞는다. 높낮이(ao)로 섞어 돌 틈에 흙·풀이 낀다
   const wetU = { value: 0 }, rainU = { value: 0 };
-  function groundMat(mask, rect) {
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+  // kind: '' 보통 땅 · 'hole' 파낸 자리를 비운 땅 · 'pit' 파낸 자리의 흙 (정점마다 aP = 판 깊이 m·그늘)
+  const uAimP = { value: new THREE.Vector4() }, uAimD = { value: new THREE.Vector4(0, 1, 0.1, 0.03) }, uAimC = { value: new THREE.Vector2() };
+  const PIT = `
+        { float pd = vP.x, pa = gNo(vG * 34.0), pb = gNo(vG * 88.0 + 5.0), pc = gNo(vG * 9.0 + 2.0), ed = pd + (pc - 0.5) * 0.026 + (pa - 0.5) * 0.014;
+          float so = smoothstep(0.004, 0.012, abs(pd) + (pa - 0.5) * 0.010); vec2 pu = vG + vec2(pd, -pd) * 0.45;
+          // 흙 켜: 검은 부엽토 → 붉은 참흙 → 누런 속흙. 칠한 흙 그림을 잘게 두 번 겹쳐 덩이와 잔돌을 낸다
+          vec3 hum = vec3(0.150, 0.088, 0.050), loa = vec3(0.400, 0.215, 0.096), dee = vec3(0.560, 0.360, 0.175);
+          vec3 cS = mix(mix(hum, loa, smoothstep(0.026, 0.052, ed)), dee, smoothstep(0.105, 0.150, ed)); if (pd < 0.0) cS = mix(hum, loa, 0.62 + 0.30 * pc);
+          float t1 = dot(texture2D(gB, pu * 1.9).rgb, vec3(0.42, 0.42, 0.42)) / PMEAN, t2 = dot(texture2D(gB, pu.yx * 4.6 + 0.37).rgb, vec3(0.42, 0.42, 0.42)) / PMEAN; cS *= clamp(0.30 + 0.42 * t1 + 0.34 * t2, 0.45, 1.75) * (0.84 + 0.20 * pa + 0.14 * pb);
+          float cl = smoothstep(0.55, 0.40, abs(fract((ed + pa * 0.006) * 21.0) - 0.5)) * 0.10; cS *= 1.0 - cl;
+          // 비스듬한 빛: 그늘에서도 구덩이의 턱과 바닥이 갈려 보이게
+          float kl = dot(normalize(vNo), normalize(vec3(uAimP.z, 0.95, uAimP.w))); cS *= mix(0.62, 1.30, smoothstep(0.30, 0.98, kl));
+          gCol = mix(gCol, cS, so) * mix(1.0, vP.y, 0.90); gArm = mix(gArm, vec3(1.0, 1.0, 0.0), so); pitK = so;
+          vec2 ap = vG - uAimP.xy; vec2 aq = vec2(dot(ap, uAimD.xy) - uAimD.z * 0.5, ap.x * uAimD.y - ap.y * uAimD.x); vec2 ab = abs(aq) - vec2(uAimD.z * 0.5, uAimD.w) + 0.016; float as = length(max(ab, 0.0)) + min(max(ab.x, ab.y), 0.0) - 0.016;
+          float al = (1.0 - smoothstep(0.0012, 0.0034, abs(as))) * 0.85 + (1.0 - smoothstep(-0.004, 0.0, as)) * 0.16; gCol = mix(gCol, mix(vec3(0.95, 0.86, 0.62), vec3(0.95, 0.18, 0.08), uAimC.y), al * uAimC.x); }`;
+  function groundMat(mask, rect, kind = '') {
+    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), hole = kind === 'hole', pit = kind === 'pit';
     m.onBeforeCompile = (sh) => {
       const S0 = [['gA', T.grass], ['gB', T.mud], ['gC', T.cobble]];
       for (const [k, s] of S0) { sh.uniforms[k] = { value: s.diff }; sh.uniforms[k + 'N'] = { value: s.nor }; sh.uniforms[k + 'R'] = { value: s.arm }; }
-      sh.uniforms.uWet = wetU; sh.uniforms.uRain = rainU; sh.uniforms.uTm = terrainTime; sh.uniforms.gMask = { value: mask }; sh.uniforms.gRect = { value: new THREE.Vector4(...rect) };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      sh.uniforms.uWet = wetU; sh.uniforms.uRain = rainU; sh.uniforms.uTm = terrainTime; sh.uniforms.gMask = { value: mask }; sh.uniforms.gRect = { value: new THREE.Vector4(...rect) }; Object.assign(sh.uniforms, HERB_U, { uAimP, uAimD, uAimC });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;' + (pit ? 'attribute vec2 aP; varying vec2 vP; varying vec3 vNo;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = (modelMatrix * vec4(transformed, 1.0)).xz;' + (pit ? 'vP = aP; vNo = normal;' : ''));
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec2 vG; uniform float uWet, uRain, uTm; uniform sampler2D gA, gB, gC, gAN, gBN, gCN, gAR, gBR, gCR, gMask; uniform vec4 gRect;
+        varying vec2 vG; uniform float uWet, uRain, uTm; uniform sampler2D gA, gB, gC, gAN, gBN, gCN, gAR, gBR, gCR, gMask, gHerb; uniform vec4 gRect, gHRect; uniform vec3 uHole; ${pit ? 'varying vec2 vP; varying vec3 vNo; const float PMEAN = 0.383; float pitK = 0.0; uniform vec4 uAimP, uAimD; uniform vec2 uAimC;' : ''}
         ${GRASS}`)
         .replace('#include <map_fragment>', `
+        ${hole ? 'if (distance(vG, uHole.xy) < uHole.z) discard;' : pit ? 'if (distance(vG, uHole.xy) > uHole.z + 0.0015) discard;' : ''}
         vec2 ua = vG * 0.42, ub = vG * 0.40, uc = vG * 0.60;
-        vec4 mk = texture2D(gMask, (vG - gRect.xy) / gRect.zw);
+        vec4 mk = texture2D(gMask, (vG - gRect.xy) / gRect.zw); { float hb = texture2D(gHerb, (vG - gHRect.xy) / gHRect.zw).r; mk.r = max(mk.r, hb * 0.62); mk.a *= 1.0 - hb; }
         vec3 aA = texture2D(gAR, ua).rgb, aB = texture2D(gBR, ub).rgb, aC = texture2D(gCR, uc).rgb;
         float n1 = gNo(vG * 0.22), n2 = gNo(vG * 0.9 + 7.0);
         float wB = clamp((mk.r - 0.5 + (n2 - 0.5) * 0.35) * 3.0 + (aB.b - aA.b) * 0.6 + 0.5, 0.0, 1.0);
@@ -957,21 +983,21 @@ bloomG = { g, m: bloomMat() };
         vec3 cA = grassTone(vG) * (0.30 + 0.70 * dot(texture2D(gA, ua).rgb, vec3(0.526, 1.770, 0.179)) ) * mix(1.02, 0.80, mk.a);
         vec3 cB = texture2D(gB, ub).rgb * mix(0.86, 1.10, n1);
         vec3 cC = texture2D(gC, uc).rgb * mix(1.02, 1.22, n1);
-        vec3 gCol = mix(mix(cA, cB, wB), cC, wC); vec3 gArm = mix(mix(aA, aB, wB), aC, wC);
+        vec3 gCol = mix(mix(cA, cB, wB), cC, wC); vec3 gArm = mix(mix(aA, aB, wB), aC, wC); ${pit ? PIT : ''}
         // 비: 젖어 짙어지고, 낮은 자리엔 물이 고인다
         float pud = uWet * smoothstep(0.50, 0.72, gNo(vG * 0.62 + 3.0) * 0.7 + gNo(vG * 1.9) * 0.22 + (0.8 - gArm.r) * 0.35) * (1.0 - (1.0 - wB) * (1.0 - wC) * 0.75);
         diffuseColor.rgb *= gCol * mix(1.0, gArm.r, 0.6) * mix(vec3(1.0), vec3(0.50, 0.52, 0.60), mk.b) * mix(1.0, 0.62, uWet) * mix(1.0, 0.55, pud);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness * gArm.g * mix(1.0, 0.62, uWet), 0.045, pud);')
         .replace('#include <lights_physical_fragment>', dull('mix(mix(0.3, 0.8, max(uWet, wC * 0.6)), 1.0, pud)'))
         .replace('#include <normal_fragment_maps>', `
-        vec3 gN = mix(mix(texture2D(gAN, ua).xyz, texture2D(gBN, ub).xyz, wB), texture2D(gCN, uc).xyz, wC) * 2.0 - 1.0; gN.xy *= mix(0.55, 1.0, wC) * (1.0 - pud * 0.96);
+        vec3 gN = mix(mix(texture2D(gAN, ua).xyz, texture2D(gBN, ub).xyz, wB), texture2D(gCN, uc).xyz, wC) * 2.0 - 1.0; gN.xy *= mix(0.55, 1.0, wC) * (1.0 - pud * 0.96);${pit ? ' { vec2 q = vG * 34.0, r = vG * 88.0 + 5.0; vec2 cn = vec2(gNo(q + vec2(0.35, 0.0)) - gNo(q - vec2(0.35, 0.0)), gNo(q - vec2(0.0, 0.35)) - gNo(q + vec2(0.0, 0.35))) * 0.85 + vec2(gNo(r + vec2(0.4, 0.0)) - gNo(r - vec2(0.4, 0.0)), gNo(r - vec2(0.0, 0.4)) - gNo(r + vec2(0.0, 0.4))) * 0.40; gN.xy = mix(gN.xy, -cn, pitK); }' : ''}
         if (uRain > 0.02 && pud > 0.05) for (int i = 0; i < 2; i++) {      // 웅덩이에 번지는 동그라미
           vec2 rp = vG * (5.0 + float(i) * 2.3) + float(i) * 7.7, ri = floor(rp); float rh = gH(ri), rt = fract(uTm * (0.9 + rh * 0.5) + rh * 9.0); vec2 rq = fract(rp) - 0.5 - (vec2(gH(ri + 3.1), gH(ri + 8.7)) - 0.5) * 0.5; float rl = length(rq), rw = sin((rl - rt * 0.45) * 46.0) * exp(-abs(rl - rt * 0.45) * 18.0) * (1.0 - rt);
           gN.xy += rq / max(rl, 0.02) * rw * 0.55 * uRain * pud * (1.0 - smoothstep(3.0, 9.0, length(vViewPosition)));
         }
         normal = normalize(normal + (viewMatrix * vec4(gN.x, 0.0, -gN.y, 0.0)).xyz);`);
     };
-    m.customProgramCacheKey = () => 'ground8';
+    m.customProgramCacheKey = () => 'ground10' + kind;
     return track(m, 0.55);
   }
   // rect = [x0, z0, 폭, 깊이], fn(x, z) → [흙, 돌길, 그늘] 0~1
@@ -1005,5 +1031,12 @@ bloomG = { g, m: bloomMat() };
     return { g, step(t, lum = 1) { for (const o of list) { o.s.material.color.copy(base).multiplyScalar(lum); const k = (t * 0.1 + o.ph) % 1; o.s.position.set(o.p.x + k * k * 1.6 + Math.sin(t * 0.5 + o.r) * 0.1 * k, o.p.y + k * rise, o.p.z + k * 0.4); o.s.scale.setScalar(0.35 + k * wide); o.s.material.rotation = o.r + k; o.s.material.opacity = Math.min(1, k * 7) * (1 - k) * thick; } } };
   }
 
-  return { oakCrown, hunt, scarecrow, nearGrass, setHour, wetU, rainU, coalBed, hangSign, stakeSign, fingerPost, signMat, M, box, cyl, strut, roof, house, lanternPost, feast, liftPost, well, cart, woodpile, sack, railFence, awning, banner, shop, smithy, board, windmill, wheel, hayHeap, card, folMat, plantTrees, plantBushes, plantGrass, wheat, cabbageRows, groundMat, makeMask, puffTex, smokes, bake };
+  // 산나물 재질: 정점 빛깔 + 바람(aW: 흔들리는 몫). 얇은 잎이라 그늘 쪽도 빛이 비친다
+  function herbMat(hot = false) {      // hot: 지금 겨눈 낱개 (살짝 밝다)
+    return track0(hot ? 'herbHot' : 'herb', () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide }); if (hot) { m.color.setScalar(1.22); m.emissive.setRGB(0.20, 0.17, 0.07); m.emissiveIntensity = 0.55; }
+      m.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; attribute float aW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec3 go = modelMatrix[3].xyz; transformed.x += (sin(uTime * 2.1 + go.x * 2.1 + go.z + position.y * 3.0) * 0.010 + (sin(uTime * 1.25 + go.x * 0.55 + go.z * 0.4) * 0.5 + 0.5) * 0.022) * aW; transformed.z += cos(uTime * 1.7 + go.z * 1.9 + position.x * 5.0) * 0.008 * aW; }');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT).replace('#include <lights_physical_fragment>', dull('0.45')).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;'); };
+      m.customProgramCacheKey = () => 'herb1'; return nearFade(m); });
+  }
+  return { clearAround, uHole, herbMat, groundMat, aim: { P: uAimP, D: uAimD, C: uAimC }, oakCrown, hunt, scarecrow, nearGrass, setHour, wetU, rainU, coalBed, hangSign, stakeSign, fingerPost, signMat, M, box, cyl, strut, roof, house, lanternPost, feast, liftPost, well, cart, woodpile, sack, railFence, awning, banner, shop, smithy, board, windmill, wheel, hayHeap, card, folMat, plantTrees, plantBushes, plantGrass, wheat, cabbageRows, groundMat, makeMask, puffTex, smokes, bake };
 }

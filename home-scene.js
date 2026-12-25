@@ -457,14 +457,14 @@ export function createHomeScene(C) {
   }
   // 숲 바닥 고사리: 가운데 줄기 양쪽으로 작은 잎이 난 잎줄기를 둥글게 펼친 카드
   function undergrowth(list) {
-    const P = [], N = [], U = [], I = [];
+    const P = [], N = [], U = [], I = [], O = [];
     const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3();
     const nf = C.MOBILE ? 6 : 8, seg = 4;
     list.forEach((f, j) => {
       for (let k = 0; k < nf; k++) {      // 밑동에서 부챗살로 솟았다가 끝이 늘어진다
         const h = (n) => { const w = Math.sin(j * 12.9 + k * 78.2 + n * 37.7) * 43758.5; return w - Math.floor(w); }, a = (k + h(1) * 0.7) / nf * 6.283 + j, L = f.s * (0.78 + h(2) * 0.34), up = 1.20 - 0.42 * (k % 2) - h(3) * 0.18, cs = Math.cos(a), sn = Math.sin(a), W = L * 0.23, base = P.length / 3; let x = 0, y = -0.03, el = up;
         for (let i = 0; i <= seg; i++) {
-          for (const u of [-1, 1]) { P.push(f.x + cs * x - sn * W * u, y - Math.abs(u) * 0.02 * i, f.z + sn * x + cs * W * u); v.set(-Math.sin(el) * cs * 0.6 - sn * u * 0.12, 0.72, -Math.sin(el) * sn * 0.6 + cs * u * 0.12).normalize(); N.push(v.x, v.y, v.z); U.push(u < 0 ? 0 : 1, i / seg); }
+          for (const u of [-1, 1]) { P.push(f.x + cs * x - sn * W * u, y - Math.abs(u) * 0.02 * i, f.z + sn * x + cs * W * u); v.set(-Math.sin(el) * cs * 0.6 - sn * u * 0.12, 0.72, -Math.sin(el) * sn * 0.6 + cs * u * 0.12).normalize(); N.push(v.x, v.y, v.z); U.push(u < 0 ? 0 : 1, i / seg); O.push(f.x, f.z); }
           x += Math.cos(el) * L / seg; y += Math.sin(el) * L / seg; el -= (up + 0.35) / seg;
         }
         for (let i = 0; i < seg; i++) { const q0 = base + i * 2; I.push(q0, q0 + 1, q0 + 3, q0, q0 + 3, q0 + 2); }
@@ -473,7 +473,7 @@ export function createHomeScene(C) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.setAttribute('aO', new THREE.Float32BufferAttribute(O, 2));
     geo.setIndex(I);
     return mesh(geo, C.folMat('fern', { sway: 0.04, color: 0xf0f0e0 }), 0, 0, 0, false);
   }

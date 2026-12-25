@@ -5,11 +5,13 @@ import * as S from './sim.mjs';
 import * as ST from './story.mjs';
 import * as N from './npc.mjs';
 import { wallDir } from './world.mjs';
-import { ITEMS, ORES, STONES, SLED, HOUSE } from './data.mjs';
+import { ITEMS, ORES, STONES, SLED, HOUSE, HERBS } from './data.mjs';
 import { ic, rich, esc, gl } from './ui.js';
 import { createPad } from './pad.js';
 import { createLabor } from './labor.js';
 import { createForge } from './forge.js';
+import { createGather } from './gather.js';
+import { nearHerb, basketNight } from './gather.mjs';
 import { createScene } from './scene.js';
 import { createHud } from './hud.js';
 import { createTalk } from './talk.js';
@@ -56,8 +58,8 @@ function toast(text, ms = 1900) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), ms);
 }
 const floats = [];
-function floatText(text, x, z, color = '#fff', big = false) {
-  const el = document.createElement('div'); el.className = 'float' + (big ? ' big' : ''); el.innerHTML = rich(esc(text)); el.style.color = color; $('floats').append(el); floats.push({ el, x, y: 1.2, z, life: 1.3 });
+function floatText(text, x, z, color = '#fff', big = false, y = 1.2) {
+  const el = document.createElement('div'); el.className = 'float' + (big ? ' big' : ''); el.innerHTML = rich(esc(text)); el.style.color = color; $('floats').append(el); floats.push({ el, x, y, z, up: y < 1 ? 0.10 : 0.9, life: 1.3 });
 }
 // 처음 하는 일만 한 번씩 알려 준다 (이 기기에서 본 것은 다시 안 나온다)
 let tutT = 0, tutId = '', tutAt = null;   // tutAt: 알려 준 자리(채굴·대장일·걷기). 자리를 뜨면 지운다
@@ -83,6 +85,8 @@ const forge = createForge({
   get: () => state, scene, sfx, toast, onLevelUp, save, floatText, onDrop: () => dropWork(),
   el: Object.fromEntries(['forge', 'fname', 'fpct', 'fprog', 'fheat', 'fband', 'fpt', 'fmsg', 'fquit', 'fdrop', 'smPad', 'smMove', 'smFlip'].map((k) => [k, $(k)])),
 });
+const buzz = (ms, k = 0.4) => { if (padOn) pad.buzz(ms, k); else if (navigator.vibrate) try { navigator.vibrate(Math.round(ms)); } catch { /* 무시 */ } };
+const gather = createGather({ get: () => state, scene, sfx, toast, teach, untip: () => { if (tutT > 0.01) tutT = 0.01; }, save, onLevelUp, floatText, touch, buzz, onEnd: () => hud.refresh(), el: Object.fromEntries(['ga', 'gaName', 'gaSub', 'gaMsg', 'gaQuit', 'gaPull'].map((k) => [k, $(k)])) });
 const dig = createDigplay({ get s() { return state; }, scene, sfx, toast, teach, save, onLevelUp, touch, sticky: () => touchOn || padOn, stick, $, hidden: () => !!panels.open, onStart: () => { target = walkTo = null; } });
 const seen = new Map();   // 갱마다 지나온 칸 (약도)
 const panels = createPanels({
@@ -94,7 +98,7 @@ const panels = createPanels({
 // ---- 마우스 시점: 화면을 누르면 마우스를 붙잡아 둘러본다. 근접 화면·창에서는 놓았다가 돌아오면 다시 붙잡는다
 const canvas = $('view'); let relock = false, ownOut = false, lockAt = 0, lockTry = 0;
 const locked = () => document.pointerLockElement === canvas;
-const busyView = () => !!(phase !== 'play' || panels.open || state.dig || forge.smithing() || talk.on);
+const busyView = () => !!(phase !== 'play' || panels.open || state.dig || state.gather || forge.smithing() || talk.on);
 function lockOn() { if (touchOn || !canvas.requestPointerLock || busyView()) return false; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch { return false; } relock = true; return true; }
 function lockOut() { if (locked()) { ownOut = true; document.exitPointerLock(); } }
 document.addEventListener('pointerlockchange', () => {
@@ -113,18 +117,19 @@ addEventListener('keydown', (e) => {
   if (panels.open) { if (e.repeat) return; if (k === 'escape' || (panels.open === 'menu' && PANEL_KEY[k] === panels.tab)) panels.close(); else if (PANEL_KEY[k] && phase === 'play') panels.menu(PANEL_KEY[k]); else if (k === 'q') panels.flip(-1); else if (k === 'e') panels.flip(1); return; }
   if (phase !== 'play' || cineOn) return;
   if (talk.on) { if (e.repeat) return; if (k >= '1' && k <= '9') talk.choose(+k - 1); else if (k === 'arrowup' || k === 'w') talk.move(-1); else if (k === 'arrowdown' || k === 's') talk.move(1); else if (['enter', ' ', 'e'].includes(k)) talk.enter(); return; }
-  if (k === 'escape') { if (forge.active()) forge.quit(); else if (state.dig) dig.stop(); else if (labor.busy) labor.cancel(); else panels.show('pause'); target = walkTo = null; return; }
+  if (k === 'escape') { if (gather.active()) gather.stop(); else if (forge.active()) forge.quit(); else if (state.dig) dig.stop(); else if (labor.busy) labor.cancel(); else panels.show('pause'); target = walkTo = null; return; }
   if (e.repeat) return;
   if (k === ' ') { actionDown(); return; }
+  if (gather.active()) { keys.add(k); if (k === 'f') gather.pullDown(); if (k === 'e') actionDown(); return; }
   if (forge.smithing()) { keys.add(k); if (k === 'f') forge.turn(); if (k === 'r' || k === 'e') forge.carry(); return; }
   if (state.dig && (k === '1' || k === '2')) { if (k === '1' || dig.gem) dig.setTool(k === '1' ? 'pick' : 'chisel'); return; }
   keys.add(k);
   if ('wasd'.includes(k)) target = walkTo = null;
   if (k === 'e' || k === 'enter') doUse(0); else if (k === 't') doUse(1); else if (k === 'f') eatRice(); else if (k === 'g') sledToggle(); else if (PANEL_KEY[k]) { if (!state.dig) panels.menu(PANEL_KEY[k]); } else if (k === '+' || k === '=') zoomBy(0.85); else if (k === '-') zoomBy(1.18);
 });
-addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); keys.delete(k); if (k === ' ') actionUp(); });
+addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); keys.delete(k); if (k === ' ' || (k === 'e' && gather.active())) actionUp(); if (k === 'f') gather.pullUp(); });
 addEventListener('blur', () => { keys.clear(); actionUp(); });
-const zoomBy = (k) => (state.dig ? scene.digZoom(k) : scene.zoom(k));   // 채굴 중이면 바위 면을, 아니면 시점을
+const zoomBy = (k) => (state.dig ? scene.digZoom(k) : gather.active() ? gather.zoom(k) : scene.zoom(k));   // 채굴 중이면 바위 면을, 아니면 시점을
 
 // ---- 화면 끌기·짚기 (마우스·터치) ----
 const ptrs = new Map(); let gesture = null;
@@ -140,6 +145,8 @@ canvas.addEventListener('pointerdown', (e) => {
   // 채굴 화면: 마우스·펜은 겨누고 누르기, 터치는 손가락으로 밀어 화면 옮기기(조준은 막대로)
   const open = panels.open, digging = !!state.dig && e.button === 0 && ptrs.size === 0 && !open && e.pointerType !== 'touch', digPan = !!state.dig && !open && e.pointerType === 'touch';
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, button: e.button, dig: digging, digPan });
+  // 산나물: 짚은 자리를 바로 쥔다(호미는 그 자리를 겨누고 치켜든다). 오른쪽 단추 = 뽑기
+  if (gather.active() && !open) { const p = ptrs.get(e.pointerId); p.gat = true; if (e.button === 2) { p.pull = true; gather.pullDown(); } else if (e.button === 0 && ptrs.size === 1) { padOn = false; gather.aimAt(e.clientX, e.clientY); p.press = true; actionDown(); } if (ptrs.size === 2) { gather.up(); const [a, b] = [...ptrs.values()]; gesture = { d: Math.hypot(a.x - b.x, a.y - b.y) }; } return; }
   // 벼리기 화면: 쇠를 바로 짚어 그 자리를 친다(모루)·끌어 옮긴다(화덕)
   const sa = forge.smithing() && !open && e.button === 0 && ptrs.size === 1 ? scene.smithAt(e.clientX, e.clientY) : null;
   if (sa) { const p = ptrs.get(e.pointerId); p.smith = true; if (e.pointerType === 'mouse' || sa.near) { if (state.work.stage === 'strike') { S.workAimAt(state, sa.x); actionDown(); } else if (e.pointerType === 'mouse') { p.press = true; actionDown(); } } return; }
@@ -149,6 +156,7 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   const p = ptrs.get(e.pointerId);
   if (state.dig && ptrs.size < 2 && (e.pointerType === 'mouse' || (p && p.dig))) { padOn = false; dig.aimFrom(e); }
+  if (gather.active() && !panels.open && ptrs.size < 2) { if (e.pointerType === 'mouse' || p) { padOn = false; gather.aimAt(e.clientX, e.clientY); } if (p) { p.x = e.clientX; p.y = e.clientY; } return; }
   if (forge.smithing() && !panels.open) {
     const a = scene.smithAt(e.clientX, e.clientY);
     if (a && state.work.stage === 'strike' && (e.pointerType === 'mouse' || p)) S.workAimAt(state, a.x);
@@ -165,7 +173,7 @@ canvas.addEventListener('pointermove', (e) => {
 function endPointer(e) {
   const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); if (ptrs.size < 2) gesture = null; if (!p) return;
   if (p.lock) { actionUp(); return; }
-  if (p.smith) { if (p.press) actionUp(); return; }
+  if (p.smith || p.gat) { if (p.press) actionUp(); if (p.pull) gather.pullUp(); return; }
   if (p.dig) { dig.release(); if (e.pointerType === 'pen') dig.dropAim(); return; }
   if (p.digPan || p.dragged || p.button !== 0 || busyView() || cineOn || e.type === 'pointercancel') return;
   // 짚기: 가까운 사람이면 말을 걸고, 광맥이면 다가가 캔다
@@ -218,12 +226,12 @@ if (matchMedia('(pointer: coarse)').matches) showTouch();
 function actionDown() {
   if (phase !== 'play' || panels.open || talk.on || cineOn) return;
   if (state.dig) { dig.press(); return; }
-  if (forge.down() || labor.down()) return;
+  if (gather.down() || forge.down() || labor.down()) return;
   const n = target != null && state.nodes.find((q) => q.id === target && S.inReach(state, q));
   if (n || S.targetNode(state) || state.where === 'mine') { if (n || S.targetNode(state) || !list.length) dig.start(n ? n.id : null); else if (touchOn) doUse(0); return; }
   if (touchOn) doUse(0);
 }
-function actionUp() { forge.up(); labor.up(); if (state.dig) dig.release(); }
+function actionUp() { gather.up(); forge.up(); labor.up(); if (state.dig) dig.release(); }
 
 // ---- 할 수 있는 일 (E 첫째 · T 둘째): 사람·장소·토막·썰매 ----
 const VERB = { furnace: ['fire', '쇠 녹이기'], hearth: ['anvil', '쇠 벼리기'], anvil: ['anvil', '쇠 벼리기'], kiln: ['kiln', '숯가마 보기'], plot: ['house', '집터 보기'], bed: ['granite', '돌 뜨기'], mason: ['granite', '돌·통나무 팔기'], mine: ['lamp', '갱으로 내려가기'], home: ['moon', '옛집에 들어가기'], shop: ['coin', '사고팔기'], smith: ['anvil', '연장 보기'], board: ['scroll', '의뢰 보기'], up: ['lamp', '마을로 올라가기'], down: ['lamp', '더 깊이 내려가기'], chest: ['chest', '궤짝 열기'], relic: ['lamp', '들여다보기'] };
@@ -231,7 +239,7 @@ const KEEPER = { shop: 'nuri', smith: 'dodam', mason: 'dolmi' };
 const workHere = (st) => !!(st && state.work && (state.work.kind === 'smelt' ? st.type === 'furnace' : ['hearth', 'anvil'].includes(st.type)));
 const sledNear = (s) => !!(s.sled && s.where === 'village' && (s.sled.held || Math.hypot(s.sled.x - s.player.x, s.sled.z - s.player.z) <= SLED.grab));
 function uses(s) {
-  workUse = null; if (phase !== 'play' || panels.open || s.dig || talk.on || cineOn || forge.active()) return [];
+  workUse = null; if (phase !== 'play' || panels.open || s.dig || talk.on || cineOn || forge.active() || gather.active()) return [];
   const out = [], q = ST.stepOf(s), who = N.nearFolk(s), st = S.nearStation(s, s.player.face), lg = S.nearLog(s), wt = labor.target(), nd = s.where === 'mine' ? S.targetNode(s) : null;
   if (ST.lampReady(s)) out.push({ k: 'lamp', icon: 'lamp', t: '무사등 켜기', run: () => open({ who: ST.lampHour(s) ? 'dodam' : null, key: ST.lampHour(s) ? 'end1' : 'lamp0' }) });
   const T = who && scene.folk.head(who.id) && { k: `talk:${who.id}`, icon: null, t: `${N.FOLK[who.id].name}`, sub: '말 걸기', run: () => talkTo(who.id) };
@@ -242,6 +250,7 @@ function uses(s) {
   }
   // 이야기가 그 사람을 부르면 말이 먼저, 가게 앞이면 가게가 먼저
   const first = T && P && (q.who === who.id || (KEEPER[st.type] !== who.id && who.d < 0.9)); if (T && P) out.push(...(first ? [T, P] : [P, T])); else if (T || P) out.push(T || P);
+  const hb = !wt && nearHerb(s); if (hb) { const h = HERBS[hb.k]; out.push({ k: `herb${hb.id}`, icon: hb.k, t: `${h.name} ${h.verb}`, run: () => { target = walkTo = null; gather.start(hb.id); } }); }
   if (lg) out.push({ k: `log${lg.id}`, icon: 'log', t: '토막 싣기', run: loadNearLog }); if (sledNear(s) && !(lg && out.length > 1)) out.push({ k: `sled${s.sled.held}`, icon: 'sled', t: s.sled.held ? '썰매 놓기' : '썰매 끌기', key: 'G', run: sledToggle });
   if (wt) workUse = { icon: null, html: rich(labor.icon(wt)), t: labor.label(wt) }; else if (nd) { workUse = { icon: `pick${s.pick}`, t: '캐기', sub: `${ITEMS[ORES[nd.type].item].name} 광맥` }; if (!out.length) out.push({ k: `n${nd.id}`, icon: null, t: workUse.sub, sub: '캐기', hide: true, run: () => dig.start(nd.id) }); }
   return out.slice(0, 3);
@@ -249,13 +258,13 @@ function uses(s) {
 function doUse(i) { const u = list[i]; if (u) { unlock(); u.run(); } }
 let usesKey = '';
 function drawUses() {
-  const fg = forge.active() && !panels.open, w = fg ? { t: forge.verb(), html: rich(forge.icon()).replace('▪', ic('charcoal')), sub: forge.hold() ? '꾹' : '' } : workUse, K = padOn ? ['A', 'Y', ''] : ['E', 'T', 'G'];
+  const ga = gather.active() && !panels.open, fg = ga || (forge.active() && !panels.open), w = ga ? { t: gather.there() ? gather.verb() : '', html: gather.icon(), sub: '꾹' } : fg ? { t: forge.verb(), html: rich(forge.icon()).replace('▪', ic('charcoal')), sub: forge.hold() ? '꾹' : '' } : workUse, K = padOn ? ['A', 'Y', ''] : ['E', 'T', 'G'];
   const key = JSON.stringify([fg, w && [w.t, w.sub, w.icon], list.map((u) => [u.k, u.sub, u.hide]), touchOn, padOn]); if (key === usesKey) return; usesKey = key;
   const box = $('uses'); box.classList.toggle('fg', fg);
   box.innerHTML = (w && w.t ? `<button class="work" data-w>${touchOn ? '' : `<kbd>${padOn ? 'X' : 'Space'}</kbd>`}${w.icon ? ic(w.icon) : w.html || ''}${w.t}${w.sub ? `<small>${w.sub}</small>` : ''}</button>` : '') +
     list.map((u, i) => (u.hide ? '' : `<button data-u="${i}" class="${i ? 'sub' : ''}${!i && !w ? ' main' : ''}">${touchOn ? '' : `<kbd>${u.key && i ? u.key : K[i] || ''}</kbd>`}${u.icon ? ic(u.icon) : ''}${u.t}${u.sub ? `<small>${u.sub}</small>` : ''}</button>`)).join('');
   const act = w || (list[0] && { icon: list[0].icon, html: list[0].sub === '말 걸기' ? gl('talk') : '', t: list[0].sub === '말 걸기' ? `${list[0].t}와 말하기`.replace(/^(.*)와/, (_, n) => n + ((n.charCodeAt(n.length - 1) - 0xAC00) % 28 ? '과' : '와')) : list[0].t.split(' ').pop() });
-  $('actIc').innerHTML = act ? (act.icon ? ic(act.icon) : act.html || '') : ic(`pick${state.pick}`); $('actTx').textContent = act ? act.t : ''; $('act').classList.toggle('idle', !act); $('padPickIc').innerHTML = ic(`pick${state.pick}`);
+  $('actIc').innerHTML = act ? (act.icon ? ic(act.icon) : act.html || '') : ic(`pick${state.pick}`); $('actTx').textContent = act ? act.t : ''; $('act').classList.toggle('idle', !act); $('act').style.visibility = ga && gather.there() && !w.t ? 'hidden' : ''; $('padPickIc').innerHTML = ic(`pick${state.pick}`);
 }
 $('uses').addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); unlock(); if (b.dataset.u != null) doUse(+b.dataset.u); else { b.setPointerCapture(e.pointerId); actionDown(); } });
 for (const t of ['pointerup', 'pointercancel']) $('uses').addEventListener(t, actionUp);
@@ -287,7 +296,7 @@ async function travel(fn, name, snd) { if (cineOn) return; cine(true); panels.cl
 
 // 자고 일어나기
 async function sleep(note = '') {
-  if (cineOn) return; cine(true); panels.close(); sfx.sleep(); await shell.fade(true, 1000); const s = state, r = S.rest(s), own = s.house && s.house.done;
+  if (cineOn) return; cine(true); panels.close(); sfx.sleep(); await shell.fade(true, 1000); const s = state, r = S.rest(s), own = s.house && s.house.done; basketNight(s);
   Object.assign(s.player, own ? { x: HOUSE.x + 0.2, z: 17.1, face: -1.2 } : { x: 5.6, z: 10.0, face: 1.1 }); scene.rig.snap(s.player.x, s.player.z, s.player.face + Math.PI); scene.hero.face(s.player.face);
   const sub = [note, r.paid ? `살림값 ${r.paid}닢` : '', r.hungry ? '배가 고파 잠을 설쳤다' : '', r.unpaid ? `못 낸 ${r.unpaid}닢은 밀린 살림값` : '', r.repaid ? `밀린 ${r.repaid}닢을 갚았다` : ''].filter(Boolean).join(' · ');
   shell.say(`${r.day}일째 아침`, sub); save(); hud.refresh(); await wait(QUICK ? 200 : 2100); await shell.fade(false, 1500); cine(false);
@@ -404,6 +413,7 @@ function padTick(dt) {
   if (!$('shell').hidden) { if (shell.title) { if (step) { padRep = 0.25; shell.move(step); } if (pad.down('use')) shell.enter(); } else if (pad.down('use') || pad.down('back')) shell.next(); return; }
   if (phase !== 'play' || cineOn) return;
   if (talk.on) { if (step) { padRep = 0.25; talk.move(step); } if (pad.down('use') || pad.down('act')) talk.enter(); return; }
+  if (gather.active()) { if (pad.down('act') || pad.down('use')) actionDown(); if (pad.up('act') || pad.up('use')) actionUp(); if (pad.down('menu')) gather.pullDown(); if (pad.up('menu')) gather.pullUp(); if (pad.down('back')) gather.stop(); if (pad.held('up')) zoomBy(1 - dt); if (pad.held('down')) zoomBy(1 + dt); return; }
   if (state.dig) { if (!touchOn) { stick.x = pad.mx; stick.y = pad.my; } if (pad.down('act') || pad.down('use')) dig.press(); if (pad.up('act') || pad.up('use')) dig.release(); if (pad.down('back')) dig.stop(); if (pad.down('menu') && dig.gem) dig.setTool(dig.tool === 'pick' ? 'chisel' : 'pick'); return; }
   if (!touchOn) stick.x = stick.y = 0;
   if (pad.lx || pad.ly) scene.orbit(pad.lx * Math.abs(pad.lx) * 640 * dt, pad.ly * Math.abs(pad.ly) * 460 * dt);
@@ -422,7 +432,8 @@ const lookV = new Vector3();
 // 주인공이 눈길을 줄 곳: 곁의 사람, 없으면 가까운 할 일
 function lookAt(s) {
   if (talk.on && talk.who) { const q = scene.folk.head(talk.who, lookV); if (q) return lookV; }
-  const w = N.nearFolk(s, 2.2); if (w && scene.folk.head(w.id, lookV)) return lookV;
+  if (gather.active()) return gather.lookPt(); const w = N.nearFolk(s, 2.2); if (w && scene.folk.head(w.id, lookV)) return lookV;
+  const hb = nearHerb(s); if (hb) return lookV.set(hb.x, 0.15, hb.z);
   const st = S.nearStation(s, s.player.face); if (!st) return null; const n = Math.hypot(st.x - s.player.x, st.z - s.player.z); if (n < 0.5) return null; return lookV.set(st.x, 0.9, st.z);
 }
 let last = performance.now(), lastWhere = '', storyT = 0, seenT = 0, late = 0, walked = 0, loadEl = $('loading');
@@ -455,6 +466,7 @@ function frame(now) {
   scene.rig.follow = touchOn || padOn;
   if (forge.smithing()) { if (free) S.workSlide(s, clamp((keys.has('d') || keys.has('arrowright')) - (keys.has('a') || keys.has('arrowleft')) + (Math.abs(stick.x) > 0.12 ? stick.x : Math.abs(pad.mx) > 0.12 ? pad.mx : 0), -1, 1) * (s.work.stage === 'heat' ? -1 : 1), dt); dx = dz = 0; target = walkTo = null; }
   let moving = false; const x0 = s.player.x, z0 = s.player.z;
+  if (gather.active()) { gather.tick(panels.open ? 0 : dt, dx, dz); dx = dz = 0; target = walkTo = null; } else gather.tick(0);
   if ((dx || dz) && s.dig) dig.stop();
   if (dx || dz) {
     const y = scene.yaw, c = Math.cos(y), sn = Math.sin(y), mag = Math.min(1, Math.hypot(dx, dz)) * (keys.has('control') || keys.has('alt') ? 0.38 : 1), run = mag > 0.9 && (keys.has('shift') || stick.run || runLatch);
@@ -478,17 +490,17 @@ function frame(now) {
   scene.rig.beside = free && s.where === 'village' && !s.dig ? N.nearFolk(s, 1.8) : null;
   dig.tick(dt, now / 1000); labor.tick(dt, moving); forge.events(ev); forge.tick(panels.open ? 0 : dt);
   for (const e of ev) if (e.type === 'treeDown') { sfx.crash(); if (e.hit) { toast('넘어가는 나무에 맞았다', 3000); sfx.no(); } }
-  scene.render(s, dt, { smith: forge.smithing() ? s.work : null, dig: S.digView(s), moving, look: lookAt(s), talk: talk.on ? talk.who || true : null, target: aim, targetOk: aimNode ? !S.canMine(s, aimNode) : true, walkTo, pick: s.pick, act: talk.on ? null : forge.active() ? forge.act() : labor.act(), spot: S.nearSpot(s) });
+  scene.render(s, dt, { smith: forge.smithing() ? s.work : null, dig: S.digView(s), moving, look: lookAt(s), talk: talk.on ? talk.who || true : null, target: aim, targetOk: aimNode ? !S.canMine(s, aimNode) : true, walkTo, pick: s.pick, act: talk.on ? null : gather.active() ? gather.act() : forge.active() ? forge.act() : labor.act(), gather: gather.view(), spot: S.nearSpot(s) });
 
   for (let i = floats.length - 1; i >= 0; i--) {
-    const f = floats[i]; f.life -= dt; f.y += dt * 0.9; const p = scene.project(f.x, f.y, f.z); f.el.style.left = `${p.x}px`; f.el.style.top = `${p.y}px`; f.el.style.opacity = p.front ? Math.min(1, f.life * 2) : 0;
+    const f = floats[i]; f.life -= dt; f.y += dt * f.up; const p = scene.project(f.x, f.y, f.z); f.el.style.left = `${p.x}px`; f.el.style.top = `${p.y}px`; f.el.style.opacity = p.front ? Math.min(1, f.life * 2) : 0;
     if (f.life <= 0) { f.el.remove(); floats.splice(i, 1); }
   }
-  if (tutT > 0) { const at = s.dig ? 'dig' : document.body.classList.contains('smithing') ? 'smith' : 'walk'; if (tutAt == null) tutAt = at; else if (tutAt !== at) { tutT = 0; $('tut').classList.add('off'); } }
+  if (tutT > 0) { const at = s.dig ? 'dig' : gather.active() ? 'gather' : document.body.classList.contains('smithing') ? 'smith' : 'walk'; if (tutAt == null) tutAt = at; else if (tutAt !== at) { tutT = 0; $('tut').classList.add('off'); } }
   if (tutT > 0 && free) { tutT -= dt; if (tutT <= 0) $('tut').classList.add('off'); }
-  if (phase === 'play') { const q = ST.stepOf(s), g = ST.goalText(s); hud.update(s, { mark: ST.markOf(s), goal: g, chapter: g ? `${q.ch}장 · ${ST.CHAPTERS[q.ch].name}` : '', tip: q.tip || '', dt, quiet: talk.on || cineOn || !!s.dig || !!panels.open }); }
+  if (phase === 'play') { const q = ST.stepOf(s), g = ST.goalText(s); hud.update(s, { mark: ST.markOf(s), goal: g, chapter: g ? `${q.ch}장 · ${ST.CHAPTERS[q.ch].name}` : '', tip: q.tip || '', dt, quiet: talk.on || cineOn || !!s.dig || gather.active() || !!panels.open }); }
 }
 requestAnimationFrame(frame);
 
 // 자동 확인용
-window.__game = { sfx, soundState, get state() { return state; }, set state(v) { state = v; }, S, ST, N, scene, labor, forge, talk, shell, panels, dig, hud, actionDown, actionUp, aim: dig.setAim, press: dig.press, release: dig.release, setTool: dig.setTool, openPanel: panels.show, closePanel: panels.close, doUse, talkTo, open, sleep, toTitle, begin, ending, party, roll, teach, toast, feat, story, get list() { return list; }, get phase() { return phase; }, cargoName };
+window.__game = { sfx, gather, soundState, get state() { return state; }, set state(v) { state = v; }, S, ST, N, scene, labor, forge, talk, shell, panels, dig, hud, actionDown, actionUp, aim: dig.setAim, press: dig.press, release: dig.release, setTool: dig.setTool, openPanel: panels.show, closePanel: panels.close, doUse, talkTo, open, sleep, toTitle, begin, ending, party, roll, teach, toast, feat, story, get list() { return list; }, get phase() { return phase; }, cargoName };

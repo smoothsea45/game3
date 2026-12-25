@@ -55,7 +55,7 @@ test('갈 곳 표시: 걸음마다 마을에서 찾아갈 자리가 있다', () 
 });
 
 test('잡담: 모두가 아침·저녁·비 오는 날 할 말이 있다', () => {
-  const s = fresh(); s.story.step = ST.STEPS.length - 1; s.story.ch = 6; s.story.garam = true; Object.assign(s.story.side, { horse: 3, quartz: 3, mill: 3 });
+  const s = fresh(); s.story.step = ST.STEPS.length - 1; s.story.ch = 6; s.story.garam = true; Object.assign(s.story.side, { horse: 3, quartz: 3, mill: 3, herb: 3 });
   for (const id of N.present(s)) for (const h of [8, 15, 20]) for (const rain of [0, 0.6]) for (let i = 0; i < 6; i++) { s.clock = h; const t = ST.startTalk(s, id, { rain }); assert.equal(t.key, 'chat'); assert.ok(t.node.say.every((l) => typeof l === 'string' && l.length > 1), id); }
 });
 

@@ -25,6 +25,14 @@ export function createGear(T) {
   }
   const curve = (pts, n = 5) => new THREE.SplineCurve(pts.map(([a, b]) => new THREE.Vector2(a, b))).getPoints(pts.length * n).map((v) => [v.x, v.y]);
 
+  // 싸리 엮음 그림: 날대 사이로 씨줄이 하나씩 엇갈려 넘나든다
+  let weaveT = null;
+  function weave() {
+    if (weaveT) return weaveT; const c = document.createElement('canvas'), W = 512, H = 256, nx = 20, ny = 14; c.width = W; c.height = H; const x = c.getContext('2d'), sx = W / nx, sy = H / ny; x.fillStyle = '#5f3c1c'; x.fillRect(0, 0, W, H); let r = 7; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < nx; i++) { const g = x.createLinearGradient(i * sx + sx * 0.32, 0, i * sx + sx * 0.68, 0); g.addColorStop(0, '#6d4520'); g.addColorStop(0.5, '#b98548'); g.addColorStop(1, '#6d4520'); x.fillStyle = g; x.fillRect(i * sx + sx * 0.32, 0, sx * 0.36, H); }
+    for (let j = 0; j < ny; j++) { const tone = 0.86 + rnd() * 0.24; for (let i = -1; i < nx; i++) { if ((i + j) & 1) continue; const x0 = i * sx + sx * 0.30, w = sx * 1.40, y0 = j * sy + sy * 0.04, h = sy * 0.92, g = x.createLinearGradient(0, y0, 0, y0 + h), q = (a) => `rgb(${a.map((v) => Math.min(255, v * tone * (0.95 + rnd() * 0.1)) | 0).join(',')})`; g.addColorStop(0, q([232, 184, 116])); g.addColorStop(0.45, q([204, 150, 84])); g.addColorStop(1, q([128, 82, 40])); x.fillStyle = g; for (const o of [0, W]) { x.beginPath(); x.ellipse(x0 + w / 2 + (i < 0 ? o : 0), y0 + h / 2, w / 2 + sx * 0.16, h / 2, 0, 0, 7); x.fill(); } } }
+    weaveT = new THREE.CanvasTexture(c); weaveT.colorSpace = THREE.SRGBColorSpace; weaveT.wrapS = THREE.RepeatWrapping; weaveT.anisotropy = 4; weaveT.userData = { keep: 1 }; return weaveT;
+  }
   const G = {
     pick: (lv = 1) => makePickModel(T, lv, { L: 0.8 }),
     axe: (lv = 1) => {
@@ -53,6 +61,23 @@ export function createGear(T) {
     mallet: () => { const g = new THREE.Group(); put(g, ...haft(0.28, 0.014, 0)); put(g, new THREE.CylinderGeometry(0.05, 0.043, 0.13, 12), M.dark, 0, 0.29, 0); return g; },
     chisel: () => { const g = new THREE.Group(); put(g, new THREE.CylinderGeometry(0.009, 0.009, 0.19, 8), M.steel, 0, 0.05, 0); put(g, new THREE.CylinderGeometry(0.012, 0.004, 0.03, 8), M.edge, 0, -0.06, 0).scale.x = 1.5; return g; },
     tongs: () => { const g = new THREE.Group(); for (const s of [-1, 1]) { const a = put(g, new THREE.BoxGeometry(0.008, 0.46, 0.011), M.iron, s * 0.013, 0.16, 0); a.rotation.z = s * 0.045; const b = put(g, new THREE.BoxGeometry(0.009, 0.1, 0.018), M.iron, s * -0.006, 0.43, 0); b.rotation.z = -s * 0.1; } return g; },
+    // 호미: 짧은 자루, 휘어 넘어온 목, 잎사귀처럼 뾰족한 날 (날 넓은 쪽이 쥔 사람을 본다)
+    homi: (lv = 1) => {
+      const g = new THREE.Group(), st = lv > 2 ? M.steel : M.iron, w = put(g, new THREE.CylinderGeometry(0.0135, 0.0165, 0.135, 10, 4), M.wood, 0, 0.0, 0); w.geometry.translate(0, 0.005, 0); put(g, new THREE.CylinderGeometry(0.0145, 0.0145, 0.016, 10), M.iron, 0, 0.066, 0);
+      const C = new THREE.CatmullRomCurve3([[0, 0.05, 0], [0, 0.11, 0.006], [0, 0.165, 0.004], [0, 0.198, -0.020], [0, 0.200, -0.052]].map((q) => new THREE.Vector3(...q))); put(g, new THREE.TubeGeometry(C, 16, 0.0062, 7), st);
+      const P = [], I = [], n = 12; for (let i = 0; i <= n; i++) { const t = i / n, z = -0.040 - t * 0.168, y = 0.203 - 0.045 * t * t, hw = 0.047 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.30 + t * 0.70)), 0.8) * (1 - t * 0.12) + 0.0008, th = 0.0030 * (1 - t * 0.7) + 0.0004; for (const [x, dy] of [[-hw, -0.006], [0, th], [hw, -0.006], [0, -th]]) P.push(x, y + dy * (Math.abs(x) > 0 ? 1 - t * 0.6 : 1), z); if (i < n) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + (k + 1) % 4; I.push(a, b, a + 4, b, b + 4, a + 4); } }
+      const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); ge.setIndex(I); const nn = ge.toNonIndexed(); nn.computeVertexNormals(); const b = put(g, nn, st); b.material = st.clone(); b.material.side = THREE.DoubleSide; return g;
+    },
+    // 다래끼: 싸리로 엮은 작은 바구니 (원점 = 바닥)
+    darae: () => {
+      const g = new THREE.Group(), R = 18, N = 44, pr = (t) => 0.084 + 0.040 * Math.sin(Math.PI * Math.min(1, 0.06 + t * 0.80)) - 0.006 * t, P = [], UV = [], I = [], C = [];
+      for (const [o, sd] of [[0, 1], [-0.004, -1]]) { const b0 = P.length / 3; for (let j = 0; j <= R; j++) for (let i = 0; i <= N; i++) { const t = j / R, h = i / N * Math.PI * 2, r = pr(t) + o, k = sd < 0 ? 0.42 + 0.30 * t : 0.72 + 0.32 * t; P.push(Math.cos(h) * r, 0.004 + t * 0.158, Math.sin(h) * r); UV.push(i / N * 2, t); C.push(k, k, k); if (j < R && i < N) { const q = b0 + j * (N + 1) + i; sd > 0 ? I.push(q, q + N + 1, q + 1, q + 1, q + N + 1, q + N + 2) : I.push(q, q + 1, q + N + 1, q + 1, q + N + 2, q + N + 1); } } }
+      const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); ge.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); ge.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); ge.setIndex(I); ge.computeVertexNormals(); const w = weave(); put(g, ge, new THREE.MeshStandardMaterial({ map: w, bumpMap: w, bumpScale: 1.2, vertexColors: true, roughness: 0.85 }));
+      // 테: 비스듬히 감은 싸리
+      const n = 34, wrap = new THREE.TorusGeometry(pr(1), 0.0075, 8, n * 4), q = wrap.attributes.position, col = []; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), h = Math.atan2(y, x), v = Math.atan2(z, Math.hypot(x, y) - pr(1)), s = Math.sin(h * n + v * 1.0), k = 1 + 0.10 * s; q.setXYZ(i, Math.cos(h) * (pr(1) + Math.cos(v) * 0.0075 * k), Math.sin(h) * (pr(1) + Math.cos(v) * 0.0075 * k), Math.sin(v) * 0.0075 * k); const c = s > -0.45 ? 0.9 + 0.1 * s : 0.5; col.push(0.46 * c, 0.25 * c, 0.095 * c); } wrap.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); wrap.computeVertexNormals();
+      const vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), rim = put(g, wrap, vc, 0, 0.162, 0); rim.rotation.x = Math.PI / 2; put(g, new THREE.CylinderGeometry(pr(0) - 0.004, pr(0) - 0.004, 0.008, 24), M.dark, 0, 0.006, 0);
+      const st = put(g, new THREE.TorusGeometry(pr(1) - 0.002, 0.0055, 6, 30, Math.PI), vc.clone(), 0, 0.160, 0); { const m = st.geometry.attributes.position.count, k = new Float32Array(m * 3); for (let i = 0; i < m; i++) k.set([0.27, 0.135, 0.052], i * 3); st.geometry.setAttribute('color', new THREE.BufferAttribute(k, 3)); } st.rotation.set(-1.05, 0.4, 0, 'YXZ'); return g;
+    },
     broom: () => { const g = new THREE.Group(); put(g, ...haft(1.05, 0.0135, 0)); for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 0.012 + 0.03 * Math.sqrt(i / 26), s = put(g, new THREE.CylinderGeometry(0.0022, 0.0045, 0.44, 4), M.straw, Math.cos(a) * r * 1.7, 1.22, Math.sin(a) * r); s.rotation.set(Math.sin(a) * r * 5, 0, -Math.cos(a) * r * 6); } put(g, new THREE.TorusGeometry(0.03, 0.007, 6, 12), M.leather, 0, 1.06, 0).rotation.x = Math.PI / 2; return g; },
     cane: () => { const g = new THREE.Group(); put(g, ...haft(0.92, 0.0135, 0.015, M.dark, 1.0)); const k = put(g, new THREE.SphereGeometry(0.027, 10, 8), M.dark, 0, -0.07, 0); k.scale.set(0.9, 0.8, 1.2); return g; },
     mug: () => { const g = new THREE.Group(); put(g, new THREE.LatheGeometry([[0, 0], [0.036, 0], [0.041, 0.03], [0.038, 0.095], [0.034, 0.095], [0.036, 0.03], [0, 0.012]].map(([x, y]) => new THREE.Vector2(x, y)), 16), M.clay, 0, -0.04, -0.055); const h = put(g, new THREE.TorusGeometry(0.026, 0.006, 6, 12, Math.PI), M.clay, 0, 0.008, -0.014); h.rotation.set(0, -Math.PI / 2, -Math.PI / 2); return g; },

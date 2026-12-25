@@ -25,9 +25,11 @@ export function createHero({ scene, T, lamp }) {
     if (!A) return; const p = s.player, a = ui.act || null, mine = s.where === 'mine'; if (px == null || Math.hypot(p.x - px, p.z - pz) > 3) { px = p.x; pz = p.z; H.heading = p.face; if (A.skirt) A.skirt.reset(); }
     const v = Math.min(5.2, Math.hypot(p.x - px, p.z - pz) / Math.max(dt, 1e-3)); px = p.x; pz = p.z; H.speed = damp(H.speed, v, 14, dt); if (H.speed < 0.04) H.speed = 0;
     let df = p.face - H.heading; df = Math.atan2(Math.sin(df), Math.cos(df)); const turn = clamp(df * 11, -9, 9); H.heading += Math.abs(turn * dt) > Math.abs(df) ? df : turn * dt;
+    if (A.glad && !(a && a.glad)) A.faceT.smile = A.glad = 0;
     // 무엇을 쥐나: 일감 앞에 서면 연장을 겨눠 쥐고, 걸을 때는 늘어뜨린다. 광산에서는 곡괭이를 어깨에 멘다
     const tool = a && a.tool && a.tool !== 'none' ? a.tool : null, still = H.speed < 0.7, haul = !!(s.sled && s.sled.held && s.where === 'village'); let mode = 'none', kind = null, lv = 1;
     if (A.busy && A.way) { mode = A.mode; kind = A.heldKind; lv = A.heldLv || 1; }
+    else if (a && a.kind === 'gather') { mode = 'gather'; kind = a.tool; lv = (s.tools && +s.tools.hoe) || 1; A.gat = a; if (a.glad) A.faceT.smile = A.glad = 0.9; }
     else if (a && a.kind === 'saw') { mode = 'saw'; kind = 'saw'; } else if (a && a.kind === 'heave') mode = 'heave'; else if (a && a.kind === 'pump') mode = 'pump'; else if (haul) mode = 'haul';
     else if (tool) { kind = tool; lv = tool === 'axe' ? (s.tools && s.tools.axe) || 1 : tool === 'pick' ? ui.pick || 1 : 1; mode = tool === 'saw' ? 'trail' : still && WAY[tool] ? tool : 'trail'; if (o.bare) { mode = 'none'; kind = null; } }
     else if (mine) { kind = 'pick'; lv = ui.pick || 1; mode = 'shoulder'; }
