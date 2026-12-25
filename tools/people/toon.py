@@ -125,12 +125,17 @@ def seen(p, tri, C):
     for i, q in enumerate(p): d = q - C; r = np.linalg.norm(d); d = d / r; h = T.ray_cast(tuple(C + d * .35), tuple(-d), .5); out[i] = h[0] is not None and .35 - h[3] < r + .0012
     return out
 
+@functools.lru_cache(None)
+def ref():
+    """본보기 머리(보통 어른, 눈높이 0): 키·나이·남녀가 달라도 얼굴 자리는 늘 이 머리에서 찾고, 목 아래에서 제 몸에 잇는다"""
+    v = mh.human(male=1, age=.5, asian=.55); return v[:NB] - np.array([0, mh.joints(v)['l-eye'][1], 0]), mh.joints(v)['l-eye'][0]
+
 RING = {0: 0, 1: .55, 2: 1.7, 3: 3.5}      # 눈꺼풀 고리가 눈 테두리에서 나간 거리 mm
 class Face:
     """raw(MakeHuman 자리, 미터)의 머리를 설계 D로 옮긴다 → s.raw"""
     def __init__(s, D, raw):
         D = {**BASE, **D}; s.D = D; s.S = S = Shape(D); j = mh.joints(raw); s.O = np.array([0, j['l-eye'][1], 0]); neck = j['neck'][1] - s.O[1]; s.piv = np.array([0, -.100, .030]); k = D['scale']; s.G = lids(); p0 = raw[:NB] - s.O
-        zone = (p0[:, 1] > neck - .035) & (np.abs(p0[:, 0]) < .125); s.idx = idx = np.where(zone)[0]; s.loc = loc = np.full(NB, -1); loc[idx] = np.arange(len(idx)); F, adj, _ = topo(); s.tri = T = np.array([t for f in F if zone[f].all() for t in ((f[0], f[1], f[2]), (f[0], f[2], f[3])) if len(f) == 4]); P = p0[idx]; s.P = P; C0 = np.array([0, -.018, .045]); vis = seen(P, loc[T], C0)
+        zone = (p0[:, 1] > neck - .035) & (np.abs(p0[:, 0]) < .125); s.idx = idx = np.where(zone)[0]; s.loc = loc = np.full(NB, -1); loc[idx] = np.arange(len(idx)); F, adj, _ = topo(); s.tri = T = np.array([t for f in F if zone[f].all() for t in ((f[0], f[1], f[2]), (f[0], f[2], f[3])) if len(f) == 4]); s.P0 = P0 = p0[idx]; s.P = P = ref()[0][idx] if D.get('norm', True) else P0; C0 = np.array([0, -.018, .045]); vis = seen(P, loc[T], C0)
         ew = [e[idx] for e in ears()]; ear = (ew[0] > .5) | (ew[1] > .5); earz = ear | (ew[0] > .02) & (np.abs(P[:, 0]) > .066) | (ew[1] > .02) & (np.abs(P[:, 0]) > .066); q = P - C0; r = np.linalg.norm(q, axis=1); d = q / r[:, None]
         good = vis & ((P[:, 1] > -.118) | ((P[:, 1] > -.125) & (P[:, 2] > .12))) & (P[:, 1] > (-.055 - .062 * sm(.0, .14, P[:, 2]))); feat = ((np.abs(P[:, 0]) < .021) & (P[:, 1] < .002) & (P[:, 1] > -.056) & (P[:, 2] > .145)) | ((np.abs(P[:, 0]) < .026) & (P[:, 1] < -.062) & (P[:, 1] > -.092) & (P[:, 2] > .13)); eyz = np.zeros(len(idx), bool)
         for Gr in s.G:
@@ -154,7 +159,7 @@ class Face:
         ij = np.array([(loc[a], loc[c]) for a in idx for c in adj[a] if loc[c] >= 0]); n = len(idx); Wm = coo_matrix((np.ones(len(ij)), (ij[:, 0], ij[:, 1])), (n, n)).tocsr(); Av = diags(1 / np.asarray(Wm.sum(1)).ravel()) @ Wm; lz = vis & (np.abs(P[:, 0]) < .027) & (P[:, 1] < -.062) & (P[:, 1] > -.090) & (P[:, 2] > .13); rg = np.zeros(n, bool)
         for sx, Gr in ((1, s.G[0]), (-1, s.G[1])):       # 눈꺼풀 고리는 제자리에 두고 둘레 그물을 고르게 편다 (눈을 키우며 볼이 접히지 않게)
             for k_ in range(-9, 4): i = loc[Gr[k_]]; rg[i] = True; q_ = max(k_, 0); x, y = X + nx * RING[q_], Y + ny * RING[q_]; base[i] = np.stack([sx * x, y, S.base(x, y)], 1) * MM
-        Cw = cotan(b, loc[T]); ex = mh.joints(raw)['l-eye'][0]; good |= (np.hypot(np.abs(P[:, 0]) - ex, P[:, 1]) < .030) & (P[:, 2] > .135) & ~rg; free = good & ~rg & ~lz & ~ear
+        Cw = cotan(b, loc[T]); ex = ref()[1] if D.get('norm', True) else mh.joints(raw)['l-eye'][0]; good |= (np.hypot(np.abs(P[:, 0]) - ex, P[:, 1]) < .030) & (P[:, 2] > .135) & ~rg; free = good & ~rg & ~lz & ~ear
         for i in range(400): a = Cw @ base; base[free] = base[free] * .3 + a[free] * .7; base = S.on(base) if i % 4 == 3 else base
         T_ = base + nrm(base - S.C) * (res * D['res'])[:, None]; T_[:, 2] += S.relief(base[:, 0] / MM, base[:, 1] / MM) * MM * sm(.02, .07, base[:, 2] - .045)
         # 보이는 살갗은 설계한 자리로, 나머지(콧구멍·입속·귀 뒤·목)는 매끈하게 따라오게 푼다
@@ -164,7 +169,7 @@ class Face:
             y, z, es, wing = D['ear']; c = P[e > .9]; c0 = c[np.abs(c[:, 0]) < np.quantile(np.abs(c[:, 0]), .25)].mean(0); a = math.radians(wing) * sx; Rm = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]); d_ = nrm(np.array([sx * .07, y * MM, z * MM]) - S.C)
             for _ in range(8): c1 = S.C + d_ * S.R(d_[None])[0]; d_ = nrm(np.array([c1[0], y * MM, z * MM]) - S.C)
             q = e > .9; w[q] = 3; U[q] = (s.grow(c1 - np.array([sx * .0015, 0, 0]) + (P[q] - c0) @ Rm.T * es) - P[q])
-        low = P[:, 1] < neck - .020; w[low] = 6; U[low] = 0; nk = (P[:, 1] < -.128) & ~low & (np.abs(P[:, 0]) < .075); c = np.array([0, 0, .012]); t = sm(neck - .015, neck + .015, P[:, 1])[:, None] * (1 - D['neck']); w[nk] = .12; U[nk] = ((c - P) * np.array([1, 0, 1]) * t)[nk]
+        low = P0[:, 1] < neck - .020; w[low] = 6; U[low] = (P0 - P)[low]; nk = (P[:, 1] < -.128) & ~low & (np.abs(P[:, 0]) < .075); c = np.array([0, 0, .012]); t = sm(neck - .015, neck + .015, P0[:, 1])[:, None] * (1 - D['neck']); w[nk] = .12; U[nk] = (P0 - P + (c - P0) * np.array([1, 0, 1]) * t)[nk]
         L = identity(n) - Av; s.w, s.U, s.L = w, U, .35 * D['smooth'] * (L.T @ L) + 1e-7 * identity(n); s.lidfit(w, U, 0); s.lu = splu((diags(w) + s.L).tocsc()); s.X = s.solve(U)
         s.raw = raw.copy(); s.raw[idx] = P + s.X + s.O; s.helpers(raw); s.eye = s.world(np.array([[sx * E['x'], E['y'], S.z(E['x'], E['y']) - 12] for sx in (1, -1)]))
     def grow(s, p): return s.piv + (p - s.piv) * s.D['scale']
@@ -188,7 +193,7 @@ class Face:
                 new = s.grow(np.stack([sx * x, y, S.z(x, y) + dep], 1) * MM) - s.P[ids]; mv = new - U[ids]; w[ids] = 6 if k == 3 else 30; U[ids] = new
     def helpers(s, raw):
         """몸 밖 정점(옷본·관절 표식)도 둘레 살갗을 따라 옮긴다"""
-        q = raw[NB:] - s.O; near = (q[:, 1] > s.P[:, 1].min()) & (np.abs(q[:, 0]) < .14); d, i = cKDTree(s.P).query(q[near], k=24); w = 1 / (d + .004) ** 2; s.raw[NB:][near] += (s.X[i] * (w / w.sum(1, keepdims=True))[..., None]).sum(1)
+        q = raw[NB:] - s.O; near = (q[:, 1] > s.P0[:, 1].min()) & (np.abs(q[:, 0]) < .14); d, i = cKDTree(s.P0).query(q[near], k=24); w = 1 / (d + .004) ** 2; s.raw[NB:][near] += ((s.P + s.X - s.P0)[i] * (w / w.sum(1, keepdims=True))[..., None]).sum(1)
     def joints(s, j):
         """머리 쪽 관절 자리를 새 머리에 맞춘다"""
         j = dict(j); j['l-eye'], j['r-eye'] = s.eye; return j
@@ -265,6 +270,7 @@ def paint(f, S, look, P=None, M=None):
     w = .85 * (1 - .55 * t ** 2) * (t < 1.06); c = mix(c, ln, .95 * np.clip((w - np.abs(yy)) / .45 + .5, 0, 1) * fr * (t < 1.06)); c = mix(c, ln, .5 * g(Mo['a'] * 1.03, Mo['y'] + Mo['corner'] * 1.05, 1.2, .9)); c = mix(c, sh, .42 * gauss(x, y - Mo['y'] + Mo['lo'] + 3.2, Mo['a'] * .50, 1.9) * fr)
     for P_, w_, al in L.get('lines', ()):
         for sx in (1, -1): c = mix(c, ln if al > .5 else sh, al * stroke(x * sx, y, P_, w_, .8) * fr)
+    for P_, w_, al, cc in L.get('marks', ()): c = mix(c, lin(cc), al * stroke(x, y, P_, w_, .8 if w_ < 4 else 5) * fr)      # 한쪽에만 있는 것: 흉터·검댕 (x는 왼쪽이 +)
     if L['stubble']: b = np.clip(sm(-44, -66, y + (a - 30) * .5) * sm(12, 30, a + np.maximum(0, -y - 82) * 1.6) + sm(-80, -90, y) + g(0, Mo['y'] + 9, 24, 4) * 1.1, 0, 1) * sm(-135, -112, y) * sm(8, 34, z) * (1 - np.clip(sm(u + 1, u, yy) * sm(-l - 1, -l, yy) * (t < 1), 0, 1)); c = mix(c, lin(L['hair']), L['stubble'] * b)
     if 'freckle' in L: n = skin.cells(np.stack([x, y, x * 0], -1) / 4.2, 5); c = mix(c, sh * .8, .55 * L['freckle'] * sm(.30, .16, n) * np.clip(g(30, -20, 22, 9) + g(0, -16, 12, 8), 0, 1))
     if L.get('scalp') is not None:      # 머리털 밑바탕: 살이 비치지 않게 머리 빛으로

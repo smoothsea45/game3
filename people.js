@@ -6,7 +6,7 @@ import { toonBody, toonHair, toonEye } from './toonlook.js';
 export const SCALE = 0.62;                     // 장면 1칸 ≈ 1.6m → 사람 키 1.75m = 1.08칸
 const BASE = new URL('./assets/people/', import.meta.url);
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), sstep = (a, b, x) => ease(clamp((x - a) / (b - a), 0, 1));
 
 // ───────── 눌러 담은 파일 풀기 (tools/people/pack.py)
 const grab = async (name) => {
@@ -113,6 +113,7 @@ function poreTex() {
   g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return shared.uPore.value = t;
 }
 // 자락(sk 뼈가 붙은 정점)은 다리 통(캡슐 넷) 밖으로 밀려난다: 깊은 주름 골도 허벅지에 뚫리지 않고 다리 위에 눌려 걸친다
+// (곧게 선 다리는 골반께를 밀지 않는다: 허리띠 밑이 풍선처럼 부푼다. 앉거나 무릎을 들 때만 넓적다리 뿌리까지 민다)
 // (종아리는 바로 곁의 점만 민다: 무릎을 꿇으면 접힌 종아리가 엉덩이께 자락을 무릎 앞까지 끌고 간다)
 // lay = 바깥에 덮은 옷의 수(tools/people/layers.py): 덮인 겹은 깊이만 조금 뒤로 물려, 굽힌 무릎·든 팔에서도 안 옷이 겉옷을 뚫고 보이지 않는다
 const LAY = 0.028 * SCALE * 255 / 64;
@@ -122,7 +123,7 @@ const legPush = (vs) => vs.replace('#include <common>', '#include <common>\nunif
       { float skw = dot(skinWeight, step(vec4(${SK0 - .5}), skinIndex));
         if (skw > .04) { vec3 h0 = vec3(position.x, 0., position.z + .02); float r0 = length(h0); h0 /= max(r0, 1e-4); float soft = smoothstep(.04, .35, skw), keep = .010 + .13 * clamp(r0 - .11, 0., .22);
           for (int i = 0; i < 4; i++) { vec3 A = uLeg[i * 2].xyz, D = uLeg[i * 2 + 1].xyz - A; float L = length(D); if (L < 1e-4) continue; D /= L; float tr = dot(transformed - A, D) / L, t = clamp(tr, 0., 1.), sh = i == 1 || i == 3 ? smoothstep(0., .22, tr) : 1.; vec3 w = transformed - A - D * (t * L), N = h0 - dot(h0, D) / max(.08, 1. - D.y) * (D - vec3(0., 1., 0.)); N -= D * dot(N, D); N = normalize(N + 1e-5);
-            float R = mix(uLeg[i * 2].w, uLeg[i * 2 + 1].w, t) + keep, al = dot(w, N), lt = length(w - N * al); if (i == 1 || i == 3) sh *= smoothstep(-1.35, -.85, al / R); float top = lt < R * .8 ? sqrt(R * R - lt * lt) : R * .6 - (lt - R * .8) * 1.333; transformed += N * max(0., top - al) * soft * sh * (1.0 - smoothstep(1.9, 2.6, lt / R)); } } }
+            float R = mix(uLeg[i * 2].w, uLeg[i * 2 + 1].w, t) * (i == 1 || i == 3 ? 1. : 1. - .24 * smoothstep(.55, .90, -D.y) * N.x * N.x) + keep, al = dot(w, N), lt = length(w - N * al); if (i == 1 || i == 3) sh *= smoothstep(-1.35, -.85, al / R); else sh *= mix(1., smoothstep(.02, .42, tr), smoothstep(.55, .90, -D.y)); float top = lt < R * .8 ? sqrt(R * R - lt * lt) : R * .6 - (lt - R * .8) * 1.333; transformed += N * max(0., top - al) * soft * sh * (1.0 - smoothstep(1.9, 2.6, lt / R)); } } }
       #endif`);
 /** 갈래 그림(B): 피부 0 · 가죽 .33 · 천 .66 · 쇠 1 에 따라 다르게 빛난다 */
 function skinCloth(m, upm) {
@@ -222,6 +223,7 @@ export class Person {
     this.shot = null;        // 한 번 하는 동작
     this.stance = null; this.stanceW = 0; this.look = null; this.lookW = 0; this.lq = [0, 0]; this.face = { smile: 0, frown: 0, brow: 0, open: 0, ooh: 0 }; this.faceT = {}; this.blinkT = 1 + Math.random() * 3; this.talkT = 0; this.ik = null; this.drops = new Map();
     this.base = 'idle'; this.baseT = 0; this.prev = null; this.prevW = 0; this.wind = 0;
+    this.outK = 1; this.outQ = H.out ? ['l', 'r'].map((sd, i) => { const r = H.bones[this.bi['clavicle_' + sd]].R; return [this.bones[this.bi['upperarm_' + sd]], new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(r[6], r[7], r[8]).normalize(), i ? -H.out : H.out)]; }) : null;      // 팔 벌림: 배나 두꺼운 겉옷에 팔이 파묻히지 않게
     if (H.skirt) this.skirt = makeSkirt(this);
   }
   /** 바탕 동작(서기·앉기·팔짱…)을 부드럽게 갈아 끼운다 */
@@ -276,7 +278,7 @@ export class Person {
     // 4') 일하는 자세: 때(over.t)를 밖에서 정한다
     const ov = this.over; if (ov) { ov.w += clamp(ov.to - ov.w, -dt * 5, dt * 7); if (ov.w <= 0 && !ov.to) this.over = null; else { sample(ov.c, ov.t, A); const w = ease(ov.w); mixPose(P, A, w); drop = lerp(drop, this.dropAt(ov.c, ov.t), w); } }
     // 5) 뼈에 옮긴다
-    const n = M.nb; for (let i = 0; i < n; i++) this.bones[i].quaternion.fromArray(P.q, i * 4);
+    const n = M.nb; for (let i = 0; i < n; i++) this.bones[i].quaternion.fromArray(P.q, i * 4); if (this.outQ) { this.outK += ((this.base === 'arms' ? 0 : 1) - this.outK) * Math.min(1, dt * 4); for (const [b, q] of this.outQ) b.quaternion.premultiply(Q1.identity().slerp(q, this.outK)); }
     const h = this.hip; this.bones[0].position.set(this.off[0].x + P.p[0] * h, this.off[0].y + P.p[1] * h + drop + (this.sink || 0), this.off[0].z + P.p[2] * h);
     // 숨쉬기·기울기
     const br = Math.sin(this.time * 1.7) * .012; this.add('spine_02', -br, 0, 0); this.add('spine_03', br * 1.4, 0, 0);
@@ -345,12 +347,12 @@ function aim(o, from, now, want) { const u = now.clone().sub(from).normalize(), 
 // ───────── 옷자락: 뼈 줄 8개를 줄(verlet)로 흔들고 다리에 밀리게 한다
 function makeSkirt(p) {
   // 자락 = 허리에 매달린 마디 줄 n개. 다리(캡슐)는 그 줄이 향한 바깥쪽(다리가 돌면 같이 돈다)으로만 천을 민다 → 다리 양옆으로 갈라지거나 뚫리지 않는다
-  const { n, k, end, r = [.098, .072, .055] } = p.t.H.skirt, bi = p.bi, H = p.t.H, legs = [['thigh_l', 'calf_l', r[0], r[1]], ['calf_l', 'foot_l', r[1], r[2]], ['thigh_r', 'calf_r', r[0], r[1]], ['calf_r', 'foot_r', r[1], r[2]]].map(([a, b, r0, r1]) => ({ a: p.bones[bi[a]], b: p.bones[bi[b]], r0, r1, A: V(), B: V(), D: V(), q: Q(), q0: restQ(H, bi[a]).invert(), at: new THREE.Vector3(...H.bones[bi[a]].at), up: 0, sx: a.endsWith('_l') ? 1 : -1 })), C = [], pel = p.bones[0], pr = new THREE.Vector3(...H.bones[0].at), p0 = restQ(H, 0).invert();
-  for (let i = 0; i < n; i++) { const J = []; for (let j = 0; j < k; j++) J.push(bi[`sk${i}_${j}`]); const at = J.map(q => new THREE.Vector3(...H.bones[q].at)); at.push(new THREE.Vector3(...end[i])); const nn = new THREE.Vector3(at[0].x - pr.x, 0, at[0].z - pr.z).normalize(); C.push({ J, rest: at, x: at.map(V), o: at.map(V), L: at.slice(1).map((q, j) => q.distanceTo(at[j])), n: nn, on: false }); }
+  const { n, k, end, r = [.098, .072, .055] } = p.t.H.skirt, bi = p.bi, H = p.t.H, legs = [['thigh_l', 'calf_l', r[0], r[1]], ['calf_l', 'foot_l', r[1], r[2]], ['thigh_r', 'calf_r', r[0], r[1]], ['calf_r', 'foot_r', r[1], r[2]]].map(([a, b, r0, r1]) => ({ a: p.bones[bi[a]], b: p.bones[bi[b]], r0, r1, A: V(), B: V(), D: V(), q: Q(), q0: restQ(H, bi[a]).invert(), at: new THREE.Vector3(...H.bones[bi[a]].at), up: 0, sx: a.endsWith('_l') ? 1 : -1, thigh: a[0] === 't' })), C = [], pel = p.bones[0], pr = new THREE.Vector3(...H.bones[0].at), p0 = restQ(H, 0).invert();
+  for (let i = 0; i < n; i++) { const J = []; for (let j = 0; j < k; j++) J.push(bi[`sk${i}_${j}`]); const at = J.map(q => new THREE.Vector3(...H.bones[q].at)); at.push(new THREE.Vector3(...end[i])); const nn = new THREE.Vector3(at[0].x - pr.x, 0, at[0].z - pr.z).normalize(); C.push({ J, rest: at, x: at.map(V), o: at.map(V), L: at.slice(1).map((q, j) => q.distanceTo(at[j])), n: nn, on: false, g: at.map(V), e: at.map(V) }); }
   const M_ = C.map((c, i) => ({ a: c, b: C[(i + 1) % n], n: c.n.clone().add(C[(i + 1) % n].n).normalize() })); for (const e of [...C, ...M_]) e.N = legs.map(() => V());
-  const tmp = V(), d = V(), q = Q(), g = V(), w = V(), pw = Q(), fw = V(), tl = V(), up_ = V(), hq = Q(), Q_ID = Q(); let acc = 0; const HZ = 1 / 60, toWorld = (v, out) => out.copy(v).sub(pr).applyMatrix4(pel.matrixWorld);
+  const tmp = V(), d = V(), q = Q(), g = V(), w = V(), pw = Q(), fw = V(), tl = V(), up_ = V(), hq = Q(), Q_ID = Q(), side = V(); let acc = 0; const HZ = 1 / 60, toWorld = (v, out) => out.copy(v).sub(pr).applyMatrix4(pel.matrixWorld);
   /** 점 x가 다리 l 안쪽(바깥 방향 N 기준)에 있으면 얼마나 밀어야 하나 */
-  const push = (x, N, l, S) => { const t = clamp(w.copy(x).sub(l.A).dot(l.D) / l.len, 0, 1); w.copy(x).sub(l.A).addScaledVector(l.D, -t * l.len); const R = (lerp(l.r0, l.r1, t) + .022) * S, al = w.dot(N), lat = Math.sqrt(Math.max(0, w.lengthSq() - al * al)); if (lat > R * 1.9) return 0; return Math.max(0, (lat < R * .8 ? Math.sqrt(R * R - lat * lat) : R * .6 - (lat - R * .8) * 1.333) - al); };
+  const push = (x, N, l, S) => { const tr = w.copy(x).sub(l.A).dot(l.D) / l.len, t = clamp(tr, 0, 1), up = l.thigh ? sstep(.55, .90, -l.D.y) * (1 - sstep(.02, .42, tr)) : 0; if (up > .99) return 0; w.copy(x).sub(l.A).addScaledVector(l.D, -t * l.len); const sl = l.thigh ? sstep(.55, .90, -l.D.y) * side.dot(N) ** 2 : 0, R = (lerp(l.r0, l.r1, t) * (1 - .24 * sl) + .022 - .012 * sl) * S, al = w.dot(N), lat = Math.sqrt(Math.max(0, w.lengthSq() - al * al)); if (lat > R * 1.9) return 0; return (1 - up) * Math.max(0, (lat < R * .8 ? Math.sqrt(R * R - lat * lat) : R * .6 - (lat - R * .8) * 1.333) - al); };
   return {
     C, reset() { for (const c of C) c.on = false; }, step(dt) {
       acc = Math.min(acc + dt, .05); let it = 0; while (acc >= HZ && it++ < 3) { acc -= HZ; sim(p.fit.getWorldScale(tmp).x); }
@@ -362,7 +364,7 @@ function makeSkirt(p) {
   function sim(S) {
     pel.getWorldQuaternion(pw); Q3.copy(pw).multiply(p0);
     for (const l of legs) { l.a.getWorldPosition(l.A); l.b.getWorldPosition(l.B); l.D.copy(l.B).sub(l.A); l.len = l.D.length() || 1e-4; l.D.multiplyScalar(1 / l.len); l.a.getWorldQuaternion(l.q).multiply(l.q0); }
-    fw.set(0, 0, 1).applyQuaternion(Q3); for (const l of legs) l.up = clamp(l.D.dot(fw) * 1.5, 0, .92);
+    fw.set(0, 0, 1).applyQuaternion(Q3); side.set(1, 0, 0).applyQuaternion(Q3); for (const l of legs) l.up = clamp(l.D.dot(fw) * 1.5, 0, .92);
     for (const e of C) legs.forEach((l, i) => { e.N[i].copy(e.n).applyQuaternion(l.q); e.N[i].addScaledVector(l.D, -e.N[i].dot(l.D)).normalize(); }); for (const e of M_) legs.forEach((l, i) => { e.N[i].copy(e.n).applyQuaternion(l.q); e.N[i].addScaledVector(l.D, -e.N[i].dot(l.D)).normalize(); });
     const wind = p.wind || 0, K = C[0].x.length;
     // 허리를 숙이면 자락은 몸통이 아니라 땅 쪽으로 늘어진다: 붙드는 자세를 반쯤 세운다
@@ -370,18 +372,22 @@ function makeSkirt(p) {
     for (const c of C) {
       toWorld(c.rest[0], tmp); if (!c.on || tmp.distanceToSquared(c.x[0]) > 1) { c.rest.forEach((r, j) => { toWorld(r, c.x[j]); c.o[j].copy(c.x[j]); }); c.on = true; }
       c.x[0].copy(tmp);
-      for (let j = 1; j < K; j++) { const x = c.x[j], o = c.o[j]; g.copy(x).sub(o).multiplyScalar(.88); const gl = g.length(), gm = .05 * S; if (gl > gm) g.multiplyScalar(gm / gl); o.copy(x); x.add(g); x.y -= 5.2 * S * HZ * HZ; x.x += Math.sin(p.time * 2.1 + j + c.n.x) * wind * S * HZ * HZ; x.z += Math.cos(p.time * 1.7 + j * 1.3) * wind * .6 * S * HZ * HZ; toWorld(c.rest[j], tmp); if (tilt > .05) tmp.sub(c.x[0]).applyQuaternion(hq).add(c.x[0]); let k = Math.max(.03, .13 - j * .03);
+      for (let j = 1; j < K; j++) { const x = c.x[j], o = c.o[j]; g.copy(x).sub(o).multiplyScalar(.88); const gl = g.length(), gm = .05 * S; if (gl > gm) g.multiplyScalar(gm / gl); o.copy(x); x.add(g); x.y -= 5.2 * S * HZ * HZ; x.x += Math.sin(p.time * 2.1 + j + c.n.x) * wind * S * HZ * HZ; x.z += Math.cos(p.time * 1.7 + j * 1.3) * wind * .6 * S * HZ * HZ; toWorld(c.rest[j], tmp); if (tilt > .05) tmp.sub(c.x[0]).applyQuaternion(hq).add(c.x[0]); c.g[j].copy(tmp); let k = Math.max(.03, .13 - j * .03);
         // 앞자락은 들린 허벅지를 따라 눕는다 (앉기·달리기)
         if (c.n.z > .1) for (const l of [legs[0], legs[2]]) { const f = clamp(.5 + c.n.x * l.sx * 1.3, 0, 1) * clamp(c.n.z * 1.6, 0, 1) * l.up; if (f > .02) { tl.copy(c.rest[j]).sub(l.at).multiplyScalar(S).applyQuaternion(l.q).add(l.A); tmp.lerp(tl, f); k = Math.max(k, f * .30); } }
-        x.lerp(tmp, k); }
+        x.lerp(tmp, k); c.e[j].copy(x).sub(c.g[j]); }
     }
+    // 이웃한 줄끼리 이어진 한 천: 한 줄만 뾰족하게 들리지 않고 둘레가 함께 따라온다
+    for (let j = 1; j < K; j++) for (let i = 0; i < n; i++) { const a = C[(i + n - 1) % n].e[j], b = C[(i + 1) % n].e[j]; C[i].x[j].addScaledVector(tmp.copy(a).add(b).multiplyScalar(.5).sub(C[i].e[j]), .22); }
     for (let r = 0; r < 3; r++) for (let j = 1; j < K; j++) {
       for (const c of C) { const x = c.x[j]; d.copy(x).sub(c.x[j - 1]); const e = d.length() || 1e-5, L = c.L[j - 1] * S; if (e > L * (r === 2 ? 1.22 : 1) || e < L * .92) x.copy(c.x[j - 1]).addScaledVector(d, (e > L ? L * (r === 2 ? 1.22 : 1) : L * .92) / e); }
       for (let i = 0; i < legs.length; i++) for (const c of C) { const s = push(c.x[j], c.N[i], legs[i], S); if (s > 0) c.x[j].addScaledVector(c.N[i], s); }
       for (let i = 0; i < legs.length; i++) for (const e of M_) { tmp.copy(e.a.x[j]).lerp(e.b.x[j], .5); const s = push(tmp, e.N[i], legs[i], S); if (s > 0) { e.a.x[j].addScaledVector(e.N[i], s); e.b.x[j].addScaledVector(e.N[i], s); } }
     }
     // 한 무릎을 세우고 꿇었나: 눕다시피 한 허벅지 + 반대쪽 무릎은 땅에
-    let lap = 0; const gy = p.root.matrixWorld.elements[13]; for (const [l, o] of [[legs[0], legs[2]], [legs[2], legs[0]]]) { const k = clamp((l.D.y + .55) / .30, 0, 1) * clamp((.32 * S - (o.B.y - gy)) / (.12 * S), 0, 1); if (k > .02) { drape(l, k, S, K); lap = k; } } p.lapK = lerp(p.lapK || 0, lap, .2);
+    let lap = 0; const gy = p.root.matrixWorld.elements[13]; for (const [l, o] of [[legs[0], legs[2]], [legs[2], legs[0]]]) { const k = clamp((l.D.y + .55) / .30, 0, 1) * clamp((.32 * S - (o.B.y - gy)) / (.12 * S), 0, 1); if (k > .02) { drape(l, k, S, K); lap = k; } }
+    // 걸터앉았나: 두 허벅지가 다 눕다시피 하면 앞자락이 무릎 위에 펼쳐진다 (흔들리게 두면 허벅지 사이로 구겨져 빠진다)
+    const sit = Math.min(...[legs[0], legs[2]].map(l => clamp((l.D.y + .62) / .30, 0, 1))); if (sit > .02 && lap < .02) { drape(legs[0], sit, S, K); drape(legs[2], sit, S, K); lap = sit; } p.lapK = lerp(p.lapK || 0, lap, .2);
   }
   /** 세운 허벅지 위로 앞자락을 덮고 무릎 너머는 늘어뜨린다 (그냥 흔들면 무릎이 자락을 가르고 나온다) */
   function drape(l, w, S, K) {
