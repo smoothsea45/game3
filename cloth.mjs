@@ -197,9 +197,11 @@ function finish(s, C, ev) {
 }
 
 // ---- 흐르기 ----
+/** 앉을 자리로: 베틀·평상은 막힌 자리라, 가까이 오면 몸을 들여놓듯 곧장 들어간다 */
+function seatTo(s, at, dt) { const p = s.player, dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz), v = dt * 2.4; if (d > 1.4) return stepTo(s, at, dt); if (d <= v) { p.x = at.x; p.z = at.z; return true; } p.x += dx / d * v; p.z += dz / d * v; return false; }
 export function clothTick(s, dt) {
   const C = working(s), ev = []; if (!C || C.away) return ev; C.t += dt; const at = seatOf(C.k, C.st);
-  if (!C.there) { C.wt += dt; if (C.wt < 0) return ev; if (stepTo(s, at, dt * 1.2) || C.wt > 1.7) { C.there = true; C.wt = 0; s.player.x = at.x; s.player.z = at.z; ev.push({ type: 'there' }); } s.player.face = at.face; return ev; }
+  if (!C.there) { C.wt += dt; if (C.wt < 0) return ev; if (seatTo(s, at, dt * 1.2) || C.wt > 1.7) { C.there = true; C.wt = 0; s.player.x = at.x; s.player.z = at.z; ev.push({ type: 'there' }); } s.player.face = at.face; return ev; }
   s.player.face = at.face; if (C.res) return ev; if (C.wait > 0) { C.wait -= dt; if (C.wait <= 0 && C.st.end) finish(s, C, ev); return ev; } STEP[C.k].tick(s, C, C.st, dt, ev); return ev;
 }
 const ready = (s) => { const C = working(s); return C && !C.away && C.there && !C.res && C.wait <= 0 && !C.st.end ? C : null; };

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { YARD, CLOTH } from './data.mjs';
 import { U } from './gather.mjs';
-import { growOf, ripeOf } from './cloth.mjs';
+import { growOf, seatOf } from './cloth.mjs';
 import { brush } from './herbs.js';
 import { craft } from './cookkit.js';
 import { rng, hash } from './world.mjs';
@@ -99,9 +99,13 @@ function frameGeo() {
   rod(g, [V(-0.24, LM.hed[0] - 0.032, 0.315), V(0.24, LM.hed[0] - 0.032, 0.315)], 0.010, BB.mid, { node: 0.16, cap: BB.dk }); for (const s of [-1, 1]) cord(g, [V(s * 0.232, LM.hed[0] - 0.032, 0.315), V(s * 0.29, 0.52, 0.33), V(s * 0.325, 0.40, 0.34)], 0.0036, ST.mid);
   // 도투마리: 날실을 감은 H꼴 널. 켜마다 댓가지를 끼웠다
   { const [y, z] = LM.beam; for (const s of [-1, 1]) { bar(g, V(s * 0.205, y - 0.115, z - 0.005), V(s * 0.205, y + 0.125, z + 0.005), 0.030, 0.165, { up: V(0, 0, 1), c: mixc(WD.mid, WD.lt, 0.4) }); rod(g, [V(s * 0.215, y, z), V(s * 0.315, y, z)], 0.017, WD.mid, { n: 8, cap: WD.end }); }
-    const n = 26, base = g.P.length / 3, R = 0.056; for (let i = 0; i <= n; i++) { const h = i / n * TAU, q = 1 + 0.10 * Math.cos(h * 2); for (let k = 0; k <= 16; k++) { const x = (k / 16 - 0.5) * 0.352, e = 1 - 0.10 * Math.pow(Math.abs(k / 8 - 1), 6); g.v(x, y + Math.sin(h) * R * q * e, z + Math.cos(h) * R * 1.12 * q * e, dim(mixc(CO.mid, CO.lt, 0.4), 0.90 + 0.10 * Math.sin(k * 2.9 + i * 0.2) + 0.05 * Math.sin(i * 1.7)), 0); } if (i < n) for (let k = 0; k < 16; k++) { const p = base + i * 17 + k; g.I.push(p, p + 17, p + 1, p + 1, p + 17, p + 18); } } for (let i = 0; i < 5; i++) { const h = i * 1.25 + 0.4; rod(g, [V(-0.19, y + Math.sin(h) * 0.062, z + Math.cos(h) * 0.068), V(0.19, y + Math.sin(h) * 0.062, z + Math.cos(h) * 0.068)], 0.0034, BB.lt, { n: 4 }); } }
+  }
   return g.geo();
 }
+/** 도투마리에 감긴 날실: 켜마다 댓가지를 끼웠다 */
+function beamGeo() { const g = new Paint(), [y, z] = LM.beam; {
+    const n = 26, base = g.P.length / 3, R = 0.056; for (let i = 0; i <= n; i++) { const h = i / n * TAU, q = 1 + 0.10 * Math.cos(h * 2); for (let k = 0; k <= 16; k++) { const x = (k / 16 - 0.5) * 0.352, e = 1 - 0.10 * Math.pow(Math.abs(k / 8 - 1), 6); g.v(x, y + Math.sin(h) * R * q * e, z + Math.cos(h) * R * 1.12 * q * e, dim(mixc(CO.mid, CO.lt, 0.4), 0.90 + 0.10 * Math.sin(k * 2.9 + i * 0.2) + 0.05 * Math.sin(i * 1.7)), 0); } if (i < n) for (let k = 0; k < 16; k++) { const p = base + i * 17 + k; g.I.push(p, p + 17, p + 1, p + 1, p + 17, p + 18); } } for (let i = 0; i < 5; i++) { const h = i * 1.25 + 0.4; rod(g, [V(-0.19, y + Math.sin(h) * 0.062, z + Math.cos(h) * 0.068), V(0.19, y + Math.sin(h) * 0.062, z + Math.cos(h) * 0.068)], 0.0034, BB.lt, { n: 4 }); }
+  } return g.geo(); }
 /** 용두머리: 앞으로 눈썹대 둘, 뒤로 굽은 신나무. 축이 원점 */
 function rollGeo() {
   const g = new Paint(); rod(g, [V(-0.42, 0, 0), V(-0.18, 0, 0), V(0.18, 0, 0), V(0.42, 0, 0)], (t) => 0.043 + 0.008 * Math.sin(Math.PI * t), mixc(WD.mid, WD.lt, 0.35), { n: 12, cap: WD.end }); for (const s of [-1, 1]) { rod(g, [V(s * 0.145, 0.02, 0.03), V(s * 0.145, 0.050, -0.10), V(s * 0.140, 0.056, -0.22), V(s * 0.135, 0.036, -0.335)], (t) => 0.017 - 0.006 * t, WD.lt, { n: 7, cap: WD.end }); lash(g, V(s * 0.145, 0.0, 0), V(1, 0, 0), 0.052, 0.045, ST.mid); }
@@ -125,26 +129,104 @@ function shuttleGeo() {
 }
 /** 끌신: 발에 꿰는 짚신. 끈이 뒤로 신나무까지 간다 */
 function shoeGeo() { const g = new Paint(), n = 14, b = g.P.length / 3; for (let j = 0; j < 2; j++) for (let i = 0; i <= n; i++) { const u = i / n, z = (u - 0.42) * 0.27, w = 0.046 * Math.pow(Math.sin(Math.PI * clamp(u * 0.93 + 0.035, 0, 1)), 0.45); for (const s of [-1, 0, 1]) g.v(s * w, j ? 0.017 : 0.002, z, mixc(ST.dk, ST.lt, (i % 2) * 0.7 + 0.15), 0); } for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) { const p = b + j * (n + 1) * 3 + i * 3 + k; j ? g.I.push(p, p + 3, p + 1, p + 1, p + 3, p + 4) : g.I.push(p, p + 1, p + 3, p + 1, p + 4, p + 3); } for (const s of [-1, 1]) cord(g, [V(0, 0.018, 0.135), V(s * 0.030, 0.050, 0.075), V(s * 0.046, 0.030, 0.0), V(s * 0.040, 0.030, -0.09)], 0.0055, ST.lt); cord(g, [V(-0.045, 0.036, 0.03), V(-0.025, 0.075, 0.035), V(0.025, 0.075, 0.035), V(0.045, 0.036, 0.03)], 0.0065, ST.mid); return g.geo(); }
-/** 말코와 부티: 앉은이 허리에 걸어 날실을 당긴다 */
-function lapGeo() {
-  const g = new Paint(), [y, z] = LM.lap; rod(g, [V(-0.245, y - 0.004, z), V(0.245, y - 0.004, z)], 0.0195, mixc(WD.mid, WD.lt, 0.5), { n: 9, cap: WD.end }); for (const s of [-1, 1]) { lash(g, V(s * 0.222, y - 0.004, z), V(1, 0, 0), 0.021, 0.022, CO.mid); cord(g, [V(s * 0.222, y - 0.004, z - 0.010), V(s * 0.232, y - 0.012, z - 0.12), V(s * 0.205, y - 0.004, z - 0.235)], 0.0058, CO.mid); }
-  const n = 14, b = g.P.length / 3, R = [0.196, 0.158]; for (let i = 0; i <= n; i++) { const a = Math.PI + (i / n) * Math.PI, x = -Math.cos(a) * R[0], q = z - 0.235 + Math.sin(a) * R[1]; for (let j = 0; j < 5; j++) { const v = j / 4; g.v(x * 1.02, y - 0.055 + v * 0.105, q, j % 2 ? col(0xb5523a) : col(0xe8d8b0), 0); } if (i < n) for (let j = 0; j < 4; j++) { const p = b + i * 5 + j; g.I.push(p, p + 1, p + 5, p + 1, p + 6, p + 5); } } return g.geo();
+/** 말코: 짠 베를 감는 막대 (원점 = 막대 가운데) */
+function lapGeo() { const g = new Paint(); rod(g, [V(-0.245, -0.004, 0), V(0.245, -0.004, 0)], 0.0195, mixc(WD.mid, WD.lt, 0.5), { n: 9, cap: WD.end }); for (const s of [-1, 1]) lash(g, V(s * 0.222, -0.004, 0), V(1, 0, 0), 0.021, 0.022, CO.mid); return g.geo(); }
+/** 부티: 앉은이 허리에 둘러 말코를 당기는 띠 */
+function beltGeo() {
+  const g = new Paint(); for (const s of [-1, 1]) cord(g, [V(s * 0.222, -0.004, -0.010), V(s * 0.232, -0.012, -0.12), V(s * 0.205, -0.004, -0.235)], 0.0058, CO.mid);
+  const n = 18, b = g.P.length / 3, R = [0.200, 0.165]; for (let i = 0; i <= n; i++) { const a = Math.PI + (i / n) * Math.PI, x = -Math.cos(a) * R[0], q = -0.235 + Math.sin(a) * R[1]; for (let j = 0; j < 5; j++) { const v = j / 4; g.v(x * 1.02, -0.055 + v * 0.105, q, j % 2 ? col(0xb5523a) : col(0xe8d8b0), 0); } if (i < n) for (let j = 0; j < 4; j++) { const p = b + i * 5 + j; g.I.push(p, p + 1, p + 5, p + 1, p + 6, p + 5); } } return g.geo();
 }
+/** 최활: 짠 천의 폭을 벌려 주는 댓가지 */
+const chwalGeo = () => { const g = new Paint(); rod(g, arc(V(-0.176, 0, 0), V(0.176, 0, 0), 0.016, 8), 0.0042, BB.lt, { n: 6, cap: BB.dk }); return g.geo(); };
 
-// ---- 쪽독 ---- 
+// ---- 쪽독 ---- 물이 식지 않게 허리까지 땅에 묻는다
+const SUNK = 0.21;
 function vatGeo() {
-  const g = new Paint(), L = [[0.001, 0.0, CY.dk], [0.150, 0.0, CY.dk], [0.172, 0.03, CY.dk], [0.232, 0.17, CY.mid], [0.262, 0.31, CY.glaze], [0.258, 0.42, CY.glaze], [0.232, 0.50, CY.mid], [0.226, 0.515, CY.mid], [0.246, 0.530, CY.hi], [0.250, 0.546, CY.hi], [0.238, 0.556, CY.hi], [0.218, 0.550, CY.mid], [0.212, 0.52, CY.dk], [0.226, 0.44, CY.dk], [0.200, 0.36, CY.dk]]; g.lathe(V(), UP, L.map(([r, y, c], j) => [r, y, (h) => { const wave = y > 0.28 && y < 0.42 ? clamp(1 - Math.abs(y - 0.35 - 0.02 * Math.sin(h * 7)) / 0.035, 0, 1) * 0.5 : 0; return dim(mixc(c, CY.hi, wave), 1 + 0.08 * Math.sin(h * 3 + j) + 0.05 * Math.sin(h * 13 + j * 3)); }]), 36); return g.geo();
+  const g = new Paint(), SO = [col(0x6a4a2e), col(0x8a6440), col(0xa88458)]; g.lathe(V(), UP, [[0.225, SUNK + 0.052, SO[0]], [0.262, SUNK + 0.050, SO[1]], [0.305, SUNK + 0.034, SO[1]], [0.350, SUNK + 0.012, SO[2]], [0.385, SUNK - 0.012, SO[2]]].map(([r, y, c], j) => [r, y, (h) => dim(c, 1 + 0.10 * Math.sin(h * 7 + j * 2) + 0.06 * Math.sin(h * 17 + j))]), 32, 0, true); const L = [[0.001, 0.0, CY.dk], [0.150, 0.0, CY.dk], [0.172, 0.03, CY.dk], [0.232, 0.17, CY.mid], [0.262, 0.31, CY.glaze], [0.258, 0.42, CY.glaze], [0.232, 0.50, CY.mid], [0.226, 0.515, CY.mid], [0.246, 0.530, CY.hi], [0.250, 0.546, CY.hi], [0.238, 0.556, CY.hi], [0.218, 0.550, CY.mid], [0.212, 0.52, CY.dk], [0.226, 0.44, CY.dk], [0.200, 0.36, CY.dk]]; g.lathe(V(), UP, L.map(([r, y, c], j) => [r, y, (h) => { const wave = y > 0.28 && y < 0.42 ? clamp(1 - Math.abs(y - 0.35 - 0.02 * Math.sin(h * 7)) / 0.035, 0, 1) * 0.5 : 0; return dim(mixc(c, CY.hi, wave), 1 + 0.08 * Math.sin(h * 3 + j) + 0.05 * Math.sin(h * 13 + j * 3)); }]), 36); return g.geo();
 }
+export const VAT = { y: 0.465 - SUNK, r: 0.218 };
+/** 쪽물 낯: 검푸른 물에 구릿빛 막과 쪽꽃 거품 */
+function inkGeo() { const g = new Paint(), D = col(0x0d1626), B = col(0x1d3058), K = col(0x7a4a66), F = col(0x7f8fd0), n = 14, id = new Map(), at = (i, j) => { const k = i * 64 + j; if (id.has(k)) return id.get(k); let x = i / n * VAT.r, z = j / n * VAT.r; const m = Math.max(Math.abs(x), Math.abs(z)), l = Math.hypot(x, z); if (l > 1e-6) { x *= m / l; z *= m / l; } const a = Math.sin(x * 26 + 2.2 * Math.sin(z * 17 + 1)) * Math.sin(z * 23 + 1.8 * Math.sin(x * 19)), f = clamp(0.5 + a * 1.3, 0, 1); g.v(x, 0, z, mixc(mixc(D, B, 0.5 + 0.4 * Math.sin(x * 31 + z * 12)), K, f * f * 0.62), 0); id.set(k, g.P.length / 3 - 1); return id.get(k); }; for (let i = -n; i < n; i++) for (let j = -n; j < n; j++) { const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1); g.I.push(a, c, b, b, c, d); }
+  const r = rng(12); for (let i = 0; i < 44; i++) { const q = i % 11 < 7 ? 0 : 2.6, a = 2.5 + q + (r() - 0.5) * 1.5, d = 0.205 - 0.075 * r() * r() - 0.02 * r(), s = 0.005 + 0.013 * r() * r(); geom(g, new THREE.SphereGeometry(1, 9, 5, 0, TAU, 0, Math.PI / 2), mat(Math.cos(a) * d, 0.0005, Math.sin(a) * d, 0, 0, 0, [s, s * 0.62, s]), dim(F, 0.75 + 0.5 * r())); } return g.geo(); }
 /** 태모시 한 타래: 긴 가닥을 널대에 걸쳐 놓은 것 (흰 바탕, 빛깔은 따로) */
 function hankGeo(seed = 1) {
   const g = new Paint(), r = rng(seed * 71 + 3), n = 15; for (let i = 0; i < n; i++) { const x0 = (i / (n - 1) - 0.5) * 0.17 + (r() - 0.5) * 0.012, w = 0.0062 + r() * 0.0035, La = 0.50 + r() * 0.16, Lb = 0.46 + r() * 0.18, k = 0.82 + 0.26 * r(), ph = r() * 9, pts = []; for (let j = 6; j >= 0; j--) pts.push([-1, j / 6 * La]); pts.push([0, 0]); for (let j = 1; j <= 6; j++) pts.push([1, j / 6 * Lb]); const b = g.P.length / 3; pts.forEach(([s, d], j) => { const z = s * (0.022 + 0.018 * Math.sqrt(d)) + 0.006 * Math.sin(d * 9 + ph), y = (s ? 0 : 0.022) - d + (s && d < 0.01 ? 0.016 : 0), xx = x0 * (1 - 0.35 * Math.min(1, d * 1.6)) + 0.010 * Math.sin(d * 7 + ph), tw = 0.6 * Math.sin(d * 8 + ph * 2); for (const q of [-1, 1]) g.v(xx + q * w * Math.cos(tw), y, z + q * w * Math.sin(tw), dim([1, 1, 1], k * (0.90 + 0.10 * Math.sin(d * 23 + q + ph))), Math.min(1.6, d * 2.2)); if (j) g.I.push(b + j * 2 - 2, b + j * 2 - 1, b + j * 2, b + j * 2 - 1, b + j * 2 + 1, b + j * 2); }); } return g.geo();
 }
 
+// ---- 띠: 매 프레임 모양이 바뀌는 리본 (껍질 가닥·실·씨줄) ----
+class Band {
+  constructor(n, m, cols = 3) {
+    const g = this.g = new THREE.BufferGeometry(), N = n * cols, at = (s) => new THREE.BufferAttribute(new Float32Array(N * s), s).setUsage(THREE.DynamicDrawUsage), I = []; for (const k of ['position', 'normal', 'color']) g.setAttribute(k, at(3)); g.setAttribute('aW', new THREE.BufferAttribute(new Float32Array(N), 1));
+    for (let i = 0; i < n - 1; i++) for (let k = 0; k < cols - 1; k++) { const p = i * cols + k; I.push(p, p + 1, p + cols, p + 1, p + cols + 1, p + cols); } g.setIndex(I); this.n = n; this.c = cols; this.i = 0; this.m = new THREE.Mesh(g, m); this.m.frustumCulled = false; this.m.receiveShadow = true; this.m.visible = false;
+  }
+  begin() { this.i = 0; return this; }
+  /** 한 줄: 가운데 p, 옆 방향 s, 반폭 w, 빛깔 c, 면이 보는 쪽 n */
+  row(p, s, w, c, n) {
+    if (this.i >= this.n) return this; const A = this.g.attributes, P = A.position.array, N = A.normal.array, C = A.color.array; let o = this.i * this.c * 3; for (let k = 0; k < this.c; k++, o += 3) { const q = k / (this.c - 1) * 2 - 1, e = (this.c > 2 ? 1.05 - 0.24 * Math.abs(q) : 1) * (this.gr ? 1 + this.gr * Math.sin(k * 2.9 + 1.1 + Math.sin(this.i * 0.35 + k) * 0.7) : 1); P[o] = p.x + s.x * w * q; P[o + 1] = p.y + s.y * w * q; P[o + 2] = p.z + s.z * w * q; N[o] = n.x + s.x * q * 0.6; N[o + 1] = n.y + s.y * q * 0.6; N[o + 2] = n.z + s.z * q * 0.6; C[o] = c[0] * e; C[o + 1] = c[1] * e; C[o + 2] = c[2] * e; } this.i++; return this;
+  }
+  end() { const k = this.i; this.m.visible = k > 1; if (k > 1) { this.g.setDrawRange(0, (k - 1) * (this.c - 1) * 6); for (const a of ['position', 'normal', 'color']) this.g.attributes[a].needsUpdate = true; } return this; }
+  /** 가는 실: 점들을 따라 카메라를 보는 띠 */
+  line(pts, w, c, eye) { this.begin(); for (let i = 0; i < pts.length; i++) { const t = T1.copy(pts[Math.min(pts.length - 1, i + 1)]).sub(pts[Math.max(0, i - 1)]), v = T2.copy(eye).sub(pts[i]).normalize(), s = T3.crossVectors(t, v); if (s.lengthSq() < 1e-12) s.set(0, 1, 0); this.row(pts[i], s.normalize(), w, c, v); } return this.end(); }
+}
+const bez = (a, b, c, t, out = V()) => out.set((1 - t) * (1 - t) * a.x + 2 * t * (1 - t) * b.x + t * t * c.x, (1 - t) * (1 - t) * a.y + 2 * t * (1 - t) * b.y + t * t * c.y, (1 - t) * (1 - t) * a.z + 2 * t * (1 - t) * b.z + t * t * c.z);
+
+// ---- 천 ---- 모눈 천: f(u, v) → [x, y, z, 그늘]
+function sheet(nx, ny, f, tu = 1, tv = 1) {
+  const P = [], C = [], T = [], I = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const u = i / nx, v = j / ny, [x, y, z, k = 1] = f(u, v); P.push(x, y, z); C.push(k, k, k); T.push(u * tu, v * tv); if (i < nx && j < ny) { const p = j * (nx + 1) + i; I.push(p, p + nx + 1, p + 1, p + 1, p + nx + 1, p + nx + 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(I); g.computeVertexNormals(); return g;
+}
+function join(L) { const P = [], C = [], T = [], I = []; for (const g of L) { const b = P.length / 3, A = g.attributes; for (let i = 0; i < A.position.count; i++) { P.push(A.position.getX(i), A.position.getY(i), A.position.getZ(i)); C.push(A.color.getX(i), A.color.getY(i), A.color.getZ(i)); T.push(A.uv.getX(i), A.uv.getY(i)); } for (let i = 0; i < g.index.count; i++) I.push(g.index.getX(i) + b); g.dispose(); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(I); g.computeVertexNormals(); return g; }
+/** 모시 적삼 (어깨줄이 y 0): 몸판·소매·깃과 동정·고름. 두 손이 어깨를 쥐고 든다 */
+export function jeoksamGeo() {
+  const S = (u, v) => 0.022 * Math.sin(u * 8 + 0.6) * v + 0.010 * Math.sin(u * 17 + v * 3) * v, neck = (x) => Math.max(0, 0.072 - Math.abs(x)) * 1.9, L = [];
+  L.push(sheet(26, 16, (u, v) => { const q = u * 2 - 1, x = q * (0.185 + 0.045 * v), y0 = -neck(x) - 0.018 * Math.abs(q); return [x, lerp(y0, -0.44 - 0.012 * Math.cos(q * 5), v), S(q, v), 0.95 + 0.05 * Math.sin(u * 40) - 0.16 * Math.max(0, -Math.cos(q * 8 + 0.6)) * v]; }, 6, 6));
+  for (const s of [-1, 1]) L.push(sheet(14, 10, (u, v) => { const a = 0.62, l = u * 0.33, w = 0.165 - 0.045 * u + 0.026 * Math.sin(Math.PI * u), x = 0.178 + l * Math.cos(a) - v * w * Math.sin(a) * 0.55, y = -0.020 - l * Math.sin(a) * 1.12 - v * w * 0.95; return [s * x, y, 0.008 + 0.014 * Math.sin(u * 7 + v * 4) * (0.4 + u), 0.97 - 0.14 * Math.max(0, Math.sin(v * 9 + u * 5)) * 0.8]; }, 4, 2));
+  const strip = (pts, w, k, z = 0.012) => sheet(12, 1, (u, v) => { const f = u * (pts.length - 1), i = Math.min(pts.length - 2, f | 0), a = pts[i], b = pts[i + 1], t = f - i, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, q = (v - 0.5) * w; return [lerp(a[0], b[0], t) - dy / l * q, lerp(a[1], b[1], t) + dx / l * q, z + (a[2] || 0) + 0.004 * Math.sin(u * 9), k]; }, 5, 0.4);
+  L.push(strip([[-0.066, 0.000], [-0.040, -0.070], [0.012, -0.150], [0.082, -0.232]], 0.036, 0.90)); L.push(strip([[0.066, 0.000], [0.044, -0.070], [0.010, -0.135]], 0.036, 0.90, 0.006)); L.push(strip([[-0.058, 0.004], [-0.031, -0.068], [0.018, -0.142]], 0.012, 1.18, 0.016)); L.push(strip([[0.058, 0.004], [0.036, -0.066], [0.012, -0.112]], 0.012, 1.18, 0.012));
+  L.push(strip([[0.082, -0.226], [0.076, -0.32], [0.092, -0.43], [0.084, -0.50]], 0.028, 0.86, 0.020)); L.push(strip([[0.076, -0.226], [0.040, -0.30], [0.034, -0.38], [0.044, -0.44]], 0.028, 0.92, 0.024)); return join(L);
+}
+/** 개어 놓은 베: 접힌 켜가 옆에서 보인다 */
+export function foldGeo() { const L = [], n = 7; for (let j = 0; j < n; j++) { const y = j * 0.0115, k = 0.94 + 0.08 * ((j * 3) % 4) / 3, dx = 0.004 * Math.sin(j * 2.3); L.push(sheet(12, 8, (u, v) => { const a = v * Math.PI * 2, e = Math.pow(Math.abs(Math.cos(a)), 0.35) * Math.sign(Math.cos(a)); return [(u - 0.5) * 0.33 + dx, y + 0.0062 * Math.sin(a), e * 0.105 + 0.003 * Math.sin(u * 6 + j), k * (0.86 + 0.14 * Math.abs(Math.sin(a)))]; }, 5, 3)); } return join(L); }
+let weaveT = null;
+function weaveTex() {
+  if (weaveT) return weaveT; const n = 32, k = 8, W = n * k, c = document.createElement('canvas'); c.width = c.height = W; const x = c.getContext('2d'), r = rng(77), a = Array.from({ length: n }, () => 0.90 + 0.14 * r()), b = Array.from({ length: n }, () => 0.90 + 0.14 * r()); x.fillStyle = '#a9a59c'; x.fillRect(0, 0, W, W);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const over = (i + j) & 1, q = over ? a[i] : b[j], w = 0.86 + 0.10 * r(); for (let m = 0; m < 3; m++) { const e = m === 1 ? 1.04 : 0.90, v = Math.min(255, 238 * q * e) | 0; x.fillStyle = `rgb(${v},${v},${v * 0.985 | 0})`; over ? x.fillRect(i * k + 1 + m * 2 * w, j * k - 0.5, 2, k + 1) : x.fillRect(i * k - 0.5, j * k + 1 + m * 2 * w, k + 1, 2); } }
+  weaveT = new THREE.CanvasTexture(c); weaveT.colorSpace = THREE.SRGBColorSpace; weaveT.wrapS = weaveT.wrapT = THREE.RepeatWrapping; weaveT.anisotropy = 4; weaveT.userData = { keep: 1 }; return weaveT;
+}
+/** 엮은 소쿠리: 바닥이 원점 */
+function sokuGeo(R, h, fill = null) {
+  const g = new Paint(), c = (hh, j) => { const o = Math.sin(hh * 22 + j * Math.PI); return dim(mixc(BB.mid, BB.lt, 0.5 + 0.5 * o), 0.80 + 0.16 * o + 0.05 * j); }, N = 6, P = []; for (let j = 0; j <= N; j++) { const t = j / N; P.push([R * (0.62 + 0.38 * Math.pow(t, 0.6)), 0.003 + t * h, c]); } P.push([R * 1.035, h + 0.006, () => BB.lt], [R * 1.02, h + 0.013, () => BB.mid], [R * 0.95, h + 0.004, () => BB.dk]); for (let j = N; j >= 0; j--) { const t = j / N; P.push([R * (0.60 + 0.36 * Math.pow(t, 0.6)), 0.008 + t * h * 0.96, (hh, i) => dim(c(hh, j), 0.72)]); } P.push([0.001, 0.008, () => BB.dk]); g.lathe(V(), UP, P, 44); fill && fill(g); return g.geo();
+}
+/** 실꾸리처럼 사려 담은 모시굿: 아래에서 위로 사린다 (그린 만큼 drawRange로 드러난다) */
+function coilGeo() { const g = new Paint(), n = 300, pts = [], r = rng(5); for (let i = 0; i <= n; i++) { const u = i / n, lay = Math.floor(u * 6), f = u * 6 - lay, R = (lay % 2 ? 1 - f : f) * 0.050 + 0.026, a = i * 0.52; pts.push({ p: V(Math.cos(a) * R * 1.12 + (r() - 0.5) * 0.004, 0.014 + lay * 0.0085 + (r() - 0.5) * 0.003, Math.sin(a) * R + (r() - 0.5) * 0.004), r: 0.0042, c: dim([1, 1, 1], 0.80 + 0.24 * r()) }); } g.tube(pts, 4, false); return g.geo(); }
+/** 껍질을 벗길 모시 가닥 묶음 (푸른 겉껍질) */
+const BK = { out: col(0x5f7030), mid: col(0x7f8a3c), node: col(0x4a3a20), in: col(0xc4c47c) };
+function barkHeap(g, x, y, z, n, L, seed, c = BK.mid) { const r = rng(seed); for (let i = 0; i < n; i++) { const a = (r() - 0.5) * 0.5, b = V(x + (r() - 0.5) * 0.10, y + 0.006 + i * 0.0042, z + (r() - 0.5) * 0.05), pts = [], cc = dim(mixc(c, BK.out, r() * 0.7), 0.85 + 0.3 * r()); for (let k = 0; k <= 7; k++) { const t = k / 7 - 0.5; pts.push({ p: V(b.x + t * L * Math.cos(a), b.y + 0.016 * Math.sin(t * 6 + i) + (Math.abs(t) > 0.36 ? -0.05 * (Math.abs(t) - 0.36) * 6 : 0), b.z + t * L * Math.sin(a) + 0.02 * Math.sin(t * 5 + i * 2)), r: 0.0066 * (1 - 0.5 * Math.abs(t)), c: k % 3 === 1 ? dim(cc, 0.8) : cc }); } g.tube(pts, 4); } }
+const curlGeo = (seed) => { const g = new Paint(), r = rng(seed * 9 + 1), n = 26, b = g.P.length / 3, t0 = r() * 6; for (let i = 0; i <= n; i++) { const u = i / n, a = u * 9 + t0, R = 0.034 * (1 - 0.72 * u); for (const s of [-1, 1]) g.v(Math.cos(a) * R + (u - 0.5) * 0.05, Math.sin(a) * R + 0.034, s * 0.0062 + (u - 0.5) * 0.03, s > 0 ? BK.out : BK.mid, 0); if (i) { const p = b + i * 2; g.I.push(p - 2, p - 1, p, p - 1, p + 1, p); } } return g.geo(); };
+
+// ---- 일감이 놓이는 자리 (앉은이 틀, m) ----
+/** 모시칼이 가닥을 누르는 자리 */
+export const KN = V(-0.055, 0.815, 0.175);
+/** 훑은 가닥을 당기는 왼손: 칼에서 d만큼 */
+export const stripWay = (d, out = V()) => out.set(KN.x + d * 0.935, KN.y + d * 0.21, KN.z - d * 0.29);
+// 무릎에 펼친 천: 허리 앞에서 무릎을 넘어 드리운다
+const LAP = new THREE.SplineCurve([[-0.165, 0.660], [-0.06, 0.650], [0.045, 0.632], [0.125, 0.604], [0.185, 0.540], [0.212, 0.440], [0.224, 0.340], [0.226, 0.255]].map(([a, b]) => new THREE.Vector2(a, b))), LP = new THREE.Vector2(), SEAM = 0.335;
+const lapAt = (x, v, lift = 0) => { LAP.getPoint(clamp(v, 0, 1), LP); const e = Math.max(0, Math.abs(x) - 0.205); return [x * (1 - 0.10 * v), LP.y + lift - 0.010 * Math.cos(Math.PI * x / 0.12) * (1 - v * 0.6) - e * 1.5 - e * e * 5 + 0.004 * Math.sin(x * 31 + v * 7), LP.x + lift * 0.4 + 0.012 * Math.sin(x * 24 + 1) * v * v]; };
+export const seamAt = (u, out = V()) => out.set(...lapAt(lerp(-0.172, 0.172, u), SEAM + 0.008 * Math.sin(u * 5), 0.0088));
+
 /** C = { kit, nearFade, track, burst, puff, groundY(x, z), MOBILE, time } */
 export function createLoomScene(C) {
-  const { kit, nearFade, track, groundY, MOBILE, time } = C, root = new THREE.Group(); root.visible = false;
+  const { kit, nearFade, track, groundY, MOBILE } = C, root = new THREE.Group(); root.visible = false;
   const food = () => kit.herbMat(), leaf = () => kit.herbMat(false, 0.85), mesh = (g, m, sh = true) => { const o = new THREE.Mesh(g, m); o.castShadow = sh; o.receiveShadow = true; return o; };
   const wet = nearFade(track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0, side: THREE.DoubleSide }), 0.9));
+  /** 짠 천: 올이 보이는 무늬 + 쪽물 얼룩(uBl) */
+  function clothMat() {
+    const m = new THREE.MeshStandardMaterial({ map: weaveTex(), vertexColors: true, roughness: 0.86, side: THREE.DoubleSide }), u = { uBl: { value: 0 }, uDamp: { value: 0 } }; m.userData.u = u;
+    m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, u); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCp = position;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uBl, uDamp; varying vec3 vCp;').replace('#include <color_fragment>', `#include <color_fragment>
+      if (uBl > 0.001) { vec3 q = vCp * 21.0; float n = sin(q.x + 1.7 * sin(q.y * 0.7)) * sin(q.y * 1.1 + 1.3 * sin(q.x * 0.8)) * 0.5 + 0.5; diffuseColor.rgb *= mix(1.0, mix(0.72, 1.5, smoothstep(0.30, 0.72, n)), clamp(uBl * 1.6, 0.0, 1.0)); }
+      diffuseColor.rgb *= 1.0 - 0.18 * uDamp;`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, uDamp);'); }; m.customProgramCacheKey = () => 'mosi1'; return nearFade(track(m, 0.9));
+  }
+  const dye = (m, b, damp = 0) => { m.color.setRGB(...clothTone(b)); m.userData.u.uBl.value = b.u || 0; m.userData.u.uDamp.value = damp; };
 
   // ---- 붙박이 (집·돌과 함께 마을에 놓인다) ----
   function still() {
@@ -153,44 +235,162 @@ export function createLoomScene(C) {
   }
 
   // ---- 움직이는 것 ----
-  const O = {}; let built = false;
+  const O = {}, W = {}; let built = false, worked = false, warmed = false;
   function build() {
     built = true; const N = YARD.patch.length * CLOTH.stalks;
     // 모시밭: 대 셋 꼴 × 낱개
-    O.stalk = [0, 1, 2].map((v) => { const m = new THREE.InstancedMesh(stalkGeo(v + 1, MOBILE), leaf(), Math.ceil(N / 3) + YARD.patch.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; root.add(m); return m; });
+    O.stalk = [0, 1, 2].map((v) => { const m = new THREE.InstancedMesh(stalkGeo(v + 1, MOBILE), leaf(), N); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; root.add(m); return m; });
     O.stub = YARD.patch.map(([x, z], i) => { const m = mesh(stubGeo(i), food(), false); m.position.set(x, groundY(x, z), z); m.scale.setScalar(U); root.add(m); return m; });
     // 베틀
-    const L = O.loom = new THREE.Group(), K = YARD.loom; L.position.set(K.x, groundY(K.x, K.z), K.z); L.rotation.y = K.ry; L.scale.setScalar(U); root.add(L); L.add(mesh(frameGeo(), food())); O.roll = mesh(rollGeo(), food()); O.roll.position.set(0, ...LM.roll); L.add(O.roll); O.heddle = mesh(heddleGeo(), food()); L.add(O.heddle); O.reed = mesh(reedGeo(), food()); L.add(O.reed); O.shuttle = mesh(shuttleGeo(), food()); L.add(O.shuttle); O.shoe = mesh(shoeGeo(), food()); L.add(O.shoe); O.lap = mesh(lapGeo(), food()); L.add(O.lap);
-    { const g = new Paint(); cord(g, arc(V(0, 0, 0), V(0, 1, 0), 0, 6), 0.0055, ST.mid); O.pull = mesh(g.geo(), food()); L.add(O.pull); const q = new Paint(); cord(q, arc(V(0, 0, 0), V(0, 1, 0), 0, 4), 0.0032, CO.mid); const cg = q.geo(); O.brow = [-1, 1].map(() => { const m = mesh(cg, food(), false); L.add(m); return m; }); }
-    // 쪽독
-    { const K = YARD.vat, g = O.vat = new THREE.Group(); g.position.set(K.x, groundY(K.x, K.z), K.z); g.rotation.y = K.ry; g.scale.setScalar(U); g.add(mesh(vatGeo(), wet)); root.add(g); }
+    const L = O.loom = new THREE.Group(), K = YARD.loom, add = (k, g, m = food(), sh = true) => { O[k] = mesh(g, m, sh); L.add(O[k]); return O[k]; }; L.position.set(K.x, groundY(K.x, K.z), K.z); L.rotation.y = K.ry; L.scale.setScalar(U); root.add(L); add('frame', frameGeo()); add('roll', rollGeo()).position.set(0, ...LM.roll); add('heddle', heddleGeo()); add('reed', reedGeo()); add('shuttle', shuttleGeo()); add('shoe', shoeGeo()); add('lap', lapGeo()); add('belt', beltGeo()); add('beam', beamGeo()); add('chwal', chwalGeo(), food(), false);
+    { const g = new Paint(); cord(g, arc(V(0, 0, 0), V(0, 1, 0), 0, 6), 0.0055, ST.mid); add('pull', g.geo()); const q = new Paint(); cord(q, arc(V(0, 0, 0), V(0, 1, 0), 0, 4), 0.0032, CO.mid); const cg = q.geo(); O.brow = [-1, 1].map(() => { const m = mesh(cg, food(), false); L.add(m); return m; }); }
+    // 날실 두 켜: 줄무늬로 비치는 얇은 판
+    { const N = 1024, n = 56, D = new Uint8Array(N * 4); for (let i = 0; i < N; i++) { const q = i / N * n, f = Math.abs(q - Math.floor(q) - 0.5) * 2, a = clamp((0.66 - f) / 0.14, 0, 1), k = 0.80 + 0.20 * (1 - f * f) - 0.05 * ((Math.floor(q) * 7) % 3); D.set([255 * k, 253 * k, 246 * k, 255 * a].map((v) => v | 0), i * 4); } const t = new THREE.DataTexture(D, N, 1); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; t.userData = { keep: 1 };
+      O.warpM = nearFade(track(new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.7, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 0.9));
+      O.warp = [0, 1].map((k) => { const g = new THREE.BufferGeometry(), n2 = 7, P = new Float32Array(n2 * 6), T = [], I = [], N2 = []; for (let i = 0; i < n2; i++) { T.push(k * 0.012, i, 1 + k * 0.012, i); N2.push(0, 1, 0, 0, 1, 0); if (i) { const p = i * 2; I.push(p - 2, p - 1, p, p - 1, p + 1, p); } } g.setAttribute('position', new THREE.BufferAttribute(P, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N2, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(I); const m = new THREE.Mesh(g, O.warpM); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 2 + k; L.add(m); return m; }); }
+    // 짠 자리: 줄마다 짜임이 다르다 (rows 그림에서 읽는다)
+    { const D = O.rowsD = new Uint8Array(128 * 4), t = O.rowsT = new THREE.DataTexture(D, 128, 1); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; t.userData = { keep: 1 }; const u = O.webU = { uRows: { value: t }, uN: { value: 0 }, uSl: { value: 0 }, uMom: { value: 0 }, uC0: { value: new THREE.Vector3(1, 1, 1) }, uC1: { value: new THREE.Vector3(1, 1, 1) } };
+      const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, side: THREE.DoubleSide }); m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, u); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWb; attribute vec2 aWb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWb = aWb;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWb; uniform sampler2D uRows; uniform float uN, uSl, uMom; uniform vec3 uC0, uC1;').replace('#include <color_fragment>', `#include <color_fragment>
+        { float d = max(0.0, vWb.y / ${LM.rowH.toFixed(4)} + uSl), id = floor(d), f = d - id, row = uN - 1.0 - id, px = fwidth(vWb.y) / ${LM.rowH.toFixed(4)}, nr = clamp(1.25 - px * 1.6, 0.0, 1.0);
+          float t = row < -0.5 ? 0.9 : texture2D(uRows, vec2((row + 0.5) / 128.0, 0.5)).r; vec3 c = row < uMom - 0.5 ? uC1 : uC0; if (row < -0.5) c = uC1 * 0.86;
+          float wi = floor(vWb.x / 0.0052), par = mod(wi + row, 2.0), cx = clamp(1.3 - fwidth(vWb.x) / 0.0052 * 2.0, 0.0, 1.0); float bump = 0.80 + 0.26 * sin(3.14159 * clamp(f, 0.0, 1.0)); c *= mix(0.96, bump, nr) * (1.0 + (par - 0.5) * 0.14 * cx * nr);
+          float gap = (1.0 - t); c *= 1.0 - 0.62 * smoothstep(0.92 - 0.75 * gap, 1.0, f) * smoothstep(0.10, 0.45, gap) * max(nr, 0.45); c *= 1.0 - 0.10 * gap;
+          float ed = smoothstep(0.158, 0.166, abs(vWb.x)); c *= 1.0 - 0.10 * ed; diffuseColor.rgb *= c; }`); }; m.customProgramCacheKey = () => 'web1'; O.webM = nearFade(track(m, 0.9));
+      const n = 8, g = new THREE.BufferGeometry(), I = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((n + 1) * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aWb', new THREE.BufferAttribute(new Float32Array((n + 1) * 2 * 2), 2).setUsage(THREE.DynamicDrawUsage)); const N3 = []; for (let i = 0; i <= n; i++) { N3.push(0, 1, 0, 0, 1, 0); if (i) { const p = i * 2; I.push(p - 2, p - 1, p, p - 1, p + 1, p); } } g.setAttribute('normal', new THREE.Float32BufferAttribute(N3, 3)); g.setIndex(I); O.web = new THREE.Mesh(g, O.webM); O.web.frustumCulled = false; O.web.receiveShadow = O.web.castShadow = true; L.add(O.web);
+      O.wrap = mesh(new THREE.CylinderGeometry(1, 1, LM.W * 0.99, 18, 1, true).rotateZ(Math.PI / 2), O.wrapM = nearFade(track(new THREE.MeshStandardMaterial({ map: weaveTex(), roughness: 0.86, side: THREE.DoubleSide }), 0.9))); L.add(O.wrap); }
+    O.weft = new Band(6, food(), 2); L.add(O.weft.m);
+    // 쪽독: 검푸른 물에 붉은 구릿빛 거품(쪽꽃)
+    { const Q = YARD.vat, g = O.vat = new THREE.Group(); g.position.set(Q.x, groundY(Q.x, Q.z), Q.z); g.rotation.y = Q.ry; g.scale.setScalar(U); { const v = mesh(vatGeo(), wet); v.position.y = -SUNK; g.add(v); } O.ink = mesh(inkGeo(), nearFade(track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, metalness: 0, envMapIntensity: 0.8 }), 0.9)), false); O.ink.position.y = VAT.y; g.add(O.ink); root.add(g); }
     // 널어 둔 태모시
-    { const K = YARD.rack; O.hank = new THREE.InstancedMesh(hankGeo(3), food(), CLOTH.tae); O.hank.castShadow = O.hank.receiveShadow = true; O.hank.frustumCulled = false; O.hank.count = 0; const g = new THREE.Group(); g.position.set(K.x, groundY(K.x, K.z), K.z); g.rotation.y = K.ry; g.scale.setScalar(U); g.add(O.hank); root.add(g); }
+    { const Q = YARD.rack; O.hank = new THREE.InstancedMesh(hankGeo(3), food(), CLOTH.tae); O.hank.castShadow = O.hank.receiveShadow = true; O.hank.frustumCulled = false; O.hank.count = 0; const g = new THREE.Group(); g.position.set(Q.x, groundY(Q.x, Q.z), Q.z); g.rotation.y = Q.ry; g.scale.setScalar(U); g.add(O.hank); root.add(g); }
   }
-  let patchKey = '', hankKey = '';
-  const cA = new THREE.Color();
-  /** 모시밭: 자란 만큼 크고, 벤 자리는 그루만 남는다. work = 베는 포기의 몸짓 { i, g 쥔 수, cut } */
-  function field(c, work) {
-    const key = c.stand.map((p) => p.n + ',' + p.age).join('|'); if (!work && key === patchKey) return; patchKey = work ? '' : key; const n = [0, 0, 0];
-    c.stand.forEach((p, i) => { const [x, z] = YARD.patch[i], y = groundY(x, z), gr = growOf(p), left = p.n; O.stub[i].visible = p.n < CLOTH.stalks; for (let k = 0; k < CLOTH.stalks; k++) { const young = p.n === 0, h = young ? 0.10 + 0.32 * Math.min(1, p.age / CLOTH.young) : gr; if (!young && k >= left) continue; if (young && p.age === 0) continue; const s = stalkAt(i, k), S = U * s.s; Q1.setFromEuler(E1.set(s.lz, s.ry, -s.lx, 'YXZ')); T1.set(s.lz, 0, -s.lx); Q1.setFromUnitVectors(UP, T2.set(s.lx, 1, s.lz).normalize()); Q1.multiply(new THREE.Quaternion().setFromAxisAngle(UP, s.ry)); M4.compose(T3.set(x + s.x * U, y, z + s.z * U), Q1, T4.set(S * (0.55 + 0.45 * h), S * h, S * (0.55 + 0.45 * h))); O.stalk[s.v].setMatrixAt(n[s.v]++, M4); } });
-    O.stalk.forEach((m, v) => { m.count = n[v]; m.instanceMatrix.needsUpdate = true; m.visible = n[v] > 0; });
+
+  // ---- 앉은 자리 ---- 사람 틀(m): x 왼쪽, y 위, z 앞
+  const Z = { k: '', x: 0, y: 0, z: 0, f: 0, c: 1, s: 0 };
+  function sit(k, st) { const q = seatOf(k, st); Z.k = k; Z.x = q.x; Z.z = q.z; Z.y = groundY(q.x, q.z); Z.f = q.face; Z.c = Math.cos(q.face); Z.s = Math.sin(q.face); return Z; }
+  const me = (x, y, z, out = V()) => out.set(Z.x + (x * Z.c + z * Z.s) * U, Z.y + y * U, Z.z + (z * Z.c - x * Z.s) * U), toMe = (p, out = V()) => { const x = (p.x - Z.x) / U, z = (p.z - Z.z) / U; return out.set(x * Z.c - z * Z.s, (p.y - Z.y) / U, z * Z.c + x * Z.s); };
+
+  // ---- 모시밭 ----
+  let patchKey = '', hankKey = ''; const cA = new THREE.Color(), laid = [], QT = new THREE.Quaternion(), lean = new Map();
+  const upright = (i, k, h, out) => { const [x, z] = YARD.patch[i], s = stalkAt(i, k), S = U * s.s; Q1.setFromUnitVectors(UP, T2.set(s.lx, 1, s.lz).normalize()).multiply(QT.setFromAxisAngle(UP, s.ry)); return out.compose(T3.set(x + s.x * U, groundY(x, z), z + s.z * U), Q1, T4.set(S * (0.55 + 0.45 * h), S * h, S * (0.55 + 0.45 * h))); };
+  /** 모시밭: 자란 만큼 크고, 벤 자리는 그루만 남는다. a = 베는 몸짓 { i, g 쥔 수, hold 잘렸지만 아직 손에 쥔 수, hand 쥔 손(장면 자리), dt } */
+  function field(c, a, dt) {
+    const key = c.stand.map((p) => p.n + ',' + p.age).join('|'); if (!a && !laid.length && key === patchKey) return; patchKey = a || laid.length ? '' : key; const n = [0, 0, 0], M5 = new THREE.Matrix4();
+    c.stand.forEach((p, i) => {
+      const gr = growOf(p), left = p.n + (a && a.i === i ? a.hold : 0), y0 = groundY(...YARD.patch[i]); O.stub[i].visible = left < CLOTH.stalks; for (let k = 0; k < CLOTH.stalks; k++) {
+        const young = left === 0, h = young ? 0.10 + 0.32 * Math.min(1, p.age / CLOTH.young) : gr; if ((!young && k >= left) || (young && p.age === 0)) continue; const s = stalkAt(i, k); upright(i, k, h, M4);
+        const id = i * 10 + k, on = a && a.i === i && a.g > 0 && k >= left - a.g ? 1 : 0; let w = lean.get(id) || 0; if (a && (on || w > 0)) { w = clamp(w + (on ? a.dt / 0.13 : -a.dt / 0.22), 0, 1); w > 0 ? lean.set(id, w) : lean.delete(id); } if (w > 0 && a) { M4.decompose(T3, Q1, T4); T1.copy(a.hand).sub(T3); T1.y = Math.max(0.2, a.hand.y - y0); const l = T1.length(); QT.setFromUnitVectors(UP, T1.divideScalar(l)); Q1.slerp(QT, ease(w)); M4.compose(T3, Q1, T4); }
+        O.stalk[s.v].setMatrixAt(n[s.v]++, M4);
+      }
+    });
+    for (const q of laid) { q.t += dt; const e = ease(q.t / 0.62); T1.copy(q.p0).lerp(q.p1, e); T1.y += Math.sin(Math.PI * e) * 0.22 * U; Q1.copy(q.q0).slerp(q.q1, e); M5.compose(T1, Q1, q.s); O.stalk[q.v].setMatrixAt(n[q.v]++, M5); } O.stalk.forEach((m, v) => { m.count = n[v]; m.instanceMatrix.needsUpdate = true; m.visible = n[v] > 0; });
   }
+  /** 벤 줄기: 왼팔에 안아 곁에 가지런히 눕힌다 */
+  function lay(i, from, n, hand) { for (let j = 0; j < n; j++) { const k = from + j, s = stalkAt(i, k), m = laid.length, r = rng(hash(i, k, 5)); upright(i, k, 1, M4); const p0 = V(), q0 = new THREE.Quaternion(), sc = V(); M4.decompose(p0, q0, sc); T1.copy(hand).sub(p0).normalize(); QT.setFromUnitVectors(UP, T1); q0.copy(QT); const p1 = me(0.62 + (r() - 0.5) * 0.10, 0.03 + (m % 14) * 0.011, 0.62 + (r() - 0.5) * 0.16), dir = V(-Z.s * -1, 0.02 + 0.03 * r(), -Z.c * -1); dir.set(Math.sin(Z.f + Math.PI + (r() - 0.5) * 0.24), 0.03 + 0.03 * r(), Math.cos(Z.f + Math.PI + (r() - 0.5) * 0.24)).normalize(); laid.push({ v: s.v, p0, q0, p1, q1: new THREE.Quaternion().setFromUnitVectors(UP, dir).multiply(new THREE.Quaternion().setFromAxisAngle(UP, r() * TAU)), s: sc, t: 0.001 + j * -0.02 }); } }
   function rack(c) {
-    const L = c.tae.filter((t) => t.hang), key = L.map((t) => t.w + ':' + t.wet).join('|'); if (key === hankKey) return; hankKey = key; O.hank.count = L.length; O.hank.visible = L.length > 0; L.forEach((t, i) => { const x = ((i + 0.5) / CLOTH.tae - 0.5) * YARD.rack.len / U * 0.86; M4.makeTranslation(x, RACK.y + 0.012, 0); O.hank.setMatrixAt(i, M4); const k = dim(rawTone(t.w), t.wet ? 0.78 : 1); O.hank.setColorAt(i, cA.setRGB(...k)); }); O.hank.instanceMatrix.needsUpdate = true; if (O.hank.instanceColor) O.hank.instanceColor.needsUpdate = true;
+    const L = c.tae.filter((t) => t.hang), key = L.map((t) => t.w + ':' + t.wet).join('|'); if (key === hankKey) return; hankKey = key; O.hank.count = L.length; O.hank.visible = L.length > 0; L.forEach((t, i) => { const x = ((i + 0.5) / CLOTH.tae - 0.5) * YARD.rack.len / U * 0.86; M4.makeTranslation(x, RACK.y + 0.012, 0); O.hank.setMatrixAt(i, M4); O.hank.setColorAt(i, cA.setRGB(...dim(rawTone(t.w), t.wet ? 0.78 : 1))); }); O.hank.instanceMatrix.needsUpdate = true; if (O.hank.instanceColor) O.hank.instanceColor.needsUpdate = true;
   }
 
+  // ---- 베틀 ----
   const span = (o, a, b) => { o.position.copy(a); T4.copy(b).sub(a); const l = T4.length(); o.quaternion.setFromUnitVectors(UP, T4.divideScalar(l || 1)); o.scale.set(1, l, 1); };
-  /** 베틀 움직임. w = { h 잉아 들림 0~1, r 바디 자리 0(친 자리)~1, x 북, foot } */
-  const V0 = V(), V1 = V();
-  function loom(c, w) {
-    const h = w.h, lift = lerp(LM.dn, LM.up, h), rz = lerp(LM.reed[0], LM.reed[1], w.r), a = (lift - LM.dn) / 0.335; O.roll.rotation.x = a; const hy = LM.hed[0] + lift + HED; O.heddle.position.set(0, hy, LM.hed[1]); const y0 = LM.fell[0] + (LM.hed[0] - LM.fell[0]) * (rz - LM.fell[1]) / (LM.hed[1] - LM.fell[1]); O.reed.position.set(0, y0, rz); O.reed.rotation.x = -0.10 - 0.10 * (1 - w.r);
-    O.shuttle.position.set(w.x, y0 + 0.012, w.sz ?? 0.0); O.shuttle.rotation.set(0, 0, w.roll || 0); const fz = lerp(0.215, 0.0, h); O.shoe.position.set(-0.095, 0.0, fz); O.shoe.rotation.x = 0; V0.copy(TIP).applyAxisAngle(V1.set(1, 0, 0), a).add(T1.set(0, ...LM.roll)); span(O.pull, V0, V1.set(-0.085, 0.045, fz - 0.10)); O.brow.forEach((o, i) => { const s = i ? 1 : -1; V0.set(s * 0.135, BROW[0], BROW[1]).applyAxisAngle(V1.set(1, 0, 0), a).add(T1.set(0, ...LM.roll)); span(o, V0, V1.set(s * 0.17, hy + 0.004, LM.hed[1])); });
+  const V0 = V(), V1 = V(), fell = V(0, 0, LM.fell[1]); let rowsKey = '';
+  const lineY = (z, y0, z0, y1, z1) => y0 + (y1 - y0) * (z - z0) / (z1 - z0);
+  /** w = { s 앉음 0~1, h 잉아 들림 0~1, r 바디(0 친 자리 ~ 1), x·z 북, roll, from 씨실이 나온 쪽 ±1, run 북이 지나는 중, sl 새 줄이 밀려 들어오는 몫, tug } */
+  function loom(c, w, eye) {
+    const Lm = c.loom, on = !!(Lm && Lm.ready !== undefined), h = w.h, lift = lerp(LM.dn, LM.up, h) * (0.25 + 0.75 * w.s), rz = lerp(LM.reed[0], LM.reed[1], w.r), a = (lift - LM.dn) / 0.335 * 0.9; O.roll.rotation.x = a;
+    const ly = lerp(LM.idle[0], LM.lap[0], w.s), lz = lerp(LM.idle[1], LM.lap[1], w.s) + (w.tug || 0), hy0 = LM.hed[0], fz = LM.fell[1] + (w.tug || 0) * 0.6 - (w.r < 0.06 ? 0.004 : 0), fy = lineY(fz, ly, lz, hy0, LM.hed[1]); fell.set(0, fy, fz);
+    const yA = (z) => (z < LM.hed[1] ? lineY(z, fy, fz, hy0 + lift, LM.hed[1]) : hy0 + lift), sy = LM.spr[0] + 0.022, yB = (z) => lineY(z, fy, fz, sy, LM.spr[1]); O.yMid = (yA(w.z) + yB(w.z)) / 2;
+    O.heddle.position.set(0, hy0 + lift + HED, LM.hed[1]); O.reed.position.set(0, lineY(rz, fy, fz, hy0 + lift * 0.4, LM.hed[1]), rz); O.reed.rotation.x = -0.06 - 0.12 * (1 - w.r); O.lap.position.set(0, ly, lz); O.belt.position.set(0, ly, lz); O.belt.visible = on && w.s > 0.5; O.lap.visible = O.heddle.visible = O.reed.visible = O.web.visible = O.beam.visible = O.warp[0].visible = O.warp[1].visible = O.wrap.visible = O.chwal.visible = on; O.brow.forEach((o) => { o.visible = on; });
+    O.shuttle.position.set(w.x, w.s > 0.5 ? O.yMid + (w.dy || 0) : 0.448, w.s > 0.5 ? w.z : LM.seat[1] + 0.02); O.shuttle.rotation.set(0, w.s > 0.5 ? w.yaw || 0 : 0.5, w.roll || 0); const sz = lerp(LM.shoe[0], LM.shoe[1], h); O.shoe.position.set(-0.095, 0.0, sz); V0.copy(TIP).applyAxisAngle(V1.set(1, 0, 0), a).add(T1.set(0, ...LM.roll)); span(O.pull, V0, V1.set(-0.085, 0.045, sz - 0.10));
+    if (!on) return; O.brow.forEach((o, i) => { const s = i ? 1 : -1; V0.set(s * 0.135, BROW[0], BROW[1]).applyAxisAngle(V1.set(1, 0, 0), a).add(T1.set(0, ...LM.roll)); span(o, V0, V1.set(s * 0.17, hy0 + lift + HED + 0.004, LM.hed[1])); });
+    // 날실 두 켜
+    const st = [[fz, null], [lerp(fz, LM.hed[1], 0.5), null], [LM.hed[1], null], [0.32, null], [LM.spr[1] - 0.05, null], [LM.spr[1] + 0.05, null], [LM.beam[1] - 0.055, LM.beam[0] + 0.045]], put = (m, f) => { const P = m.geometry.attributes.position.array; st.forEach(([z, y], i) => { const yy = y ?? f(z), hw = LM.W / 2 * (z > 0.5 ? 1.02 : 1); P.set([-hw, yy, z, hw, yy, z], i * 6); }); m.geometry.attributes.position.needsUpdate = true; };
+    const low = [LM.spr[0] - 0.060, LM.spr[1] - 0.05]; put(O.warp[0], (z) => (z <= LM.hed[1] ? yA(z) : z < low[1] ? lineY(z, hy0 + lift, LM.hed[1], low[0], low[1]) : lineY(z, low[0], low[1], LM.beam[0] + 0.045, LM.beam[1] - 0.055))); put(O.warp[1], (z) => (z < LM.spr[1] ? yB(z) : lineY(z, sy, LM.spr[1], LM.beam[0] + 0.045, LM.beam[1] - 0.055)));
+    // 짠 천
+    const R = Lm.rows, key = R.length + ':' + (R[R.length - 1] || 0) + ':' + (Lm.mom || 0); if (key !== rowsKey) { rowsKey = key; const from = Math.max(0, R.length - 128); void from; for (let i = 0; i < 128; i++) O.rowsD[i * 4] = i < R.length ? 40 + 215 * R[i] : 235; O.rowsT.needsUpdate = true; } const u = O.webU; u.uN.value = R.length; u.uSl.value = w.sl || 0; u.uMom.value = Lm.mom || 0; { const a = rawTone(Lm.weft ? Lm.weft.w : Lm.w), b = Lm.mom ? col(0xd9bf86) : dim(rawTone(Lm.w), 0.92); const wm = (c) => [c[0] * 1.06, c[1], c[2] * 0.84]; u.uC0.value.set(...wm(a)); u.uC1.value.set(...wm(b)); O.wrapM.color.setRGB(...wm(Lm.mom ? b : a)); O.warpM.color.setRGB(...wm(mixc(Lm.mom ? col(0xe0c890) : rawTone(Lm.w), [1, 1, 1], 0.3)).map((v) => v * 1.12)); }
+    { const P = O.web.geometry.attributes.position.array, T = O.web.geometry.attributes.aWb.array, n = 8, len = Math.hypot(fy - ly - 0.018, fz - lz); for (let i = 0; i <= n; i++) { const t = i / n, z = lerp(fz, lz, t), y = lerp(fy, ly + 0.018, t) - 0.003 * Math.sin(Math.PI * t), q = 1 - 0.02 * Math.sin(Math.PI * Math.min(1, t * 1.6)); P.set([-LM.W / 2 * q, y, z, LM.W / 2 * q, y, z], i * 6); T.set([-LM.W / 2, len * t, LM.W / 2, len * t], i * 4); } O.web.geometry.attributes.position.needsUpdate = O.web.geometry.attributes.aWb.needsUpdate = true; const r = 0.0205 + Math.min(0.016, 0.00022 * Math.max(0, R.length - 20)); O.wrap.scale.set(1, r, r); O.wrap.position.set(0, ly - 0.004, lz); }
+    O.chwal.position.set(0, lerp(fy, ly + 0.018, 0.36) + 0.004, lerp(fz, lz, 0.36));
+    // 씨실: 천 가장자리에서 북까지
+    if (w.s > 0.5 && Lm.weft) { const c1 = rawTone(Lm.weft.w), x0 = w.from * LM.W / 2, e = T1.copy(eye), y1 = O.shuttle.position.y + 0.008, L2 = [V(x0, fy + 0.001, fz)]; if (w.run !== 2) L2.push(V(w.x + w.from * 0.05, y1, w.z)); else L2.push(V(-w.from * LM.W / 2, lerp(fy, y1, 0.4), fz + 0.055), V(w.x + w.from * 0.05, y1, w.z)); O.weft.line(L2, 0.0017, c1, V().copy(e)); } else O.weft.m.visible = false;
   }
 
+  // ---- 일감 ---- (앉은이 틀, m)
+  const F0 = V(0, 0.45, 0.89).normalize(), XX = V(1, 0, 0), FR = V(0, 0.12, 0.99), pts = Array.from({ length: 96 }, () => V()), tn = V(), sd = V();
+  const tinted = (g) => { const m = new THREE.InstancedMesh(g, food(), 1); m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, cA.setRGB(1, 1, 1)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m; }, tint = (m, c) => { m.setColorAt(0, cA.setRGB(...c)); m.instanceColor.needsUpdate = true; };
+  function buildWork() {
+    worked = true; if (!built) build(); const g = O.work = new THREE.Group(); g.scale.setScalar(U); g.visible = false; root.add(g); const put = (k, o) => { W[k] = o; g.add(o); return o; }, band = (k, n, cols) => { W[k] = new Band(n, food(), cols); if (cols > 4) W[k].gr = 0.11; g.add(W[k].m); };
+    for (const [k, n, c] of [['rib', 88, 3], ['curl', 44, 3], ['stem', 10, 7], ['crk', 4, 2], ['hl', 44, 5], ['hr', 44, 5], ['thr', 24, 2]]) band(k, n, c);
+    put('soku', mesh(sokuGeo(0.175, 0.070, (q) => barkHeap(q, 0, 0.045, 0, 15, 0.34, 3)), food())).position.set(-0.40, 0.425, -0.12);
+    { const q = new THREE.Group(); for (let i = 0; i < 9; i++) { const m = mesh(curlGeo(i), food(), false), r = rng(i + 40); m.position.set((r() - 0.5) * 0.44, 0.0, 0.40 + r() * 0.26); m.rotation.y = r() * TAU; q.add(m); } put('shav', q); }
+    { const q = new THREE.Group(); for (let i = 0; i < CLOTH.ribs; i++) { const p = new Paint(); barkHeap(p, 0, i * 0.004, (i - 2) * 0.020, 1, 0.42, 50 + i, mixc(BK.in, [1, 1, 0.85], 0.25)); q.add(mesh(p.geo(), food(), false)); } q.position.set(0.40, 0.426, -0.14); put('strand', q); }
+    { const q = new THREE.Group(); q.add(mesh(sokuGeo(0.112, 0.046), food())); W.coil = tinted(coilGeo()); q.add(W.coil); put('coilB', q).position.set(0.375, 0.425, -0.10); }
+    // 바느질감
+    W.clM = clothMat(); { const top = 0.42; put('lapC', mesh(join([sheet(30, 26, (u, v) => { const x = lerp(-0.27, 0.27, u), p = lapAt(x, v); return [...p, 0.95 - 0.10 * Math.max(0, Math.sin(x * 24 + 1)) * v]; }, 8, 9), sheet(30, 10, (u, v) => { const x = lerp(-0.268, 0.268, u), w = v * (top - 0.004 * Math.sin(u * 20)), p = lapAt(x, w, 0.0056); return [...p, v > 0.93 ? 1.06 : 1.0]; }, 8, 4)]), W.clM)); }
+    { const q = new Paint(); q.tube([{ p: V(-0.5, 0, 0), r: 0.0009, c: [1, 1, 1] }, { p: V(-0.40, 0.0013, 0), r: 0.0026, c: [1, 1, 1] }, { p: V(0.40, 0.0013, 0), r: 0.0026, c: [1, 1, 1] }, { p: V(0.5, 0, 0), r: 0.0009, c: [1, 1, 1] }], 6); W.stc = tintedN(q.geo(), 64); g.add(W.stc); const d = new Paint(); d.lathe(V(), UP, [[0.0042, 0, [1, 1, 1]], [0.0030, 0.0011, [1, 1, 1]], [0.0001, 0.0014, [1, 1, 1]]], 10); W.dot = tintedN(d.geo(), CLOTH.stitch + 1); g.add(W.dot); }
+    { const q = new Paint(), ste = col(0xc8ced6); q.tube([{ p: V(0, 0, 0), r: 0.0002, c: ste }, { p: V(0, 0.008, 0), r: 0.0010, c: ste }, { p: V(0, 0.050, 0), r: 0.0013, c: dim(ste, 0.9) }, { p: V(0, 0.060, 0), r: 0.0010, c: dim(ste, 0.8) }], 6); put('ndl', mesh(q.geo(), nearFade(track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.30, metalness: 0.25 }), 0.9)))); }
+    // 쪽물에 담갔다 드는 천 (매 프레임 접힌다)
+    W.dyM = clothMat(); W.dyM.color.setRGB(1, 1, 1); { const q = sheet(DN[0], DN[1], (u, v) => [u, -v, 0, 1], 6, 7); for (const k of ['position', 'color', 'normal']) q.attributes[k].setUsage(THREE.DynamicDrawUsage); put('dyC', mesh(q, W.dyM)).frustumCulled = false; }
+    // 다 된 것
+    W.hdM = clothMat(); put('bolt', mesh(foldGeo(), W.hdM)); put('coat', mesh(jeoksamGeo(), W.hdM)); W.hank = tinted(hankGeo(7)); g.add(W.hank);
+  }
+  const tintedN = (q, n) => { const m = new THREE.InstancedMesh(q, food(), n); m.setColorAt(0, cA.setRGB(1, 1, 1)); m.receiveShadow = true; m.frustumCulled = false; m.count = 0; return m; };
+  const DN = [26, 14];
+  /** 점줄 pts[0..n)을 따라 띠를 그린다: f(i) → [반폭, 빛깔], n0 면이 보는 쪽, across 옆 방향(없으면 면과 길에 수직) */
+  function ribbon(B, n, f, n0 = F0, across = null) { B.begin(); for (let i = 0; i < n; i++) { tn.copy(pts[Math.min(n - 1, i + 1)]).sub(pts[Math.max(0, i - 1)]); if (across) sd.copy(across); else { sd.crossVectors(n0, tn); if (sd.lengthSq() < 1e-10) sd.set(0, 1, 0); sd.normalize(); } const [w, c] = f(i); B.row(pts[i], sd, w, c, n0); } B.end(); }
+  const LR = 0.86, IN = [V(-0.255, 0.775, 0.175), V(-0.385, 0.500, -0.07)], inL = 0.52;
+  /** 훑기: 소쿠리에서 올라온 푸른 가닥이 칼을 지나며 벗겨져 왼손으로 간다 */
+  function drawStrip(C, st, a) {
+    if (a.ghost != null) { const n = 40, H = a.left; for (let i = 0; i < n; i++) { const d = (i / (n - 1) - 0.5) * 0.82, e = Math.abs(d); pts[i].set(H.x + Math.sign(d) * (0.010 + 0.05 * e) + 0.01 * Math.sin(e * 14 + a.t * 3), H.y - e + 0.02, H.z + 0.03 * Math.sin(e * 6) + d * 0.05); } ribbon(W.rib, n, (i) => [0.0115, dim(mixc(BK.in, [1, 1, 0.86], 0.35 + 0.1 * Math.sin(i)), 1.0)]); stripBits(st, a); return; }
+    const HL = a.left, R = st.R[st.j], x = st.x, out = HL.distanceTo(KN), hang = 0.30, N = 86, u0 = Math.max(0, x - (out + hang) / LR), u1 = Math.min(1, x + inL / LR), us = (i) => lerp(u0, u1, i / (N - 1));
+    for (let i = 0; i < N; i++) { const d = (us(i) - x) * LR; if (d >= 0) bez(KN, IN[0], IN[1], d / inL, pts[i]); else if (-d <= out) { const t = -d / out; pts[i].copy(KN).lerp(HL, t); pts[i].y -= 0.012 * Math.sin(Math.PI * t) * (1 - st.v * 0.8); } else { const e = -d - out; pts[i].set(HL.x + 0.012 * Math.sin(e * 9 + a.t), HL.y - e, HL.z + 0.02 * Math.sin(e * 6)); } }
+    ribbon(W.rib, N, (i) => { const u = us(i), raw = u > x + 0.002, skin = raw || R.sk.some(([n, w]) => u >= n - 0.006 && u <= n + w), nd = R.nd.reduce((m, n) => Math.min(m, Math.abs(u - n)), 1), w = lerp(0.0150, 0.0098, u) * (nd < 0.012 ? 1.34 : 1); return [w * (raw ? 1 : 0.94), nd < 0.012 ? (skin ? BK.node : dim(BK.in, 0.80)) : skin ? dim(mixc(BK.out, BK.mid, 0.4 + 0.3 * Math.sin(u * 60)), 0.95 + 0.10 * Math.sin(u * 160)) : dim(mixc(BK.in, [1, 1, 0.86], 0.35 + 0.1 * Math.sin(u * 45)), 1.02)]; });
+    const Lc = Math.min(0.60, st.curl * LR * 0.82), n = 42; if (Lc > 0.012) { let y = KN.y - 0.008, z = KN.z + 0.010, ph = 1.15; const ds = Lc / (n - 1); for (let i = 0; i < n; i++) { const s = i * ds, e = Lc - s; pts[i].set(KN.x + 0.004 - 0.05 * s + 0.010 * Math.sin(a.t * 5 + s * 9) * s * 3, y, z); const k = e < 0.20 ? lerp(46, 6, e / 0.20) : 0; ph += (k - (e >= 0.20 ? Math.max(0, ph) * 14 : 0)) * ds; y -= Math.cos(ph) * ds; z += Math.sin(ph) * ds; } ribbon(W.curl, n, (i) => [0.0088 * (1 - 0.35 * i / n), i % 7 < 1 ? BK.mid : BK.out], V(0, 0.2, 1), XX); }
+    stripBits(st, a);
+  }
+  const stripBits = (st, a) => { W.soku.visible = true; W.shav.visible = true; W.shav.children.forEach((m, i) => { m.visible = i < (a.curls || 0); }); W.strand.visible = true; W.strand.children.forEach((m, i) => { m.visible = i < st.j - (a.ghost != null ? 1 : 0); }); };
+  /** 째기: 이로 문 가닥이 Y자로 갈라진다. 틈이 치우치면 한쪽이 가늘어진다 (화면 왼쪽 = 오른손 쪽) */
+  function drawSplit(C, st, a, eye) {
+    const c1 = rawTone(C.w ?? 0.3), HL = a.left, HR = a.right, M = a.mouth, w0 = 0.0130; W.coilB.visible = true; tint(W.coil, c1); { const q = (st.j + (st.ph === 'roll' ? st.roll * 0.8 : 0)) / CLOTH.slivers, I = W.coil.geometry.index.count; W.coil.visible = q > 0.01; W.coil.geometry.setDrawRange(0, Math.floor(I * clamp(0.10 + 0.90 * q, 0, 1) / 24) * 24); }
+    const line = (P, w = 0.0016) => W.thr.line(P, w, dim(c1, 1.02), eye);
+    if (st.ph === 'roll') { const m = V(0.10, 0.70, 0.13), k = st.roll; line([V(0.375, 0.468, -0.10), V(0.30, 0.60, 0.02), V().copy(HL).lerp(m, 0), V().copy(HL).lerp(HR, 0.5).add(V(0, 0.012 - 0.02 * k, 0.01)), V(HR.x + 0.03, HR.y - 0.028, HR.z), V(HR.x - 0.07, HR.y - 0.030, HR.z + 0.02), V(HR.x - 0.13 + 0.03 * Math.sin(a.t * 30) * (st.on ? 1 : 0), HR.y - 0.055, HR.z + 0.05 - 0.05 * k)], 0.0019); return; }
+    const mid = V().copy(HL).add(HR).multiplyScalar(0.5), dir = mid.clone().sub(M).normalize(), K = M.clone().addScaledVector(dir, lerp(0.215, 0.030, st.x)), P = st.P[st.j] || [], nS = 9; for (let i = 0; i < nS; i++) pts[i].copy(M).lerp(K, i / (nS - 1)); ribbon(W.stem, nS, (i) => [w0 * lerp(0.82, 1, i / (nS - 1)), dim(c1, 0.94 + 0.06 * (i % 2))], FR, XX);
+    const ox = (st.r - 0.5) * 2 * w0; for (let i = 0; i < 3; i++) pts[i].copy(K).addScaledVector(dir, -0.030 * i / 2).add(V(ox * (1 - 0.10 * i), 0, 0.0022)); ribbon(W.crk, 3, (i) => [0.0014 * (1 - i * 0.42), [0.16, 0.10, 0.05]], FR, XX);
+    for (const [k, H, s] of [['hr', HR, -1], ['hl', HL, 1]]) {
+      const Lh = 0.045 + st.x * 0.60, d0 = K.distanceTo(H), n = 42, wAt = (d) => { const u = clamp(st.x - d / 0.60, 0, 1), r = P.length ? P[Math.min(P.length - 1, Math.floor(u / Math.max(0.001, st.x) * (P.length - 1)))] : 0.5; return w0 * (s < 0 ? r : 1 - r); }, c0x = s < 0 ? -w0 + st.r * w0 : st.r * w0;
+      for (let i = 0; i < n; i++) { const d = Lh * i / (n - 1); if (d < d0) { const t = d / d0; pts[i].copy(K).lerp(H, t); pts[i].x += c0x * (1 - t); pts[i].y += 0.012 * Math.sin(Math.PI * t); } else { const e = d - d0; pts[i].set(H.x + s * 0.015 * Math.sin(e * 8), H.y - e, H.z + 0.014 * Math.sin(e * 7 + s)); } } ribbon(W[k], n, (i) => [Math.max(0.0014, wAt(Lh * i / (n - 1))), dim(c1, 0.92 + 0.10 * Math.sin(i * 1.3))], FR, XX);
+    }
+  }
+  /** 바느질: 무릎 위 천의 솔기를 따라 땀이 놓인다 */
+  function drawSew(C, st, a, eye) {
+    dye(W.clM, C.bolt || C.b0); W.lapC.visible = true; const dark = (C.bolt || {}).c > 0.2, tc = dark ? [0.96, 0.94, 0.88] : [0.42, 0.33, 0.24], N = CLOTH.stitch, L = st.S[st.j], up = (p) => { T1.copy(p); return T1; }; let k = 0; const put = (x0, x1) => { const p = seamAt(x0 / N, V()), q = seamAt(x1 / N, V()), l = p.distanceTo(q); if (l < 0.001 || k >= 63) return; Q1.setFromUnitVectors(XX, T2.copy(q).sub(p).normalize()); M4.compose(p.lerp(q, 0.5).add(V(0, 0.0006, 0)), Q1, T3.set(l, 1, 1)); W.stc.setMatrixAt(k, M4); W.stc.setColorAt(k++, cA.setRGB(...tc)); }; void up;
+    for (let i = 0; i < L.length; i++) if (i % 2 === 0) put(i ? L[i - 1] : 0, L[i]); W.stc.count = k; W.stc.visible = k > 0; W.stc.instanceMatrix.needsUpdate = true; if (W.stc.instanceColor) W.stc.instanceColor.needsUpdate = true;
+    for (let i = 0; i <= N; i++) { M4.compose(seamAt(i / N, V()), Q1.identity(), T3.set(1, 1, 1)); W.dot.setMatrixAt(i, M4); W.dot.setColorAt(i, cA.setRGB(...(dark ? [0.80, 0.86, 0.95] : [0.62, 0.42, 0.30]))); } W.dot.count = N + 1; W.dot.visible = true; W.dot.instanceMatrix.needsUpdate = W.dot.instanceColor.needsUpdate = true;
+    const last = L.length ? L[L.length - 1] : 0, p = seamAt(last / N, V()), e = a.eyeOf; if (a.needle) { W.ndl.visible = true; W.ndl.position.copy(a.needle.p); W.ndl.quaternion.setFromUnitVectors(UP, T1.set(-a.needle.u[0], -a.needle.u[1], -a.needle.u[2]).normalize()); } if (e) W.thr.line([p, V().copy(p).lerp(e, 0.5).add(V(0.0, st.on ? -0.012 : 0.016, 0.014)), e.clone()], 0.0011, tc, eye);
+  }
+  /** 쪽물: 두 손에 드리운 천. 물에서 나오면 누런 풀빛이다가 바람을 쐬며 푸르러진다 */
+  function drawDye(b, st, a) {
+    const g = W.dyC.geometry, P = g.attributes.position.array, K = g.attributes.color.array, [nx, ny] = DN, HL = a.left, HR = a.right, tgt = clothTone({ w: b.w, c: st.c }), was = clothTone({ w: b.w, c: st.dips ? st.c0 : b.c || 0 }), gr = mixc(mixc(was, col(0xa3b23c), 0.80), col(0x3e6a58), clamp(st.c - 0.25, 0, 0.7)), dip = st.y; W.dyC.visible = true; W.dyM.userData.u.uBl.value = st.u || 0; W.dyM.userData.u.uDamp.value = st.dips ? 1 : 0; let o = 0;
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++, o += 3) {
+      const u = i / nx, v = j / ny, q = u * 2 - 1, fl = Math.sin(u * 15.7 + 0.6), sw = 0.010 * Math.sin(a.t * 2.4 + v * 3 + u * 2) * v; P[o] = lerp(HR.x, HL.x, u) * (1 - 0.16 * v) + q * 0.012 + 0.010 * Math.sin(v * 7 + u * 5) * v; P[o + 1] = lerp(HR.y, HL.y, u) - 0.028 * Math.sin(Math.PI * u) - v * (0.375 + 0.030 * Math.sin(u * 9 + 1)) - 0.012; P[o + 2] = lerp(HR.z, HL.z, u) + fl * 0.027 * (0.30 + 0.70 * v) + sw;
+      const e = st.dips ? clamp(st.ox * 1.75 - 0.75 * (0.5 + 0.5 * Math.sin(u * 7 + v * 5 + 2 * Math.sin(v * 6)) * (0.4 + 0.6 * v)), 0, 1) : 1, c = st.dips ? mixc(gr, tgt, ease(e)) : was, sh = 0.86 + 0.16 * fl; K[o] = c[0] * sh; K[o + 1] = c[1] * sh; K[o + 2] = c[2] * sh;
+    } g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; g.computeVertexNormals(); void dip;
+  }
+  const RH2 = V(0, 0, 0);
+  /** 다 된 것을 두 손에 든다 */
+  function drawRes(C, a) {
+    const r = C.res, m = a.held || RH2, tone = () => { dye(W.hdM, r); const c = W.hdM.color; c.setRGB(c.r * 1.12, c.g * 1.06, c.b * 0.96); }; if (C.k === 'weave') { tone(); W.bolt.visible = true; W.bolt.position.copy(m); W.bolt.rotation.set(0.42, 0, 0); } else if (C.k === 'sew') { tone(); W.coat.visible = true; W.coat.position.copy(m); W.coat.rotation.set(-0.10, 0, 0.02 * Math.sin(a.t * 1.3)); } else if (C.k === 'dye') drawDye(r, { ...C.st, y: 0, ox: 1 }, a); else if (C.k === 'strip') { W.hank.visible = true; tint(W.hank, dim(rawTone(r.w), 1)); W.hank.position.copy(m); W.hank.scale.set(0.92, 0.80, 0.92); } else if (C.k === 'split') { W.coilB.visible = W.coil.visible = true; tint(W.coil, rawTone(r.w ?? C.w ?? 0.4)); W.coil.geometry.setDrawRange(0, Infinity); W.coilB.position.copy(m); }
+  }
+  function work(s, dt, cam, a) {
+    const C = a && a.C; if (O.work) { O.work.visible = !!C; for (const k in W) { const o = W[k]; if (o instanceof Band) o.m.visible = false; else if (o.isObject3D && k !== 'coil') o.visible = false; } } if (!C) return; if (!worked) { buildWork(); work(s, dt, cam, a); return; }
+    const g = O.work, st = C.st, eye = toMe(cam); g.position.set(Z.x, Z.y, Z.z); g.rotation.y = Z.f; W.coilB.position.set(0.375, 0.425, -0.10); if (C.res) { drawRes(C, a); return; } if (!st) return;
+    if (st.k === 'strip') { if (C.there) drawStrip(C, st, a); else { W.soku.visible = true; } } else if (st.k === 'split') { if (C.there) drawSplit(C, st, a, eye); } else if (st.k === 'sew') { if (C.there) drawSew(C, st, a, eye); } else if (st.k === 'dye') { if (C.there) drawDye(C.bolt, st, a); }
+  }
   /** s 상태, a = cloth.js가 넘기는 것 */
   function sync(s, dt, cam, a, lum = 1) {
-    const c = s.cloth, near = c && Math.hypot(2.2 - cam.x, 11 - cam.z) < (MOBILE ? 17 : 24); root.visible = !!near; if (!near) return; if (!built) build(); void lum; void time; void a; field(c, null); rack(c); O.loom.visible = !!c.have; O.vat.visible = !!c.vat; if (c.have) loom(c, { h: 0, r: 1, x: -0.255 });
+    const c = s.cloth, near = c && Math.hypot(2.2 - cam.x, 11 - cam.z) < (MOBILE ? 17 : 24); root.visible = !!near; if (!near) return; if (!built) build(); void lum;
+    if (!a || a.C.k !== 'reap') { laid.length = 0; lean.clear(); } field(c, a && a.reap, dt); rack(c); O.loom.visible = !!c.have; O.vat.visible = !!c.vat; if (c.have) { const L = O.loom, eye = L.worldToLocal(T4.copy(cam).clone()); loom(c, a && a.weave ? a.weave : IDLE, eye); } work(s, dt, cam, a);
   }
-  function reset() { patchKey = hankKey = ''; }
-  return { root, still, sync, reset, O, get ripe() { return ripeOf; } };
+  const IDLE = { s: 0, h: 0, r: 0.75, x: 0.10, z: -0.03, from: 1 };
+  function reset() { patchKey = hankKey = rowsKey = ''; laid.length = 0; lean.clear(); }
+  return { root, still, sync, reset, sit, me, toMe, lay, O, W, get midY() { return O.yMid; }, get seat() { return Z; }, get fell() { return fell; }, laid, fresh() { if (!built || warmed) return null; warmed = true; if (!worked) buildWork(); const L = []; root.traverse((o) => { if (o.material) L.push(o); }); return L; } };
 }
