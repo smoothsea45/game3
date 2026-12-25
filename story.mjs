@@ -1,9 +1,10 @@
 // story.mjs — 이야기·대화·일지·업적 (순수). 화면은 app.js·talk.js가 이 결과를 읽어 그린다
-import { FOOD, CLOCK, HOUSE, HUNGER, PANTRY, COOK } from './data.mjs';
+import { FOOD, CLOCK, HOUSE, HUNGER, PANTRY, COOK, CLOTH } from './data.mjs';
 import { oreKg, takeOre, addLump } from './sim.mjs';
 import { FOLK, SPOT, present, whereIs } from './npc.mjs';
 import { herbG } from './gather.mjs';
 import { tamed, packed, dishName } from './cook.mjs';
+import { wornOf } from './cloth.mjs';
 
 export const LETTER = ['구름골의 범이 쓴다.', '가온이 떠난 지 열두 해다. 이제는 너에게 말해야겠다.', '상단이 네 아비 집을 치우겠다고 한다. 벽에는 아직 그 사람 곡괭이가 걸려 있다.', '늙은이 손으로는 더 못 막겠구나. 와서 네 눈으로 보고, 네가 정해라.', '길은 잊었겠지만, 산이 너를 기억할 게다.'];
 export const CHAPTERS = [null,
@@ -100,7 +101,9 @@ export const SIDES = {
   mill: { name: '맷돌감', who: 'haemi', goal: '화강암 한 덩이를 썰매로 해미네 솥까지 끌고 간다' },
   cook: { name: '아버지의 솥', who: 'haemi', goal: (s) => (!tamed(s) ? '우리 집 서쪽 마당의 솥을 길들인다' : '내 손으로 지은 음식을 해미에게 싸 간다') },
   herb: { name: '산이 차린 것', who: 'f2', goal: (s) => (s.story.side.herb === 2 ? '더덕이나 도라지를 캐서 고은에게 보여 준다' : `남문 밖 숲에서 고사리를 꺾어 고은에게 보여 준다 (${Math.min(FERN, herbG(s, 'gosari'))} / ${FERN}g)`) },
+  loom: { name: '어머니의 베틀', who: 'f1', goal: (s) => { const c = s.cloth; return s.story.side.loom === 2 ? (c.wear.length ? '지은 옷을 샘에게 보여 준다' : '평상에서 모시 적삼을 짓는다') : momCloth(s) ? '다 짠 베를 샘에게 보여 준다' : c.yarn.length || (c.loom && c.loom.weft) ? '어머니가 짜던 베를 마저 짠다' : c.tae.length ? '평상에서 태모시를 째 실 한 굿을 만든다' : c.cut && c.cut.n >= CLOTH.bunch ? '평상에서 모시를 훑는다' : '옛집 뒤 모시밭에서 모시를 벤다'; } },
 };
+const momCloth = (s) => s.cloth.bolt.some((b) => b.mom);
 const FERN = 60, fernQ = (s) => { let a = 0, b = 0; for (const e of s.basket) if (e.k === 'gosari') { a += e.q * e.g; b += e.g; } return b ? a / b : 0; }, rootOf = (s) => s.basket.filter((e) => e.k === 'deodeok' || e.k === 'doraji').sort((a, b) => b.q - a.q)[0];
 export const openSides = (s) => Object.keys(SIDES).filter((k) => s.story.side[k] === 1 || s.story.side[k] === 2);
 /** 광산 상자를 열었을 때: 목각 말이 들어 있나 */
@@ -125,6 +128,9 @@ const ACT = {
   mats: (s) => { s.metal.iron = Math.round((s.metal.iron - NEED.iron) * 10) / 10; takeOre(s, 'crystal', NEED.crystal); return '쇠와 석영을 건넸다'; },
   quartz: (s) => { takeOre(s, 'crystal', 4); s.money += 520; return '석영 −4kg · +520닢'; }, mill: (s) => { s.sled = null; return '화강암을 내려놓았다'; }, gift: (s) => { addLump(s, 'emerald', 0.4, 1); return '초록 돌 0.4kg'; },
   panel: (s, ev, p) => { ev.push({ type: 'panel', panel: p }); }, party: (s, ev) => { s.clock = 19.1; s.story.place = { maro: 'p1', haemi: 'p2', dodam: 'p3', nuri: 'p4', bori: 'p5', beom: 'p6', hansol: 'p7', dolmi: 'p8' }; ev.push({ type: 'party' }); }, scatter: (s, ev) => { s.story.place = {}; ev.push({ type: 'scatter' }); },
+  sickle: (s) => { s.tools.sickle = Math.max(1, +s.tools.sickle || 0); return '낫과 모시칼을 얻었다'; },
+  loom: (s) => { const c = s.cloth; c.have = 1; if (!c.loom) c.loom = { sae: 1, q: 0.94, w: 0.72, N: CLOTH.mom + CLOTH.rows, rows: Array.from({ length: CLOTH.mom }, (_, i) => 0.95 + 0.04 * Math.sin(i * 1.7)), ready: s.day, weft: null, mom: CLOTH.mom }; return '베틀이 돌아왔다'; },
+  sew: (s) => { s.cloth.sew = 1; return '바느질을 배웠다'; }, vat: (s) => { s.cloth.vat = 1; return '쪽독을 얻었다'; },
   gather: (s, ev) => { s.story.place = { beom: 'end4', maro: 'end3', dodam: 'end5', nuri: 'end2', haemi: 'end1', hansol: 'end8', dolmi: 'end6', bori: 'end10', f2: 'end9', f1: 'end7' }; ev.push({ type: 'gather' }); }, light: (s, ev) => { F(s).lit = 1; ev.push({ type: 'light' }); }, credits: (s, ev) => { s.story.place = {}; ev.push({ type: 'credits' }); },
 };
 // 집들이 자리: 새 집 앞마당
@@ -202,6 +208,11 @@ export const T = {
   herb1: { who: 'f2', say: ['젊은이. 산에서 돌만 캐 오나?', '산은 밥상도 차려 준다네. 손이 있는 사람한테만.', '남문 밖 볕 드는 데에 고사리가 올라왔어. 한 줌만 꺾어 와 보게. 손을 보면 가르칠지 말지 알거든.'], opt: [['꺾어 오겠습니다.', null, 'side:herb:1'], ['다음에요.', null]] },
   herb2: { who: 'f2', say: [(s) => (fernQ(s) >= 0.85 ? '…연한 데만 똑 꺾었구먼. 할 줄 아네.' : '밑동이 질겨. 씹다가 이 나가겠네. 조금 위를 쥐게. 연한 데는 저절로 꺾여.'), '날로 먹지는 말고. 삶아서 하룻밤 물에 담가야 독이 빠져.', '자, 이건 내 호미야. 뿌리는 이걸로 캐. 줄기 둘레부터 파고, 뿌리가 보이면 손에서 힘을 빼.'], act: 'hoe|side:herb:2' },
   herb3: { who: 'f2', say: [(s) => { const r = rootOf(s); return r && r.q >= 0.85 ? `상처 하나 없네. ${r.k === 'deodeok' ? '더덕이' : '도라지가'} 저 캐인 줄도 모르겠어.` : '긁힌 데가 있네. 괜찮아. 산이 화내는 건 욕심이지, 서툰 손이 아니야.'; }, '다 캐지는 말게. 남겨 두면 산이 또 차려 줘. 네 할머니가 그랬어.', '이건 들기름이야. 나물은 이게 반이지.'], act: 'pantry:oil:2|side:herb:3' },
+  loom1: { who: 'f1', say: ['저, 지금 한솔 씨가 댁 까대기로 베틀을 옮기고 있어요. 놀라지 마시라고요. 원래 그 댁 거예요.', '어머님이 떠나시던 날 맡기셨어요. 금방 찾으러 온다고. 그래서 열두 해째 맡아 두는 중이었고요.', '(베틀 소리를 들으며 잠든 적이 있는 것 같다.)', '짜다 만 베도 그대로 걸려 있어요. 제가 이으면 결이 달라질까 봐 손을 못 댔어요.'], opt: [['제가 이어 보겠습니다.', 'loom1b'], ['저는 짤 줄 모릅니다.', 'loom1a']] },
+  loom1a: { who: 'f1', say: ['저도 몰랐어요. 어머님이 앉혀 놓고 가르쳐 주셨죠. 손보다 발이 먼저 외운다고.'], opt: [['…해 보겠습니다.', 'loom1b']] },
+  loom1b: { who: 'f1', say: ['씨실이 모자라니까 모시부터 베셔야 해요. 댁 뒤에 모시밭 있죠? 그것도 어머님이 심으신 거예요.', '베어서 훑고, 째고, 비벼 이으면 실이 돼요. 벤 날 바로 훑으세요. 마르면 고집을 부려요.', '낫이랑 모시칼은 이거 쓰세요. 이건 제 거예요. 드리는 거고요.'], act: 'sickle|loom|side:loom:1' },
+  loom2: { who: 'f1', say: ['(샘은 손끝으로 베를 쓸어 내려갔다. 한 군데서 손이 멈췄다.)', '여기서부터네요. 결이 조금 달라요.', '다른데, 이어졌어요. 그럼 된 거예요.', '베는 옷이 돼야 끝나는 거래요. 솔기 박는 법은 지금 배우고 가세요. 바늘은 이걸로요.'], act: 'sew|side:loom:2' },
+  loom3: { who: 'f1', say: [(s) => (wornOf(s) ? '입고 오셨네요.' : '입고 오시지. 개어 두면 접힌 자리만 기억하는데.'), (s) => (wornOf(s) ? '(샘은 깃을 한 번 바로잡아 주고 한참 보았다.) …어깨가 꼭 맞네요.' : '(샘은 적삼을 펼쳐 햇빛에 비춰 보았다.) …솔기가 곧네요.'), '어머님은 여름마다 쪽물을 들이셨어요. 그 쪽독도 저희 집에 있어요. 오늘 보낼게요.', '하나씩 다 돌려드리고 나니까, 이제 제 건 빨랫줄뿐이네요.'], act: 'vat|side:loom:3' },
   mill2: { who: 'haemi', say: ['어이구, 이걸 혼자 끌고 왔어? 허리 부러지면 어쩌려고!', '약속은 약속이지. 국밥 반값. 평생이야.'], act: 'mill|side:mill:3' },
 };
 const bestQ = (s) => { let q = s.pickQ || 0; for (const a of Object.values(s.qual || {})) a.forEach((n, i) => { if (n > 0) q = Math.max(q, i); }); return q; };
@@ -218,7 +229,7 @@ const C = {
   bori: [['저 오늘 우물까지 숨 안 쉬고 뛰었어요!'], ['어른들은 왜 앉으면 “아이고” 해요?'], ['바람이가 그러는데요, 산속에 등이 하나 있대요.', (s) => s.story.side.horse === 3 && !has(s, 'lamp')], ['저 등 이름이 무사등이래요. 무사는 칼 쓰는 사람인 줄 알았어요.', (s) => has(s, 'lit')], ['비 웅덩이 세 개 밟았어요. 하나는 일부러 안 밟았어요.', (s, w) => w.rain > 0.1]],
   garam: [['숫자는 사람을 속이지 않습니다. 사람이 숫자를 속이지요.'], ['이 마을 장부가 요즘 재미있습니다. 줄어드는 줄만 알았는데 늘더군요.', (s) => s.story.ch >= 4], ['해미 씨 국밥은 장부에 적기 곤란합니다. 값에 비해 너무 맛있어서요.']],
   f2: [['이 풀은 멍든 데 붙이고, 저 풀은 마음 상한 데 달여 먹어.'], ['네 할머니한테 약초를 배웠지. 아직도 이름은 헷갈려.'], ['해 지면 이슬 맞지 말고 들어가.']],
-  f1: [['우물물이 다시 맑아졌어요. 광산에서 일하는 소리가 나면 꼭 이래요.'], ['돌아올까 말까 했는데, 밤에 등이 켜졌다는 말 듣고 짐 쌌어요.'], ['빨래는 바람 부는 날이 제일이죠.']],
+  f1: [['우물물이 다시 맑아졌어요. 광산에서 일하는 소리가 나면 꼭 이래요.'], ['돌아올까 말까 했는데, 밤에 등이 켜졌다는 말 듣고 짐 쌌어요.'], ['빨래는 바람 부는 날이 제일이죠.'], ['널어 둔 모시는 저녁에 물을 한 번 더 축이세요. 젖은 채로 해를 봐야 희어져요.', (s) => !!s.story.side.loom], ['덜컥, 탁. 그 소리가 나는 날은 빨래가 빨리 말라요. 정말이에요.', (s) => s.story.side.loom >= 2]],
   m1: [['땅은 사람 떠난 걸 금방 알아요. 돌아온 것도 금방 알고요.'], ['호미 하나 벼려 주실래요? 돌을 치면 날이 도망가요.'], ['밀이 익으면 해미 씨가 떡을 찐대요. 그때는 꼭 오세요.']],
   m2: [['문은 닫으려고 지키는 게 아닙니다. 돌아올 사람 때문에 지키는 거죠.'], ['밤에 숲에 가실 거면 등을 챙기십시오.'], ['오늘도 이상 없습니다. 이상 없는 게 제 일입니다.']],
 };
@@ -234,6 +245,7 @@ export function startTalk(s, id, wx = { rain: 0 }) {
   else if (id === 'nuri' && S.side.quartz === 1 && oreKg(s, 'crystal') >= 4) key = 'quartz2'; else if (id === 'nuri' && !S.side.quartz && S.ch >= 3 && s.deepest >= 5 && !has(s, 'askq')) { key = 'quartz1'; F(s).askq = 1; }
   else if (id === 'haemi' && S.side.cook === 1 && best(s)) key = 'cook2'; else if (id === 'haemi' && S.side.mill === 1 && granite(s)) key = 'mill2'; else if (id === 'haemi' && !S.side.cook && foraged(s) && !has(s, 'askc')) { key = 'cook1'; F(s).askc = 1; } else if (id === 'haemi' && !S.side.mill && past(s, 'dolmi1') && !has(s, 'askm')) { key = 'mill1'; F(s).askm = 1; }
   else if (id === 'f2' && !S.side.herb && !has(s, 'askh')) { key = 'herb1'; F(s).askh = 1; } else if (id === 'f2' && S.side.herb === 1 && herbG(s, 'gosari') >= FERN) key = 'herb2'; else if (id === 'f2' && S.side.herb === 2 && rootOf(s)) key = 'herb3';
+  else if (id === 'f1' && S.side.loom === 1 && momCloth(s)) key = 'loom2'; else if (id === 'f1' && S.side.loom === 2 && s.cloth.wear.length) key = 'loom3'; else if (id === 'f1' && !S.side.loom && !has(s, 'askl')) { key = 'loom1'; F(s).askl = 1; }
   return { who: id, key: key || 'chat', node: key ? T[key] : chat(s, id, wx) };
 }
 /** 할 말이 따로 없을 때: 인사와 잡담, 그 사람이 하는 일 */
@@ -244,7 +256,7 @@ function chat(s, id, wx) {
   if (id === 'dodam') opt.push(['연장을 보고 싶어.', null, 'panel:smith']);
   if (id === 'dolmi') opt.push(['돌을 팔겠습니다.', null, 'panel:mason']);
   if (id === 'maro') opt.push(['의뢰가 있습니까?', null, 'panel:board']);
-  if (id === 'f2' && !s.story.side.herb) opt.push(['나물 하는 법을 배우고 싶습니다.', 'herb1']);
+  if (id === 'f2' && !s.story.side.herb) opt.push(['나물 하는 법을 배우고 싶습니다.', 'herb1']); if (id === 'f1' && !s.story.side.loom) opt.push(['베틀 이야기를 듣고 싶습니다.', 'loom1']);
   if (opt.length) opt.push(['다음에 봅시다.', null]);
   return { who: id, say: [HELLO[id] ? HELLO[id](h) : '…', line], opt: opt.length ? opt : null };
 }
@@ -285,6 +297,9 @@ export const FEATS = [
   { id: 'root', name: '모르게 캐기', desc: '뿌리를 상처 없이 캤다', ok: (s) => (s.stats.clean || 0) >= 1 },
   { id: 'meal', name: '첫 밥상', desc: '내 손으로 한 끼를 지었다', ok: (s) => (s.stats.meals || 0) >= 1 },
   { id: 'taste', name: '솥이 기억하는 맛', desc: '가장 좋은 솜씨로 음식을 지었다', ok: (s) => (s.stats.fine || 0) >= 1 },
+  { id: 'cloth', name: '이어 짠 베', desc: '어머니가 짜던 베를 마저 짰다', ok: (s) => s.story.side.loom >= 1 && (s.cloth.made.bolt || 0) >= 1 },
+  { id: 'wear', name: '밭에서 어깨까지', desc: '모시를 베어 옷을 한 벌 지었다', ok: (s) => (s.cloth.made.wear || 0) >= 1 },
+  { id: 'wing', name: '잠자리 날개', desc: '세모시로 빼어난 옷을 지었다', ok: (s) => s.cloth.wear.some((w) => w.sae === 2 && w.q === 3) },
   { id: 'horse', name: '바람이의 귀가', desc: '보리의 목각 말을 찾아 주었다', ok: (s) => s.story.side.horse === 3 },
   { id: 'night', name: '별을 본 사람', desc: '자정이 넘도록 깨어 있었다', ok: (s) => s.clock >= 24 },
   { id: 'lamp', name: '무사등', desc: '광산 앞에 등을 켰다', ok: (s) => has(s, 'lit') },

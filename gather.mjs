@@ -10,11 +10,13 @@ export const herbById = (s, id) => (s.herbs || []).find((h) => h.id === id) || n
 export const handOf = (s) => skillOf(s, 'herb').hand * (0.6 + 0.4 * hungerK(s));
 export const hoeOf = (s) => HERB.hoeK[clamp(+s.tools.hoe || 0, 0, 4)];
 
-/** 벼린 호미 가운데 가장 나은 것을 내 연장으로 쓴다 (쥐던 것보다 나을 때만) → { ok, q 품질 0~3 } */
-export function bestHoe(s) { if (!s.goods.hoe) return -1; const Q = (s.qual && s.qual.hoe) || []; for (let q = 3; q > 0; q--) if (Q[q] > 0) return q; return 0; }
-export function useHoe(s) {
-  const q = bestHoe(s); if (q < 0) return { ok: false, why: 'none' }; if (q + 1 <= (+s.tools.hoe || 0)) return { ok: false, why: 'same' };
-  if (s.qual && s.qual.hoe && s.qual.hoe[q] > 0) s.qual.hoe[q]--; if (--s.goods.hoe <= 0) { delete s.goods.hoe; if (s.qual) delete s.qual.hoe; } s.tools.hoe = q + 1; return { ok: true, q };
+/** 손수 벼린 연장(호미·낫) 가운데 가장 나은 것을 내 연장으로 쓴다 (쥐던 것보다 나을 때만) → { ok, q 품질 0~3 } */
+const OWN = ['hoe', 'sickle'];
+export function bestOf(s, k) { if (!s.goods[k]) return -1; const Q = (s.qual && s.qual[k]) || []; for (let q = 3; q > 0; q--) if (Q[q] > 0) return q; return 0; }
+export const canUse = (s, k) => OWN.includes(k) && bestOf(s, k) + 1 > (+s.tools[k] || 0);
+export function useTool(s, k) {
+  const q = OWN.includes(k) ? bestOf(s, k) : -1; if (q < 0) return { ok: false, why: 'none' }; if (q + 1 <= (+s.tools[k] || 0)) return { ok: false, why: 'same' };
+  if (s.qual && s.qual[k] && s.qual[k][q] > 0) s.qual[k][q]--; if (--s.goods[k] <= 0) { delete s.goods[k]; if (s.qual) delete s.qual[k]; } s.tools[k] = q + 1; return { ok: true, q };
 }
 
 // ---- 찾기 ----

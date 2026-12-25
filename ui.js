@@ -6,7 +6,8 @@ const CELLS = ['copper_h0', 'copper_h1', 'copper_h2', 'copper_l0', 'copper_l1', 
   'limestone', 'granite', 'marble', 'log', 'sled', 'hammer', 'chisel', 'house', 'chest', 'anvil', 'kiln', 'lamp', 'fire', 'scroll', 'moon'];
 const AT = new Map(CELLS.map((n, i) => [n, i]));
 // 산나물·살림 그림 = assets/ui/items2.webp (tools/icons2.html, 8×6칸)
-const CELLS2 = ['gosari', 'chwi', 'pyogo', 'deodeok', 'doraji', 'darae', 'homi', 'd_guk', 'd_toen', 'd_bap', 'd_gui', 'd_dora', 'd_blanch', 'd_gosa', 'grain', 'jang', 'salt', 'oil', 'knife', 'club', 'sticks', 'paddle', 'ladle', 'brush', 'wisp', 'pot'];
+const CELLS2 = ['gosari', 'chwi', 'pyogo', 'deodeok', 'doraji', 'darae', 'homi', 'd_guk', 'd_toen', 'd_bap', 'd_gui', 'd_dora', 'd_blanch', 'd_gosa', 'grain', 'jang', 'salt', 'oil', 'knife', 'club', 'sticks', 'paddle', 'ladle', 'brush', 'wisp', 'pot',
+  'ramie', 'tae', 'yarn', 'loom', 'needle', 'mosi', 'shuttle', 'shoe', 'indigo', 'bolt0', 'bolt1', 'bolt2', 'bolt3', 'wear0', 'wear1', 'wear2', 'wear3'];
 const AT2 = new Map(CELLS2.map((n, i) => [n, i]));
 // 그림 한 칸. px를 안 주면 글자 크기에 맞춘다(1.5em)
 export function ic(name, px = 0, cls = '') {

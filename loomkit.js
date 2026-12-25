@@ -188,7 +188,7 @@ export function jeoksamGeo() {
 /** 개어 놓은 베: 접힌 켜가 옆에서 보인다 */
 export function foldGeo() { const L = [], n = 7; for (let j = 0; j < n; j++) { const y = j * 0.0115, k = 0.94 + 0.08 * ((j * 3) % 4) / 3, dx = 0.004 * Math.sin(j * 2.3); L.push(sheet(12, 8, (u, v) => { const a = v * Math.PI * 2, e = Math.pow(Math.abs(Math.cos(a)), 0.35) * Math.sign(Math.cos(a)); return [(u - 0.5) * 0.33 + dx, y + 0.0062 * Math.sin(a), e * 0.105 + 0.003 * Math.sin(u * 6 + j), k * (0.86 + 0.14 * Math.abs(Math.sin(a)))]; }, 5, 3)); } return join(L); }
 let weaveT = null;
-function weaveTex() {
+export function weaveTex() {
   if (weaveT) return weaveT; const n = 32, k = 8, W = n * k, c = document.createElement('canvas'); c.width = c.height = W; const x = c.getContext('2d'), r = rng(77), a = Array.from({ length: n }, () => 0.90 + 0.14 * r()), b = Array.from({ length: n }, () => 0.90 + 0.14 * r()); x.fillStyle = '#a9a59c'; x.fillRect(0, 0, W, W);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const over = (i + j) & 1, q = over ? a[i] : b[j], w = 0.86 + 0.10 * r(); for (let m = 0; m < 3; m++) { const e = m === 1 ? 1.04 : 0.90, v = Math.min(255, 238 * q * e) | 0; x.fillStyle = `rgb(${v},${v},${v * 0.985 | 0})`; over ? x.fillRect(i * k + 1 + m * 2 * w, j * k - 0.5, 2, k + 1) : x.fillRect(i * k - 0.5, j * k + 1 + m * 2 * w, k + 1, 2); } }
   weaveT = new THREE.CanvasTexture(c); weaveT.colorSpace = THREE.SRGBColorSpace; weaveT.wrapS = weaveT.wrapT = THREE.RepeatWrapping; weaveT.anisotropy = 4; weaveT.userData = { keep: 1 }; return weaveT;
@@ -215,6 +215,9 @@ const lapAt = (x, v, lift = 0) => { LAP.getPoint(clamp(v, 0, 1), LP); const e = 
 export const seamAt = (u, out = V()) => out.set(...lapAt(lerp(-0.172, 0.172, u), SEAM + 0.008 * Math.sin(u * 5), 0.0088));
 
 /** C = { kit, nearFade, track, burst, puff, groundY(x, z), MOBILE, time } */
+/** 아이콘을 굽는 데 쓰는 모형들 (tools/icons2.html) */
+export const loomGeo = { frame: frameGeo, beam: beamGeo, roll: rollGeo, heddle: heddleGeo, reed: reedGeo, shuttle: shuttleGeo, shoe: shoeGeo, lap: lapGeo, vat: vatGeo, ink: inkGeo, hank: hankGeo, stalk: stalkGeo, soku: sokuGeo, coil: coilGeo, fold: foldGeo, coat: jeoksamGeo, SUNK };
+
 export function createLoomScene(C) {
   const { kit, nearFade, track, groundY, MOBILE } = C, root = new THREE.Group(); root.visible = false;
   const food = () => kit.herbMat(), leaf = () => kit.herbMat(false, 0.85), mesh = (g, m, sh = true) => { const o = new THREE.Mesh(g, m); o.castShadow = sh; o.receiveShadow = true; return o; };
@@ -327,7 +330,7 @@ export function createLoomScene(C) {
     // 바느질감
     W.clM = clothMat(); { const top = 0.42; put('lapC', mesh(join([sheet(30, 26, (u, v) => { const x = lerp(-0.27, 0.27, u), p = lapAt(x, v); return [...p, 0.95 - 0.10 * Math.max(0, Math.sin(x * 24 + 1)) * v]; }, 8, 9), sheet(30, 10, (u, v) => { const x = lerp(-0.268, 0.268, u), w = v * (top - 0.004 * Math.sin(u * 20)), p = lapAt(x, w, 0.0056); return [...p, v > 0.93 ? 1.06 : 1.0]; }, 8, 4)]), W.clM)); }
     { const q = new Paint(); q.tube([{ p: V(-0.5, 0, 0), r: 0.0009, c: [1, 1, 1] }, { p: V(-0.40, 0.0013, 0), r: 0.0026, c: [1, 1, 1] }, { p: V(0.40, 0.0013, 0), r: 0.0026, c: [1, 1, 1] }, { p: V(0.5, 0, 0), r: 0.0009, c: [1, 1, 1] }], 6); W.stc = tintedN(q.geo(), 64); g.add(W.stc); const d = new Paint(); d.lathe(V(), UP, [[0.0042, 0, [1, 1, 1]], [0.0030, 0.0011, [1, 1, 1]], [0.0001, 0.0014, [1, 1, 1]]], 10); W.dot = tintedN(d.geo(), CLOTH.stitch + 1); g.add(W.dot); }
-    { const q = new Paint(), ste = col(0xc8ced6); q.tube([{ p: V(0, 0, 0), r: 0.0002, c: ste }, { p: V(0, 0.008, 0), r: 0.0010, c: ste }, { p: V(0, 0.050, 0), r: 0.0013, c: dim(ste, 0.9) }, { p: V(0, 0.060, 0), r: 0.0010, c: dim(ste, 0.8) }], 6); put('ndl', mesh(q.geo(), nearFade(track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.30, metalness: 0.25 }), 0.9)))); }
+    { const q = new Paint(), ste = col(0xc8ced6); q.tube([{ p: V(0, 0, 0), r: 0.0003, c: ste }, { p: V(0, 0.012, 0), r: 0.0016, c: ste }, { p: V(0, 0.056, 0), r: 0.0021, c: dim(ste, 0.86) }, { p: V(0, 0.064, 0), r: 0.0024, c: dim(ste, 0.70) }, { p: V(0, 0.070, 0), r: 0.0012, c: dim(ste, 0.62) }], 8); put('ndl', mesh(q.geo(), nearFade(track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.30, metalness: 0.25 }), 0.9)))); }
     // 쪽물에 담갔다 드는 천 (매 프레임 접힌다)
     W.dyM = clothMat(); W.dyM.color.setRGB(1, 1, 1); { const q = sheet(DN[0], DN[1], (u, v) => [u, -v, 0, 1], 6, 7); for (const k of ['position', 'color', 'normal']) q.attributes[k].setUsage(THREE.DynamicDrawUsage); put('dyC', mesh(q, W.dyM)).frustumCulled = false; }
     // 다 된 것
@@ -362,10 +365,10 @@ export function createLoomScene(C) {
   }
   /** 바느질: 무릎 위 천의 솔기를 따라 땀이 놓인다 */
   function drawSew(C, st, a, eye) {
-    dye(W.clM, C.bolt || C.b0); W.lapC.visible = true; const dark = (C.bolt || {}).c > 0.2, tc = dark ? [0.96, 0.94, 0.88] : [0.42, 0.33, 0.24], N = CLOTH.stitch, L = st.S[st.j], up = (p) => { T1.copy(p); return T1; }; let k = 0; const put = (x0, x1) => { const p = seamAt(x0 / N, V()), q = seamAt(x1 / N, V()), l = p.distanceTo(q); if (l < 0.001 || k >= 63) return; Q1.setFromUnitVectors(XX, T2.copy(q).sub(p).normalize()); M4.compose(p.lerp(q, 0.5).add(V(0, 0.0006, 0)), Q1, T3.set(l, 1, 1)); W.stc.setMatrixAt(k, M4); W.stc.setColorAt(k++, cA.setRGB(...tc)); }; void up;
+    dye(W.clM, C.bolt || C.b0); W.lapC.visible = true; const dark = (C.bolt || {}).c > 0.2, tc = dark ? [0.97, 0.95, 0.89] : [0.13, 0.22, 0.42], N = CLOTH.stitch, L = st.S[st.j], up = (p) => { T1.copy(p); return T1; }; let k = 0; const put = (x0, x1) => { const p = seamAt(x0 / N, V()), q = seamAt(x1 / N, V()), l = p.distanceTo(q); if (l < 0.001 || k >= 63) return; Q1.setFromUnitVectors(XX, T2.copy(q).sub(p).normalize()); M4.compose(p.lerp(q, 0.5).add(V(0, 0.0006, 0)), Q1, T3.set(l, 1, 1)); W.stc.setMatrixAt(k, M4); W.stc.setColorAt(k++, cA.setRGB(...tc)); }; void up;
     for (let i = 0; i < L.length; i++) if (i % 2 === 0) put(i ? L[i - 1] : 0, L[i]); W.stc.count = k; W.stc.visible = k > 0; W.stc.instanceMatrix.needsUpdate = true; if (W.stc.instanceColor) W.stc.instanceColor.needsUpdate = true;
-    for (let i = 0; i <= N; i++) { M4.compose(seamAt(i / N, V()), Q1.identity(), T3.set(1, 1, 1)); W.dot.setMatrixAt(i, M4); W.dot.setColorAt(i, cA.setRGB(...(dark ? [0.80, 0.86, 0.95] : [0.62, 0.42, 0.30]))); } W.dot.count = N + 1; W.dot.visible = true; W.dot.instanceMatrix.needsUpdate = W.dot.instanceColor.needsUpdate = true;
-    const last = L.length ? L[L.length - 1] : 0, p = seamAt(last / N, V()), e = a.eyeOf; if (a.needle) { W.ndl.visible = true; W.ndl.position.copy(a.needle.p); W.ndl.quaternion.setFromUnitVectors(UP, T1.set(-a.needle.u[0], -a.needle.u[1], -a.needle.u[2]).normalize()); } if (e) W.thr.line([p, V().copy(p).lerp(e, 0.5).add(V(0.0, st.on ? -0.012 : 0.016, 0.014)), e.clone()], 0.0011, tc, eye);
+    for (let i = 0; i <= N; i++) { M4.compose(seamAt(i / N, V()), Q1.identity(), T3.set(1, 1, 1)); W.dot.setMatrixAt(i, M4); W.dot.setColorAt(i, cA.setRGB(...(dark ? [0.62, 0.72, 0.88] : [0.52, 0.47, 0.40]))); } W.dot.count = N + 1; W.dot.visible = true; W.dot.instanceMatrix.needsUpdate = W.dot.instanceColor.needsUpdate = true;
+    const last = L.length ? L[L.length - 1] : 0, p = seamAt(last / N, V()), e = a.eyeOf; if (a.needle) { W.ndl.visible = true; W.ndl.position.copy(a.needle.p); W.ndl.quaternion.setFromUnitVectors(UP, T1.set(-a.needle.u[0], -a.needle.u[1], -a.needle.u[2]).normalize()); } if (e) W.thr.line([p, V().copy(p).lerp(e, 0.5).add(V(0.0, st.on ? -0.012 : 0.016, 0.014)), e.clone()], 0.0017, tc, eye);
   }
   /** 쪽물: 두 손에 드리운 천. 물에서 나오면 누런 풀빛이다가 바람을 쐬며 푸르러진다 */
   function drawDye(b, st, a) {

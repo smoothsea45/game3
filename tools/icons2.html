@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { brush } from '/herbs.js';
 import { createGear } from '/gear.js';
 import { createCookScene } from '/cookkit.js';
+import { loomGeo as LG, clothTone, rawTone, weaveTex, LM } from '/loomkit.js';
 document.head.insertAdjacentHTML('afterbegin', '<base href="/">');
 const COLS = 8, ROWS = 6, C = 128, R = 512, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rd = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); rd.setSize(R, R, false); rd.outputColorSpace = THREE.SRGBColorSpace; rd.toneMapping = THREE.NoToneMapping; rd.setClearColor(0, 0); rd.shadowMap.enabled = true; rd.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -32,6 +33,19 @@ add('grain', () => { const g = new THREE.Group(), w = new THREE.MeshStandardMate
 add('jang', () => own(O.jang), { r: [0.72, 0.4, 0] }); add('salt', () => own(O.salt), { r: [0.72, 0.4, 0] }); add('oil', () => own(O.oil), { r: [0.30, 0, 0.12] });
 add('knife', () => gear.make('knife'), { r: [0.2, 1.25, -0.8] }); add('club', () => gear.make('club'), { r: [0, 0, -0.75], e: 2.0 }); add('sticks', () => { const g = gear.make('sticks'); g.scale.set(2.2, 1, 2.2); return G(g); }, { r: [0, 0, -0.75], e: 2.6 }); add('paddle', () => gear.make('paddle'), { r: [0, 0.2, -0.75], e: 2.2 }); add('ladle', () => { const g = gear.make('ladle'); g.scale.set(1.35, 1, 1.35); return G(g); }, { r: [0.55, 2.6, 0.75], e: 2.4 }); add('brush', () => gear.make('brush'), { r: [0, 0, -0.75], e: 1.7 }); add('wisp', () => gear.make('wisp'), { r: [0.1, 0.2, 2.5] });
 add('pot', () => { const a = own(O.pot), b = own(O.lid); b.position.y = 0.446; return G(a, b); }, { r: [0.42, 0.35, 0], e: 1.5 });
+// 길쌈: 마당의 베틀·독·실·베·옷을 그대로
+const tn = (c, map = null, k = 1) => new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color(...c.map((v) => v * k)), map, roughness: 0.92, side: THREE.DoubleSide }), mm = (g, m = vc, x = 0, y = 0, z = 0) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); return q; };
+add('ramie', () => { const g = new THREE.Group(); for (let i = 0; i < 5; i++) { const m = mm(LG.stalk(i + 3), vc, (i - 2) * 0.018, 0, (i % 2) * 0.02); m.rotation.set(0, i * 1.7, (i - 2) * -0.05); m.scale.set(1.25, 1, 1.25); g.add(m); } g.add(tie(0.066, 0.20), tie(0.066, 0.212)); return g; }, { r: [0.1, 0, -0.62], e: 1.15 });
+add('tae', () => { const g = G(mm(LG.hank(3), tn(rawTone(0.5))), mm(LG.hank(8), tn(rawTone(0.6)), 0.05, -0.03, 0.03)); g.scale.y = 0.72; return G(g); }, { r: [0.22, 0.55, -0.5], e: 1.9 });
+add('yarn', () => { const g = G(mm(LG.soku(0.112, 0.046)), mm(LG.coil(), tn(rawTone(0.8)))); return g; }, { r: [0.72, 0.4, 0] });
+add('loom', () => { const g = G(mm(LG.frame()), mm(LG.beam()), mm(LG.lap(), vc, 0, LM.lap[0], LM.lap[1])); const r = mm(LG.roll(), vc, 0, LM.roll[0], LM.roll[1]), h = mm(LG.heddle(), vc, 0, LM.hed[0] + 0.125, LM.hed[1]), e = mm(LG.reed(), vc, 0, 0.72, LM.reed[1]); g.add(r, h, e); const w = mm(new THREE.PlaneGeometry(0.34, 1.32), tn([0.93, 0.89, 0.76]), 0, 0.715, 0.33); w.rotation.x = -Math.PI / 2 - 0.05; w.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3)); g.add(w); return g; }, { r: [0.32, -0.95, 0], e: 1.25 });
+add('needle', () => { const g = new THREE.Group(), st = new THREE.MeshStandardMaterial({ color: 0xd4dae2, roughness: 0.3, metalness: 0.2 }), a = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0004, 0.17, 10), st); g.add(a); const eye = new THREE.Mesh(new THREE.TorusGeometry(0.0042, 0.0015, 8, 16), st); eye.position.y = 0.0885; eye.scale.y = 1.7; g.add(eye); const c = new THREE.CatmullRomCurve3([V(0, 0.088, 0), V(0.022, 0.070, 0.01), V(0.050, 0.078, 0), V(0.058, 0.040, 0), V(0.030, 0.012, 0.006), V(0.046, -0.026, 0), V(0.074, -0.044, 0)]); g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 60, 0.0026, 8), new THREE.MeshStandardMaterial({ color: 0x2f5a9a, roughness: 0.9 }))); return g; }, { r: [0, 0, -0.35] });
+add('mosi', () => gear.make('mosi'), { r: [0.25, 1.1, -0.75] });
+add('shuttle', () => mm(LG.shuttle()), { r: [0.85, -0.45, 0.25] });
+add('shoe', () => mm(LG.shoe()), { r: [0.75, 0.75, 0] });
+add('indigo', () => { const q = new THREE.Group(); const a = mm(LG.vat(), vc, 0, 0, 0), b = mm(LG.ink(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, side: THREE.DoubleSide }), 0, 0.465, 0); const g0 = a.geometry, P = g0.attributes.position; for (let i = 0; i < P.count; i++) if (Math.hypot(P.getX(i), P.getZ(i)) > 0.30) P.setXYZ(i, 0, 0.02, 0); q.add(a, b); return q; }, { r: [0.62, 0, 0], e: 1.15 });
+const WT = weaveTex(), TONE4 = [{ w: 0.86, c: 0 }, { w: 0.8, c: 0.30 }, { w: 0.8, c: 0.56 }, { w: 0.8, c: 0.80 }];
+TONE4.forEach((b, i) => add(`bolt${i}`, () => mm(LG.fold(), tn(clothTone(b), WT, 1.04)), { r: [0.62, 0.62, 0], e: i ? 1.2 : 1.32 })); TONE4.forEach((b, i) => add(`wear${i}`, () => mm(LG.coat(), tn(clothTone(b), WT, 1.04)), { r: [0.05, 0.12, 0], e: i ? 1.35 : 1.6 }));
 window.NAMES = L.map((e) => e[0]);
 const atlas = document.createElement('canvas'); atlas.width = COLS * C; atlas.height = ROWS * C; document.body.append(atlas); const ax = atlas.getContext('2d'); ax.imageSmoothingQuality = 'high'; await Promise.all(waits);
 L.forEach(([n, mk, o], i) => {

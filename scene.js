@@ -1708,7 +1708,7 @@ export function createScene(canvas) {
       updateSled(s);
       home.sync(s, dt, camera.position, ui.spot || null);
       const hk = `${s.seed}:${(s.herbs || []).length}`; if (hk !== herbSeed) { herbSeed = hk; herbs.reset(); kit.clearAround((s.herbs || []).flatMap((q) => (q.k === 'pyogo' ? [-0.42, 0, 0.42] : [0]).map((t) => ({ x: q.x + Math.cos(q.ry) * t, z: q.z + Math.sin(q.ry) * t, r: q.k === 'pyogo' ? 0.42 : 0.38, k: 0.94 })))); }
-      herbs.sync(s, dt, camera.position, ui.gather || null); cook.sync(s, dt, camera.position, ui.cook || null, Math.min(1, 0.35 + lum * 0.65)); yard.sync(s, dt, camera.position, ui.cloth || null, Math.min(1, 0.35 + lum * 0.65)); { const L = scene.environment && cook.fresh(); if (L) heat(scene, camera, L); }
+      herbs.sync(s, dt, camera.position, ui.gather || null); cook.sync(s, dt, camera.position, ui.cook || null, Math.min(1, 0.35 + lum * 0.65)); yard.sync(s, dt, camera.position, ui.cloth || null, Math.min(1, 0.35 + lum * 0.65)); { const L = scene.environment && (cook.fresh() || yard.fresh()); if (L) heat(scene, camera, L); }
     }
     // 주인공
     { const y = standAt(p.x, p.z); heroY += (y - heroY) * (1 - Math.exp(-13 * dt)); if (Math.abs(y - heroY) < 0.002) heroY = y; }

@@ -6,7 +6,7 @@ import { CLOTH, SAE, CLOTH_Q } from './data.mjs';
 import { KN, stripWay, seamAt } from './loomkit.js';
 import { ic } from './ui.js';
 
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, near = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-dt * r)), U = 0.62, V3 = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, near = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-dt * r)), V3 = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 export const JOB = {
   reap: { name: '모시 베기', icon: 'sickle', first: '누르고 있으면 줄기를 그러쥔다 · 한 손에 찰 만큼 쥐고 놓는다' },
   strip: { name: '모시 훑기', icon: 'mosi', first: '누르고 있으면 가닥을 당긴다 · 거무스름한 마디 앞에서는 놓아 늦춘다' },
@@ -23,7 +23,6 @@ const VIEW = {
 };
 const SHOW = { strip: { p: [0, 0.86, 0.10], az: 0.16, pitch: 0.10, w: 0.30, h: 0.42 }, split: { p: [0, 0.86, 0.12], az: 0.16, pitch: 0.18, w: 0.28, h: 0.40 }, weave: { p: [0, 0.88, 0.10], az: 1.02, pitch: 0.24, w: 0.34, h: 0.42 }, sew: { p: [0, 0.82, 0.16], az: 0.10, pitch: 0.10, w: 0.40, h: 0.48 }, dye: { p: [0, 0.74, 0.34], az: -0.52, pitch: 0.12, w: 0.38, h: 0.50 } };
 const BENCH = { clip: 'sit', t: 0.5, y: 0, lean: 0.08 };
-const LAPH = { l: [0.15, 0.60, 0.06], fist: 0.18, f: [-0.25, -0.35, 0.90], z: [-0.9, 0.3, 0.1] };
 
 export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatText, touch, buzz, el, onEnd }) {
   const V = { hold: false, zoom: 1, t: 0, T: {}, note: '', noteT: 0, rest: 0, curls: 0, h: 0, r: 1, x: 0, z: 0, seat: 0, sl: 0, pull: 0, tog: 9, beat: 9, snd: 0, g: 0, L: V3(), R: V3(), M: V3(), E: V3(), H: V3(), arg: 0 }; let shown = false; const Y = () => scene.yard, tmp = V3(), look = V3();
@@ -31,7 +30,7 @@ export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatT
   const here = (C) => C.there || (C.k === 'reap' && C.wt < 0 && V.from >= 0), seat = (C) => { if (C.st) Y().sit(C.k, C.k === 'reap' && here(C) && V.from >= 0 ? { i: V.from } : C.st); };
   const reset = () => { Object.assign(V, { hold: false, zoom: 1, T: {}, noteT: 0, rest: 0, curls: 0, h: 0, r: 1, x: -0.26, z: -0.03, seat: 0, sl: 0, pull: 0.06, tog: 9, beat: 9, snd: 0, g: 0, u: 0, end: 0, from: -1, az: -1.7, cut: null, ghost: null }); };
 
-  const WHY = { sickle: '낫이 있어야 벤다', young: '아직 어리다. 며칠 더 자라야 한다', tired: '기력이 없다. 쉬었다 하자', sled: '썰매부터 놓자', stalk: `모싯대가 모자란다 (${CLOTH.bunch}대)`, full: '더 둘 데가 없다. 쓰거나 팔고 오자', skill: '아직 그만큼 가늘게 째지 못한다', tae: '걷어 온 태모시가 없다', loom: '베틀이 없다', warp: '날실부터 걸어야 한다', wait: '풀 먹인 날실이 마르는 중이다. 내일 짠다', yarn: '같은 굵기의 실이 한 굿 더 있어야 한다', vat: '쪽독이 없다', bolt: '베가 없다', learn: '아직 옷 짓는 법을 모른다', busy: '하던 일부터 끝내자' };
+  const WHY = { sickle: '낫이 있어야 벤다', young: '아직 어리다. 며칠 더 자라야 한다', tired: '기력이 없다. 쉬었다 하자', sled: '썰매부터 놓자', stalk: `모싯대가 모자란다 (${CLOTH.bunch}대)`, full: '더 둘 데가 없다. 쓰거나 팔고 오자', skill: '아직 그만큼 가늘게 째지 못한다', tae: '걷어 온 태모시가 없다', loom: '베틀이 없다', warp: '날실부터 걸어야 한다', wait: '풀 먹인 날실이 마르는 중이다. 내일 짠다', yarn: '같은 굵기의 실이 한 굿 더 있어야 한다', vat: '쪽독이 없다', bolt: '베가 없다', learn: '아직 옷 짓는 법을 모른다', busy: '평상에 하던 일이 남았다' };
   function start(k, arg = 0) { const s = get(), r = CL.startCloth(s, k, arg); if (!r.ok) { sfx.no(); toast(WHY[r.why] || '지금은 할 수 없다', 2400); return false; } reset(); V.arg = arg; sfx.cloth(); save(); return true; }
   function resume() { if (!CL.resumeCloth(get())) return false; reset(); sfx.cloth(); return true; }
   const off = () => { scene.rig.shot && scene.rig.shot.cook && (scene.rig.shot = null); V.hold = false; el.ckDish.hidden = true; save(); onEnd && onEnd(); };
@@ -113,7 +112,7 @@ export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatT
     else if (k === 'sew') {
       const a = clamp(st.x / CLOTH.stitch, 0, 1), dn = st.on ? 1 : 0; V.h = near(V.h, dn, 22, dt); const p = seamAt(a, tmp); V.R.set(p.x, p.y + lerp(0.011, -0.004, V.h) + 0.03 * hump('turn'), p.z); const q = seamAt(clamp(a + 0.30, 0.2, 1.02), tmp); L.set(q.x + 0.035, q.y + 0.006 + 0.05 * hump('turn'), q.z + 0.012);
     } else if (k === 'dye') {
-      const y = lerp(0.80, 0.390, ease(st.y)), w = 0.135 + 0.012 * Math.sin(V.t * 1.4), kn = st.on && st.y > 0.8 ? 1 : 0, a = V.t * 6.4; L.set(w - 0.02 * st.y + kn * 0.016 * Math.sin(a), y + kn * 0.022 * Math.sin(a), 0.620 + kn * 0.012 * Math.cos(a)); R.set(-w + 0.02 * st.y + kn * 0.016 * Math.sin(a + 2.4), y + kn * 0.022 * Math.sin(a + 2.4), 0.620 - kn * 0.012 * Math.cos(a));
+      const y = lerp(0.735, 0.385, ease(st.y)), w = 0.135 + 0.012 * Math.sin(V.t * 1.4), kn = st.on && st.y > 0.8 ? 1 : 0, a = V.t * 6.4; L.set(w - 0.02 * st.y + kn * 0.016 * Math.sin(a), y + kn * 0.022 * Math.sin(a), 0.620 + kn * 0.012 * Math.cos(a)); R.set(-w + 0.02 * st.y + kn * 0.016 * Math.sin(a + 2.4), y + kn * 0.022 * Math.sin(a + 2.4), 0.620 - kn * 0.012 * Math.cos(a));
       if (on('drip') && (V.snd -= dt) <= 0) { V.snd = 0.10 + 0.25 * prog('drip'); const p = Y().me((Math.random() - 0.5) * 0.22, y - 0.40, 0.62 + (Math.random() - 0.5) * 0.05, tmp); scene.burst(p.x, p.y, p.z, 0x2a4a72, 1, 0.02, 'crumb'); }
     }
   }
@@ -132,7 +131,7 @@ export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatT
     else if (C.k === 'sew') { H.set(0, lerp(0.74, 0.985, a) + sw, lerp(0.22, 0.300, a)); V.L.set(0.172, H.y - 0.010, H.z); V.R.set(-0.172, H.y - 0.010, H.z); }
     else if (C.k === 'split') { H.set(0, lerp(0.62, 0.760, a) + sw, 0.250); V.L.set(0.112, H.y + 0.030, H.z); V.R.set(-0.112, H.y + 0.030, H.z); }
     else if (C.k === 'strip') { H.set(0, lerp(0.72, 0.900, a) + sw, 0.255); V.L.set(0.055, H.y + 0.006, H.z); V.R.set(-0.055, H.y + 0.006, H.z); }
-    else if (C.k === 'dye') { V.L.set(0.185, lerp(0.80, 0.86, a) + sw, 0.60); V.R.set(-0.185, lerp(0.80, 0.86, a) - sw, 0.60); }
+    else if (C.k === 'dye') { V.L.set(0.185, lerp(0.735, 0.80, a) + sw, 0.60); V.R.set(-0.185, lerp(0.735, 0.80, a) - sw, 0.60); }
   }
   /** 이어지는 소리: 훑는 소리·갈라지는 소리·주무르는 물소리 */
   function sound(dt, C) {
@@ -162,7 +161,7 @@ export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatT
   /** loomkit.js에 넘길 것 */
   function view() {
     const C = job(); if (!C || !active()) return null; const st = C.st, o = { C, t: V.t, left: V.L, right: V.R, mouth: V.M, curls: V.curls, held: V.H }; if (!here(C) || C.res) return o;
-    if (C.k === 'reap') o.reap = { i: V.cut ? V.cut.i : V.from, g: st.on ? Math.round(st.g) : V.cut ? V.cut.n : 0, hold: V.cut ? V.cut.n : 0, hand: Y().me(V.L.x, V.L.y, V.L.z), dt: V.dt || 0 }; if (C.k === 'weave') o.weave = { s: V.seat, h: V.h, r: V.r, x: V.x, z: V.z, dy: V.dy, yaw: V.yaw, run: V.run, from: V.from, sl: V.sl, tug: V.beat < 0.16 ? -0.007 * Math.sin(Math.PI * V.beat / 0.16) : 0 }; if (C.k === 'strip' && on('stow') && prog('stow') < 0.62) o.ghost = V.ghost; if (C.k === 'sew') { const n = o.needle = needle(st); o.eyeOf = V.E.set(n.p.x - n.u[0] * 0.058, n.p.y - n.u[1] * 0.058, n.p.z - n.u[2] * 0.058); } return o;
+    if (C.k === 'reap') o.reap = { i: V.cut ? V.cut.i : V.from, g: st.on ? Math.round(st.g) : V.cut ? V.cut.n : 0, hold: V.cut ? V.cut.n : 0, hand: Y().me(V.L.x, V.L.y, V.L.z), dt: V.dt || 0 }; if (C.k === 'weave') o.weave = { s: V.seat, h: V.h, r: V.r, x: V.x, z: V.z, dy: V.dy, yaw: V.yaw, run: V.run, from: V.from, sl: V.sl, tug: V.beat < 0.16 ? -0.007 * Math.sin(Math.PI * V.beat / 0.16) : 0 }; if (C.k === 'strip' && on('stow') && prog('stow') < 0.62) o.ghost = V.ghost; if (C.k === 'sew') { const n = o.needle = needle(st); o.eyeOf = V.E.set(n.p.x - n.u[0] * 0.066, n.p.y - n.u[1] * 0.066, n.p.z - n.u[2] * 0.066); } return o;
   }
   const needle = (st) => { void st; const a = lerp(0.20, -0.40, V.h), c = Math.cos(a); return { p: V.R, u: [c * 0.985, a > 0 ? -Math.sin(a) * 0.5 : Math.sin(a), 0.16 * c] }; };
   /** actor.js에 넘길 자세 */
@@ -175,14 +174,14 @@ export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatT
       const h = (v, e) => ({ p: P(v), fist: 0.80, fast: 40, f: [-e * 0.55, 0.10, 0.82], z: [-e * 0.45, 0.88, 0.05], pinch: 0.030 }); return { ...o, body: { ...BENCH, lean: -0.02, nod: -0.02 + 0.05 * Math.sin(V.t * 1.3) }, left: h(L, 1), right: h(R, -1) };
     }
     if (C.k === 'weave') { const h = (v, e, S) => ({ p: P(v), fist: 0.62, fast: 60, f: [-e * (S ? 0.72 : 0.30), S ? -0.10 : -0.55, S ? 0.66 : 0.78], z: [-e * 0.45, 0.80, 0.30], pinch: 0.035 }), k = V.beat < 0.2 ? Math.sin(Math.PI * V.beat / 0.2) : 0, sh = lerp(0.075, -0.125, V.h) + 0.33; return { ...o, body: { ...BENCH, lean: 0.12 - 0.07 * k, nod: 0.30, k: 16, foot: { r: [-0.100, 0.086, sh - 0.075], l: [0.135, 0.078, 0.25] } }, side: -clamp(V.x, -0.2, 0.2) * 0.35, left: h(L, 1, Math.abs(L.x) > 0.22), right: h(R, -1, Math.abs(R.x) > 0.22) }; }
-    if (C.k === 'sew') { const n = needle(st); return { ...o, body: { ...BENCH, lean: 0.17, nod: 0.42 }, right: { p: P(R, -n.u[0] * 0.044, -n.u[1] * 0.044 + 0.004, -n.u[2] * 0.044), fist: 0.72, fast: 60, f: [0.62, -0.44, 0.60], z: [0.50, 0.80, 0.10], pinch: 0.036 }, left: { p: P(L), fist: 0.70, fast: 20, f: [-0.55, -0.45, 0.62], z: [-0.55, 0.75, 0.2], pinch: 0.034 } }; }
-    const h = (v, e) => ({ p: P(v), fist: 0.86, fast: 40, f: [-e * 0.30, -0.35, 0.86], z: [-e * 0.80, 0.42, 0.2], pinch: 0.030 }); return { ...o, up: lerp(0.35, 0.0, st.y), reach: lerp(0.52, 0.66, st.y), left: h(L, 1), right: h(R, -1) };
+    if (C.k === 'sew') { const n = needle(st); return { ...o, body: { ...BENCH, lean: 0.17, nod: 0.42 }, right: { p: P(R, -n.u[0] * 0.052, -n.u[1] * 0.052 + 0.004, -n.u[2] * 0.052), fist: 0.72, fast: 60, f: [0.62, -0.44, 0.60], z: [0.50, 0.80, 0.10], pinch: 0.036 }, left: { p: P(L), fist: 0.70, fast: 20, f: [-0.55, -0.45, 0.62], z: [-0.55, 0.75, 0.2], pinch: 0.034 } }; }
+    const h = (v, e) => ({ p: P(v), fist: 0.86, fast: 40, f: [-e * 0.30, -0.35, 0.86], z: [-e * 0.80, 0.42, 0.2], pinch: 0.030 }); return { ...o, up: lerp(0.55, 0.0, st.y), reach: lerp(0.54, 0.66, st.y), left: h(L, 1), right: h(R, -1) };
   }
   function held(C, o) {
     const P = (v) => Y().me(v.x, v.y, v.z), L = V.L, R = V.R, g = C.res.v == null || C.res.v > 0.6 ? 1 : 0, b = { ...BENCH, lean: 0, nod: 0.08 }, up = (v, e) => ({ p: P(v), fist: 0.20, fast: 24, f: [-e * 0.62, 0.02, 0.78], z: [e * 0.62, 0.35, 0.50], pinch: 0.0 }), pin = (v, e) => ({ p: P(v), fist: 0.88, fast: 24, f: [-e * 0.42, 0.10, 0.88], z: [-e * 0.55, 0.80, 0.0], pinch: 0.034 }), sd = (v, e) => ({ p: P(v), fist: 0.30, fast: 24, f: [-e * 0.30, 0.0, 0.95], z: [-e * 0.10, 0.98, 0.0], pinch: 0.03 });
     if (C.k === 'dye') return { ...o, up: 0.9, reach: 0.50, glad: g, left: pin(L, 1), right: pin(R, -1) }; const f = C.k === 'weave' || C.k === 'strip' ? up : C.k === 'split' ? sd : pin; return { ...o, body: C.k === 'weave' ? { ...b, foot: { r: [-0.13, 0.078, 0.24], l: [0.135, 0.078, 0.25] } } : b, glad: g, left: f(L, 1), right: f(R, -1) };
   }
   const lookPt = () => { const C = job(); if (!C || !C.there) return null; const L = V.L, R = V.R; if (C.res) return V.rest > 0 ? Y().me(V.H.x, V.H.y, V.H.z, look) : null; if (C.k === 'split' && C.st.ph !== 'roll') return Y().me(0, 1.0, 1.2, look); if (C.k === 'weave') return Y().me(V.x * 0.7, 0.70, 0.40, look); if (C.k === 'reap') return Y().me(0.16, 0.45, 0.75, look); return Y().me((L.x + R.x) / 2, Math.min(L.y, R.y), (L.z + R.z) / 2 + 0.05, look); };
-  void LAPH; void floatText; void U;
+  void floatText;
   return { start, resume, quit, drop, active, tick, view, act, down, up, alt, log() {}, pull() {}, aimAt() {}, lookPt, zoom: (k) => { V.zoom = clamp(V.zoom * k, 0.72, 1.45); }, verb: () => { const C = job(); return C && C.res ? '' : CL.clothVerb(get()).main.t; }, hold: () => !!CL.clothVerb(get()).main.hold, icon: () => { const C = job(); return C ? ic(C.st && C.st.ph === 'roll' ? 'yarn' : C.k === 'weave' ? 'shoe' : JOB[C.k].icon) : ''; }, aims: () => false, V };
 }

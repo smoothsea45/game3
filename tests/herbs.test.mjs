@@ -89,7 +89,7 @@ test('다래끼: 무게가 차면 멈추고, 날마다 시들고, 오래된 것�
 });
 
 test('벼린 호미: 쥔 것보다 나을 때만 바꿔 쥔다', () => {
-  const s = fresh(); assert.equal(G.useHoe(s).why, 'none'); s.goods = { hoe: 2 }; s.qual = { hoe: [0, 1, 1, 0] }; s.tools.hoe = 1; const r = G.useHoe(s); assert.ok(r.ok); assert.equal(r.q, 2); assert.equal(s.tools.hoe, 3); assert.equal(s.goods.hoe, 1); assert.deepEqual(s.qual.hoe, [0, 1, 0, 0]); assert.equal(G.useHoe(s).why, 'same');
+  const s = fresh(); assert.equal(G.useTool(s, 'hoe').why, 'none'); s.goods = { hoe: 2 }; s.qual = { hoe: [0, 1, 1, 0] }; s.tools.hoe = 1; const r = G.useTool(s, 'hoe'); assert.ok(r.ok); assert.equal(r.q, 2); assert.equal(s.tools.hoe, 3); assert.equal(s.goods.hoe, 1); assert.deepEqual(s.qual.hoe, [0, 1, 0, 0]); assert.equal(G.useTool(s, 'hoe').why, 'same');
   assert.ok(G.hoeOf(s) > HERB.hoeK[1]); s.tools.hoe = true; assert.equal(G.hoeOf(s), HERB.hoeK[1], '상점에서 산 호미');
 });
 

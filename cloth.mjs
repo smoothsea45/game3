@@ -49,7 +49,7 @@ export const boltValue = (b) => Math.round(CLOTH.value.bolt * SAE[b.sae].k * [1,
 export const wearValue = (w) => Math.round(CLOTH.value.wear * SAE[w.sae].k * [1, 1.35, 1.75, 2.3][w.q] * dyeK(w));
 const LISTS = { tae: taeValue, yarn: yarnValue, bolt: boltValue, wear: wearValue };
 export const clothValue = (k, e) => LISTS[k](e);
-export function sellCloth(s, k, i) { const L = s.cloth[k], e = L && L[i]; if (!e || (k === 'tae' && e.hang)) return { ok: false }; const gain = clothValue(k, e); L.splice(i, 1); if (k === 'wear' && s.cloth.worn === e.id) { s.cloth.worn = 0; s.cool = 0; } s.money += gain; s.stats.earned = (s.stats.earned || 0) + gain; return { ok: true, gain, e }; }
+export function sellCloth(s, k, i) { const L = s.cloth[k], e = L && L[i]; if (!e || e.mom || (k === 'tae' && e.hang)) return { ok: false }; const gain = clothValue(k, e); L.splice(i, 1); if (k === 'wear' && s.cloth.worn === e.id) { s.cloth.worn = 0; s.cool = 0; } s.money += gain; s.stats.earned = (s.stats.earned || 0) + gain; return { ok: true, gain, e }; }
 
 // ---- 널기·걷기 ----
 export function hangTae(s) { const L = s.cloth.tae.filter((t) => !t.hang && t.w < 0.97); if (!L.length) return { ok: false, why: 'none' }; for (const t of L) { t.hang = 1; t.wet = 1; } return { ok: true, n: L.length }; }

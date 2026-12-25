@@ -97,7 +97,7 @@ const craft = () => (cloth.active() ? cloth : cook);      // 지금 손에 쥔 �
 const dig = createDigplay({ get s() { return state; }, scene, sfx, toast, teach, save, onLevelUp, touch, sticky: () => touchOn || padOn, stick, $, hidden: () => !!panels.open, onStart: () => { target = walkTo = null; } });
 const seen = new Map();   // 갱마다 지나온 칸 (약도)
 const panels = createPanels({
-  get s() { return state; }, $, sfx, toast, save, opt, saveOpt, touch, padOn: () => padOn, onLevelUp, dropWork, eatRice, sleep, cook: (k) => cook.start(k), cloth: (k, arg) => cloth.start(k, arg), resetGame: newGame, toTitle, startQuarry: dig.quarry,
+  get s() { return state; }, $, sfx, toast, save, opt, saveOpt, touch, padOn: () => padOn, onLevelUp, dropWork, eatRice, sleep, cook: (k) => cook.start(k), cloth: (k, arg) => cloth.start(k, arg), clothResume: () => cloth.resume(), resetGame: newGame, toTitle, startQuarry: dig.quarry,
   toFloor: (f) => travel(() => S.enterMine(state, f), `갱 ${f}층`, sfx.descend), seen: () => seen.get(state.visits), inGame: () => phase === 'play', canFs: fsCan, isFs: fsOn, toggleFs: () => $('fsBtn').onclick(),
   onOpen: () => { keys.clear(); actionUp(); lockOut(); }, onClose: () => { hud.refresh(); if (relock) lockOn(); },
 });
@@ -259,12 +259,23 @@ function uses(s) {
     if (st.type === 'plot' && s.house && s.house.done) name = '내 집에 들어가기'; else if (st.type === 'home' && s.house && s.house.done) name = '옛집 보기'; if (workHere(st) || (st.type === 'cook' && cooking(s))) name = '하던 일 이어 하기';
     const shut = !S.isOpen(s, st.type); if (shut) sub = '6시에 연다'; if (st.type === 'relic' && s.story.flags.lamp) P = null; else P = { k: st.type + (st.key || '') + shut + name, icon: st.type === 'bed' ? st.key : icon, t: name, sub, off: shut, run: () => (shut ? toast('문이 닫혔다. 아침 6시에 연다') : useStation(st)) };
   }
+  const Y = st ? yardUses(s, st) : null; if (Y) P = Y.shift();
   // 이야기가 그 사람을 부르면 말이 먼저, 가게 앞이면 가게가 먼저
-  const first = T && P && (q.who === who.id || (KEEPER[st.type] !== who.id && who.d < 0.9)); if (T && P) out.push(...(first ? [T, P] : [P, T])); else if (T || P) out.push(T || P);
+  const first = T && P && (q.who === who.id || (KEEPER[st.type] !== who.id && who.d < 0.9)); if (T && P) out.push(...(first ? [T, P] : [P, T])); else if (T || P) out.push(T || P); if (Y) out.push(...Y);
   const hb = !wt && nearHerb(s); if (hb) { const h = HERBS[hb.k]; out.push({ k: `herb${hb.id}`, icon: hb.k, t: `${h.name} ${h.verb}`, run: () => { target = walkTo = null; gather.start(hb.id); } }); }
   if (lg) out.push({ k: `log${lg.id}`, icon: 'log', t: '토막 싣기', run: loadNearLog }); if (sledNear(s) && !(lg && out.length > 1)) out.push({ k: `sled${s.sled.held}`, icon: 'sled', t: s.sled.held ? '썰매 놓기' : '썰매 끌기', key: 'G', run: sledToggle });
   if (wt) workUse = { icon: null, html: rich(labor.icon(wt)), t: labor.label(wt) }; else if (nd) { workUse = { icon: `pick${s.pick}`, t: '캐기', sub: `${ITEMS[ORES[nd.type].item].name} 광맥` }; if (!out.length) out.push({ k: `n${nd.id}`, icon: null, t: workUse.sub, sub: '캐기', hide: true, run: () => dig.start(nd.id) }); }
   return out.slice(0, 3);
+}
+/** 길쌈 마당에서 바로 하는 일: 널기·물 축이기·걷기, 걸어 둔 베 짜기, 하던 일 */
+function yardUses(s, st) {
+  const c = s.cloth, C = CL.working(s), u = (k, icon, t, run, sub = '') => ({ k: `y${k}${sub}`, icon, t, sub, run: () => { target = walkTo = null; run(); } }), done = (r, snd, msg) => { if (!r.ok) return; scene.interact(); snd(); toast(msg, 2400); save(); };
+  if (!c || !['patch', 'bench', 'loom', 'rack', 'vat'].includes(st.type)) return null; if (C && C.away && { strip: 'bench', split: 'bench', sew: 'bench' }[C.k] === st.type) return [u('go', VERB[st.type][0], '하던 일 이어 하기', () => cloth.resume()), u('see', VERB[st.type][0], VERB[st.type][1], () => useStation(st))];
+  if (st.type === 'patch') { const n = CL.standing(s); return [u('reap', 'sickle', '모시 베기', () => cloth.start('reap'), n ? `${n}대` : '아직 어리다')]; }
+  if (st.type === 'loom' && CL.canDo(s, 'weave').ok) return [u('weave', 'loom', c.loom.rows.length ? '이어 짜기' : '베 짜기', () => cloth.start('weave'), `${c.loom.rows.length}/${c.loom.N}`), u('see', 'loom', '베틀 보기', () => useStation(st))];
+  if (st.type !== 'rack') return null; const out = [], raw = c.tae.filter((t) => !t.hang && t.w < 0.97).length, hg = CL.hung(s).length;
+  if (raw) out.push(u('hang', 'tae', '태모시 널기', () => done(CL.hangTae(s), sfx.cloth, '물에 적셔 널었다 · 맑은 날 하룻밤마다 희어진다'), `${raw}타래`)); if (CL.canWet(s)) out.push(u('wet', 'tae', '물 축이기', () => done(CL.wetTae(s), sfx.drip, '물을 축였다. 젖은 채 볕을 받아야 희어진다'))); if (hg) out.push(u('take', 'tae', '태모시 걷기', () => done(CL.takeTae(s), sfx.cloth, `태모시 ${hg}타래를 걷었다`), `${hg}타래`));
+  return out.length ? out : [u('none', 'tae', '빈 널대', () => toast('널 태모시가 없다. 평상에서 모시를 훑자'))];
 }
 function doUse(i) { const u = list[i]; if (u) { unlock(); u.run(); } }
 let usesKey = '';
@@ -291,6 +302,7 @@ function useStation(st) {
   }
   sfx.ok(); scene.interact(st.type === 'home' || st.type === 'plot' ? 'open' : undefined);
   if (workHere(st)) { S.resumeWork(s); return; } if (st.type === 'cook' && cooking(s)) { cook.resume(); return; }
+  if (st.type === 'patch') { cloth.start('reap'); return; }
   if (['furnace', 'hearth', 'anvil'].includes(st.type)) panels.show('forge', { ftab: st.type === 'furnace' ? 'smelt' : 'forge' }); else panels.show(st.type, { bed: st.key });
 }
 function dropWork() { const r = S.abandonWork(state); if (!r.ok) return; sfx.thud(); toast(r.back ? '넣은 것을 도로 꺼냈다' : r.kind === 'forge' ? '버렸다. 쇠는 도로 덩이로 두었다' : '버렸다. 녹이던 광석은 쇠똥이 됐다', 2600); save(); }
