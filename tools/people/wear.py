@@ -8,9 +8,11 @@ def B(v): return np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1)          # MakeHuman(
 
 class Man:
     """몸 하나: 정점 v(블렌더 좌표), 뼈 가중치 W, 관절 j, 레이캐스트용 나무"""
+    def reshape(s, raw): return raw                      # 만화풍(toonkit)이 머리·손발을 바꾸는 자리
+    def joints(s, raw): return mh.joints(raw)
     def __init__(s, **p):
-        s.p = p; s.raw = mh.human(**p); s.v = B(s.raw); s.F = mh.base()[2]; s.uv = mh.base()[1]; s.names, s.W = mh.weights()
-        s.j = {k: Vector((x[0], -x[2], x[1])) for k, x in mh.joints(s.raw).items()}
+        s.p = p; s.raw = s.reshape(mh.human(**p)); s.v = B(s.raw); s.F = mh.base()[2]; s.uv = mh.base()[1]; s.names, s.W = mh.weights()
+        s.j = {k: Vector((x[0], -x[2], x[1])) for k, x in s.joints(s.raw).items()}
         g = mh.groups(); s.g = g; b = s.v[g['body']]; s.h = b[:, 2].max()
         s.dom = np.array(s.names)[s.W.argmax(1)]
         s.tree = s.bvh(('body',))

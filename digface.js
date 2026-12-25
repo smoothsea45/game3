@@ -11,6 +11,7 @@ import { veinAt, faceBase, lumpGrade } from './sim.mjs';
 import { fragDepth, layerAt, cellOf, crackField, CRACK_E, LZ, NL } from './frag.mjs';
 import { rng, hash } from './world.mjs';
 import { faceUniforms, setFace, faceShader } from './veinlook.js';
+import { paintOutput } from './toonlook.js';
 import { oreTex, objTri, brokenGeo, makeLumpModel, gemMat, makePickModel } from './orekit.js';
 
 const Wd = FACE.w, Hd = FACE.h, M = 1.2;   // 면 둘레 여유
@@ -87,7 +88,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   const grade = new ShaderPass(GradeShader);
   grade.uniforms.vignette.value = 0.75;
   composer.addPass(grade);
-  composer.addPass(new OutputPass());
+  const outP = new OutputPass(), look = { mine: 0.92, day: 0.8 }; paintOutput(outP); composer.addPass(outP);
 
   // 빛: 버팀목에 건 기름등 + 머리 등불(카메라 쪽) + 약한 바깥빛
   const hemi = new THREE.HemisphereLight(0x8a9ab8, 0x4a3c30, 1.32);
@@ -475,7 +476,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   let rockMatC = null;
   function rockMat() {
     if (rockMatC) return rockMatC;
-    const m = TP('rock', 0xffffff, 0.48, { vertexColors: true }, 1.4);
+    const m = TP('rock', 0xffffff, 0.48, { vertexColors: true }, 0.8);
     m.envMapIntensity = 0.22;   // 막장은 등불빛으로: 바깥 하늘빛(환경광)이 고루 밝혀 밋밋해지지 않게
     m.userData.face = faceUniforms(THREE);
     faceShader(m, m.userData.face, 'tpfaceD');
@@ -564,7 +565,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   // 벽과 같은 셰이더인데 무늬가 돌에 붙어 다닌다 (움직여도 미끄러지지 않게)
   function slabMat() {
     if (slabM) return slabM;
-    const m = TP('rock', 0xffffff, 0.48, { vertexColors: true }, 1.4);
+    const m = TP('rock', 0xffffff, 0.48, { vertexColors: true }, 0.8);
     m.envMapIntensity = rockMat().envMapIntensity;
     faceShader(m, rockMat().userData.face, 'tpfaceS');
     const prev = m.onBeforeCompile;
@@ -1027,7 +1028,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     head.intensity = 6.2 * Math.min(3.5, Math.pow(Math.max(1, (dist / zoom + 0.1) / 3.9), 1.4)) / Math.pow(Math.max(1, zoom), 0.85);
     if (day) head.intensity *= 0.18;
     scene.environment = getEnv(day);
-    composer.render(dt);
+    const ex0 = renderer.toneMappingExposure; renderer.toneMappingExposure = day ? look.day : look.mine; composer.render(dt); renderer.toneMappingExposure = ex0;
   }
 
   // 연장이 바위에 닿는 순간: 면을 다시 깎고, 조각·먼지·불똥
@@ -1145,6 +1146,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   }
 
   return {
+    look,
     render,
     onHit,
     setOnImpact(fn) { onImpact = fn; },

@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { heatColor, FORGE } from './data.mjs';
 import { brokenGeo } from './orekit.js';
+import { paintOutput } from './toonlook.js';
 import { NOISE, steelMat, makeAnvil, makeStump, makeForgeHammer, makeTongs, makeHearth, makeClutter, coalMat, emberBed } from './forgekit.js';
 
 const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), bump = (t, c, w) => Math.exp(-(((t - c) / w) ** 2));
@@ -30,7 +31,7 @@ export function createSmithFace({ renderer, T, W, glowSprite, GradeShader, MOBIL
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: MOBILE ? 2 : 4 }));
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.5, 0.9));
-  const grade = new ShaderPass(GradeShader); grade.uniforms.vignette.value = 0.7; composer.addPass(grade); composer.addPass(new OutputPass());
+  const grade = new ShaderPass(GradeShader); grade.uniforms.vignette.value = 0.7; composer.addPass(grade); const outP = new OutputPass(), tone = { ex: 1.0 }; paintOutput(outP); composer.addPass(outP);
 
   const add = (geo, mat, x = 0, y = 0, z = 0, p = scene) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; p.add(m); return m; };
   const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
@@ -177,7 +178,7 @@ ${NOISE}`)
     scene.environment = getEnv(); scene.environmentIntensity = 0.42;
     grade.uniforms.time.value = time % 100;
     active = true;
-    composer.render(dt);
+    const ex0 = renderer.toneMappingExposure; renderer.toneMappingExposure = tone.ex; composer.render(dt); renderer.toneMappingExposure = ex0;
   }
   function hit(r, y, z) {
     const x = at.x + pieceX(r.x);
@@ -185,6 +186,7 @@ ${NOISE}`)
     sparks(x, y + 0.004, z, r.cold || r.flat ? 2 : r.same ? 4 : r.good ? 24 + r.run * 5 : 9, r.good ? 1.15 : 0.6, r.T);
   }
   return {
+    tone,
     render,
     onHit(r) { tap = { t: 0, r, hit: false }; },
     quench() { wet = true; ending = 1.5; steam(TX); },

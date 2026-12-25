@@ -8,6 +8,8 @@ Textures (assets/tex): rock_face_03, rocky_trail, forrest_ground_01, brown_mud_l
   leafy_grass, cobblestone_floor_04, roof_slates_02, roof_07 (512px; colour and normal of rough_wood, stacked_stone_wall,
   roof_slates_02, roof_07, weathered_brown_planks, pine_bark 1k; jolcham_oak_bark_01 512x1024). The two barks are
   evened out with tools/bark_tex.py
+Painted textures (assets/tex/p_*.webp: ground, stone, wood, bark, thatch, leaves, clouds): made here from nothing but code
+  (tools/paint_tex.py), no photographs. The scans above are still used for tools, ores, metal and some of the small props.
 Foliage cards (assets/tex/fol_*.webp): cut out and composed from the alpha textures of fir_tree_01, pine_tree_01,
   tree_small_02, fern_02, grass_medium_01, celandine_01 (fol_oak.webp: modelled and rendered here, tools/leaf_tex.py)
 Models (assets/models): wooden_crate_01, wine_barrel_01, wooden_lantern_01, stone_fire_pit,
@@ -15,7 +17,7 @@ Models (assets/models): wooden_crate_01, wine_barrel_01, wooden_lantern_01, ston
 HDRI: kloppenheim_06_puresky (1k)
 
 == People (assets/people) ==
-Body: MakeHuman base mesh and morph targets, CC0 1.0 (as packaged in "anny" 0.6.2, data/mpfb2). Clothes, hair, skin and textures: made here (tools/people).
+Body: MakeHuman base mesh and morph targets, CC0 1.0 (as packaged in "anny" 0.6.2, data/mpfb2). Heads, clothes, hair, skin and textures: made here (tools/people).
 Motion (moves.*): Universal Animation Library 1 and 2 by Quaternius (https://quaternius.com), CC0 1.0, converted with tools/people/moves.py.
 
 == Sounds (assets/snd, built with tools/sound/build.py), CC0 1.0 ==

@@ -6,11 +6,11 @@ const K = [
   [0, 0x060a16, 0x111a2c, 0x000000, 0x8fa8d8, 0.55, 0x5a6c96, 0x1c1c22, 0.50, 0x0f1626, 1.95, 0x26304a, 0x0c111e, 1],
   [4.6, 0x0a1224, 0x26304a, 0x241822, 0x8fa8d8, 0.45, 0x60729a, 0x1e1e24, 0.50, 0x1a2338, 1.90, 0x35415c, 0x121828, 1],
   [5.8, 0x24406c, 0xb08874, 0xe07848, 0xff9a62, 0.6, 0x8c98b4, 0x443a36, 0.74, 0x7c7680, 1.70, 0xd89a84, 0x4a4c62, 0.55],
-  [6.8, 0x4472a8, 0xecc6a2, 0xffa860, 0xffb878, 2.6, 0xb4bfd0, 0x66543f, 0.86, 0xc0ae9c, 1.44, 0xffd8b4, 0x7a7c90, 0.10],
-  [8.6, 0x4a84c6, 0xcedce6, 0xffd098, 0xffdcae, 3.4, 0xc6d0de, 0x74644c, 0.80, 0xb8c4cc, 1.24, 0xfff2e0, 0x8e98a8, 0],
-  [12.5, 0x3f7cc6, 0xbcd4e8, 0xffe8c4, 0xfff0d6, 3.9, 0xccd6e4, 0x7c6c54, 0.86, 0xb0c2d0, 1.24, 0xffffff, 0x94a0b2, 0],
-  [16, 0x4478ba, 0xced8dc, 0xffd49a, 0xffdcaa, 3.5, 0xc4cedc, 0x78664c, 0.80, 0xb8c0c4, 1.26, 0xfff0dc, 0x8c94a4, 0],
-  [18.2, 0x3c6096, 0xf0c290, 0xff9c50, 0xffa860, 3.2, 0xb6b4c6, 0x705a44, 0.98, 0xc8ab8c, 1.60, 0xffd0a0, 0x747088, 0.06],
+  [6.8, 0x4c8ccb, 0xf6d3a8, 0xffa860, 0xffc68c, 2.6, 0xb4c4dc, 0x6e6248, 0.86, 0xd6c4ae, 1.44, 0xffe2c4, 0x8f93b4, 0.10],
+  [8.6, 0x3f8ede, 0xc4e4f2, 0xffd9a4, 0xffe4bc, 3.4, 0xbfd2ec, 0x7a7452, 0.80, 0xb6d2e2, 1.24, 0xfffaf0, 0x9fb0d2, 0],
+  [12.5, 0x3585dc, 0xbce0f4, 0xffeccc, 0xfff2dc, 3.9, 0xc2d6f0, 0x7e7a56, 0.86, 0xaed0e6, 1.24, 0xffffff, 0xa2b4d6, 0],
+  [16, 0x3d86d0, 0xd2e2e2, 0xffd49a, 0xffdfae, 3.5, 0xbecfe8, 0x7c7050, 0.80, 0xbccfd4, 1.26, 0xfff4e2, 0x9ea8c6, 0],
+  [18.2, 0x3d68a8, 0xf8c890, 0xff9c50, 0xffac64, 3.2, 0xb6b4cc, 0x755f48, 0.98, 0xd6b490, 1.60, 0xffd6a8, 0x8480a4, 0.06],
   [19.3, 0x24386a, 0xd08060, 0xff6c38, 0xff8850, 1.0, 0x8c8cae, 0x4c3a34, 0.82, 0x8c7070, 1.84, 0xf09a78, 0x4a4462, 0.45],
   [20.4, 0x101a38, 0x4a4258, 0x50282c, 0x8fa8d8, 0.4, 0x64749c, 0x24222a, 0.54, 0x2c2e46, 1.88, 0x545470, 0x1a1e34, 0.95],
   [24, 0x060a16, 0x111a2c, 0x000000, 0x8fa8d8, 0.55, 0x5a6c96, 0x1c1c22, 0.50, 0x0f1626, 1.95, 0x26304a, 0x0c111e, 1],
@@ -25,13 +25,14 @@ function noiseTex() {
   const t = new THREE.DataTexture(d, S, S, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 
-export function createSky({ renderer, MOBILE }) {
+export function createSky({ renderer, MOBILE, manager }) {
   const L = {}; for (const [i, n] of NAMES.entries()) L[n] = K[0][i] && K[0][i].isColor ? K[0][i].clone() : K[0][i];
   const U = {
     uN: { value: noiseTex() }, uT: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uMoon: { value: new THREE.Vector3(0, -1, 0) }, zen: { value: L.zen }, hor: { value: L.hor }, glow: { value: L.glow }, sunC: { value: L.sun }, cl: { value: L.cl }, cd: { value: L.cd },
     mnt: { value: new THREE.Color() }, gnd: { value: new THREE.Color() }, night: { value: 0 }, cover: { value: 0.4 }, gray: { value: 0 }, haze: { value: 0 }, disc: { value: 1 },
   };
-  const mat = new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, fog: false,
+  // part 0 = 하늘과 산을 한 번에(반사 그림을 구울 때), 1 = 하늘만, 2 = 먼 산만(뭉게구름 앞에 겹친다)
+  const skyMat = (part) => new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, fog: false, defines: { PART: part }, ...(part === 2 ? { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor } : {}),
     vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: `varying vec3 vD; uniform sampler2D uN; uniform float uT, night, cover, gray, haze, disc; uniform vec3 uSun, uMoon, zen, hor, glow, sunC, cl, cd, mnt, gnd;
       float n2(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return texture2D(uN, (i + f + 0.5) / 256.0).r; }
@@ -39,9 +40,13 @@ export function createSky({ renderer, MOBILE }) {
       float rdg(vec2 p, int n) { float s = 0.0, a = 0.55, w = 1.0; for (int i = 0; i < 5; i++) { if (i >= n) break; float k = 1.0 - abs(n2(p) * 2.0 - 1.0); k *= k; s += a * k * w; w = min(1.0, k * 1.7); p = mat2(1.62, 1.18, -1.18, 1.62) * p + 7.3; a *= 0.48; } return s; }      // 능선: 잡음이 꺾이는 자리가 날이 된다
       float hs(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       void main() {
-        vec3 d = normalize(vD); float y = d.y, e = clamp(y, 0.0, 1.0), s = max(dot(d, uSun), 0.0);
+        vec3 d = normalize(vD); float y = d.y, e = clamp(y, 0.0, 1.0), s = max(dot(d, uSun), 0.0), A = 0.0;
+        #if PART == 2
+          if (y > 0.34) discard;
+        #endif
         vec3 g0 = glow * (1.0 - gray * 0.85), col = mix(hor, zen, pow(e, 0.44));
         col += g0 * (pow(s, 5.0) * 0.22 + pow(s, 36.0) * 0.5) * smoothstep(-0.12, 0.10, uSun.y + 0.08);
+        #if PART != 2
         if (night > 0.02 && y > 0.0) {      // 별·은하수·달
           vec3 q = d * 210.0, c = floor(q); float r = hs(c), tw = 0.7 + 0.3 * sin(uT * (2.0 + r * 5.0) + r * 60.0); float st = step(0.9935, r) * (1.0 - smoothstep(0.05, 0.62, length(fract(q) - 0.5))) * tw;
           float mw = (1.0 - smoothstep(0.0, 0.32, abs(dot(d, normalize(vec3(0.62, 0.30, -0.72)))))) * fbm(d.xz * 9.0 + d.y * 4.0);
@@ -53,8 +58,10 @@ export function createSky({ renderer, MOBILE }) {
         if (y > 0.004) {      // 구름: 해 쪽 두께를 재어 밝은 쪽과 그늘을 가른다
           vec2 p = d.xz / (y + 0.16) * 1.05 + vec2(uT * 0.0045, uT * 0.0016); float a = fbm(p * 1.15), b = fbm(p * 3.6 + 5.0), n = a * 0.80 + b * 0.28, th = 0.86 - cover * 0.56;
           float c = smoothstep(th, th + 0.20, n), a2 = fbm(p * 1.15 + uSun.xz * 0.20) * 0.80 + b * 0.28, lit = clamp(0.62 + (n - a2) * 3.4 - max(0.0, n - th - 0.18) * 1.1, 0.0, 1.0);
-          vec3 cc = mix(cd, cl, lit * (1.0 - gray * 0.65)); cc += g0 * pow(s, 7.0) * 0.42 * (1.0 - c * 0.45); col = mix(col, cc, c * smoothstep(0.01, 0.20, y) * 0.94);
+          vec3 cc = mix(cd, cl, lit * (1.0 - gray * 0.65)); cc += g0 * pow(s, 7.0) * 0.42 * (1.0 - c * 0.45); col = mix(col, cc, c * smoothstep(0.01, 0.20, y) * mix(0.34, 0.94, gray));
         }
+        #endif
+        #if PART != 1
         // 먼 산: 앞산부터 그려 가린 뒷산은 셈하지 않는다. 뒤로 갈수록 안개빛에 묻히고, 가장 먼 높은 봉우리엔 골을 따라 눈이 남아 있다
         if (y < 0.34) {
           vec2 a = normalize(d.xz + 1e-5), st = uSun.xz - a * dot(uSun.xz, a); st /= max(length(st), 0.05); vec3 mc = vec3(0.0); float T = 1.0, face = clamp(0.62 - 0.38 * dot(a, normalize(uSun.xz + 1e-5)), 0.0, 1.0);      // 해를 등지고 보는 산일수록 밝다
@@ -69,14 +76,40 @@ export function createSky({ renderer, MOBILE }) {
             b = mix(b * (1.0 - f * 0.20), mix(hor, zen, 0.12), clamp(0.76 - f * 0.25 + haze * 0.4 - y * 0.5, 0.0, 1.0));
             mc += T * in_ * b; T *= 1.0 - in_;
           }
-          col = col * T + mc;
+          col = PART == 2 ? mc / max(1.0 - T, 1e-3) : col * T + mc; A = 1.0 - T;
         }
-        col = mix(col, gnd, (1.0 - smoothstep(-0.10, 0.0, y))); gl_FragColor = vec4(col, 1.0);
+        #endif
+        float gk = 1.0 - smoothstep(-0.10, 0.0, y); col = mix(col, gnd, gk); gl_FragColor = vec4(col, PART == 2 ? max(A, gk) : 1.0);
+        #if PART == 2
+          if (gl_FragColor.a < 0.004) discard;
+        #endif
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), mat); dome.frustumCulled = false; dome.renderOrder = 900; dome.userData.noAO = true; dome.matrixAutoUpdate = false;
-  const root = new THREE.Group(); root.add(dome);
+  const mat = skyMat(0), root = new THREE.Group(), layer = (geo, m, order) => { const q = new THREE.Mesh(geo, m); q.frustumCulled = false; q.renderOrder = order; q.userData.noAO = true; q.matrixAutoUpdate = false; root.add(q); return q; };
+  layer(new THREE.SphereGeometry(1, 40, 28), skyMat(1), 900); layer(new THREE.CylinderGeometry(1, 1, 1.8, 48, 1, true).translate(0, -0.48, 0), skyMat(2), 902);
+  // ---- 뭉게구름: 지평선 둘레에 선 손그림 구름(assets/tex/p_clouds.webp, 4×2칸). 빛깔은 시각을 따르고, 아주 천천히 흘러간다 ----
+  {
+    const N = 15, src = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.setIndex(src.index); g.setAttribute('position', src.attributes.position); g.setAttribute('uv', src.attributes.uv); g.instanceCount = N;
+    const A = new Float32Array(N * 4), D = new Float32Array(N * 4); let s = 77; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    const L0 = []; for (let i = 0; i < N; i++) { const big = i % 3 === 0; L0.push({ a: (i + 0.5 + (rnd() - 0.5) * 0.7) / N * 6.2832, e: big ? 0.045 + rnd() * 0.05 : 0.10 + rnd() * 0.20, w: big ? 0.62 + rnd() * 0.24 : 0.24 + rnd() * 0.20, cell: (i * 3 + (big ? 0 : 1)) % 8, f: rnd() < 0.5 ? -1 : 1, th: big ? 0.1 + rnd() * 0.3 : 0.25 + rnd() * 0.6 }); }
+    L0.sort((p, q) => p.e - q.e).forEach((c, i) => { A.set([c.a, c.e, c.w, c.w * 0.92], i * 4); D.set([c.cell % 4, 1 - Math.floor(c.cell / 4), c.f, c.th], i * 4); });
+    g.setAttribute('aA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('aD', new THREE.InstancedBufferAttribute(D, 4));
+    const map = new THREE.TextureLoader(manager).load(new URL('./assets/tex/p_clouds.webp', import.meta.url).href); map.anisotropy = 4;
+    layer(g, new THREE.ShaderMaterial({ uniforms: { ...U, map: { value: map } }, side: THREE.DoubleSide, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: `attribute vec4 aA, aD; uniform float uT; uniform vec3 uSun; varying vec2 vU; varying vec3 vL; varying vec3 vD;
+        void main() { float a = aA.x + uT * 0.0011 * (0.6 + aD.w); vec3 o = vec3(cos(a), 0.0, sin(a)), r = vec3(-sin(a), 0.0, cos(a)), u = vec3(0.0, 1.0, 0.0); vec3 p = o + r * position.x * aA.z + u * (aA.y + (position.y + 0.36) * aA.w);
+          vU = (aD.xy + vec2(aD.z > 0.0 ? uv.x : 1.0 - uv.x, uv.y)) * vec2(0.25, 0.5); vD = p; vL = vec3(dot(uSun, r) * aD.z, max(uSun.y, 0.0), aD.w); vec4 q = projectionMatrix * vec4(mat3(modelViewMatrix) * p, 1.0); gl_Position = q.xyww; }`,
+      fragmentShader: `uniform sampler2D map; uniform vec3 cl, cd, zen, hor, glow, uSun; uniform float cover, gray, night, haze; varying vec2 vU; varying vec3 vL; varying vec3 vD;
+        void main() { vec4 t = texture2D(map, vU); vec3 d = normalize(vD); float s = max(dot(d, uSun), 0.0);
+          float th = vL.z, on = smoothstep(th - 0.22, th + 0.10, cover * 1.5 - 0.05), al = smoothstep((1.0 - on) * 0.80 + 0.01, 1.0 - 0.30 * on, t.a) * (1.0 - gray * 0.55); if (al < 0.01) discard;
+          float k = t.r * (0.72 + 0.28 * vL.y) + (t.g - 0.5) * vL.x * 0.75, lit = smoothstep(0.40, 0.56, k) * 0.55 + smoothstep(0.60, 0.80, k) * 0.45;      // 세 겹으로 나뉘는 빛
+          vec3 sh = mix(cd, mix(zen, cl, 0.55), 0.45) * (0.96 + 0.10 * t.r), c = mix(sh, cl * 1.03, lit * (1.0 - gray * 0.5)); c += glow * (1.0 - gray) * (pow(s, 6.0) * 0.30 + pow(s, 20.0) * 0.5) * (1.0 - t.b * 0.6);
+          c = mix(c, hor, clamp(0.55 - d.y * 2.6 + haze * 0.3, 0.0, 0.75)); gl_FragColor = vec4(c, al);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` }), 901);
+  }
 
   // ---- 비: 카메라 둘레 상자 안을 떨어지는 빗줄기 ----
   const NR = MOBILE ? 700 : 1700, rp = new Float32Array(NR * 6), rs = new Float32Array(NR * 4); for (let i = 0; i < NR; i++) { const x = Math.random(), y = Math.random(), z = Math.random(), v = Math.random(); for (let j = 0; j < 2; j++) { rp.set([x, y, z], (i * 2 + j) * 3); rs.set([v, j], (i * 2 + j) * 2); } }

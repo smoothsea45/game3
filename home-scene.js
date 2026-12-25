@@ -459,18 +459,15 @@ export function createHomeScene(C) {
   function undergrowth(list) {
     const P = [], N = [], U = [], I = [];
     const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3();
+    const nf = C.MOBILE ? 6 : 8, seg = 4;
     list.forEach((f, j) => {
-      for (let k = 0; k < 4; k++) {
-        e.set(-0.35 - (k % 2) * 0.25, (k / 4) * 6.28 + j, 0);
-        q.setFromEuler(e);
-        const sz = 1.5 * f.s, base = P.length / 3;
-        for (const [a, b] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) {
-          v.set(a * sz, b * sz, 0).applyQuaternion(q);
-          P.push(f.x + v.x, v.y + 0.02, f.z + v.z);
-          N.push(0, 1, 0);
-          U.push(a + 0.5, b);
+      for (let k = 0; k < nf; k++) {      // 밑동에서 부챗살로 솟았다가 끝이 늘어진다
+        const h = (n) => { const w = Math.sin(j * 12.9 + k * 78.2 + n * 37.7) * 43758.5; return w - Math.floor(w); }, a = (k + h(1) * 0.7) / nf * 6.283 + j, L = f.s * (0.78 + h(2) * 0.34), up = 1.20 - 0.42 * (k % 2) - h(3) * 0.18, cs = Math.cos(a), sn = Math.sin(a), W = L * 0.23, base = P.length / 3; let x = 0, y = -0.03, el = up;
+        for (let i = 0; i <= seg; i++) {
+          for (const u of [-1, 1]) { P.push(f.x + cs * x - sn * W * u, y - Math.abs(u) * 0.02 * i, f.z + sn * x + cs * W * u); v.set(-Math.sin(el) * cs * 0.6 - sn * u * 0.12, 0.72, -Math.sin(el) * sn * 0.6 + cs * u * 0.12).normalize(); N.push(v.x, v.y, v.z); U.push(u < 0 ? 0 : 1, i / seg); }
+          x += Math.cos(el) * L / seg; y += Math.sin(el) * L / seg; el -= (up + 0.35) / seg;
         }
-        I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        for (let i = 0; i < seg; i++) { const q0 = base + i * 2; I.push(q0, q0 + 1, q0 + 3, q0, q0 + 3, q0 + 2); }
       }
     });
     const geo = new THREE.BufferGeometry();
@@ -478,7 +475,7 @@ export function createHomeScene(C) {
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
     geo.setIndex(I);
-    return mesh(geo, C.folMat('fern', { sway: 0.04, color: 0xa4ac78 }), 0, 0, 0, false);
+    return mesh(geo, C.folMat('fern', { sway: 0.04, color: 0xf0f0e0 }), 0, 0, 0, false);
   }
   // ---- 대장간 마당(쇠부리 가마·화덕·모루)·숯가마 ----
   // 빛깔이 열: 가마 불구멍·화덕 숯불·달군 쇠는 s.work.T 를 heatColor 로

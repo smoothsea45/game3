@@ -173,10 +173,14 @@ class Part:
 WIDE = ('tunic', 'surcoat', 'vest', 'cape', 'hood')      # 주름이 깊은 옷: 굽는 거리를 넉넉히
 NSK = 12         # 자락 뼈 줄 수
 class Person:
-    def __init__(s, name, body, draft=False):
-        s.name = name; s.draft = draft; bpy.ops.wm.read_factory_settings(use_empty=True); s.m = Man(**body); s.parts = []; s.hair = []; s.chains = None; s.fine = False; s.seed = sum(map(ord, name)) % 97
+    def __init__(s, name, body, draft=False, man=None):
+        s.name = name; s.draft = draft; bpy.ops.wm.read_factory_settings(use_empty=True); s.m = man() if man else Man(**body); s.parts = []; s.hair = []; s.chains = None; s.fine = False; s.seed = sum(map(ord, name)) % 97
     def add(s, *a, **k): p = Part(*a, **k); s.parts.append(p); return p
 
+    # 만화풍(toonkit)이 덧붙이는 자리
+    def normals(s, n, vi, part): return n
+    def more(s): return []
+    def header(s): return {}
     # 뼈대: 자리 + 쉬는 회전(공통 자세로 맞추는 회전의 역)
     def rig(s):
         R = json.load(open(f'{mh.MPFB}/rigs/standard/rig.game_engine.json')); g = mh.groups(); v = s.m.v; mv = json.load(open(os.path.join(OUT, 'moves.json'))); B = mv['bones']; par = {b: (B[p] if p is not None else None) for b, p in zip(B, mv['parent'])}
@@ -269,13 +273,13 @@ class Person:
         if any(p.uv == 'panel' for p in s.parts): sel(lambda p: p.uv == 'panel'); bpy.ops.uv.unwrap(method='ANGLE_BASED', margin=0)
         if any(p.uv == 'smart' for p in s.parts): sel(lambda p: p.uv == 'smart'); bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0)
         sel(lambda p: True); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT'); at = me.uv_layers['atlas']; uv = np.empty(len(me.loops) * 2, np.float32); at.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2); lp = np.empty(len(me.polygons), int); me.polygons.foreach_get('loop_total', lp); fp = np.repeat(s.PI, lp); uv *= np.array([p.dens for p in s.parts])[fp][:, None]; at.data.foreach_set('uv', uv.ravel())
-        sel(lambda p: True); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=3.0 / size, shape_method='CONVEX' if s.draft else 'CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
+        sel(lambda p: True); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=3.0 / size, shape_method='AABB' if s.draft else 'CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
         off = 0; Ws = []
         for p in s.parts: n = len(p.lo.data.vertices); Ws.append(s.weigh(p, V[off:off + n], s.MI[off:off + n])); off += n
         W = np.concatenate(Ws); idx = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, idx, 1); w /= np.maximum(w.sum(1, keepdims=True), 1e-6); s.J, s.WW, s.V = idx, w, V
 
     def bake(s, size):
-        sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = False; sc.render.bake.margin = max(4, size // 256); me = s.lp.data
+        sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = False; sc.render.bake.margin = 0 if getattr(s, 'crisp', 0) else max(4, size // 256); me = s.lp.data
         if not sc.world: sc.world = bpy.data.worlds.new('w')
         ims = {k: bpy.data.images.new(k, size // (2 if k == 'm' and not s.draft else 1), size // (2 if k == 'm' and not s.draft else 1), float_buffer=False) for k in 'cnm'}
         for k in 'nm': ims[k].colorspace_settings.name = 'Non-Color'
@@ -298,13 +302,16 @@ class Person:
         s.ims = {}; A = {}
         for k, im in ims.items(): z = im.size[0]; a = np.empty(z * z * 4, np.float32); im.pixels.foreach_get(a); A[k] = np.clip(a.reshape(z, z, 4)[::-1, :, :3], 0, 1)
         A['m'][..., 0] = np.where(A['m'].sum(2) > .004, .28 + .72 * A['m'][..., 0], 0); nz = A['n'][..., 2] * 2 - 1; from scipy.ndimage import binary_dilation as dil; bad = dil(nz < .30, iterations=2)      # 깊은 주름: 굽는 광선이 건너편 주름 안쪽을 맞아 뒤집힌 법선 → 둘레로 메운다
-        for k in A: s.ims[k] = (fill(A[k], A['c'].sum(2) > .004 if k == 'c' else A[k].sum(2) > .004 if k == 'm' else ~bad) * 255 + .5).astype('u1')
+        def solid(on):      # 조각 가장자리 한 줄은 검은 바탕과 섞여 있다 → 벗겨 내고 안쪽 빛깔로 메운다 (한 줄 벗기면 사라지는 작은 조각은 그대로)
+            if not getattr(s, 'crisp', 0): return on
+            from scipy.ndimage import binary_erosion as ero, label; q = ero(on, iterations=1); lb, n = label(on, np.ones((3, 3))); keep = np.zeros(n + 1, bool); keep[np.unique(lb[q])] = True; return q | (on & ~keep[lb])
+        for k in A: s.ims[k] = (fill(A[k], solid(A[k].sum(2) > .004) if k in 'cm' else ~bad & (solid(A['c'].sum(2) > .004) if getattr(s, 'crisp', 0) else True)) * 255 + .5).astype('u1')
 
     def export(s, size, morph=()):
         from PIL import Image
         os.makedirs(OUT, exist_ok=True); q = {'c': 84, 'n': 80, 'm': 74}
         for k, a in s.ims.items(): Image.fromarray(a).save(f'{OUT}/{s.name}_{k}.webp', quality=q[k], method=6)
-        me = s.lp.data; nl = len(me.loops); vi = np.empty(nl, int); me.loops.foreach_get('vertex_index', vi); uv = np.empty(nl * 2, np.float32); me.uv_layers['atlas'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2); nr = np.empty(nl * 3, np.float32); me.corner_normals.foreach_get('vector', nr); nr = nr.reshape(-1, 3); me.calc_loop_triangles(); T = np.empty(len(me.loop_triangles) * 3, int); me.loop_triangles.foreach_get('loops', T); T = T.reshape(-1, 3); tp = np.empty(len(me.loop_triangles), int); me.loop_triangles.foreach_get('polygon_index', tp); hd = np.array([p.name in ('head', 'eyes', 'beard') for p in s.parts])[s.PI][tp]
+        me = s.lp.data; nl = len(me.loops); vi = np.empty(nl, int); me.loops.foreach_get('vertex_index', vi); uv = np.empty(nl * 2, np.float32); me.uv_layers['atlas'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2); nr = np.empty(nl * 3, np.float32); me.corner_normals.foreach_get('vector', nr); nr = nr.reshape(-1, 3); me.calc_loop_triangles(); T = np.empty(len(me.loop_triangles) * 3, int); me.loop_triangles.foreach_get('loops', T); T = T.reshape(-1, 3); tp = np.empty(len(me.loop_triangles), int); me.loop_triangles.foreach_get('polygon_index', tp); hd = np.array([p.name in ('head', 'eyes', 'beard') for p in s.parts])[s.PI][tp]; lt = np.empty(len(me.polygons), int); me.polygons.foreach_get('loop_total', lt); nr = s.normals(nr, vi, np.repeat(s.PI, lt))
         blob = b''; H = {'name': s.name, 'hair': 1, 'h': round(float(s.m.h), 4), 'bones': [], 'meshes': []}; Y = lambda a: np.stack([a[..., 0], a[..., 2], -a[..., 1]], -1)     # 블렌더 → three (y 위, +z 앞)
         C = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float); bi = s.bi
         for b in s.bones: H['bones'].append({'n': b['n'], 'p': bi[b['p']] if b['p'] else -1, 'at': Y(b['at']).round(5).tolist(), 'R': (C @ b['R'] @ C.T).round(6).ravel().tolist()})
@@ -320,6 +327,8 @@ class Person:
         mor = s.morphs(s.MI) if morph else None
         mesh('body', T[~hd], uv, nr, vi, s.J, s.WW, s.V); mesh('head', T[hd], uv, nr, vi, s.J, s.WW, s.V, mor)
         if s.hair: h = merge(s.hair); mesh('hair', h['tri'], h['uv'], h['n'], h['vid'], h['J'], h['W'], h['v'], s.morphs(h['root']) if morph and (h['root'] >= 0).any() else None, h['col'])
+        for nm, h, bind in s.more(): mesh(nm, h['tri'], h['uv'], h['n'], np.arange(len(h['v'])), h['J'], h['W'], h['v'], s.morphs(bind) if morph and bind else None, h['col'])
+        H.update(s.header())
         # 멀리서 보는 성긴 그물
         o = s.lp.copy(); o.data = s.lp.data.copy(); link(o); d = o.modifiers.new('d', 'DECIMATE'); d.ratio = .24; d.use_collapse_triangulate = True; apply(o, 'd'); q = o.data; kd = KDTree(len(s.V)); [kd.insert(x, i) for i, x in enumerate(s.V)]; kd.balance(); near = [kd.find(v.co)[1] for v in q.vertices]; n2 = len(q.loops); v2 = np.empty(n2, int); q.loops.foreach_get('vertex_index', v2); u2 = np.empty(n2 * 2, np.float32); q.uv_layers['atlas'].data.foreach_get('uv', u2); r2 = np.empty(n2 * 3, np.float32); q.corner_normals.foreach_get('vector', r2); q.calc_loop_triangles(); t2 = np.empty(len(q.loop_triangles) * 3, int); q.loop_triangles.foreach_get('loops', t2); c2 = np.empty(len(q.vertices) * 3); q.vertices.foreach_get('co', c2)
         mesh('far', t2.reshape(-1, 3), u2.reshape(-1, 2), r2.reshape(-1, 3), v2, s.J[near], s.WW[near], c2.reshape(-1, 3))
@@ -371,4 +380,7 @@ def run(name, draft=False, shot=False):
         for i, (y, at, d, p) in enumerate(((22, (0, 0, h * .52), 3.3, 5), (160, (0, 0, h * .52), 3.3, 6), (18, (0, -.05, E.z - .03), .72, 2), (200, (0, 0, h * .8), 1.7, 8))): rend.shot(cam, f'{TMP}/{name}_{i}.png', yaw=y, at=at, dist=d, pitch=p)
         print('찍기', round(time.time() - t0, 1))
 
-if __name__ == '__main__': run(sys.argv[1], '--draft' in sys.argv, '--shot' in sys.argv)
+if __name__ == '__main__':
+    sys.modules['build'] = sys.modules['__main__']; sys.stdout.reconfigure(line_buffering=True); import toonkit
+    if sys.argv[1] in toonkit.CAST and '--real' not in sys.argv: toonkit.run(sys.argv[1], '--draft' in sys.argv)
+    else: run(sys.argv[1], '--draft' in sys.argv, '--shot' in sys.argv)

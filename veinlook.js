@@ -63,10 +63,10 @@ export function faceShader(m, u, key = 'tpface') {
           ao = max(0.05, vColor.r);
         #endif
         float texL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / ao;
-        // 가까이서 보이는 잔결: 같은 바위 질감을 잘게 한 번 더
+        // 가까이서 보이는 잔결
         vec2 dtu = vec2(vTpPos.x + vTpPos.z * 0.7, vTpPos.y) * tpScale * 4.3 + 0.37;
-        float dtl = dot(texture2D(tpMap, dtu).rgb, vec3(0.3, 0.59, 0.11));
-        float dtk = clamp(0.55 + dtl * 1.35, 0.6, 1.5);
+        float dtl = fbm(dtu * vec2(7.0, 4.0) + (vn(dtu * 2.0) - 0.5) * 2.0);      // 그림을 잘게 되풀이하면 칸무늬가 진짜 금처럼 보여, 붓결 같은 얼룩으로 채운다
+        float dtk = 0.86 + 0.28 * smoothstep(0.30, 0.70, dtl);
         diffuseColor.rgb *= dtk; texL = mix(texL, texL * dtk, 0.7);
         // 모암 빛깔과 결: 석회암 = 켜(층리), 화강암 = 장석·흑운모 알갱이, 대리암 = 희끄무레한 결
         vec3 hc = uHost * (0.5 + 1.0 * texL);

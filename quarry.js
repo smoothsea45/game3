@@ -10,7 +10,7 @@ const H1 = 2.75, D1 = 1.25, H2 = 1.7, D2 = 4.2, FRONT = 42.62;
 
 /** o = { mat: 정점 빛깔을 받는 바위 재질, n3: 잡음, mobile, beds: 채석 면 정거장, kit } */
 export function createQuarry({ mat, n3, mobile, beds, kit }) {
-  const C = new THREE.Color(), lin = (key) => { C.set(HOSTS[STONES[key].host].color); return [C.r, C.g, C.b]; };
+  const C = new THREE.Color(), lin = (key) => { C.set(HOSTS[STONES[key].host].color); return [C.r * 1.28, C.g * 1.22, C.b * 1.08]; };      // 햇볕에 바랜 겉은 속살보다 밝고 따뜻하다
   // 돌마다 층 높이(rh)·갈라진 폭(cw)이 다르다: 석회암은 얇은 층리, 화강암·대리석은 두꺼운 덩어리
   const [L, G, M] = ['limestone', 'granite', 'marble'].map((k) => beds.find((b) => b.key === k));
   const SEG = [{ st: L, z0: -4, z1: (L.z + G.z) / 2 + 0.1, rh: 0.42, cw: 1.2, sd: 3 }, { st: G, z0: (L.z + G.z) / 2 - 0.1, z1: (G.z + M.z) / 2 + 0.1, rh: 0.8, cw: 1.3, sd: 17 }, { st: M, z0: (G.z + M.z) / 2 - 0.1, z1: 23.6, rh: 0.98, cw: 1.65, sd: 29 }];

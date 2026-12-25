@@ -1,6 +1,7 @@
 // people.js — 사람 (그리기만): 모델(assets/people/*.bin) 읽기 · 피부/천 재질 · 동작 섞기 · 손 IK · 옷자락 · 표정 · 시선
 // 자세는 모두 '공통 자세' 기준 지역 회전이라(tools/people/moves.py) 누구에게나 같은 동작을 쓴다. 단위: 모델은 미터, 장면은 SCALE배.
 import * as THREE from 'three';
+import { toonBody, toonHair, toonEye } from './toonlook.js';
 
 export const SCALE = 0.62;                     // 장면 1칸 ≈ 1.6m → 사람 키 1.75m = 1.08칸
 const BASE = new URL('./assets/people/', import.meta.url);
@@ -111,18 +112,19 @@ function poreTex() {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const at = (a, b) => h[((b + S) % S) * S + (a + S) % S], dx = at(x + 1, y) - at(x - 1, y), dy = at(x, y + 1) - at(x, y - 1), o = (y * S + x) * 4; im.data[o] = 128 - dx * 150; im.data[o + 1] = 128 + dy * 150; im.data[o + 2] = h[y * S + x] * 255; im.data[o + 3] = 255; }
   g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return shared.uPore.value = t;
 }
-/** 갈래 그림(B): 피부 0 · 가죽 .33 · 천 .66 · 쇠 1 에 따라 다르게 빛난다 */
-function skinCloth(m, upm) {
-  weaveTex(); poreTex(); const legU = m.userData.leg = { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }; m.onBeforeCompile = s => {
-    s.uniforms.uWeave = shared.uWeave; s.uniforms.uPore = shared.uPore; s.uniforms.uRim = shared.uRim; s.uniforms.uRimD = shared.uRimD; s.uniforms.uWk = { value: 1 / (upm * .0085) }; s.uniforms.uLeg = legU;
-    // 자락(sk 뼈가 붙은 정점)은 다리 통(캡슐 넷) 밖으로 밀려난다: 깊은 주름 골도 허벅지에 뚫리지 않고 다리 위에 눌려 걸친다
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uLeg[8];').replace('#include <skinning_vertex>', `#include <skinning_vertex>
+// 자락(sk 뼈가 붙은 정점)은 다리 통(캡슐 넷) 밖으로 밀려난다: 깊은 주름 골도 허벅지에 뚫리지 않고 다리 위에 눌려 걸친다
+const legPush = (vs) => vs.replace('#include <common>', '#include <common>\nuniform vec4 uLeg[8];').replace('#include <skinning_vertex>', `#include <skinning_vertex>
       #ifdef USE_SKINNING
       { float skw = dot(skinWeight, step(vec4(${SK0 - .5}), skinIndex));
         if (skw > .04) { vec3 h0 = vec3(position.x, 0., position.z + .02); float r0 = length(h0); h0 /= max(r0, 1e-4); float soft = smoothstep(.04, .35, skw), keep = .010 + .13 * clamp(r0 - .11, 0., .22);
           for (int i = 0; i < 4; i++) { vec3 A = uLeg[i * 2].xyz, D = uLeg[i * 2 + 1].xyz - A; float L = length(D); if (L < 1e-4) continue; D /= L; float t = clamp(dot(transformed - A, D) / L, 0., 1.); vec3 w = transformed - A - D * (t * L), N = h0 - dot(h0, D) / max(.08, 1. - D.y) * (D - vec3(0., 1., 0.)); N -= D * dot(N, D); N = normalize(N + 1e-5);
             float R = mix(uLeg[i * 2].w, uLeg[i * 2 + 1].w, t) + keep, al = dot(w, N), lt = length(w - N * al); float top = lt < R * .8 ? sqrt(R * R - lt * lt) : R * .6 - (lt - R * .8) * 1.333; transformed += N * max(0., top - al) * soft * (1.0 - smoothstep(1.9, 2.6, lt / R)); } } }
       #endif`);
+/** 갈래 그림(B): 피부 0 · 가죽 .33 · 천 .66 · 쇠 1 에 따라 다르게 빛난다 */
+function skinCloth(m, upm) {
+  weaveTex(); poreTex(); const legU = m.userData.leg = { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }; m.onBeforeCompile = s => {
+    s.uniforms.uWeave = shared.uWeave; s.uniforms.uPore = shared.uPore; s.uniforms.uRim = shared.uRim; s.uniforms.uRimD = shared.uRimD; s.uniforms.uWk = { value: 1 / (upm * .0085) }; s.uniforms.uLeg = legU;
+    s.vertexShader = legPush(s.vertexShader);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2D uWeave, uPore; uniform float uWk; uniform vec3 uRim, uRimD; float gKind = .66; float gSkin = 0., gCloth = 0., gEye = 0.;`)
       .replace('#include <roughnessmap_fragment>', `vec4 texelK = texture2D(roughnessMap, vRoughnessMapUv); float roughnessFactor = roughness * texelK.g; gKind = texelK.b; gSkin = 1. - smoothstep(.10, .24, gKind); gEye = gSkin * (1. - smoothstep(.11, .20, texelK.g)); gSkin *= 1. - gEye; gCloth = smoothstep(.46, .60, gKind) * (1. - smoothstep(.74, .86, gKind));`)
@@ -176,12 +178,13 @@ export function loadPerson(name, { max = mobile ? 1024 : 2048, aux = max } = {})
       G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setAttribute('skinIndex', new THREE.BufferAttribute(sub(Uint8Array, g.j, g.n * 4), 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(sub(Uint8Array, g.w, g.n * 4), 4, true)); G.setIndex(new THREE.BufferAttribute(g.wide ? sub(Uint32Array, g.idx, g.tri * 3) : sub(Uint16Array, g.idx, g.tri * 3), 1));
       if (g.morph) { G.morphAttributes.position = g.morph.map(mo => { const d = Float32Array.from(sub(Int8Array, mo.at, g.n * 3), x => x / 127 * mo.k), a = new THREE.BufferAttribute(d, 3); a.name = mo.n; return a; }); G.morphTargetsRelative = true; }
       if (g.col != null) G.setAttribute('color', new THREE.BufferAttribute(sub(Uint8Array, g.col, g.n * 3), 3, true));
-      if (g.name === 'hair') { const C = G.attributes.color.array; for (let i = 0; i < C.length; i += 3) { const l = (C[i] + C[i + 1] + C[i + 2]) / 765, k = 1 + 1.5 * Math.exp(-l / .035); for (let e = 0; e < 3; e++) C[i + e] = Math.min(255, C[i + e] * k + (e ? 0 : 1)); }      // 검은 머리도 빛 아래에서는 짙은 갈색으로 보인다
+      if (g.name === 'hair' && H.style !== 'toon') { const C = G.attributes.color.array; for (let i = 0; i < C.length; i += 3) { const l = (C[i] + C[i + 1] + C[i + 2]) / 765, k = 1 + 1.5 * Math.exp(-l / .035); for (let e = 0; e < 3; e++) C[i + e] = Math.min(255, C[i + e] * k + (e ? 0 : 1)); }      // 검은 머리도 빛 아래에서는 짙은 갈색으로 보인다
         // 머리채 면마다 따로 둥글어 국수처럼 보이지 않게, 법선을 머리 바깥쪽으로 고루 섞는다
         const c = H.bones.find(b => b.n === 'head').at, k = H.h / 1.75, N = G.attributes.normal.array; for (let i = 0; i < g.n; i++) { const x = P[i * 3] - c[0], y0 = P[i * 3 + 1] - c[1] - .070 * k, y = y0 < 0 ? y0 * .15 : y0, z = P[i * 3 + 2] - c[2] - .012 * k, l = 1.15 / (Math.hypot(x, y, z) || 1); const nx = N[i * 3] * .7 + x * l, ny = N[i * 3 + 1] * .7 + y * l, nz = N[i * 3 + 2] * .7 + z * l, m = 1 / (Math.hypot(nx, ny, nz) || 1); N[i * 3] = nx * m; N[i * 3 + 1] = ny * m; N[i * 3 + 2] = nz * m; }
       }
       G.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, H.h * .5, 0), H.h * .85); G.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -.2, -1), new THREE.Vector3(1, H.h + .3, 1)); geos[g.name] = { G, morph: g.morph && g.morph.map(x => x.n) };
     }
+    if (H.style === 'toon') { const legU = { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, body = toonBody(c, n, m, shared, { legs: legPush, legU }), hair = toonHair(H.crown, shared); return { name, H, geos, mat: body, c, n, m, mats: { body, far: body, head: toonBody(c, n, m, shared, { lift: .30 }), hair, hairfar: hair, eyes: toonEye(H.eye, shared) } }; }
     const mat = skinCloth(new THREE.MeshStandardMaterial({ map: c, normalMap: n, roughnessMap: m, metalnessMap: m, aoMap: m, metalness: 1, roughness: 1, side: THREE.DoubleSide, envMapIntensity: 1 }), H.upm || .35); mat.normalScale.set(1, 1);
     return { name, H, geos, mat, c, n, m };
   }));
@@ -203,11 +206,12 @@ export class Person {
     });
     this.skel = new THREE.Skeleton(this.bones, inv); this.mesh = {};
     for (const [k, g] of Object.entries(t.geos)) {
-      const m = new THREE.SkinnedMesh(g.G, k === 'hair' ? hairMat() : t.mat); m.name = k; m.bind(this.skel, new THREE.Matrix4()); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = true; m.boundingSphere = g.G.boundingSphere; m.boundingBox = g.G.boundingBox; this.fit.add(m); this.mesh[k] = m;
+      const m = new THREE.SkinnedMesh(g.G, t.mats ? t.mats[k] : k === 'hair' ? hairMat() : t.mat); m.name = k; m.bind(this.skel, new THREE.Matrix4()); m.castShadow = shadow && k !== 'eyes'; m.receiveShadow = true; m.frustumCulled = true; m.boundingSphere = g.G.boundingSphere; m.boundingBox = g.G.boundingBox; this.fit.add(m); this.mesh[k] = m;
       if (H.skirt && (k === 'body' || k === 'far')) m.onBeforeRender = () => { const u = t.mat.userData.leg.value; for (let i = 0; i < 8; i++) u[i].copy(this.legs[i]); t.mat.uniformsNeedUpdate = true; };
+      if (k === 'eyes') m.onBeforeRender = () => { t.mats.eyes.userData.gaze.value.set(this.gz[0], this.gz[1]); t.mats.eyes.uniformsNeedUpdate = true; };
       if (g.morph) { if (k === 'head') this.morph = Object.fromEntries(g.morph.map((n, i) => [n, i])); m.morphTargetInfluences = this.infl ||= g.morph.map(() => 0); }
     }
-    if (this.mesh.far) this.mesh.far.visible = false; this.lod = lod; this.far = false;
+    for (const k of ['far', 'hairfar']) if (this.mesh[k]) this.mesh[k].visible = false; this.lod = lod; this.far = false; this.gz = [0, 0];
     this.hip = H.bones[0].at[1]; this.pose = newPose(); this.tmp = newPose(); this.tmp2 = newPose(); this.phase = Math.random(); this.t0 = Math.random() * 20; this.time = this.t0; this.speed = 0; this.turn = 0; this.yaw = 0; this.lean = 0;
     this.layers = [];        // 겹치는 동작 {clip, w, mask, t, rate}
     this.shot = null;        // 한 번 하는 동작
@@ -300,6 +304,7 @@ export class Person {
     this.lq[0] += (clamp(yaw, -1.15, 1.15) * this.lookW + sway * (1 - this.lookW) - this.lq[0]) * k; this.lq[1] += (clamp(pitch, -.5, .5) * this.lookW - this.lq[1]) * k;
     if (this.lookW > .01) { this.add('spine_03', 0, this.lq[0] * .18, 0); this.add('neck_01', this.lq[1] * .3, this.lq[0] * .30, 0); this.add('head', this.lq[1] * .55, this.lq[0] * .40, 0); }
     const ey = clamp((clamp(yaw, -1.3, 1.3) - this.lq[0]) * this.lookW + this.lq[0] * .15 + sac.x, -.42, .42), ex = clamp((pitch - this.lq[1]) * this.lookW + sac.y, -.25, .25);
+    this.gz[0] = ey * 13; this.gz[1] = -ex * 11;      // 그려 넣는 눈은 홍채를 mm로 옮긴다
     for (const e of ['eye_l', 'eye_r']) if (this.bi[e] != null) this.bones[this.bi[e]].quaternion.setFromEuler(E.set(ex, ey, 0));
   }
   /** 표정: 눈 깜빡임 + 말할 때 입 + 기분 */
@@ -309,7 +314,7 @@ export class Person {
     let op = 0, oo = 0; if (this.talkT > 0) { this.talkT -= dt; const t = this.time * 11; op = Math.max(0, Math.sin(t) * .5 + Math.sin(t * .63 + 1) * .4 + Math.sin(t * 1.9) * .25) * .55; oo = Math.max(0, Math.sin(t * .47 + 2)) * .5; }
     for (const [k, v] of Object.entries({ open: op, ooh: oo, smile: this.faceT.smile || 0, frown: this.faceT.frown || 0, brow: (this.faceT.brow || 0) + op * .25 })) { this.face[k] = (this.face[k] || 0) + (v - (this.face[k] || 0)) * Math.min(1, dt * (k === 'open' || k === 'ooh' ? 22 : 6)); set(k, this.face[k]); }
   }
-  setFar(f) { if (f === this.far || !this.mesh.far) return; this.far = f; for (const [k, m] of Object.entries(this.mesh)) m.visible = (k === 'far') === f; }
+  setFar(f) { if (f === this.far || !this.mesh.far) return; this.far = f; for (const [k, m] of Object.entries(this.mesh)) m.visible = k === 'eyes' || k.endsWith('far') === f; }
   /** 두 마디 IK: 팔(또는 다리) 끝을 장면 자리 target으로. pole = 팔꿈치가 향할 쪽(장면 방향) */
   reach(side, target, w = 1, pole = null, hand = null) {
     const a = this.bones[this.bi[`upperarm_${side}`]], b = this.bones[this.bi[`lowerarm_${side}`]], c = this.bones[this.bi[`hand_${side}`]]; solve(a, b, c, target, w, pole); if (hand) { c.parent.getWorldQuaternion(Q1).invert(); Q2.copy(Q1).multiply(hand); c.quaternion.slerp(Q2, w); c.updateMatrixWorld(true); }
