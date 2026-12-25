@@ -334,7 +334,7 @@ class Person:
         mesh('far', t2.reshape(-1, 3), u2.reshape(-1, 2), r2.reshape(-1, 3), v2, s.J[near], s.WW[near], c2.reshape(-1, 3))
         if s.chains: H['skirt'] = {'n': NSK, 'k': s.sk[2], 'r': s.legr(), 'end': [Y(np.array(c[-1])).round(4).tolist() for c in s.chains]}
         uvw = np.array([[uv[t] for t in tri] for tri in T[~hd][::7]]); e1, e2 = uvw[:, 1] - uvw[:, 0], uvw[:, 2] - uvw[:, 0]; pw = s.V[vi[T[~hd][::7]]]; ar = np.linalg.norm(np.cross(pw[:, 1] - pw[:, 0], pw[:, 2] - pw[:, 0]), axis=1).sum(); H['upm'] = round(float(math.sqrt(np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]).sum() / ar)), 4)     # 1미터가 그림에서 차지하는 폭
-        H['size'] = size; js = json.dumps(H, separators=(',', ':'), ensure_ascii=False).encode(); js += b' ' * (-len(js) % 4); open(f'{OUT}/{s.name}.bin', 'wb').write(pack.pack(struct.pack('<I', len(js)) + js + blob)); print(s.name, [(m['name'], m['n'], m['tri']) for m in H['meshes']], len(blob) // 1024, 'KB', '뼈', len(s.bones))
+        H['size'] = size; js = json.dumps(H, separators=(',', ':'), ensure_ascii=False).encode(); js += b' ' * (-len(js) % 4); open(f'{OUT}/{s.name}.bin', 'wb').write(pack.pack(struct.pack('<I', len(js)) + js + blob)); import layers; print('겹', layers.add(f'{OUT}/{s.name}.bin')); print(s.name, [(m['name'], m['n'], m['tri']) for m in H['meshes']], len(blob) // 1024, 'KB', '뼈', len(s.bones))
 
     def morphs(s, MI):
         """표정: 눈 감기·입 벌림·웃음·찡그림·눈썹 올림 (얼굴 단위 자료를 얼굴 크기에 맞춰)"""

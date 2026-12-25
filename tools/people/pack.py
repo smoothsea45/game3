@@ -8,6 +8,7 @@ def runs(H):
     for g in H['meshes']:
         n = g['n']; yield g['pos'], n, 3, 2; yield g['nor'], n, 3, 1; yield g['uv'], n, 2, 2; yield g['j'], n, 4, 1; yield g['w'], n, 4, 1; yield g['idx'], g['tri'], 3, 4 if g.get('wide') else 2
         if g.get('col') is not None: yield g['col'], n, 3, 1
+        if g.get('lay') is not None: yield g['lay'], n, 1, 1
         for m in g.get('morph') or []: yield m['at'], n, 3, 1
 
 def fold(raw, n, c, el):

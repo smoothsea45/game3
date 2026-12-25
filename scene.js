@@ -18,9 +18,10 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { LuminosityHighPassShader } from 'three/addons/shaders/LuminosityHighPassShader.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ITEMS, ORES, HOSTS, FACE, STONES, BLOCKS, HOUSE } from './data.mjs';
+import { ITEMS, ORES, HOSTS, FACE, STONES, BLOCKS, HOUSE, KITCHEN } from './data.mjs';
 import { createHomeScene } from './home-scene.js';
 import { createHerbScene } from './herbs.js';
+import { createCookScene } from './cookkit.js';
 import { createVillageKit } from './village.js';
 import { createDigFace } from './digface.js';
 import { createQuarry } from './quarry.js';
@@ -849,6 +850,7 @@ export function createScene(canvas) {
     yard: (w, d) => [[kit.woodpile(1.1), w / 2 + 0.42, -0.3, Math.PI / 2], [model('barrel', 0.8), w / 2 - 0.35, d / 2 + 0.42, 0.4], [kit.sack(7, 0x9c8458), w / 2 + 0.02, d / 2 + 0.50, 1]], folMat: (k, o) => kit.folMat(k, o), Bark, oakCrown: (r, o) => kit.oakCrown(r, o), MOBILE, smokes: (p, o) => kit.smokes(p, o), lum: () => lum, bake: (g) => kit.bake(g, 1e6, true), onTreeDown: (t) => treeDown(t) });
   home.root.visible = false;
   scene.add(home.root);
+  let cook = null, cookFire = null;      // 한데솥 부엌 (cookkit.js)
   let herbs = null, herbSeed = null, groundMesh = null, holeMatV = null, pitMatV = null;      // 산나물·버섯·뿌리 (herbs.js). 마을을 지을 때 만든다
   // 나무가 땅에 닿는다: 흙먼지·땅울림
   function treeDown(t) {
@@ -945,7 +947,7 @@ export function createScene(canvas) {
       // 돌길: 광산 앞 → 상점을 양쪽으로 돌아 → 남문, 마을을 가로지르는 길, 상점 앞 마당
       const c = Math.max(soft(seg(nx, nz, 12, 3.5, 12, 6), 1.0), soft(seg(nx, nz, 12, 6, 9.9, 7.6), 0.55), soft(seg(nx, nz, 9.9, 7.6, 10.2, 10.6), 0.55), soft(seg(nx, nz, 12, 6, 14.2, 7.6), 0.55), soft(seg(nx, nz, 14.2, 7.6, 13.8, 10.6), 0.55),
         soft(seg(nx, nz, 12, 11, 12, 20), 0.95), soft(seg(nx, nz, 5.2, 11, 23.6, 11), 0.8), soft(Math.hypot((nx - 12) / 1.25, nz - 11.6), 2.1), soft(seg(nx, nz, 5.05, 9.4, 5.05, 11), 0.4), soft(seg(nx, nz, 18.5, 9.3, 18.5, 11), 0.8), soft(Math.hypot(nx - 15.5, nz - 12.7), 0.95, 0.4));
-      const m = Math.max(soft(Math.hypot(nx - 8.5, nz - 13.5), 1.7), soft(seg(nx, nz, 12, 20, 12, 28), 0.8, 1), soft(seg(nx, nz, 23.5, 11, 41, 11), 0.9, 1), soft(Math.max(0, 34.5 - nx), 0, 2.5), soft(seg(nx, nz, 4.5, 12, 4.5, 17), 1.0, 1), soft(Math.hypot(nx - 18.6, nz - 9.9), 2.3), soft(Math.hypot(nx - 8.6, nz - 21.8), 1.5), soft(Math.hypot(nx - 12, nz - 2.6), 2.2), inBox(prop('field'), x, z, 0.1) ? 0.9 : 0, Math.max(0, noise2(x * 0.25, z * 0.25, 5) - 0.76) * 2.6);
+      const m = Math.max(soft(Math.hypot(nx - 8.5, nz - 13.5), 1.7), soft(seg(nx, nz, 12, 20, 12, 28), 0.8, 1), soft(seg(nx, nz, 23.5, 11, 41, 11), 0.9, 1), soft(Math.max(0, 34.5 - nx), 0, 2.5), soft(seg(nx, nz, 4.5, 12, 4.5, 17), 1.0, 1), soft(Math.hypot(nx - 18.6, nz - 9.9), 2.3), soft(Math.hypot(nx - 8.6, nz - 21.8), 1.5), soft(Math.hypot(nx - 12, nz - 2.6), 2.2), soft(Math.hypot((nx - 2.1) / 1.25, nz - 9.25), 0.62, 0.55), soft(seg(nx, nz, 2.4, 10.0, 4.6, 11.4), 0.22, 0.55), inBox(prop('field'), x, z, 0.1) ? 0.9 : 0, Math.max(0, noise2(x * 0.25, z * 0.25, 5) - 0.76) * 2.6);
       let a = 0;
       for (const o of shade) { const d = o.hw ? Math.hypot(Math.max(0, Math.abs(x - o.x) - o.hw), Math.max(0, Math.abs(z - o.z) - o.hd)) : Math.max(0, Math.hypot(x - o.x, z - o.z) - o.r * 0.8); if (d < 1.1) a = Math.max(a, (1 - d / 1.1) ** 2); }
       const fd = Math.min(Math.abs(x - 0.15), Math.abs(z - 0.15), Math.abs(x - VW + 0.15), Math.abs(z - VH + 0.85));
@@ -973,6 +975,8 @@ export function createScene(canvas) {
     const corner = (i, j) => hillAt(i, j, w, h) + (noise2(i * 0.7, j * 0.7, 9) - 0.5) * 0.06;
     groundY = (x, z) => { const i = Math.floor(x), j = Math.floor(z), a = x - i, b = z - j, hb = corner(i, j + 1), hd = corner(i + 1, j); if (a + b <= 1) { const ha = corner(i, j); return ha + a * (hd - ha) + b * (hb - ha); } const hc = corner(i + 1, j + 1); return hc + (1 - a) * (hb - hc) + (1 - b) * (hd - hc); };
     if (!herbs) { herbs = createHerbScene({ kit, Bark, W, burst, puff, MOBILE, groundY: (x, z) => groundY(x, z), pitMat: () => pitMatV, holeOn: (on) => { if (groundMesh) groundMesh.material = on ? holeMatV : groundMatV; }, basket: () => hero.gear.make('darae'), homi: () => { const g = hero.gear.make('homi', 1); g.scale.setScalar(0.62); return g; } }); scene.add(herbs.root); }
+    if (!cook) { const free = new THREE.Group(); cook = createCookScene({ kit, nearFade, track, burst, puff, MOBILE, stone: boulder, glow: glowSprite, flameMesh: () => new THREE.Mesh(flameGeo, flameMat), groundY: (x, z) => groundY(x, z), time: uWind, free, get fire() { return cookFire; } }); scene.add(cook.root, free); }
+    { cookFire = makeFire(0.6, 0.24); cookFire.children.forEach((o) => (o.visible = false)); const K = KITCHEN.at[0]; cookFire.position.set(K.x, 0.10, K.z); cookFire.userData.on = (q) => !!(q.kitchen && q.kitchen.on && !q.kitchen.on.away); cookFire.userData.k = 0; cookFire.userData.day = 0.42; g.add(cookFire); }
 
     // 풀: 길·건물·밭을 피해 빽빽하게, 들꽃은 드문드문 무리지어
     {
@@ -1043,7 +1047,7 @@ export function createScene(canvas) {
       for (let i = 0; i < 260 && bush.length < 110; i++) {
         const x = -4 + r() * 46, z = -3.5 + r() * 41;
         const nearFence = (x > -2 && x < VW + 1.4 && z > -2 && z < VH && (x < 0.9 || z < 0.9 || x > VW - 0.7 || Math.abs(z - VH + 0.6) < 0.6)) || (x > VW && z > 19.3 && z < 26) || z < -1.5 || x < -1.5;
-        if (!nearFence || ground2(x, z) > 0.15 || bad(x, z, -0.6) || (x > 9.8 && x < 15 && (z < 1.5 || z > VH - 2)) || (x > VW - 1.2 && x < VW + 1 && z > 9 && z < 14)) continue;
+        if (!nearFence || KITCHEN.at.some((k) => Math.hypot(x - k.x, z - k.z) < 3.0) || ground2(x, z) > 0.15 || bad(x, z, -0.6) || (x > 9.8 && x < 15 && (z < 1.5 || z > VH - 2)) || (x > VW - 1.2 && x < VW + 1 && z > 9 && z < 14)) continue;
         bush.push({ x, y: hillAt(x, z, w, h), z, s: 0.7 + r() * 0.8, ry: r() * 6 });
       }
       g.add(kit.plantBushes(bush));
@@ -1225,6 +1229,7 @@ export function createScene(canvas) {
     }
     const g = new THREE.Group();
     g.position.set(st.x, 0, st.z);
+    if (st.type === 'cook') return cook.station(KITCHEN.at[0]);
     if (st.type === 'home') g.add(kit.house({ w: 3.1, d: 2.4, h: 1.7, rise: 1.4, kind: 'thatch', seed: 2, door: -0.45, shutter: 0x4a6a72, chim: [0.3, -0.22] }));
     else if (st.type === 'shop') {
       g.add(kit.shop(orePile));
@@ -1570,7 +1575,7 @@ export function createScene(canvas) {
     wallMesh = null; sledG = null; wallItems = []; fires = []; pendingFires = []; lids = []; spinners = []; pulses = [];
     turning = []; smoke = null; musa = null; feastG = null; relicG = null;
     if (homeSeed !== s.seed) { homeSeed = s.seed; home.reset(); }
-    home.root.visible = vil; if (herbs) herbs.root.visible = vil;
+    home.root.visible = vil; if (herbs) herbs.root.visible = vil; if (cook) { cook.reset(); cook.root.visible = vil; }
     if (vil) openAir();
     if (vil && town && town.k === k) { ({ world, sledG, fires, lids, spinners, pulses, turning, smoke, musa, feastG } = town); scene.add(world); }
     else {
@@ -1585,9 +1590,9 @@ export function createScene(canvas) {
   // ---- 셰이더 미리 만들기 ----
   // 처음 보는 곳은 셰이더 수십 개를 만드느라 화면이 굳는다. 먼저 만들어 달라고 맡겨 두고, 다 될 때까지 앞 화면(대개 어둠)을 그대로 둔다
   let gateW = {}; const gateD = {}, gateS = {};
-  function heat(sc, cam) {
-    const old = renderer.getRenderTarget(), list = []; let L = []; if (sc === scene) parts.visible = sparks.visible = true;   // 아직 안 튄 조각·불똥의 셰이더도 미리
-    sc.traverseVisible((o) => { if (o.material && o.geometry) list.push(o); });
+  function heat(sc, cam, more) {
+    const old = renderer.getRenderTarget(), list = more || []; let L = []; if (sc === scene) parts.visible = sparks.visible = true;   // 아직 안 튄 조각·불똥의 셰이더도 미리
+    if (!more) sc.traverseVisible((o) => { if (o.material && o.geometry) list.push(o); });
     renderer.setRenderTarget(composer.readBuffer); try { L = [...renderer.compile({ traverse: (f) => list.forEach(f), traverseVisible() {} }, cam, sc)]; } catch (e) { console.warn(e); } renderer.setRenderTarget(old); return L;
   }
   const hot = (L) => { while (L.length) { const q = renderer.properties.get(L[L.length - 1]).currentProgram; if (q && !q.isReady()) return false; L.pop(); } return true; };
@@ -1666,7 +1671,7 @@ export function createScene(canvas) {
     fireLights.forEach((l, i) => { if (!nearF[i]) l.intensity = 0; });
     nearF.forEach((f, i) => {
       const fl = 0.82 + Math.sin(time * 13 + f.phase) * 0.09 + Math.sin(time * 7.3 + f.phase * 2) * 0.09, share = i < NL ? Math.min(1, (lim - far[i]) / 1.6) : 0;
-      let I = 7 * f.power * f.size * fl * (f.night ? dk : 0.045 + 0.955 * dk) * fk;      // 한낮에는 불빛이 햇빛에 묻힌다
+      let I = 7 * f.power * f.size * fl * (f.night ? dk : lerp(f.obj.userData.day ?? 0.045, 1, dk)) * fk * (f.obj.userData.k ?? 1);      // 한낮에는 불빛이 햇빛에 묻힌다
       if (kq) { const D = Math.max(0.35, Math.hypot(f.x - kq.x, f.y + 0.15 - kq.y, f.z - kq.z)); I = Math.min(I, 0.55 / renderer.toneMappingExposure * D ** 1.5); }
       if (i < NL) { const l = fireLights[i]; l.distance = 6 + f.size * 3; l.position.set(f.x, f.y + 0.15, f.z); l.intensity = I * share; }
       const w = I * (1 - share) * Math.min(1, (end - far[i]) / 3) * Math.min(1, Math.max(0, (44 - far[i]) / 8)); if (w > 0.03 && dk > 0.05 && tn < 10) { TOR.v.value[tn].set(f.x, f.y + 0.15, f.z, w); TOR.r.value[tn++] = 6 + f.size * 3; }
@@ -1699,7 +1704,7 @@ export function createScene(canvas) {
       updateSled(s);
       home.sync(s, dt, camera.position, ui.spot || null);
       const hk = `${s.seed}:${(s.herbs || []).length}`; if (hk !== herbSeed) { herbSeed = hk; herbs.reset(); kit.clearAround((s.herbs || []).flatMap((q) => (q.k === 'pyogo' ? [-0.42, 0, 0.42] : [0]).map((t) => ({ x: q.x + Math.cos(q.ry) * t, z: q.z + Math.sin(q.ry) * t, r: q.k === 'pyogo' ? 0.42 : 0.38, k: 0.94 })))); }
-      herbs.sync(s, dt, camera.position, ui.gather || null);
+      herbs.sync(s, dt, camera.position, ui.gather || null); cook.sync(s, dt, camera.position, ui.cook || null, Math.min(1, 0.35 + lum * 0.65)); { const L = scene.environment && cook.fresh(); if (L) heat(scene, camera, L); }
     }
     // 주인공
     { const y = standAt(p.x, p.z); heroY += (y - heroY) * (1 - Math.exp(-13 * dt)); if (Math.abs(y - heroY) < 0.002) heroY = y; }
@@ -1813,7 +1818,7 @@ export function createScene(canvas) {
     refresh: () => { worldKey = ''; },
     orbit: (dx, dy, k) => view.orbit(dx, dy, k),
     zoom: (f) => view.zoom(f),
-    burst, puff, get herbs() { return herbs; },
+    burst, puff, get herbs() { return herbs; }, get cook() { return cook; },
     /** 화면 점(px)을 지나는 광선 */
     rayAt: (x, y) => { const r = canvas.getBoundingClientRect(); ray.setFromCamera(v2.set((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2), camera); return ray.ray; },
     rig: view, hero, folk, onWork: (fn) => { workFn = fn; }, get sky() { return sky0; },

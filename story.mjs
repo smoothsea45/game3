@@ -1,8 +1,9 @@
 // story.mjs — 이야기·대화·일지·업적 (순수). 화면은 app.js·talk.js가 이 결과를 읽어 그린다
-import { FOOD, CLOCK, HOUSE, HUNGER } from './data.mjs';
+import { FOOD, CLOCK, HOUSE, HUNGER, PANTRY, COOK } from './data.mjs';
 import { oreKg, takeOre, addLump } from './sim.mjs';
 import { FOLK, SPOT, present, whereIs } from './npc.mjs';
 import { herbG } from './gather.mjs';
+import { tamed, packed, dishName } from './cook.mjs';
 
 export const LETTER = ['구름골의 범이 쓴다.', '가온이 떠난 지 열두 해다. 이제는 너에게 말해야겠다.', '상단이 네 아비 집을 치우겠다고 한다. 벽에는 아직 그 사람 곡괭이가 걸려 있다.', '늙은이 손으로는 더 못 막겠구나. 와서 네 눈으로 보고, 네가 정해라.', '길은 잊었겠지만, 산이 너를 기억할 게다.'];
 export const CHAPTERS = [null,
@@ -97,12 +98,17 @@ export const SIDES = {
   horse: { name: '목각 말 바람이', who: 'bori', goal: (s) => (s.story.side.horse === 2 ? '보리에게 목각 말을 돌려준다' : '광산 상자에서 보리의 목각 말을 찾는다 (2층 아래)') },
   quartz: { name: '맑은 돌', who: 'nuri', goal: (s) => `누리에게 석영 4kg을 가져다준다 (${Math.min(4, oreKg(s, 'crystal'))} / 4kg)` },
   mill: { name: '맷돌감', who: 'haemi', goal: '화강암 한 덩이를 썰매로 해미네 솥까지 끌고 간다' },
+  cook: { name: '아버지의 솥', who: 'haemi', goal: (s) => (!tamed(s) ? '우리 집 서쪽 마당의 솥을 길들인다' : '내 손으로 지은 음식을 해미에게 싸 간다') },
   herb: { name: '산이 차린 것', who: 'f2', goal: (s) => (s.story.side.herb === 2 ? '더덕이나 도라지를 캐서 고은에게 보여 준다' : `남문 밖 숲에서 고사리를 꺾어 고은에게 보여 준다 (${Math.min(FERN, herbG(s, 'gosari'))} / ${FERN}g)`) },
 };
 const FERN = 60, fernQ = (s) => { let a = 0, b = 0; for (const e of s.basket) if (e.k === 'gosari') { a += e.q * e.g; b += e.g; } return b ? a / b : 0; }, rootOf = (s) => s.basket.filter((e) => e.k === 'deodeok' || e.k === 'doraji').sort((a, b) => b.q - a.q)[0];
 export const openSides = (s) => Object.keys(SIDES).filter((k) => s.story.side[k] === 1 || s.story.side[k] === 2);
 /** 광산 상자를 열었을 때: 목각 말이 들어 있나 */
 export function chestFind(s) { if (s.story && s.story.side.horse === 1 && s.floor >= 2) { s.story.side.horse = 2; return '목각 말'; } return null; }
+/** 싸 온 음식 가운데 가장 잘된 것 */
+const best = (s) => packed(s).slice().sort((a, b) => b.q - a.q)[0], foraged = (s) => s.basket.length > 0 || Object.keys(s.stats.herbK || {}).length > 0;
+/** 받침에 맞춰 을·를 */
+const eul = (t) => t + ((t.charCodeAt(t.length - 1) - 0xac00) % 28 ? '을' : '를');
 const granite = (s) => { const q = s.sled; if (!q || q.kind !== 'stone' || q.stone !== 'granite') return false; const p = SPOT.pot; return Math.hypot(q.x - p[0], q.z - p[1]) < 4.5; };
 
 // ---- 하는 일 ---- 돌려줌: 알림 글(없으면 undefined) 또는 { panel } 같은 화면 일
@@ -110,6 +116,7 @@ export const stewPrice = (s) => (s.story.side.mill === 3 ? 20 : FOOD.stew.price)
 const ACT = {
   next: (s, ev) => { go(s, ev); }, flag: (s, ev, k) => { F(s)[k] = 1; }, side: (s, ev, k, n) => { s.story.side[k] = +n; ev.push({ type: 'side', key: k, n: +n }); },
   rice: (s, ev, n) => { s.rice = Math.min(HUNGER.carry, s.rice + +n); return `주먹밥 +${n}`; }, coin: (s, ev, n) => { s.money += +n; return `+${n}닢`; },
+  pantry: (s, ev, k, n) => { s.kitchen.hold[k] = Math.min(COOK.hold, (s.kitchen.hold[k] || 0) + +n); return `${PANTRY[k].name} +${n}${PANTRY[k].unit}`; }, taste: (s) => { const e = best(s); if (!e) return; s.kitchen.pack.splice(s.kitchen.pack.indexOf(e), 1); return `${eul(dishName(e.k, e.q))} 건넸다`; },
   tools: (s) => { s.tools.axe = Math.max(1, s.tools.axe); s.tools.saw = true; return '도끼와 톱을 얻었다'; }, hoe: (s) => { s.tools.hoe = Math.max(1, +s.tools.hoe || 0); return '호미를 얻었다'; },
   meal: (s) => { s.full = 100; return '배가 든든하다'; }, stew: (s) => { const p = stewPrice(s); if (s.money < p) return '돈이 모자라다'; s.money -= p; s.full = Math.min(100, s.full + FOOD.stew.full); return `국밥 −${p}닢`; },
   buyrice: (s) => { if (s.rice >= HUNGER.carry) return '더는 못 넣는다'; if (s.money < FOOD.rice.price) return '돈이 모자라다'; s.money -= FOOD.rice.price; s.rice++; return `주먹밥 −${FOOD.rice.price}닢`; },
@@ -189,9 +196,12 @@ export const T = {
   quartz1: { who: 'nuri', say: ['저, 큰 건수가 하나 있는데요. 읍내 안경장이가 맑은 석영을 찾습니다.', '4킬로만 모아 주시면 520닢. 상점 값보다 훨씬 좋죠. 제 몫은… 조금만 뗐습니다.'], opt: [['모아 보지요.', null, 'side:quartz:1'], ['생각해 보겠습니다.', null]] },
   quartz2: { who: 'nuri', say: ['이야, 물방울 같네요! 이걸로 할머니들이 바늘귀를 꿰실 겁니다.'], act: 'quartz|side:quartz:3' },
   mill1: { who: 'haemi', say: ['맷돌이 다 닳았어. 콩을 갈아도 콩이 그대로 나와.', '화강암 한 덩이만 끌어다 줄래? 돌미한테 쪼아 달라고 할게. 앞으로 국밥은 반값에 줄 테니까.'], opt: [['끌고 오겠습니다.', null, 'side:mill:1'], ['다음에요.', null]] },
+  cook1: { who: 'haemi', say: ['다래끼에서 산 냄새가 나네. 나물 했구나?', '너희 집 서쪽 마당에 솥이 하나 걸려 있지. 네 아버지 거야. 국 하나는 나보다 나았어. 분하게도.', '오래 비워 둬서 녹이 슬었을 거야. 짚으로 벅벅 벗기고, 불에 달궈서 들기름을 먹여. 쇠솥은 그렇게 길들이는 거야.'], opt: [['해 보겠습니다.', 'cook1b'], ['다음에요.', null]] },
+  cook1b: { who: 'haemi', say: ['자, 들기름. 쌀이랑 된장, 소금도 조금 넣었어. 첫 솥은 빈손으로 거는 거 아니야.', '뭐든 되면 한 그릇 싸 와. 싱거우면 싱겁다고 해 줄게.'], act: 'pantry:oil:3|pantry:rice:2|pantry:jang:1|pantry:salt:2|side:cook:1' },
+  cook2: { who: 'haemi', say: ['어디 보자.', (s) => { const e = best(s), q = e ? e.q : 1; return ['…불은 볼 줄 아네. 간은, 음. 간은 다음에 보자.', '먹을 만해. 먹을 만한 게 제일 어려운 거야.', '어, 잠깐만. 한 숟갈만 더.', '(해미는 말없이 그릇을 비웠다.) …네 아버지 국이 딱 이랬어.'][q]; }, '솥 안쪽에 글자 있지? “물은 손등까지.” 그거 내가 가르쳐 준 거야. 하도 못 외워서 긁어 놨더라.', '남으면 나한테 가져와. 값은 쳐 줄게.'], act: 'taste|pantry:jang:2|pantry:rice:2|side:cook:3' },
   herb1: { who: 'f2', say: ['젊은이. 산에서 돌만 캐 오나?', '산은 밥상도 차려 준다네. 손이 있는 사람한테만.', '남문 밖 볕 드는 데에 고사리가 올라왔어. 한 줌만 꺾어 와 보게. 손을 보면 가르칠지 말지 알거든.'], opt: [['꺾어 오겠습니다.', null, 'side:herb:1'], ['다음에요.', null]] },
   herb2: { who: 'f2', say: [(s) => (fernQ(s) >= 0.85 ? '…연한 데만 똑 꺾었구먼. 할 줄 아네.' : '밑동이 질겨. 씹다가 이 나가겠네. 조금 위를 쥐게. 연한 데는 저절로 꺾여.'), '날로 먹지는 말고. 삶아서 하룻밤 물에 담가야 독이 빠져.', '자, 이건 내 호미야. 뿌리는 이걸로 캐. 줄기 둘레부터 파고, 뿌리가 보이면 손에서 힘을 빼.'], act: 'hoe|side:herb:2' },
-  herb3: { who: 'f2', say: [(s) => { const r = rootOf(s); return r && r.q >= 0.85 ? `상처 하나 없네. ${r.k === 'deodeok' ? '더덕이' : '도라지가'} 저 캐인 줄도 모르겠어.` : '긁힌 데가 있네. 괜찮아. 산이 화내는 건 욕심이지, 서툰 손이 아니야.'; }, '다 캐지는 말게. 남겨 두면 산이 또 차려 줘. 네 할머니가 그랬어.'], act: 'side:herb:3' },
+  herb3: { who: 'f2', say: [(s) => { const r = rootOf(s); return r && r.q >= 0.85 ? `상처 하나 없네. ${r.k === 'deodeok' ? '더덕이' : '도라지가'} 저 캐인 줄도 모르겠어.` : '긁힌 데가 있네. 괜찮아. 산이 화내는 건 욕심이지, 서툰 손이 아니야.'; }, '다 캐지는 말게. 남겨 두면 산이 또 차려 줘. 네 할머니가 그랬어.', '이건 들기름이야. 나물은 이게 반이지.'], act: 'pantry:oil:2|side:herb:3' },
   mill2: { who: 'haemi', say: ['어이구, 이걸 혼자 끌고 왔어? 허리 부러지면 어쩌려고!', '약속은 약속이지. 국밥 반값. 평생이야.'], act: 'mill|side:mill:3' },
 };
 const bestQ = (s) => { let q = s.pickQ || 0; for (const a of Object.values(s.qual || {})) a.forEach((n, i) => { if (n > 0) q = Math.max(q, i); }); return q; };
@@ -222,7 +232,7 @@ export function startTalk(s, id, wx = { rain: 0 }) {
   if (q.who === id && t) key = t;
   else if (id === 'bori' && past(s, 'mine1') && !S.side.horse) key = 'horse1'; else if (id === 'bori' && S.side.horse === 2) key = 'horse2';
   else if (id === 'nuri' && S.side.quartz === 1 && oreKg(s, 'crystal') >= 4) key = 'quartz2'; else if (id === 'nuri' && !S.side.quartz && S.ch >= 3 && s.deepest >= 5 && !has(s, 'askq')) { key = 'quartz1'; F(s).askq = 1; }
-  else if (id === 'haemi' && S.side.mill === 1 && granite(s)) key = 'mill2'; else if (id === 'haemi' && !S.side.mill && past(s, 'dolmi1') && !has(s, 'askm')) { key = 'mill1'; F(s).askm = 1; }
+  else if (id === 'haemi' && S.side.cook === 1 && best(s)) key = 'cook2'; else if (id === 'haemi' && S.side.mill === 1 && granite(s)) key = 'mill2'; else if (id === 'haemi' && !S.side.cook && foraged(s) && !has(s, 'askc')) { key = 'cook1'; F(s).askc = 1; } else if (id === 'haemi' && !S.side.mill && past(s, 'dolmi1') && !has(s, 'askm')) { key = 'mill1'; F(s).askm = 1; }
   else if (id === 'f2' && !S.side.herb && !has(s, 'askh')) { key = 'herb1'; F(s).askh = 1; } else if (id === 'f2' && S.side.herb === 1 && herbG(s, 'gosari') >= FERN) key = 'herb2'; else if (id === 'f2' && S.side.herb === 2 && rootOf(s)) key = 'herb3';
   return { who: id, key: key || 'chat', node: key ? T[key] : chat(s, id, wx) };
 }
@@ -230,7 +240,7 @@ export function startTalk(s, id, wx = { rain: 0 }) {
 function chat(s, id, wx) {
   const L = (C[id] || [['…']]).filter(([, c]) => !c || c(s, wx)), n = s.story.heard[id] = (s.story.heard[id] || 0) + 1, line = L[(n + s.day) % L.length][0], h = s.clock, opt = [];
   if (id === 'nuri') { opt.push(['거래합시다.', null, 'panel:shop']); if (s.story.ch >= 3 && s.deepest >= 5 && !s.story.side.quartz) opt.push(['좋은 일거리 있습니까?', 'quartz1']); }
-  if (id === 'haemi') { opt.push([`국밥 한 그릇 (${stewPrice(s)}닢)`, null, 'stew', (q) => q.full < 98], [`주먹밥 하나 (${FOOD.rice.price}닢)`, null, 'buyrice']); if (past(s, 'dolmi1') && !s.story.side.mill) opt.push(['도와드릴 일 있습니까?', 'mill1']); }
+  if (id === 'haemi') { opt.push([`국밥 한 그릇 (${stewPrice(s)}닢)`, null, 'stew', (q) => q.full < 98], [`주먹밥 하나 (${FOOD.rice.price}닢)`, null, 'buyrice']); if (s.story.side.cook === 3 && best(s)) opt.push(['만든 음식을 가져왔습니다.', null, 'panel:dish']); if (!s.story.side.cook && foraged(s)) opt.push(['솥을 써 보고 싶습니다.', 'cook1']); if (past(s, 'dolmi1') && !s.story.side.mill) opt.push(['도와드릴 일 있습니까?', 'mill1']); }
   if (id === 'dodam') opt.push(['연장을 보고 싶어.', null, 'panel:smith']);
   if (id === 'dolmi') opt.push(['돌을 팔겠습니다.', null, 'panel:mason']);
   if (id === 'maro') opt.push(['의뢰가 있습니까?', null, 'panel:board']);
@@ -273,6 +283,8 @@ export const FEATS = [
   { id: 'rich', name: '넉넉한 살림', desc: '모두 1만 닢을 벌었다', ok: (s) => s.stats.earned >= 10000 },
   { id: 'herbs', name: '산이 차린 밥상', desc: '산나물 다섯 가지를 다 해 보았다', ok: (s) => Object.keys(s.stats.herbK || {}).length >= 5 },
   { id: 'root', name: '모르게 캐기', desc: '뿌리를 상처 없이 캤다', ok: (s) => (s.stats.clean || 0) >= 1 },
+  { id: 'meal', name: '첫 밥상', desc: '내 손으로 한 끼를 지었다', ok: (s) => (s.stats.meals || 0) >= 1 },
+  { id: 'taste', name: '솥이 기억하는 맛', desc: '가장 좋은 솜씨로 음식을 지었다', ok: (s) => (s.stats.fine || 0) >= 1 },
   { id: 'horse', name: '바람이의 귀가', desc: '보리의 목각 말을 찾아 주었다', ok: (s) => s.story.side.horse === 3 },
   { id: 'night', name: '별을 본 사람', desc: '자정이 넘도록 깨어 있었다', ok: (s) => s.clock >= 24 },
   { id: 'lamp', name: '무사등', desc: '광산 앞에 등을 켰다', ok: (s) => has(s, 'lit') },

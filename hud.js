@@ -8,10 +8,10 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => Math.atan2
 const ICON = {
   mine: 'M2 12.5V7a5 5 0 0 1 10 0v5.5M4.8 12.5V8a2.2 2.2 0 0 1 4.4 0v4.5', home: 'M1.5 7.2L7 2.2l5.5 5M3.2 6v6.3h7.6V6', shop: 'M7 2.2a4.8 4.8 0 1 1 0 9.6a4.8 4.8 0 1 1 0-9.6M7 4.9v4.2', smith: 'M2 3.8h10.2L9.8 6.6H8.3v3h2.3v2.2H3.6V9.6h2.3v-3H4z',
   board: 'M3.2 2.2h7.6v9.6H3.2zM5 5h4M5 7.6h4', mason: 'M2 4.8l5-2.6l5 2.6v4.8l-5 2.6l-5-2.6zM2 4.8l5 2.6l5-2.6M7 7.4v4.8', kiln: 'M7 1.6c2.6 2.8 3.8 4.6 3.8 6.6a3.8 3.8 0 0 1-7.6 0c0-1.6 1-2.6 1.6-3.8c.5 1 1 1.4 1.4 1.4C7 5.2 7 3.6 7 1.6z', plot: 'M2.2 12V4.4M11.8 12V4.4M2.2 6h9.6M2.2 9.4h9.6',
-  forest: 'M7 1.4l3.4 4.8H8.8l2.8 4H2.4l2.8-4H3.6zM7 10.2v2.6', up: 'M4 1.4v11.2M10 1.4v11.2M4 4h6M4 7h6M4 10h6', down: 'M7 1.8v9M3.4 7.6L7 11.2l3.6-3.6', pot: 'M2.2 6h9.6l-1 5.6H3.2zM4 6a3 3 0 0 1 6 0',
+  forest: 'M7 1.4l3.4 4.8H8.8l2.8 4H2.4l2.8-4H3.6zM7 10.2v2.6', up: 'M4 1.4v11.2M10 1.4v11.2M4 4h6M4 7h6M4 10h6', down: 'M7 1.8v9M3.4 7.6L7 11.2l3.6-3.6', pot: 'M2.2 6h9.6l-1 5.6H3.2zM4 6a3 3 0 0 1 6 0', cook: 'M1.4 6.4h11.2M3 6.4v2a4 4 0 0 0 8 0v-2M5.2 4.4c-.9-1 .9-1.4 0-2.6M8.8 4.4c-.9-1 .9-1.4 0-2.6',
 };
 const PATH = {}; for (const k of Object.keys(ICON)) PATH[k] = typeof Path2D === 'undefined' ? null : new Path2D(ICON[k]);
-const PLACE = [['forest', 12, 26], ['pot', 8.1, 13.3]], SHOWN = ['mine', 'home', 'shop', 'smith', 'board', 'mason', 'kiln', 'plot', 'up', 'down'];
+const PLACE = [['forest', 12, 26], ['pot', 8.1, 13.3]], SHOWN = ['mine', 'home', 'shop', 'smith', 'board', 'mason', 'kiln', 'cook', 'plot', 'up', 'down'];
 const DIR = [['북', 0], ['북동', 45], ['동', 90], ['남동', 135], ['남', 180], ['남서', 225], ['서', 270], ['북서', 315]];
 
 export function createHud({ $, scene, touch }) {

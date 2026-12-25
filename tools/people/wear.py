@@ -387,13 +387,14 @@ def under(parts, deep=.085, rim=.028):
         if hit(c) and hit(c + sd * rim) and hit(c - sd * rim) and hit(c - Vector((0, 0, rim * 1.6))): dead.append(f)
     n = len(dead); bmesh.ops.delete(bm, geom=dead, context='FACES'); bm.to_mesh(tu[0].lo.data); bm.free(); tu[0].lo.data.update(); print('앞치마 밑', n)
 
-def cull(parts, keep=(), reach=0.4, leak=1):
-    """다른 옷에 완전히 가린 면을 뺀다 (둘레 한 겹은 남긴다)"""
+def cull(parts, keep=(), reach=0.4, leak=1, loose=()):
+    """다른 옷에 완전히 가린 면을 뺀다 (둘레 한 겹은 남긴다). loose = 가리개로 치지 않을 것: 띠·주머니 밑을 비우면 몸을 굽힐 때 그 틈으로 속옷이 보인다"""
     dirs = []
     for i in range(26): z = 1 - (i + .5) / 26 * .95; a = i * 2.399963; r = math.sqrt(1 - z * z); dirs.append(Vector((r * math.cos(a), r * math.sin(a), z)))
     VS, FS = [], []
-    for p in parts: k0 = len(VS); VS += [tuple(v.co) for v in p.lo.data.vertices]; FS += [tuple(i + k0 for i in q.vertices) for q in p.lo.data.polygons]
+    for p in (q for q in parts if q.name not in loose): k0 = len(VS); VS += [tuple(v.co) for v in p.lo.data.vertices]; FS += [tuple(i + k0 for i in q.vertices) for q in p.lo.data.polygons]
     T = BVHTree.FromPolygons(VS, FS); n0 = n1 = 0; under(parts)
+    hems = [min(v.co.z for v in p.lo.data.vertices) for p in parts if p.name == 'tunic']; leg = max(.52, hems[0] + .24) if hems and loose else .52      # 달릴 때 뒤로 뻗은 다리가 잘려 보이지 않게 자락 위로 넉넉히
     for pi, p in enumerate(parts):
         if p.name in keep: continue
         bm = bmesh.new(); bm.from_mesh(p.lo.data); bm.normal_update(); hid = set()
@@ -404,7 +405,7 @@ def cull(parts, keep=(), reach=0.4, leak=1):
                 if not T.ray_cast(c + f.normal * .0015, w, reach)[0]: out += 1
                 if out > leak: break
             if out <= leak: hid.add(f)
-        if p.name == 'hose': hid = {f for f in hid if f.calc_center_median().z > .52}      # 치마가 펄럭일 때 보이는 정강이는 남긴다
+        if p.name == 'hose': hid = {f for f in hid if f.calc_center_median().z > leg}      # 치마가 펄럭일 때 보이는 정강이는 남긴다
         core = [f for f in hid if all(g in hid for v in f.verts for g in v.link_faces)]; n0 += len(bm.faces); n1 += len(core); bmesh.ops.delete(bm, geom=core, context='FACES'); bm.to_mesh(p.lo.data); bm.free(); p.lo.data.update()
     print('가려진 면', n1, '/', n0)
 

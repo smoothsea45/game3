@@ -3,7 +3,7 @@
 const AC = window.AudioContext || window.webkitAudioContext, DIR = 'assets/snd/';
 const VOL = { sfx: 1, amb: 0.8, music: 0.7 }, TRIM = { sfx: 1, amb: 0.62, music: 1.05 }, B = {};
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), rnd = (a, b) => a + Math.random() * (b - a);
-let ctx = null, fx = null, el = null, muted = false;
+let ctx = null, fx = [], el = null, muted = false;
 const ear = { x: 0, z: 0, yaw: 0, wet: 0 };
 
 const decode = (a) => new Promise((ok, no) => { const p = ctx.decodeAudioData(a, ok, no); if (p && p.then) p.then(ok, no); });   // 옛 사파리는 콜백 방식만 된다
@@ -12,7 +12,7 @@ function gain(v, to) { const g = ctx.createGain(); g.gain.value = v; if (to) g.c
 
 let pre = null;
 /** 불러오는 동안 미리 받아 둔다 (풀기는 첫 손짓 뒤에) */
-export function preload() { if (AC && !pre) pre = Promise.all([fetch(DIR + 'fx.json').then((r) => r.json()), grab('fx.mp3')]).catch(() => (pre = null)); }
+export function preload() { if (AC && !pre) pre = Promise.all(['fx', 'fx2'].map((k) => Promise.all([fetch(`${DIR}${k}.json`).then((r) => r.json()), grab(`${k}.mp3`)]))).catch(() => (pre = null)); }
 /** 첫 손짓에 부른다 (브라우저는 그 전에 소리를 못 내게 한다) */
 export function unlock() {
   if (!AC) return;
@@ -27,10 +27,10 @@ function build() {
   for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate, k = 0.62 * Math.exp(-t * 1.6) + 0.06; y += k * ((Math.random() * 2 - 1) - y); d[i] = y * Math.exp(-t * 4.3) * (t < 0.012 ? t / 0.012 : 1); } for (const [t, v] of [[0.013, 0.5], [0.021, -0.38], [0.034, 0.3], [0.052, -0.2]]) d[Math.floor((t + c * 0.0017) * ctx.sampleRate)] += v; }
   const cv = ctx.createConvolver(); cv.normalize = true; cv.buffer = ir; B.wet = gain(0, cv); cv.connect(gain(1.5, B.master)); B.sfx.connect(B.wet);
   B.duck = gain(1, B.music); el = new Audio(); el.preload = 'auto'; el.addEventListener('ended', () => { M.cur = ''; M.rest = M.gap(); }); ctx.createMediaElementSource(el).connect(B.track = gain(0, B.duck));
-  preload(); pre.then(([j, a]) => decode(a).then((buf) => [j, buf])).then(([j, buf]) => {
+  preload(); pre.then((P) => P && P.forEach(([j, a]) => decode(a).then((buf) => {
     // 맨 앞 딸깍으로 해독기마다 다른 앞 여백을 잰다
-    const d = buf.getChannelData(0), m = Math.floor(0.3 * buf.sampleRate); let at = 0; for (let i = 0; i < m; i++) if (Math.abs(d[i]) > 0.35) { at = i / buf.sampleRate; break; } fx = { buf, s: j.s, off: at ? at - j.mark : 0 };
-  }).catch((e) => console.warn('소리 묶음', e));
+    const d = buf.getChannelData(0), m = Math.floor(0.3 * buf.sampleRate); let at = 0; for (let i = 0; i < m; i++) if (Math.abs(d[i]) > 0.35) { at = i / buf.sampleRate; break; } fx.push({ buf, s: j.s, off: at ? at - j.mark : 0 });
+  }).catch((e) => console.warn('소리 묶음', e))));
   document.addEventListener('visibilitychange', () => { if (document.hidden) { el.pause(); ctx.suspend(); } else { ctx.resume(); if (M.cur) el.play().catch(() => {}); } });
 }
 export function setVolumes(o) { for (const k of Object.keys(VOL)) { if (o[k] != null) VOL[k] = o[k]; if (B[k]) B[k].gain.setTargetAtTime(VOL[k] ** 1.6 * TRIM[k], ctx.currentTime, 0.05); } muted = VOL.sfx <= 0; }
@@ -39,14 +39,14 @@ export function setVolumes(o) { for (const k of Object.keys(VOL)) { if (o[k] != 
 const last = {};
 /** o = { rate, delay, at: {x, z}, pan, cut(낮은 소리만), ui(울림 없이) } */
 function play(name, vol = 1, o = {}) {
-  if (!ctx || !fx || muted) return; const L = fx.s[name]; if (!L) return;
+  if (!ctx || muted) return; const K = fx.find((q) => q.s[name]); if (!K) return; const L = K.s[name];
   let i = o.i ?? Math.floor(Math.random() * L.length); if (o.i == null && L.length > 1 && i === last[name]) i = (i + 1) % L.length; last[name] = i;
   let pan = o.pan || 0, cut = o.cut || 0, v = vol;
   if (o.at) { const dx = o.at.x - ear.x, dz = o.at.z - ear.z, d = Math.hypot(dx, dz); v *= 1 / (1 + (d / 3.4) ** 2); if (v < 0.004) return; pan = clamp((dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / Math.max(d, 1.4) * 0.75, -0.8, 0.8); if (d > 3) cut = 15000 * Math.exp(-(d - 3) / 9) + 900; }
-  const t = ctx.currentTime + (o.delay || 0), src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = fx.buf; src.playbackRate.value = (o.rate || 1) * rnd(0.975, 1.025); g.gain.value = v; let n = src;
+  const t = ctx.currentTime + (o.delay || 0), src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = K.buf; src.playbackRate.value = (o.rate || 1) * rnd(0.975, 1.025); g.gain.value = v; let n = src;
   if (cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; f.Q.value = 0.4; n.connect(f); n = f; }
   if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; n.connect(p); n = p; }
-  n.connect(g).connect(B.sfx); src.start(t, Math.max(0, L[i][0] + fx.off), L[i][1]);
+  n.connect(g).connect(B.sfx); src.start(t, Math.max(0, L[i][0] + K.off), L[i][1]);
 }
 
 // ---- 짧은 곡 ----
@@ -57,7 +57,7 @@ function cue(name, vol = 1, duck = 0.25) {
 }
 
 // ---- 둘레 소리 ----
-const PER = { day: 27, wind: 24, night: 28, rain: 22, fire: 22, cave: 17 }, LO = {};
+const PER = { day: 27, wind: 24, night: 28, rain: 22, fire: 22, cave: 17, boil: 7.4, boilLid: 3.6, fry: 13 }, LO = {};
 function loop(k, want, pan = 0, tau = 0.9) {
   let o = LO[k]; if (!o) { if (want < 0.01) return; o = LO[k] = { idle: 0 }; o.g = gain(0, B.amb); if (ctx.createStereoPanner && k === 'fire') { o.p = ctx.createStereoPanner(); o.p.connect(o.g); } }
   if (want >= 0.01) { o.idle = 0; if (!o.src && !o.load) { o.load = true; grab(`amb_${k}.mp3`).then(decode).then((b) => { const s = o.src = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = 0.1; s.loopEnd = 0.1 + PER[k]; s.connect(o.p || o.g); s.start(0, 0.1 + Math.random() * PER[k]); }).catch(() => {}).finally(() => { o.load = false; }); } }
@@ -116,9 +116,16 @@ export const sfx = {
   // ---- 산나물·호미질
   rustle(v = 0.5) { play('thatch', 0.55 * v, { rate: rnd(1.5, 1.8) }); }, bend(v = 0.5) { play('creak', 0.35 * v, { rate: rnd(1.7, 2.1) }); }, snap(r = 1) { play('fiber', 0.75, { rate: 1.9 * r }); play('chisel', 0.16, { rate: 0.62 * r }); }, pluck() { play('thatch', 0.55, { rate: rnd(1.9, 2.3) }); play('fiber', 0.28, { rate: 2.4 }); }, twist() { play('fiber', 0.5, { rate: 1.5 }); play('mud', 0.3, { rate: 1.6, delay: 0.05 }); },
   hoe(p = 0.5, hit = 0) { play('shovel', 0.35 + 0.65 * p, { rate: 1.42 - 0.34 * p }); play('mud', 0.22 + 0.4 * p, { rate: 1.12 - 0.2 * p }); if (hit > 0.05) play('hew', 0.25 + 0.45 * hit * p, { rate: 0.78, delay: 0.02 }); }, tug(f = 0.5) { play('fiber', 0.12 + 0.25 * f, { rate: 0.8 + 0.5 * f }); play('mud', 0.12 + 0.12 * f, { rate: 0.8 }); }, uproot(v = 1) { play('mud', 1.0 * v, { rate: 0.8 }); play('fiber', 0.6 * v, { rate: 0.95, delay: 0.03 }); play('stones', 0.18 * v, { delay: 0.22, rate: 1.4 }); },
+  // ---- 부엌 (fx2: 도마·솥·지글거림)
+  log() { play('woodSet', 0.5, { rate: 1.45 }); play('kindle', 0.7, { delay: 0.25, rate: 1.1 }); }, unlog() { play('woodSet', 0.35, { rate: 1.7 }); play('stones', 0.12, { rate: 1.5, delay: 0.06 }); },
+  slice(t = 0.012) { play('slice', 0.9, { rate: rnd(0.96, 1.08) - Math.min(0.12, t * 2) }); }, pound(p = 0.5) { play('knock2', 0.6 + 0.5 * p, { rate: 0.92 - 0.16 * p }); play('squish', 0.30 + 0.3 * p, { rate: 0.8, delay: 0.01 }); },
+  plop() { play('plop', 0.9); play('plop', 0.6, { delay: 0.12, rate: 1.2 }); }, trickle() { play('trickle', 0.8); }, squish(v = 0.5) { play('squish', 0.5 + 0.4 * v, { rate: rnd(0.9, 1.1) }); }, sip() { play('swallow', 0.55, { delay: 0.45 }); play('bowl', 0.25, { rate: 1.3 }); },
+  sizzle(v = 0.5) { play('sizzle', 0.8 * v); }, toss(v = 1) { play('drag', 0.26, { rate: rnd(1.9, 2.2) }); play('sizzle', 0.40 + 0.40 * v, { delay: 0.10, rate: 1.1 }); }, brush() { play('thatch', 0.30, { rate: 2.0 }); play('thatch', 0.22, { rate: 2.3, delay: 0.28 }); }, scrub() { play('thatch', 0.75, { rate: rnd(1.05, 1.25) }); play('drag', 0.15, { rate: rnd(1.7, 2.0) }); },
+  lid(v = 1) { play('lid', 0.9 * v); }, rattle(v = 0.3) { play('lid', 0.35 * v, { rate: rnd(1.15, 1.4) }); }, crackle() { play('kindle', 0.6, { rate: 1.3 }); }, hiss() { play('quench', 0.9, { rate: 1.1 }); }, dish(q = 1) { play('bowl', 0.8); if (q > 1) play('harp', 0.55, { delay: 0.12 }); },
+  simmer(v = 0, lidded = 0) { if (!ctx) return; loop('boil', v * (lidded ? 0.12 : 1), 0, 0.25); loop('boilLid', v * (lidded ? 1 : 0), 0, 0.25); }, frying(v = 0) { if (ctx) loop('fry', v, 0, 0.12); },
   // ---- 대장간
   anvil(p = 1, T = 0.8, dull = false) { const v = 0.5 + 0.5 * p; if (dull) play('anvilDull', 1.1 * v); else play('anvil', 1.05 * v, { rate: 0.97 + 0.12 * Math.max(0, 1 - T) }); },
-  bellows(q = 1) { play('bellows', 0.8 + 0.35 * q); }, steam() { play('quench', 1.2); }, crack() { play('wedge', 0.9, { rate: 0.8 }); play('stones', 0.4, { delay: 0.05 }); }, kindle() { play('kindle', 1.3); },
+  bellows(q = 1) { play('bellows', 0.8 + 0.35 * q); }, steam(v = 1) { play('quench', 1.2 * v); }, crack() { play('wedge', 0.9, { rate: 0.8 }); play('stones', 0.4, { delay: 0.05 }); }, kindle(v = 1) { play('kindle', 1.3 * v); },
   // ---- 손·물건
   swish() { play('whoosh', 0.8); }, coin() { play('coin', 0.9); }, page() { play('page', 0.9); }, eat() { play('eat', 0.9); play('eat', 0.8, { delay: 0.42 }); play('swallow', 0.7, { delay: 1.0 }); }, bowl() { play('bowl', 0.8); },
   put(wood) { play('put', 0.9, { i: wood ? 1 : 0 }); }, cloth() { play('cloth', 0.9); }, door(open = true) { play(open ? 'doorOpen' : 'doorClose', 1); }, shake() { play('clink', 0.4); },
@@ -133,4 +140,4 @@ export const sfx = {
   land(v = 1) { play('stepDirt', v); },
 };
 /** 자동 확인용 */
-export const soundState = () => ({ ctx: ctx && ctx.state, fx: fx && { n: Object.keys(fx.s).length, off: fx.off, len: fx.buf.duration }, loops: Object.fromEntries(Object.entries(LO).map(([k, o]) => [k, [!!o.src, +o.g.gain.value.toFixed(3)]])), music: { mood: M.mood, cur: M.cur, rest: +M.rest.toFixed(1), v: B.track && +B.track.gain.value.toFixed(2), t: el && el.currentTime }, wet: B.wet && B.wet.gain.value });
+export const soundState = () => ({ ctx: ctx && ctx.state, fx: fx.map((q) => ({ n: Object.keys(q.s).length, off: q.off, len: q.buf.duration })), loops: Object.fromEntries(Object.entries(LO).map(([k, o]) => [k, [!!o.src, +o.g.gain.value.toFixed(3)]])), music: { mood: M.mood, cur: M.cur, rest: +M.rest.toFixed(1), v: B.track && +B.track.gain.value.toFixed(2), t: el && el.currentTime }, wet: B.wet && B.wet.gain.value });

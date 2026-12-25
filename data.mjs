@@ -265,6 +265,54 @@ export const HERB = {
   wilt: { gosari: 0.16, chwi: 0.2, pyogo: 0.12, deodeok: 0.04, doraji: 0.04 },   // 하루에 시드는 정도
 };
 
+// ---- 부엌·요리 ---- (우리 집 서쪽 마당의 한데솥: 돌 셋을 괴고 무쇠솥을 걸었다)
+// 자리: 솥 가운데(칸)와 앉은이가 보는 쪽 ry(0 = 남쪽). 나머지 치수는 미터, x = 앉은이 왼쪽, z = 앞 (솥 가운데에서)
+export const KITCHEN = {
+  at: [{ x: 2.1, z: 9.3, ry: 0 }], reach: 1.15,
+  seat: 0.66,                       // 앉는 자리: 솥 뒤로 이만큼
+  board: [0.54, -0.33], grill: [-0.54, -0.33],     // 도마(왼쪽)·화로(오른쪽)
+};
+// 찬장에 두고 쓰는 것 (상점에서 산다)
+export const PANTRY = {
+  rice: { name: '쌀', unit: '홉', cost: 14 },
+  jang: { name: '된장', unit: '종지', cost: 8 },
+  salt: { name: '소금', unit: '줌', cost: 4 },
+  oil:  { name: '들기름', unit: '종지', cost: 12 },
+};
+// 음식: herb = 드는 산나물(g), use = 찬장에서 드는 것, steps = 차례로 하는 일(cook.mjs), full = 배, fx = 그날 하루의 기운
+// 현실: 맑은 국은 은근한 불에 우리고(팔팔 끓이면 탁하다), 솥밥은 센불 → 넘치기 전에 불을 빼고 → 잦히고 → 뜸, 더덕은 두들겨 펴서 기름장 발라 약한 숯불에,
+//   도라지는 소금에 주물러 쓴물을 빼고, 고사리는 삶아 하룻밤 우린다. 시간만 몇십 초로 줄였다 (게임 편의)
+export const DISHES = {
+  guk:    { name: '표고맑은국',   herb: { pyogo: 110 },   use: { salt: 1 },         steps: ['cut', 'soup'],    full: 35, fx: 'light',  desc: '은근한 불에 맑게 우린다' },
+  toen:   { name: '산나물된장국', herb: { chwi: 50 },     use: { jang: 1 },         steps: ['cut', 'toen'],    full: 40, fx: 'slow',   desc: '된장을 풀고, 나물은 잠깐만' },
+  bap:    { name: '취나물밥',     herb: { chwi: 40 },     use: { rice: 2, oil: 1 }, steps: ['bap'],            full: 65, fx: 'arm',    desc: '센불에 올려 잦히고 뜸을 들인다' },
+  gui:    { name: '더덕구이',     herb: { deodeok: 90 },  use: { oil: 1, jang: 1 }, steps: ['pound', 'grill'], full: 45, fx: 'vigor',  desc: '두들겨 펴서 숯불에 굽는다' },
+  dora:   { name: '도라지나물',   herb: { doraji: 70 },   use: { salt: 1, oil: 1 }, steps: ['rub', 'fry'],     full: 30, fx: 'breath', desc: '소금에 주물러 쓴물을 뺀다' },
+  blanch: { name: '고사리 삶기',  herb: { gosari: 80 },   use: {},                  steps: ['blanch'],         pre: true, got: '삶은 고사리', desc: '삶아서 하룻밤 물에 우린다' },
+  gosa:   { name: '고사리나물',   soak: true,             use: { salt: 1, oil: 1 }, steps: ['fry'],            full: 40, fx: 'sleep',  desc: '우린 고사리를 들기름에 볶는다' },
+  // 음식이 아니라 솥 일: 오래 비워 둔 무쇠솥은 녹을 벗기고, 달군 채 들기름을 얇게 먹여 길을 들인다 (현실: 말리고 바르고 태우기를 여러 번 되풀이한다. 한 번은 게임 편의)
+  season: { name: '솥 길들이기',  herb: {},               use: { oil: 1 },          steps: ['scrub', 'season'], tame: true,            desc: '녹을 벗기고, 달궈서 들기름을 먹인다' },
+};
+// 먹은 날 하루의 기운: v = 솜씨 0~3마다
+export const MEAL_FX = {
+  light:  { name: '속이 편하다', v: [0.06, 0.10, 0.14, 0.18], text: '기력이 $% 덜 든다' },
+  slow:   { name: '든든하다',    v: [0.20, 0.30, 0.40, 0.50], text: '배가 $% 천천히 꺼진다' },
+  arm:    { name: '밥심',        v: [0.05, 0.08, 0.11, 0.15], text: '연장 힘 +$%' },
+  vigor:  { name: '기운이 돈다', v: [0.08, 0.13, 0.18, 0.24], text: '먹는 대로 기력 +$%' },
+  breath: { name: '숨이 트인다', v: [0.10, 0.16, 0.22, 0.30], text: '갱에서 기력이 $% 덜 든다' },
+  sleep:  { name: '깊은 잠',     v: [0.05, 0.08, 0.11, 0.15], text: '자고 나면 기력이 $% 더 찬다' },
+};
+export const DISH_Q = ['서툰', '먹을 만한', '맛깔난', '기막힌'];
+export const COOK = {
+  hold: 12,                          // 찬장에 두는 한 가지 (개)
+  pack: 3,                           // 싸 들고 다니는 음식
+  logs: 5, catch: 1.5, burn: 36, log: 0.31, ember: 0.10,   // 장작: 한 번에 때는 수·불붙는 초·타는 초·하나의 불기운·숯불 하나의 불기운
+  spill: [1.12, 0.62],               // 이보다 세게 끓으면 넘친다 [뚜껑을 열었을 때, 덮었을 때]
+  grade: [0.42, 0.68, 0.86],         // 솜씨 1·2·3이 되는 몫
+  // 칼질: n 덩이, L 길이(m), w 알맞은 두께, v 칼이 나아가는 빠르기(m/초)
+  cut: { pyogo: { n: 4, L: [0.062, 0.076], w: 0.0125, v: 0.026 }, chwi: { n: 2, L: [0.20, 0.22], w: 0.040, v: 0.080 } },
+};
+
 // ---- 숯가마 (남문 밖 숲 어귀) ----
 // 통나무를 썰매째 부려 가마에 쌓고 불을 지피면 하룻밤 뒤 숯이 된다
 // (현실: 숯가마는 굽고 식히는 데 며칠 걸리고 숯은 넣은 나무 무게의 15~25% — 확실하지 않음, 가마·나무마다 다름. 하룻밤은 게임 편의)

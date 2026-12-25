@@ -36,11 +36,11 @@ def legs(m):
     def f(c, n): x = 1 if c.x > 0 else 0; q = m.j['l-knee'].x; return x * 2 + int(n.y > 0)
     return f
 
-def tuck(o, m, z):
-    """옷자락에 가려지는 다리통을 가늘게 (움직일 때 자락을 뚫고 나오지 않게)"""
+def tuck(o, m, z, cut=None):
+    """옷자락에 가려지는 다리통을 가늘게 (움직일 때 자락을 뚫고 나오지 않게). cut = 이 위는 버린다"""
     for v in o.data.vertices:
         s = 1 if v.co.x > 0 else -1; a, b = Vector((m.j['l-upper-leg'].x * s, m.j['l-upper-leg'].y, m.j['l-upper-leg'].z)), Vector((m.j['l-knee'].x * s, m.j['l-knee'].y, m.j['l-knee'].z)); t = max(0, min(1.15, (v.co.z - b.z) / (a.z - b.z))); c = b.lerp(a, t); k = max(0, min(1, (v.co.z - z + .03) / .09)); v.co.x += (c.x - v.co.x) * .22 * k; v.co.y += (c.y - v.co.y) * .22 * k
-    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if min(v.co.z for v in f.verts) > z + .035], context='FACES'); bm.to_mesh(o.data); bm.free(); o.data.update()
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if min(v.co.z for v in f.verts) > (cut or z + .035)], context='FACES'); bm.to_mesh(o.data); bm.free(); o.data.update()
 def snug(o, n): hi = subdivided(o, n); settle(o, hi); return hi      # 나눈 뒤 성긴 것도 그 겉에 맞춘다
 def belt(s, objs, z, mat, width=.042, thick=.005, buckle=True, tail=True, metal=None, tilt=0.0, w={'spine_01': .5, 'pelvis': .5}):
     P2, O2 = ring_over(objs, z, 120, .26, width * .5, tilt); P, O = P2[::3], O2[::3]; lo = strap('belt', P, O, width, thick); hi = strap('belt_hi', P2, O2, width, thick); B.edge_attrs(hi); s.add('belt', lo, hi, mat, dens=1.1, uv='smart', w=None, rigid=w); f = P[0]; out = Vector((0, -1, 0))

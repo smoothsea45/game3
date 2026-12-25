@@ -1,6 +1,6 @@
 """녹음(모두 CC0, 출처는 assets/CREDITS.txt)을 다듬어 게임 소리로 묶는다.
-쓰기: python tools/sound/build.py <녹음 폴더> <assets/snd> [fx|loops|music ...]
-fx.mp3 = 짧은 소리를 한 줄로 이어 붙인 것, fx.json = 이름 → [[시작, 길이], ...]. 맨 앞 딸깍 하나로 해독기마다 다른 앞 여백을 맞춘다."""
+쓰기: python tools/sound/build.py <녹음 폴더> <assets/snd> [fx|loops|music|kitchen ...]  (녹음 폴더 = CREDITS의 주소 끝 이름마다 한 폴더, 묶음은 그 안의 x/)
+fx.mp3 = 짧은 소리를 한 줄로 이어 붙인 것, fx.json = 이름 → [[시작, 길이], ...]. 맨 앞 딸깍 하나로 해독기마다 다른 앞 여백을 맞춘다. fx2 = 부엌 소리(kitchen)."""
 import glob, json, os, subprocess, sys
 import numpy as np
 from scipy import signal as sg
@@ -114,12 +114,28 @@ def fx():
     # 짐승
     F['owl'] = [rmsn(lp(cut(load('birdcricket*/x/birdNight.wav'), .84, .2), 2500), .07)]
     F['bird'] = [rmsn(cut(load(f'birdcricket*/x/{k}.wav'), 1.1, .3), .05) for k in ('bird', 'bird2')]
+    pack(F, 'fx')
+def pack(F, name):
     idx = {}; out = [np.zeros(int(.1 * SR)), np.array([0, .9, -.9, .5, 0]), np.zeros(int(.15 * SR))]; t = sum(map(len, out))
     for k, L in F.items():
         idx[k] = []
         for a in L:
             a = np.clip(a, -1, 1); idx[k].append([round(t / SR, 4), round(len(a) / SR, 4)]); g = np.zeros(int(.05 * SR)); out += [a, g]; t += len(a) + len(g)
-    save(np.concatenate(out), 'fx', q='5'); json.dump(dict(mark=.1, s=idx), open(OUT + '/fx.json', 'w'), separators=(',', ':')); print('fx', round(t / SR, 1), 's', len(F), 'kinds')
+    save(np.concatenate(out), name, q='5'); json.dump(dict(mark=.1, s=idx), open(f'{OUT}/{name}.json', 'w'), separators=(',', ':')); print(name, round(t / SR, 1), 's', len(F), 'kinds')
+def kitchen():
+    """부엌 소리: 짧은 것은 둘째 묶음 fx2, 끓는 소리·지글거림은 고리"""
+    F = {}; W = '40-cc0-water*/x/'; P = 'cut-peel-a-pumpkin/'; H = 'kitchen-sound-effects/'; C = 'cutlery-sounds/'
+    kb = split(load(H + 'kitchencuttingboard01.wav'), 8, .24, .3, .25, .10); crisp = [hp(cut(load(P + f'cut_pumpkin_0{i}.ogg'), .12, .06, .3), 1600) for i in (1, 3)]
+    F['slice'] = [rmsn(mix((gain(lp(q[:int(.17 * SR)], 6200, 1), 1), .85, .008), (gain(crisp[i % 2], 1), .42, 0)), .13) for i, q in enumerate(kb[:5])]
+    F['knock2'] = [rmsn(shelf(lp(pitch(q, .74), 4200, 1), 240, 5), .22) for q in kb[1:5]]
+    F['squish'] = [rmsn(lp(cut(load(W + f'slime_{i}.ogg'), .34, .12), 5200, 1), .085) for i in ('02', '05', '11', '15')]
+    F['plop'] = [rmsn(lp(cut(load(W + f'splash_{i}.ogg'), .42, .16), 6500, 1), .11) for i in ('09', '10', '15', '06')]
+    n = int(1.15 * SR); F['trickle'] = [rmsn(hp(lp(load(W + 'loop_water_01.ogg')[int(s * SR):int(s * SR) + n], 5200, 1), 240) * np.sin(np.linspace(0, np.pi, n)) ** .7, .075) for s in (.2, 1.6)]
+    fr = load(H + 'fryingpan01.wav'); m = int(1.5 * SR); F['sizzle'] = [rmsn(fade(lp(fr[int(s * SR):int(s * SR) + m], 9500, 1) * np.exp(-np.arange(m) / SR * 2.3), .012, .3), .10) for s in (.05, 38.6, 26.0)]
+    F['lid'] = [rmsn(mix((gain(pitch(cut(load(C + 'cup_on_table_01.ogg'), .38, .2), r), 1), .8, 0), (gain(pitch(cut(load(C + f'fork_on_dish_0{i}.ogg'), .25, .15), r * .92), 1), .5, .01)), .12) for i, r in ((1, .52), (2, .58), (1, .63))]
+    pack(F, 'fx2')
+    b = lambda f, ss=0, t=None: load(f, 2, ss, t); loop(hp(b('boiling-water-loops/cooking_without*.ogg'), 70), 7.4, 'amb_boil', .07, 2.4); loop(hp(b('boiling-water-loops/cooking_with_cover*.ogg'), 60), 3.6, 'amb_boilLid', .06, 1.2)
+    loop(lp(b(H + 'fryingpan01.wav', 8, 16), 9000, 1), 13, 'amb_fry', .05, 2.5); print(LOOPS)
 def tune(bpm, secs, parts):
     import tempfile
     with tempfile.TemporaryDirectory() as d:

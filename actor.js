@@ -133,8 +133,13 @@ export class Actor extends Person {
   /** 무릎 꿇고 하는 일(산나물·호미): 손 닿을 거리만큼 허리를 굽힌다. this.gat = { reach 닿을 거리 m, side 좌우, tip 겨눈 흙, r 치켜든 정도, st 휘두름 { a, b, t }, right·left 손 { p, fist, f, z } } */
   kneelBody(dt, G) {
     const g = this.gat || {}, k = 1 - Math.exp(-dt * 7), z = g.reach ?? .5; this.leanK = lerp(this.leanK ?? -.35, clamp((z - .66) * 1.25, -.42, .12), k); this.sideK = lerp(this.sideK || 0, clamp((g.side || 0) * 1.1, -.35, .35), k); const a = this.leanK, r = g.r || 0, st = g.st, sw = st ? Math.sin(Math.PI * clamp(st.t / .34, 0, 1)) : 0;
-    this.overlay('kneel', 2.0 + .25 * Math.sin(this.time * .6)); this.add('spine_01', a * .9 - r * .10 + sw * .10, this.sideK * .4, 0); this.add('spine_02', a * .8 - r * .10 + sw * .10, this.sideK * .5 - r * .22 + sw * .16, 0); this.add('neck_01', -a * .35 + .06, 0, 0); this.add('head', -a * .3 + r * .12, -this.sideK * .3 + r * .15, 0);
-    if (!g.tip || !this.held) return false; this.homiPose(g, G); G.r = 0; G.l = null; return true;
+    this.overlay('kneel', 2.0 + .25 * Math.sin(this.time * .6)); this.add('spine_01', a * .9 - r * .10 + sw * .10, this.sideK * .4, 0); this.add('spine_02', a * .8 - r * .10 + sw * .10, this.sideK * .5 - r * .22 + sw * .16, 0); this.upK = lerp(this.upK || 0, g.up || 0, k); this.add('neck_01', -a * .35 + .06 - this.upK * .45, 0, 0); this.add('head', -a * .3 + r * .12 - this.upK * .55, -this.sideK * .3 + r * .15, 0);
+    if (g.pose && this.held) { this.toolPose(g.pose, G, dt); return true; } this.tpK = null; if (!g.tip || !this.held) return false; this.homiPose(g, G); G.r = 0; G.l = null; return true;
+  }
+  /** 연장 끝 tip(장면 자리)을 먼저 놓고 손이 따라간다: u 자루가 뻗는 쪽·b 날 쪽(사람 틀), len·bl 쥔 데서 끝까지, k 따라가는 빠르기 */
+  toolPose(h, out, dt) {
+    const u = T4.set(h.u[0], h.u[1], h.u[2]).normalize().clone(), b = T5.set(h.b[0], h.b[1], h.b[2]); b.addScaledVector(u, -b.dot(u)).normalize(); const b1 = b.clone(), P = this.local(h.tip, V()).addScaledVector(u, -h.len).addScaledVector(b1, -(h.bl || 0)), q = toolQuat(u, b1, Q()), key = this.heldKind; if (!this.tpK || this.tpK !== key) { this.tpK = key; this.tp = { p: P.clone(), q: q.clone() }; }
+    const e = 1 - Math.exp(-dt * (h.k ?? 16)); this.tp.p.lerp(P, e); this.tp.q.slerp(q, Math.min(1, e * 1.1)); out.g.copy(this.tp.p); out.q.copy(this.tp.q); out.r = h.r || 0; out.l = h.l ?? null;
   }
   /** 호미: 날 끝(tip)이 흙에 닿는 자세를 먼저 잡고 손이 따라간다 */
   homiPose(g, out) {
@@ -170,12 +175,18 @@ export class Actor extends Person {
     const e = s === 'r' ? 1 : -1; for (const f of ['index', 'middle', 'ring', 'pinky']) [1.02, 1.28, .62].forEach((a, i) => { const b = this.bones[this.bi[`${f}_0${i + 1}_${s}`]]; if (b) { Q1.setFromAxisAngle(T1.set(0, 0, 1), e * a); b.quaternion.slerp(Q1, w); } });
     const th = along ? [[-1.2, .55, .55], [0, .35, .5], [0, .1, .5]] : [[.10, .55, .55], [.0, .35, .35], [0, .1, .5]]; th.forEach((a, i) => { const b = this.bones[this.bi[`thumb_0${i + 1}_${s}`]]; if (b) { EU.set(a[0], -e * a[1], e * a[2] * .8); Q1.setFromEuler(EU); b.quaternion.slerp(Q1, w); } });
   }
+  /** 허리에 단 것은 옷자락 위에 얹힌다: 자락이 벌어진 만큼 바깥으로 기운다 (Q2 = 몸 방향, Q3 = 흔들린 방향) */
+  onSkirt(x, o) {
+    const C = this.skirt.C; if (x.c === undefined) { const [a, b] = o.userData.over; x.c = C.reduce((m, c, i) => (c.n.x * a + c.n.z * b > C[m].n.x * a + C[m].n.z * b ? i : m), 0); x.out = 0; } const c = C[x.c]; if (!c.on) return;
+    const N = T2.copy(c.n).applyQuaternion(Q2), D = T3.set(0, -1, 0).applyQuaternion(Q3); let need = 0; for (let j = 1; j < 3 && j < c.x.length; j++) { T4.copy(c.x[j]).sub(c.x[0]); const l = T4.length(); if (l > 1e-5) need = Math.max(need, T4.dot(N) / l); }
+    x.out += (Math.max(0, need + .10 - D.dot(N)) - x.out) * .5; if (x.out < .01) return; T4.copy(D).addScaledVector(N, x.out).normalize(); Q3.premultiply(Q1b.setFromUnitVectors(D, T4));
+  }
   swingWear(dt) {
     for (const x of this.wear) {
       if (!x.swing) continue; const o = x.obj; o.parent.getWorldQuaternion(Q1); o.getWorldPosition(T1); if (!x.on) { x.p.copy(T1); x.on = true; x.vx = x.vz = 0; } const S = SCALE, ax = (T1.x - x.p.x) / Math.max(dt, .004) / S, az = (T1.z - x.p.z) / Math.max(dt, .004) / S; x.p.copy(T1); const fx = ax - x.vx, fz = az - x.vz; x.vx = ax; x.vz = az;
       const L = x.swing, h = Math.min(dt, .033); x.w += (-9.8 / L * Math.sin(x.b) - fx / L * .25 / Math.max(h, .004) * h * 1.6 - x.w * 2.6) * h; x.v += (-9.8 / L * Math.sin(x.a) - fz / L * .25 / Math.max(h, .004) * h * 1.6 - x.v * 2.6) * h; x.b = clamp(x.b + x.w * h, -.7, .7); x.a = clamp(x.a + x.v * h, -.7, .7);
-      this.root.getWorldQuaternion(Q2); EU.set(-x.a, 0, x.b, 'XYZ'); Q3.setFromEuler(EU).multiply(Q2); o.quaternion.copy(Q1.invert().multiply(Q3)); o.updateMatrixWorld(true);
+      this.root.getWorldQuaternion(Q2); EU.set(-x.a, 0, x.b, 'XYZ'); Q3.setFromEuler(EU).multiply(Q2); if (o.userData.over && this.skirt && !this.far) this.onSkirt(x, o); o.quaternion.copy(Q1.invert().multiply(Q3)); o.updateMatrixWorld(true);
     }
   }
 }
-const EU = new THREE.Euler();
+const EU = new THREE.Euler(), Q1b = new THREE.Quaternion();

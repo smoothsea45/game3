@@ -33,7 +33,8 @@ export function createState(seed = 1) {
     herbs: [],            // 숲과 풀밭에 난 산나물·버섯·뿌리 (herbs.mjs)
     basket: [],           // 다래끼에 든 것 [{ k 종류, g 무게, q 상태 0~1, d 딴 날 }]
     gather: null,         // 지금 뜯고 캐는 포기 (gather.mjs)
-    kitchen: { hold: {}, soak: null, on: null, made: {} },   // 부엌: 양념·쌀 hold, 물에 우리는 고사리 soak, 하던 요리 on, 해 본 요리 made
+    kitchen: { pot: 0, hold: {}, soak: null, on: null, made: {}, pack: [] },   // 부엌(cook.mjs): 길든 솥 pot, 양념·쌀 hold, 물에 우리는 고사리 soak, 하던 요리 on, 해 본 요리 made, 싸 둔 음식 pack
+    buff: null,           // 오늘 먹은 솥 음식의 기운 { k 음식, fx, v, q }
     charcoal: 0,          // 숯(kg) — 숯 자루에 따로 든다
     kiln: null,           // 숯가마 { kg: 쌓은 나무, lit: 불 지핀 날 | null }
     metal: {},            // 제련한 금속 덩이(kg): copper·iron·gold
@@ -921,11 +922,14 @@ export const livingCost = (s) => (s && s.house && s.house.done ? 0 : LIVING.rent
 // ---- 배 ----
 // 기력을 쓴 만큼 배가 꺼진다
 export function spend(s, n) {
+  n *= 1 - mealK(s, 'light') - (s.where === 'mine' ? mealK(s, 'breath') : 0);
   s.stamina -= n;
-  s.full = r4(Math.max(0, s.full - n * HUNGER.perStamina));
+  s.full = r4(Math.max(0, s.full - n * HUNGER.perStamina * (1 - mealK(s, 'slow'))));
 }
+// 오늘 먹은 솥 음식의 기운 (cook.mjs의 eatDish가 s.buff에 적고, 자고 나면 사라진다)
+export const mealK = (s, fx) => (s.buff && s.buff.fx === fx ? s.buff.v : 0);
 // 배가 고프면 연장 힘이 빠진다 (1 = 제 힘)
-export const hungerK = (s) => (s.full >= HUNGER.weak ? 1 : HUNGER.weakMin + (1 - HUNGER.weakMin) * s.full / HUNGER.weak);
+export const hungerK = (s) => (s.full >= HUNGER.weak ? 1 : HUNGER.weakMin + (1 - HUNGER.weakMin) * s.full / HUNGER.weak) * (1 + mealK(s, 'arm'));
 // 잘 때 배가 고프면 기력이 덜 찬다
 export const restK = (s) => HUNGER.restMin + (1 - HUNGER.restMin) * Math.min(1, s.full / HUNGER.restFull);
 // 집밥: 집에서 돈 내고 먹는다
@@ -973,7 +977,8 @@ export function rest(s) {
   r.debt = s.debt;
   s.day += 1;
   s.clock = CLOCK.wake;
-  s.stamina = Math.round(maxStamina(s) * r.rest);
+  s.stamina = Math.round(maxStamina(s) * r.rest * (1 + mealK(s, 'sleep')));
+  s.buff = null;
   // 그루터기 자리에 새 나무가 선다 (게임 편의). 숲에 흩어진 지 오래된 토막은 그대로 둔다
   s.trees = s.trees.map((t) => (t.st === 'stump' && s.day - t.day >= FOREST.regrow ? FO.makeTree(t.id, t.x, t.z, hash(s.seed, t.id, s.day)) : t));
   s.full = r4(Math.max(0, s.full - HUNGER.night));
@@ -1812,7 +1817,7 @@ export function deserialize(text) {
   }
   if (s.v === 17) {
     // 18판: 산나물·버섯·뿌리 채집과 부엌
-    Object.assign(s, { herbs: HB.genHerbs(s.seed, s.trees), basket: [], gather: null, kitchen: { hold: {}, soak: null, on: null, made: {} } });
+    Object.assign(s, { herbs: HB.genHerbs(s.seed, s.trees), basket: [], gather: null, kitchen: { pot: 0, hold: {}, soak: null, on: null, made: {}, pack: [] }, buff: null });
     s.tools.hoe = 0; s.skills.herb = { lv: 1, xp: 0 }; s.skills.cook = { lv: 1, xp: 0 };
     s.v = 18;
   }

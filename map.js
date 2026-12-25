@@ -22,12 +22,13 @@ export function drawMap(cv, s, o = {}) {
       for (let j = 1; j <= n; j++) { const t = j / n, q = j === n ? 0 : 0.055, nx = ax + (bx - ax) * t + (rnd(seed++) - 0.5) * q, ny = ay + (by - ay) * t + (rnd(seed++) - 0.5) * q; if (!dash || j % 2) { g.lineWidth = w * px * (0.75 + rnd(seed) * 0.5); g.beginPath(); g.moveTo(x, y); g.lineTo(x + (nx - x) * (dash ? 0.75 : 1), y + (ny - y) * (dash ? 0.75 : 1)); g.stroke(); } x = nx; y = ny; } }
   };
   const box = (x, z, w, h, lw, c) => line([[x - w, z - h], [x + w, z - h], [x + w, z + h], [x - w, z + h], [x - w, z - h]], lw, c);
-  // 글자는 모아 두었다가 겹치지 않는 자리를 찾아 적는다: 앞 것이 먼저, 사람 이름(pri 1)은 자리가 없으면 뺀다
-  const TX = [], text = (t, x, z, size = 13, c = INK, font = 'Song, serif', pri = 0) => TX.push({ t, x, z, h: Math.max(size, 10.5) * px, c, font, pri });
+  // 글자는 모아 두었다가 겹치지 않는 자리를 찾아 적는다: 앞 것이 먼저, 사람 이름(pri 1)은 자리가 없으면 뺀다 (작은 종이에서는 잔글씨도)
+  const tiny = k < 8;
+  const TX = [], text = (t, x, z, size = 13, c = INK, font = 'Song, serif', pri = 0) => TX.push({ t, x, z, h: Math.max(size * (tiny ? 0.86 : 1), 10.5) * px, c, font, pri: pri || (tiny && size < 14 ? (14 - size) / 10 : 0) });
   const write = () => {
     const R = []; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3 * px; g.strokeStyle = 'rgba(236,222,190,.85)';
     for (const o of TX.sort((a, b) => a.pri - b.pri)) {
-      g.font = `${o.h}px ${o.font}`; const w = g.measureText(o.t).width + 3 * px, h = o.h * 1.08, y = o.pri ? h * 1.0 : 0, C = o.pri ? [[0, -y], [0, y], [w * 0.5 + h * 0.5, 0], [-w * 0.5 - h * 0.5, 0], [w * 0.4, -y], [-w * 0.4, -y], [w * 0.4, y], [-w * 0.4, y]] : [[0, 0], [0, h * 0.5], [0, -h * 0.5], [w * 0.3, 0], [-w * 0.3, 0], [0, h], [w * 0.55, h * 0.4], [-w * 0.55, h * 0.4]];
+      g.font = `${o.h}px ${o.font}`; const w = g.measureText(o.t).width + 3 * px, h = o.h * 1.08, y = o.pri >= 1 ? h * 1.0 : 0, C = o.pri >= 1 ? [[0, -y], [0, y], [w * 0.5 + h * 0.5, 0], [-w * 0.5 - h * 0.5, 0], [w * 0.4, -y], [-w * 0.4, -y], [w * 0.4, y], [-w * 0.4, y]] : [[0, 0], [0, h * 0.5], [0, -h * 0.5], [w * 0.3, 0], [-w * 0.3, 0], [0, h], [w * 0.55, h * 0.4], [-w * 0.55, h * 0.4]];
       let at = null; for (const [dx, dz] of C) { const b = [o.x + dx - w / 2, o.z + dz - h / 2, w, h]; if (!R.some((r) => b[0] < r[0] + r[2] && r[0] < b[0] + b[2] && b[1] < r[1] + r[3] && r[1] < b[1] + b[3])) { at = b; break; } } if (!at) { if (o.pri) continue; at = [o.x - w / 2, o.z - h / 2, w, h]; }
       R.push(at); g.fillStyle = o.c; g.strokeText(o.t, at[0] + w / 2, at[1] + h / 2); g.fillText(o.t, at[0] + w / 2, at[1] + h / 2);
     }
@@ -69,6 +70,7 @@ export function drawMap(cv, s, o = {}) {
   if (s.house && s.house.done) { house(HOUSE.x, HOUSE.z, 1.9); text('내 집', HOUSE.x, HOUSE.z + 1.95, 13.5, RED); } else { box(HOUSE.x, HOUSE.z, HOUSE.w / 2, HOUSE.d / 2, 1.1, PALE); text('집터', HOUSE.x, HOUSE.z, 12.5); }
   { const q = st('mason'); line([[q.x - 0.9, q.z - 0.3], [q.x - 0.1, q.z - 0.7], [q.x + 0.8, q.z - 0.3], [q.x + 0.8, q.z + 0.4], [q.x - 0.1, q.z + 0.8], [q.x - 0.9, q.z + 0.4], [q.x - 0.9, q.z - 0.3]], 1.3); text('석재 마당', q.x, q.z + 1.35, 12.5); }
   { const [x, z] = SPOT.pot; g.strokeStyle = INK; g.lineWidth = 1.4 * px; g.beginPath(); g.arc(x + 0.3, z + 0.4, 0.42, 0, 7); g.stroke(); text('솥', x + 0.3, z + 1.25, 12); }
+  { const q = st('cook'); g.strokeStyle = INK; g.lineWidth = 1.4 * px; g.beginPath(); g.arc(q.x, q.z, 0.36, 0, 7); g.stroke(); text('한데솥', q.x, q.z + 0.85, 11.5); }
   { const q = st('board'); box(q.x, q.z, 0.4, 0.28, 1.4); text('게시판', q.x, q.z + 0.85, 11.5); }
   { g.strokeStyle = INK; g.lineWidth = 1.6 * px; g.beginPath(); g.arc(KILN.x, KILN.z, 0.75, Math.PI, 0); g.closePath(); g.stroke(); text('숯가마', KILN.x, KILN.z + 0.75, 12.5); }
   text('숲', 17.4, 24.6, 20); text('채석장', 36.6, 7.6, 18); for (const q of VILLAGE.stations.filter((t) => t.type === 'bed')) text({ limestone: '석회암', granite: '화강암', marble: '대리석' }[q.key], q.x - 1.4, q.z, 11.5, '#6a4a26');

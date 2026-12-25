@@ -373,7 +373,7 @@ def top(s, col, length, amp=.45, calm_=14, bell=None, **k):
     lo, hi = tunic(s.m, col, length=length if bell is None else .10, sub=1 if s.draft else 2, **k); hem = min(v.co.z for v in lo.data.vertices)
     if bell is not None: hem = lo['hip'] - length; robe(s, [lo, hi], hem, **bell)
     lo['hem'] = hem; s.skirt_from([lo], lo['hip'] + .02, hem); return lo, hi
-def trousers(s, mat, hem, bottom=.10, up=.20, loose=.012): m = s.m; h = hose(m, bottom=bottom, top=hem + up, loose=loose, calf=.008); tuck(h, m, hem + .02); garment(s, 'hose', h, subdivided(h, 1 if s.draft else 2), mat, legs(m), dens=.7)
+def trousers(s, mat, hem, bottom=.10, up=.20, loose=.012): m = s.m; h = hose(m, bottom=bottom, top=hem + up, loose=loose, calf=.008); tuck(h, m, hem + .02, hem + up); garment(s, 'hose', h, subdivided(h, 1 if s.draft else 2), mat, legs(m), dens=.7)
 def shoes(s, mat, height=.30, cuff=.055): b = boots(s.m, height=height, cuff=cuff, thick=.011, sole=.020, heel=.014); garment(s, 'boots', b, subdivided(b, 1 if s.draft else 2), mat, legs(s.m), dens=.9)
 def cape(s, lo, mat, length=.26, **k): hl, hh = hood(s.m, proxy(s.m, .005, extra=[lo]), 'cape', cape=length, sub=1 if s.draft else 2, only_cape=True, slack=.04, bend=1.6, **k); calm(hh, 10); garment(s, 'cape', hl, hh, mat, lambda c, n: int(c.y > .0), dens=.9)
 
@@ -382,7 +382,7 @@ CREAM, INDIGO, OCHRE, BRICK = (.90, .84, .71), (.17, .27, .42), (.88, .68, .33),
 def wander(s, R):
     """주인공: 미색 웃옷 위에 쪽빛 배자, 벽돌빛 두건, 어깨끈, 손목 가죽, 광부 엉덩이 가죽, 장화"""
     m = s.m; j = m.j; col = proxy(m, .005); lo, hi = top(s, col, .30, loose=.014, arms=.019, sleeve=.90, slack=.08, flare=.024); press(s, lo, hi, .70); hem = lo['hem']; bare(s)
-    garment(s, 'tunic', lo, hi, dye(CREAM, INDIGO, .026, OCHRE, pat=.028, grad=(hem, hem + .45), seed=1), panels(m), skirt=1.0); trousers(s, dye((.40, .33, .27), seed=2, grad=(.2, .7)), hem); shoes(s, hide((.44, .27, .16), seed=3, grad=(.0, .22))); brass = shine()
+    garment(s, 'tunic', lo, hi, dye(CREAM, INDIGO, .026, OCHRE, pat=.028, grad=(hem, hem + .45), seed=1), panels(m), skirt=1.0); trousers(s, dye((.40, .33, .27), seed=2, grad=(.2, .7)), hem, up=.33); shoes(s, hide((.44, .27, .16), seed=3, grad=(.0, .22))); brass = shine()
     vl, vh = waistcoat(s, lo, hi, dye(INDIGO, OCHRE, .013, (.98, .88, .62), seed=6, grad=(hem + .1, hem + .6), light=.6)); dark = hide((.34, .20, .12), seed=5, edge=.006); O_ = [hi, lo, vh, vl]; P, O = bigbelt(s, O_, lo['belt'], dark, brass=brass); bag(s, P, O, 9, hide((.50, .31, .18), seed=7), brass)
     baldric(s, O_, dark, brass, end=lo['belt']); hipleather(s, [vh, hi], lo['belt'] - .018, hide((.52, .33, .20), seed=9), .24); bracer(s, lo, hide((.42, .26, .15), seed=11)); mantle(s, O_, dye(BRICK, OCHRE, .012, (.98, .88, .62), seed=4, soft=.7), .045, flare=.024, amp=.012, nf=9, follow=.75); cowl(s, O_, dye(BRICK, seed=4, soft=.8, light=.6))
 
@@ -410,4 +410,4 @@ CAST = {
     'garam': dict(kit=scribe, size=1536, body=dict(male=1, age=.50, asian=.5, weight=.40, muscle=.45, height=.70), cord=(.62, .20, .16)),
 }
 def run(name, draft=False):
-    t0 = time.time(); lap = lambda q: print(f'{name} {q}', round(time.time() - t0, 1), flush=True); R = CAST[name]; s = ToonPerson(name, R, draft); lap('얼굴'); R['kit'](s, R); wear.cull(s.parts, keep=('eyes', 'buckle', 'tongue', 'tail', 'cowl', 'bag', 'bracer')); lap('입힘'); size = R['size'] // (2 if draft else 1); s.rig(); s.assemble(size); lap('펴기'); s.bake(size); s.clean(); lap('굽기'); s.export(size, True); lap('끝')
+    t0 = time.time(); lap = lambda q: print(f'{name} {q}', round(time.time() - t0, 1), flush=True); R = CAST[name]; s = ToonPerson(name, R, draft); lap('얼굴'); R['kit'](s, R); wear.cull(s.parts, keep=('eyes', 'buckle', 'tongue', 'tail', 'cowl', 'bag', 'bracer'), loose=('belt', 'tail', 'buckle', 'tongue', 'pouch', 'flap', 'toggle', 'strap', 'apron')); lap('입힘'); size = R['size'] // (2 if draft else 1); s.rig(); s.assemble(size); lap('펴기'); s.bake(size); s.clean(); lap('굽기'); s.export(size, True); lap('끝')

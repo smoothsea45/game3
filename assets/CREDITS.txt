@@ -26,15 +26,18 @@ From OpenGameArt.org:
   "100 CC0 metal and wood SFX" — rubberduck, https://opengameart.org/content/100-cc0-metal-and-wood-sfx
   "30 CC0 SFX loops" — rubberduck, https://opengameart.org/content/30-cc0-sfx-loops
   "35 wooden cracks/hits/destructions" — qubodup, https://opengameart.org/content/35-wooden-crackshitsdestructions
+  "40 CC0 water / splash / slime SFX" — rubberduck, https://opengameart.org/content/40-cc0-water-splash-slime-sfx
   "68 Workshop Sounds" — bart, https://opengameart.org/content/68-workshop-sounds
   "7 Eating Crunches" — StarNinjas, https://opengameart.org/content/7-eating-crunches
   "80 CC0 RPG SFX" — rubberduck, https://opengameart.org/content/80-cc0-rpg-sfx
   "AMB Rain Loop 1" — Kresiek The Furry, https://opengameart.org/content/amb-rain-loop-1
   "Bird,cricket,frog and mosquito sounds" — Aj_, https://opengameart.org/content/birdcricketfrog-and-mosquito-sounds
   "Blacksmith's Hammer" — VishwaJai, https://opengameart.org/content/blacksmiths-hammer
+  "boiling water loops" — TinyWorlds, https://opengameart.org/content/boiling-water-loops
   "Breaking Rock" — themightyglider, https://opengameart.org/content/breaking-rock
   "Cave In" — StarNinjas, https://opengameart.org/content/cave-in
   "CC0 Nature, Rain & Water Ambiences (11 Long Field Recordings · 52 min)" — yorgen, https://opengameart.org/content/cc0-nature-rain-water-ambiences-11-long-field-recordings-%C2%B7-52-min
+  "cut & peel a pumpkin" — TinyWorlds, https://opengameart.org/content/cut-peel-a-pumpkin
   "cutlery sounds" — TinyWorlds, https://opengameart.org/content/cutlery-sounds
   "Different steps on wood, stone, leaves, gravel and mud" — TinyWorlds, https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
   "Dripping water loop" — qubodup, https://opengameart.org/content/dripping-water-loop
@@ -42,6 +45,7 @@ From OpenGameArt.org:
   "Fantozzi's Footsteps (Grass/Sand & Stone)" — qubodup, https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
   "Fire Crackling" — AntumDeluge, https://opengameart.org/content/fire-crackling
   "Fireplace Sound loop" — PagDev, https://opengameart.org/content/fireplace-sound-loop
+  "General Household Sound Effects" — bretbernhoft, https://opengameart.org/content/kitchen-sound-effects
   "Hammer on Anvil" — themightyglider, https://opengameart.org/content/hammer-on-anvil
   "Liquid Bottle Drink Set" — qubodup, https://opengameart.org/content/liquid-bottle-drink-set
   "Medieval: Exploration" — RandomMind, https://opengameart.org/content/medieval-exploration
