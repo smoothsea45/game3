@@ -1,9 +1,8 @@
-// wonder.js — 판타지 풍경 (그리기만): 잠든 거인(광산 입구)·루멘석·요정버섯·선돌·떠 있는 섬·나는 용·반딧불
+// wonder.js — 판타지 풍경 (그리기만): 루멘석·요정버섯·선돌·갱의 돌문·반딧불
 // 정점마다 빛깔과 밤에 빛나는 몫(aL)을 적은 한 덩어리로 묶어, 흩어 놓아도 그리기 한 번에 끝난다
 import * as THREE from 'three';
 import { rng } from './world.mjs';
 import { brush } from './herbs.js';
-import { geoOf } from './geo.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TAU = Math.PI * 2, lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const col = (hex, k = 1) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; }, mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
@@ -127,55 +126,5 @@ export function createWonder({ mesh, W, kit, track, nearFade, MOBILE }) {
   /** 한 덩어리로 묶는다: f(붓) */
   const magic = (f) => { const g = new Glow(); f(g); const m = mesh(g.geo(), magicM()); m.userData.noAO = false; return m; };
 
-  // ---- 잠든 거인 ---- 갱 입구가 입이다. 이마의 관은 금, 룬과 루멘석은 희미하게 빛난다
-  const HOOP = { x: 1.873, y: 1.18, z: -0.237, a: 2.35, gem: [-1.06, 0, 1.06] };      // 두 갈래 수염을 죄는 금고리의 자리 (빚은 그물의 밋밋한 고리 대신)
-  const hoopGeo = () => once('hoop', () => {      // 양 끝 테는 둥글고 가운데는 마름모 징이 줄지어 선다. 보석 자리는 징을 비운다
-    const R = [[-0.156, 0.45, 0.42], [-0.151, 0.542, 0.78], [-0.125, 0.563, 1.10], [-0.100, 0.541, 0.72], [-0.090, 0.528, 0.40], [0, 0.531, 0.86], [0.090, 0.528, 0.46], [0.100, 0.541, 0.92], [0.125, 0.563, 1.26], [0.151, 0.542, 1.10], [0.156, 0.45, 0.60]], n = 54, P = [], C = [];
-    const at = (i, k) => { const a = (i / n * 2 - 1) * HOOP.a, [y, r0, c0] = R[k], bare = HOOP.gem.some((q) => Math.abs(q - a) < 0.13), stud = k === 5 && i % 2 === 0 && !bare, q = r0 + (stud ? 0.036 : 0), w = Math.sin(a * 2.3 + 0.7), c = (stud ? 1.18 : c0) * (1 + 0.24 * clamp((w - 0.45) / 0.3) - 0.22 * clamp((-w - 0.35) / 0.4)); return [[Math.sin(a) * q, y, Math.cos(a) * q], [c, c * 0.97, c * 0.90]]; };
-    for (let i = 0; i < n; i++) for (let k = 0; k < R.length - 1; k++) { const A = at(i, k), B = at(i + 1, k), D = at(i, k + 1), E = at(i + 1, k + 1), flip = (i % 2 === 0) === (k === 4), T = flip ? [A, B, D, B, E, D] : [A, B, E, A, E, D]; for (const [p, c] of T) { P.push(...p); C.push(...c); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g;
-  });
-  const browGeo = () => once('brow', () => { const g = geoOf('crown').clone(), p = g.attributes.position, I = g.index.array, o = []; for (let i = 0; i < I.length; i += 3) if (p.getY(I[i]) > 3) o.push(I[i], I[i + 1], I[i + 2]); g.setIndex(o); return g; });
-  /** 고리에 박은 둥근 루멘석 */
-  function cabochon(g, x, y, z, a, r) {
-    const nx = Math.sin(a), nz = Math.cos(a), at = (t, d, h) => [x + nx * h + nz * Math.cos(t) * d, y + Math.sin(t) * d, z + nz * h - nx * Math.cos(t) * d], rows = [[1.0, -0.02, 0, 0.35], [0.96, 0.016, 1, 0.7], [0.62, 0.036, 1, 1.0]], n = 10; let last = null;
-    for (const [d, h, c, L] of rows) { g.L = L; const row = Array.from({ length: n }, (_, k) => { const e = k / n * TAU; return g.v(...at(e, d * r, h), mixc(LUM.cyan[c], LUM.cyan[2], 0.35 * clamp(Math.sin(e + 0.6)))); }); if (last) for (let k = 0; k < n; k++) { const m = (k + 1) % n; g.I.push(last[k], last[m], row[k], last[m], row[m], row[k]); } last = row; }
-    g.L = 1.1; const c = g.v(...at(0, 0, 0.043), LUM.cyan[2]); for (let k = 0; k < n; k++) g.I.push(last[k], last[(k + 1) % n], c); g.L = 0;
-  }
-  function giant() {
-    const G = new THREE.Group(), geo = geoOf('giant'); if (!geo) return G; const H = geo.userData.at, rock = mesh(geo, W('rockv', 0xbcb1a0, 0.24, { moss: 2, vertexColors: true }, 0.9)); G.add(rock); G.add(mesh(browGeo(), gildM()));
-    for (const s of [-1, 1]) G.add(mesh(hoopGeo(), gildM(), s * HOOP.x, HOOP.y, HOOP.z));
-    G.add(magic((g) => { for (const s of [-1, 1]) for (const a of HOOP.gem) cabochon(g, s * HOOP.x + Math.sin(a) * 0.532, HOOP.y, HOOP.z + Math.cos(a) * 0.532, a, 0.062); }));
-    H.runes.forEach(([x, y, z, nx, ny, nz], i) => { const q = kit.runes(1, 0.30, (i * 5) % 16, 0x58e8f0, 1.3); q.position.set(x, y, z); q.lookAt(x + nx, y + ny, z + nz); G.add(q); });
-    G.add(magic((g) => { const [x, y, z] = H.gem; g.at(x, y - 0.24, z - 0.02, 0.26, 1, 0.10, 0); prism(g, 0.52, 0.15, LUM.cyan, 4); g.at(x, y - 0.02, z - 0.02, 0.26, 1, Math.PI, 0); g.L = 0; }));
-    return G;
-  }
-  // ---- 하늘: 떠 있는 섬·폭포·용 ---- 멀리 있어 그림자는 없고, 안개에 묻혀 옅어진다
-  const THIN = `#ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, (1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth)) * 0.46);\n#endif`;      // 하늘 높은 데는 안개가 옅다
-  const skyM = () => once('sky', () => { const m = track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 })); m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', THIN); }; m.customProgramCacheKey = () => 'skyisle'; return m; });
-  const fallM = () => once('fall', () => {      // 물줄기: 세로 결이 흘러내리고 아래로 갈수록 안개로 흩어진다
-    const m = track(new THREE.MeshBasicMaterial({ color: 0xdfeefc, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-    m.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.uniforms.uNight = uNight; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vF = uv;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vF; uniform float uTime; uniform float uNight;').replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.0), vec3(0.17, 0.20, 0.30), uNight); float fy = vF.y * 7.0 + uTime * 0.55, fs = sin(vF.x * 21.0 + sin(fy * 0.9) * 0.6) * 0.5 + 0.5, fr = sin(vF.x * 47.0 + sin(fy * 1.7) * 0.8 + fy) * 0.5 + 0.5; float fe = smoothstep(0.0, 0.22, vF.x) * smoothstep(1.0, 0.78, vF.x) * 1.0; diffuseColor.a = clamp((0.42 + 0.40 * fs + 0.25 * fr) * fe * (1.0 - smoothstep(0.35, 1.0, vF.y)) , 0.0, 1.0) * 0.92;'.replace('smoothstep(1.0, 0.78, vF.x)', '(1.0 - smoothstep(0.78, 1.0, vF.x))')); };
-    m.customProgramCacheKey = () => 'fall'; return m;
-  });
-  const fall = (w, h, out = 0.6) => { const P = [], U = [], I = [], n = 12; for (let i = 0; i <= n; i++) { const t = i / n, y = -h * t * t, z = out * Math.sqrt(t), k = w * (0.5 + 0.35 * t); P.push(-k, y, z, k, y, z); U.push(0, t, 1, t); if (i) { const a = i * 2 - 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); const m = new THREE.Mesh(g, fallM()); m.userData.noAO = true; return m; };
-  /** 섬들: 마을 북쪽 하늘(첫 화면에서 보인다)과 동·서쪽. bob = 천천히 오르내린다 */
-  function isles() {
-    const G = new THREE.Group(); G.userData.live = true; const add = (n, x, y, z, s, ry, f) => { const geo = geoOf(n); if (!geo) return; const g = new THREE.Group(), m = new THREE.Mesh(geo, skyM()); m.userData.noAO = true; g.add(m); for (const [fx, fy, fz, fry, w, h] of f || []) { const q = fall(w, h); q.position.set(fx, fy, fz); q.rotation.y = fry; g.add(q); } g.position.set(x, y, z); g.scale.setScalar(s); g.rotation.y = ry; g.userData.y0 = y; G.add(g); };
-    add('isle0', 43, 41, -80, 1.6, 0.35, [[-5.4, 0.05, 4.6, -0.75, 1.5, 15]]); add('isle1', -17, 50, -99, 1.9, 1.2, [[2.2, 0.0, 2.4, 0.7, 0.6, 7]]); add('isle2', 66, 33, -52, 1.6, -0.6, [[1.0, 0.0, 3.9, 0.2, 0.8, 9]]); add('isle2', -46, 37, -62, 1.5, 0.5);
-    add('isle0', -92, 46, 18, 1.7, 2.0, [[-5.4, 0.05, 4.6, -0.75, 1.5, 15]]); add('isle1', 104, 40, 2, 2.0, 0.4); add('isle2', 108, 47, 34, 1.9, 1.5, [[1.0, 0.0, 3.9, 0.2, 0.8, 9]]); add('isle0', -4, 52, 128, 1.6, 3.4, [[-5.4, 0.05, 4.6, -0.75, 1.5, 15]]); add('isle1', 52, 44, 112, 1.8, 2.6);
-    return G;
-  }
-  const flapM = () => once('flap', () => {      // 날갯짓: 몸에서 먼 만큼 위아래로 젓고, 끝은 반 박자 늦게 따라온다
-    const m = track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide })); m.userData.u = { uFlap: { value: 0 }, uAmp: { value: 1 } };
-    m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, m.userData.u); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uFlap; uniform float uAmp;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      { float ax = abs(position.x), k = max(ax - 0.14, 0.0), a1 = sin(uFlap) * 0.62 * uAmp + 0.10, a2 = sin(uFlap - 1.0) * 0.55 * uAmp - 0.05, k2 = max(ax - 1.35, 0.0), k1 = k - k2, s = sign(position.x); transformed.x = s * (min(ax, 0.14) + k1 * cos(a1) + k2 * cos(a1 + a2)); transformed.y += k1 * sin(a1) + k2 * sin(a1 + a2) - sin(uFlap - 0.4) * 0.10 * uAmp; transformed.x += sin(uFlap * 0.5 + position.z * 1.1) * 0.10 * smoothstep(-0.5, -2.4, position.z) * step(ax, 0.3); }`.replace('smoothstep(-0.5, -2.4, position.z)', '(1.0 - smoothstep(-2.4, -0.5, position.z))')); sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', THIN); };
-    m.customProgramCacheKey = () => 'flap'; return m;
-  });
-  /** 용: 섬 사이를 크게 돈다. 가끔 날개를 펴고 미끄러진다 */
-  function dragon() { const geo = geoOf('dragon'), m = geo ? new THREE.Mesh(geo, flapM()) : new THREE.Group(); m.userData.live = true; m.userData.noAO = true; m.frustumCulled = false; return m; }
-  const pathAt = (t, o) => { const a = t * 0.11, r = 25 + 6 * Math.sin(a * 0.7 + 1); return o.set(15 + Math.cos(a) * r * 1.2, 17.5 + Math.sin(a * 1.6) * 3 + Math.sin(a * 0.43) * 2, -16 + Math.sin(a) * r); }, pa = V(), pb = V(), pc = V();
-  function fly(m, t) { if (!m || !m.isMesh) return; pathAt(t, pa); pathAt(t + 0.35, pb); pathAt(t + 0.9, pc); m.position.copy(pa); m.up.set(0, 1, 0); const bx = pc.x - pb.x, bz = pc.z - pb.z, cx = pb.x - pa.x, cz = pb.z - pa.z, turn = (bx * cz - bz * cx) / (Math.hypot(bx, bz) * Math.hypot(cx, cz) + 1e-6); m.lookAt(pb); m.rotateZ(clamp(-turn * 5, -0.7, 0.7)); m.scale.setScalar(1.35); const g = 0.5 + 0.5 * Math.sin(t * 0.23), u = m.material.userData.u, amp = clamp((g - 0.22) * 3); u.uAmp.value = amp; u.uFlap.value = t * 4.4; }
-  return { uNight, uTime, isles, fall, dragon, fly, skyM, giant, menhir, lumens, shrooms, shroom, threads, gate, ghostgrass, spores, prism, magic, magicM, gildM, Glow, step(t, night) { uTime.value = t; uNight.value = night; } };
+  return { uNight, uTime, menhir, lumens, shrooms, shroom, threads, gate, ghostgrass, spores, prism, magic, magicM, gildM, Glow, step(t, night) { uTime.value = t; uNight.value = night; } };
 }

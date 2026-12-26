@@ -417,7 +417,7 @@ const ARRIVE = [[0, [12.6, 6.1, 26.2], [11.7, 3.3, 4], 52], [4.8, [12.5, 5.3, 23
 async function intro() {
   state = fresh(saved ? undefined : state.seed); scene.refresh(); seen.clear();   // 처음 켠 사람은 첫 화면에 지어 둔 마을을 그대로 쓴다
   opt.seen = {}; saveOpt(); const read = shell.letter(ST.LETTER); await shell.fade(false, 700); await read; await shell.fade(true, 900); phase = 'play'; saved = true; save();
-  // 남문 지붕 너머로 잠든 거인과 마을을 보다가, 지붕을 넘어 주인공 뒤로 내려앉는다
+  // 남문 지붕 너머로 바위산과 마을을 보다가, 지붕을 넘어 주인공 뒤로 내려앉는다
   const fly = ride(ARRIVE, { cut: false, out: 0.8 }); await settle(900); fly.t = 0; shell.fade(false, 2400); await wait(1200); sfx.chapter(); shell.chapter(1, ST.CHAPTERS[1].name, ST.CHAPTERS[1].line); await landed(fly); scene.rig.shot = null; await wait(1400);
   teach('move', touchOn ? '왼쪽 막대로 걷는다 · 끝까지 밀면 달린다 · 화면을 끌면 둘러본다' : padOn ? '왼쪽 막대로 걷는다 · 오른쪽 막대로 둘러본다' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기 · <kbd>Shift</kbd> 달리기 · 화면을 누르면 마우스로 둘러본다', 9);
 }
