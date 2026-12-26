@@ -184,7 +184,7 @@ class Painter:
             z = np.maximum(sm(M0 - .006, M0 - .016, Y) * (1 - sm(.060, .078, ax) * sm(-.02, .015, Y)), np.exp(-((Y - (M0 + .0095)) / .0052) ** 2) * (1 - sm(.018, .026, ax))); z = np.maximum(z, sm(.050, .064, ax) * sm(.050, .010, Y)); z *= 1 - lip; g = np.clip(.75 + .25 * noise(X.shape, .9, 3), 0, 1.4); C = mix(C, S * np.array([.52, .50, .56]), np.clip(z * g * st, 0, 1) * (on * sm(-.01, .03, Z)))
         for f in L.get('marks', []): C = f(p, C, X, Y, Z, fr, mix, mul)
         # 이마 위 머리털 밑바탕(민머리로 비치지 않게)과 앞머리 그늘
-        lit = np.ones(X.shape); ys, xs = np.nonzero(M); Q, Nn = A[ys, xs, 3:6], nrm(A[ys, xs, 6:9]); hc = p.hairc = hexc(L['hair']) * .62; cov = np.zeros(len(ys))
+        lit = np.ones(X.shape); ys, xs = np.nonzero(M); Q, Nn = A[ys, xs, 3:6], nrm(A[ys, xs, 6:9]); hc = p.hairc = hexc(L['line']) if 'line' in L else hexc(L['hair']) * .62; cov = np.zeros(len(ys))
         if L.get('cap', True):
             cap = p.cap(); ct, cu, ca, cP, cT = cap; idx = np.nonzero((Q[:, 1] > .035))[0]
             for i, a, n_ in zip(idx.tolist(), Q[idx].tolist(), Nn[idx].tolist()):
@@ -373,7 +373,7 @@ class Hair:
         T = T[~gone]; r_ = np.full(len(g['P']), -1); r_[keep] = np.arange(len(keep)); G['body'] = {q: (u[keep] if q != 'T' else r_[T]) for q, u in g.items()}; print('   두른 털', len(strips), '줄', count, '다발', int(gone.sum()), '면을 뗌')
     def out(h, at, k, L, bi, cloth=None):
         """한 덩어리로: 빛깔(뿌리→끝 물들임·다발마다 밝기·안쪽 그늘), 뼈 무게(긴 머리는 목·등을 따라간다), 흔들림"""
-        P = np.concatenate([q['P'] for q in h.S]); N = np.concatenate([q['N'] for q in h.S]); uv = np.concatenate([q['uv'] for q in h.S]); o = np.cumsum([0] + [len(q['P']) for q in h.S]); T = np.concatenate([q['T'] + a for q, a in zip(h.S, o)]); sid = np.repeat(np.arange(len(h.S)), np.diff(o)); item = np.repeat([bool(q.get('item')) for q in h.S], np.diff(o)); t = uv[:, 1]; C = np.zeros((len(P), 3)); pal = {'hair': (L['hair'], L.get('root'), L.get('tip')), **{k: v if isinstance(v, tuple) else (v, None, None) for k, v in L.get('dyes', {}).items()}}
+        P = np.concatenate([q['P'] for q in h.S]); N = np.concatenate([q['N'] for q in h.S]); uv = np.concatenate([q['uv'] for q in h.S]); o = np.cumsum([0] + [len(q['P']) for q in h.S]); T = np.concatenate([q['T'] + a for q, a in zip(h.S, o)]); T = T[np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1) > 1e-12]; sid = np.repeat(np.arange(len(h.S)), np.diff(o)); item = np.repeat([bool(q.get('item')) for q in h.S], np.diff(o)); t = uv[:, 1]; C = np.zeros((len(P), 3)); pal = {'hair': (L['hair'], L.get('root'), L.get('tip')), **{k: v if isinstance(v, tuple) else (v, None, None) for k, v in L.get('dyes', {}).items()}}
         for i, q in enumerate(h.S): m = slice(o[i], o[i + 1]); a, r, e = pal[q['c']]; a = hexc(a); r = a * .74 if r is None else hexc(r); e = a * 1.10 if e is None else hexc(e); s = t[m][:, None]; C[m] = a * (q['b'] if np.ndim(q['b']) == 0 else np.asarray(q['b'])[:, None]) if q.get('item') else ((r + (a - r) * sm(.0, .42, s)) * (1 - sm(.45, 1., s)) + e * sm(.45, 1., s)) * q['b']
         tr = tree(P, T); cen = np.array([0, .085, 0.]); d = nrm(P - cen * [1, 0, 1] - np.stack([0 * t, np.clip(P[:, 1], -.02, .085), 0 * t], 1)); occ = np.zeros(len(P))
         for i, (p, u) in enumerate(zip(P.tolist(), d.tolist())):
@@ -394,9 +394,17 @@ def rows(q, k):
     v = np.round(q['uv'][:, 1], 4); L = np.unique(v); keep = set(L[::k].tolist()) | {L[0], L[-1], L[-2]} if len(L) > 6 else set(L.tolist()); near = np.array(sorted(keep)); t = near[np.abs(near[None] - v[:, None]).argmin(1)]; P, u = q['P'], q['uv']; m = np.arange(len(P)); ok = np.isin(v, near); idx = np.nonzero(ok)[0]; X = np.stack([u[:, 0], v * 8], 1); T_ = cKDTree(X[idx]); m[~ok] = idx[T_.query(np.stack([u[~ok, 0], t[~ok] * 8], 1))[1]]; T = m[q['T']]; T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]; a = P[T]; T = T[np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1) > 1e-9]; T = T[np.unique(np.sort(T, 1), axis=0, return_index=True)[1]]; g = np.unique(T); w = np.full(len(P), -1); w[g] = np.arange(len(g)); return dict(q, P=P[g], N=q['N'][g], uv=u[g], T=w[T])
 
 # ───────── 담기
+def mend(q):
+    """길이가 0인 법선을 이웃 점의 것으로 메운다 (얇은 다발은 앞뒷면이 서로 지운다): 그대로 두면 휴대폰 칩에서 까만 화소가 된다"""
+    N, T, P = np.array(q['N'], float), q['T'], q['P']; bad = lambda: np.linalg.norm(N, axis=1) < .5
+    for _ in range(4):
+        z = bad()
+        if not z.any(): return q if _ == 0 else dict(q, N=N)
+        S = np.zeros(N.shape); [np.add.at(S, T[:, i], N[T[:, j]]) for i in range(3) for j in range(3) if i != j]; z &= np.linalg.norm(S, axis=1) > 1e-6; N[z] = nrm(S[z])
+    z = bad(); N[z] = nrm(P[z] - P.mean(0) + [0, 1e-4, 0]); return dict(q, N=N)
 def pour(name, H, M):
     """그물들을 .bin으로. M[이름] = {P, N, uv, T, J, W, col?, lay?, dye?, morph?}"""
-    blob = bytearray(); H['meshes'] = []
+    M = {k: mend(q) for k, q in M.items()}; blob = bytearray(); H['meshes'] = []
     def put(a): at = len(blob); blob.extend(a.tobytes()); blob.extend(b'\0' * (-len(blob) % 4)); return at
     for k, q in M.items():
         n = len(q['P']); lo, hi = q['P'].min(0), q['P'].max(0); wide = n > 65535; g = {'name': k, 'n': n, 'tri': len(q['T']), 'lo': lo.round(5).tolist(), 'hi': hi.round(5).tolist()}; lo, hi = np.array(g['lo']), np.maximum(np.array(g['hi']), np.array(g['lo']) + 1e-5)
