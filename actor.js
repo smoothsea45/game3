@@ -124,7 +124,7 @@ export class Actor extends Person {
     // 연장 자리 (장면 좌표가 아니라 사람 틀 미터): 가슴에 붙은 자세는 가슴을 따라간다
     if (this.chest) { const b = this.bones[this.bi.spine_03]; M4.copy(this.fit.matrixWorld).invert().multiply(b.matrixWorld); T4.copy(G.g).multiplyScalar(K).sub(this.chestAt).applyMatrix4(M4); C.g.lerpVectors(this.from.g, T4.multiplyScalar(1 / K), ease(this.mixT)); b.getWorldQuaternion(Q1); this.fit.getWorldQuaternion(Q2).invert().multiply(Q1); Q3.copy(Q2).multiply(G.q); C.q.slerpQuaternions(this.from.q, Q3, ease(this.mixT)); C.r = lerp(this.from.r ?? G.r, G.r, ease(this.mixT)); C.l = G.l; }
     else if (this.mixT < 1) mix(this.from, G, ease(this.mixT), C); else put(C, G);
-    if (G.l == null) C.l = null; this.held.position.copy(C.g).multiplyScalar(K); this.held.quaternion.copy(C.q); this.held.updateMatrixWorld(true);
+    if (G.l == null) C.l = null; this.held.position.copy(C.g).multiplyScalar(K); if (this.mode === 'cup' && this.lapUp) this.held.position.y += this.lapUp.r / this.fit.matrixWorld.getMaxScaleOnAxis(); this.held.quaternion.copy(C.q); this.held.updateMatrixWorld(true);
     const w = ease(this.gripW), flip = this.way && this.way.flip; this.onShaft('r', C.r, w, flip); if (C.l != null) this.onShaft('l', C.l, w * (this.lastOn ? 1 : 0), flip);
     if (this.mode === 'saw') { const a = T4.copy(C.g).add(T5.set(.25, -.10, .42)); a.z = .62; a.y = Math.max(.2, C.g.y - .13); if (this.sawTop != null) a.set(.27, this.sawTop + .025, this.sawZ - .06); this.free('l', a, T5.set(-.25, -.35, .9), T6.set(-1, 0, .25), w); }
   }
