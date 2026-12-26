@@ -40,10 +40,10 @@ const MOBILE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse
 const TEX_SETS = {
   rock: 'p_cave', trail: 'p_dirt', leather: 'brown_leather', fabric: 'denim_fabric', metal: 'rusty_metal_02',
   rockv: 'p_rock', mud: 'p_dirt', planks: 'p_planks', bark: 'p_bark', oak: 'p_oak', cutwood: 'p_beam', thatch: 'p_thatch', clay: 'p_plaster', stonewall: 'p_stonewall',
-  grass: 'p_grass', cobble: 'p_cobble', shingle: 'p_shingle', tile: 'p_tile',
+  grass: 'p_grass', cobble: 'p_cobble', shingle: 'p_shingle', tile: 'p_tile', scale: 'p_scale',
 };
 // 잎 카드(알파)
-const FOLIAGE = ['fir', 'pine', 'leaf', 'oak', 'fern', 'grass'];
+const FOLIAGE = ['fir', 'pine', 'leaf', 'oak', 'fern', 'grass', 'ivy'];
 const MODELS = {
   crate: 'wooden_crate_01', barrel: 'wine_barrel_01', lantern: 'wooden_lantern_01', firepit: 'stone_fire_pit',
   bucket: 'wooden_bucket_01', rocks: 'rock_moss_set_01',
@@ -487,7 +487,7 @@ export function createScene(canvas) {
   const kin = (m, fam, make) => { if (m.vertexColors) return m; m.userData.fam = fam; m.userData.twin = () => memo(`V${fam}`, () => nearFade(make())); return m; };
   const B = (color, o = {}) => memo('B' + color + JSON.stringify(o), () => kin(nearFade(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o })), `B${JSON.stringify(o)}`, () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, ...o })));
   // 그림의 평균 빛(선형) + [밝기 몫, 그림 제 빛깔을 따르는 몫]: 준 빛깔이 겉빛이 되고, 갈색·잿빛을 준 나무·돌은 그림의 따뜻한 빛깔을 함께 따른다 (평균은 assets/tex/paint.json)
-  const TONE = { leather: [0.082, 0.027, 0.0065, 0.85, 0], rockv: [0.4173, 0.3757, 0.3181, 1, 0.45], planks: [0.3658, 0.2355, 0.1288, 1, 0.55], bark: [0.3433, 0.2175, 0.1348, 1, 0.55], oak: [0.3087, 0.2486, 0.1632, 1, 0.55], cutwood: [0.3469, 0.2378, 0.1319, 1, 0.55], clay: [0.8608, 0.7716, 0.608, 1, 0.35], shingle: [0.3063, 0.2159, 0.1511, 1, 0.5], tile: [0.4785, 0.1887, 0.085, 1, 0.7], thatch: [0.4965, 0.3334, 0.1059, 1, 0.75], stonewall: [0.4176, 0.3618, 0.2817, 1, 0.5], mud: [0.4584, 0.3091, 0.146, 1, 0.5] };
+  const TONE = { leather: [0.082, 0.027, 0.0065, 0.85, 0], rockv: [0.4173, 0.3757, 0.3181, 1, 0.45], planks: [0.3658, 0.2355, 0.1288, 1, 0.55], bark: [0.3433, 0.2175, 0.1348, 1, 0.55], oak: [0.3087, 0.2486, 0.1632, 1, 0.55], cutwood: [0.3469, 0.2378, 0.1319, 1, 0.55], clay: [0.8608, 0.7716, 0.608, 1, 0.35], shingle: [0.3063, 0.2159, 0.1511, 1, 0.5], tile: [0.4785, 0.1887, 0.085, 1, 0.7], scale: [0.4444, 0.4198, 0.3843, 1, 0], thatch: [0.4333, 0.2896, 0.1048, 1, 0.75], stonewall: [0.4176, 0.3618, 0.2817, 1, 0.5], mud: [0.4584, 0.3091, 0.146, 1, 0.5] };
   const SAT = { leather: 0.4 };   // 스캔 그림의 튀는 빛깔을 평균빛 쪽으로 모은다
   function tone(set, color) {
     const c = new THREE.Color(color), t = TONE[set]; if (!t) return c; const lum = (r, g, b) => r * 0.2126 + g * 0.7152 + b * 0.0722, l = lum(c.r, c.g, c.b), hi = Math.max(c.r, c.g, c.b, 1e-4), sat = 1 - Math.min(c.r, c.g, c.b) / hi;
@@ -849,7 +849,7 @@ export function createScene(canvas) {
   const stone = (c = 0xb0a898) => W('rockv', c, 0.45, {}, 1.0);
   const cliffM = (c) => W('rockv', c, 0.24, { moss: 1 }, 0.9);      // 벼랑: 붓 자국이 큼직하고, 위를 보는 면엔 풀과 이끼가 앉는다
   // 숲·통나무·집 짓기
-  const home = createHomeScene({ THREE, T, mesh, W, B, U, lumpy, makeFire, glow: glowSprite, FOL, sign: (t) => kit.stakeSign(t, 0.74), coals: (w, d, n) => kit.coalBed(w, d, n), house: (o) => kit.house(o), beam: () => kit.M.beam(), stoneWall: () => kit.M.wall(), plaster: (c) => kit.M.plaster(c), strut: (...a) => kit.strut(...a), stick: () => bark(0x9a8060), shaving: () => kit.M.cloth(0xe0c48c),
+  const home = createHomeScene({ THREE, T, mesh, W, B, U, lumpy, makeFire, glow: glowSprite, FOL, sign: () => kit.stakeSign('coin', 0.52, 3), coals: (w, d, n) => kit.coalBed(w, d, n), house: (o) => kit.house(o), beam: () => kit.M.beam(), stoneWall: () => kit.M.wall(), plaster: (c) => kit.M.plaster(c), strut: (...a) => kit.strut(...a), stick: () => bark(0x9a8060), shaving: () => kit.M.cloth(0xe0c48c),
     yard: (w, d) => [[kit.woodpile(1.1), w / 2 + 0.42, -0.3, Math.PI / 2], [model('barrel', 0.8), w / 2 - 0.35, d / 2 + 0.42, 0.4], [kit.sack(7, 0x9c8458), w / 2 + 0.02, d / 2 + 0.50, 1]], folMat: (k, o) => kit.folMat(k, o), Bark, oakCrown: (r, o) => kit.oakCrown(r, o), MOBILE, smokes: (p, o) => kit.smokes(p, o), lum: () => lum, bake: (g) => kit.bake(g, 1e6, true), onTreeDown: (t) => treeDown(t) });
   home.root.visible = false;
   scene.add(home.root);
@@ -1005,15 +1005,17 @@ export function createScene(canvas) {
 
     // 둘레 집들(울타리 밖, 갈 수 없는 곳) + 마을 안 이웃집
     const far = [
-      [{ w: 3.6, d: 2.8, h: 2.7, rise: 1.6, floors: 2, seed: 3, kind: 'tile', plaster: 0xf0dcb8, shutter: 0x7a3a2a, chim: [-0.3, -0.2] }, props[0].x, props[0].z, 0],
-      [{ w: 3.5, d: 2.7, h: 1.8, rise: 1.5, seed: 4, kind: 'shingle', plaster: 0xf4ecd8, shutter: 0x3a5a6a, door: 0.5, chim: [0.32, -0.2] }, props[1].x, props[1].z, 0],
-      [{ w: 3.8, d: 2.8, h: 1.8, rise: 1.7, seed: 5, kind: 'thatch', door: 0.4 }, -4.6, 5.5, 0.7],
-      [{ w: 3.4, d: 2.6, h: 2.6, rise: 1.5, floors: 2, seed: 6, kind: 'shingle', plaster: 0xe8d4b0, shutter: 0x4a5a3a }, -5.2, 11.6, 1.3],
-      [{ w: 3.6, d: 2.6, h: 1.7, rise: 1.5, seed: 7, kind: 'tile', wall: 'stone', shutter: 0x6a4a30 }, 2.0, -4.6, 0.25],
-      [{ w: 3.8, d: 2.8, h: 1.8, rise: 1.7, seed: 8, kind: 'thatch', plaster: 0xeee0c4, door: -0.5 }, 20.6, -5.0, -0.3],
-      [{ w: 4.2, d: 3.0, h: 2.0, rise: 1.8, seed: 9, kind: 'shingle', wall: 'plank', flowers: false, shutter: null, chim: null }, 30.0, -3.4, -0.1],
+      [{ w: 3.6, d: 2.8, h: 2.9, rise: 1.85, floors: 2, seed: 3, wall: 'half', roofColor: 0x35757c, shutter: 0xa84a34, chim: [-0.3, -0.2], dorm: [0.45], lamp: true, door: -0.5 }, props[0].x, props[0].z, 0],
+      [{ w: 3.4, d: 2.6, h: 1.9, rise: 1.75, seed: 4, roofColor: 0x4a6a9a, shutter: 0x4a6a9a, door: 0.55, chim: [0.32, -0.2], dorm: [-0.55], vine: { x: 1.45, kind: 'wisteria' } }, props[1].x, props[1].z, 0],
+      [{ w: 3.8, d: 2.8, h: 1.8, rise: 1.8, seed: 5, kind: 'thatch', door: 0.4, vine: { x: -1.6, kind: 'rose' } }, -4.6, 5.5, 0.7],
+      [{ w: 3.4, d: 2.6, h: 2.8, rise: 1.8, floors: 2, seed: 6, wall: 'half', roofColor: 0x6a5a92, shutter: 0x4a5a3a, dorm: [-0.5] }, -5.2, 11.6, 1.3],
+      [{ w: 3.6, d: 2.6, h: 1.8, rise: 1.7, seed: 7, wall: 'stone', roofColor: 0x6d8448, shutter: 0x8a5a34, porch: true, door: 0.5 }, 2.0, -4.6, 0.25],
+      [{ w: 3.8, d: 2.8, h: 1.8, rise: 1.8, seed: 8, kind: 'thatch', door: -0.5, vine: { x: 1.6, kind: 'ivy' } }, 20.6, -5.0, -0.3],
+      [{ w: 4.2, d: 3.0, h: 2.1, rise: 2.0, seed: 9, wall: 'plank', roofColor: 0xa85a3a, flowers: false, shutter: null, chim: null }, 30.0, -3.4, -0.1],
     ];
     for (const [o, x, z, ry] of far) put(kit.house(o), x, z, ry, Math.max(0, hillAt(x, z, w, h) - 0.1));
+    put(kit.tower({ r: 0.52, h: 4.35, top: 1.15, roofH: 1.75, color: 0x4a6a9a, seed: 3, flag: 0xd8a030, wins: [1.2, 3.0, 4.6], low: true }), props[1].x - 1.36, props[1].z - 0.88);      // 푸른 집 모퉁이의 탑
+    { const x = -3.4, z = -9.0; put(kit.tower({ r: 1.15, h: 6.6, top: 1.9, roofH: 3.6, color: 0x5a4a8c, seed: 8, bend: [0.55, 0.12], flag: null, wins: [0.4, 1.7, 3.0, 5.2], door: 1.2 }), x, z, 0, hillAt(x, z, w, h) - 0.3); }      // 북서쪽 언덕의 별 보는 탑
     { const wm = kit.windmill(); const x = 25.6, z = -9.5; wm.position.set(x, hillAt(x, z, w, h) - 0.4, z); wm.rotation.y = 0.15; wm.scale.setScalar(1.25); still.add(wm); wm.traverse((o) => { if (o.userData.spin) turning.push(o); }); }
     put(kit.well(), prop('well').x, prop('well').z, 0.2);
     put(kit.cart(), prop('cart').x, prop('cart').z, 2.5);
@@ -1058,35 +1060,10 @@ export function createScene(canvas) {
       g.add(kit.plantBushes(bush));
     }
 
-    // 목책: 껍질 벗긴 통나무 말뚝 + 안쪽 가로대. 마을(VW × VH)만 두른다. 동문(z 10~13) 밖이 채석장, 남문(x 11~13) 밖이 숲
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p3 = new THREE.Vector3(), col = new THREE.Color();
-    const stakeGeo = new THREE.CylinderGeometry(0.1, 0.115, 1.7, 9, 2), tipGeo = new THREE.ConeGeometry(0.103, 0.26, 9);
-    const stakes = [];
-    for (let x = 0.2; x < VW; x += 0.235) { stakes.push([x, 0.15]); stakes.push([x, VH - 0.85]); }
-    for (let z = 0.4; z < VH - 0.9; z += 0.235) { stakes.push([0.15, z]); stakes.push([VW - 0.15, z]); }
-    const usable = stakes.filter(([x, z]) => !(z < 1 && Math.abs(x - 12) < 3.6) && !(z > VH - 1.5 && x > 10.8 && x < 14.2) && !(x > VW - 1 && z > 9.8 && z < 13.2));
-    const st1 = new THREE.InstancedMesh(grainUV(stakeGeo, 'bark'), bark(0xc0a88c), usable.length), st2 = new THREE.InstancedMesh(tipGeo, W('cutwood', 0xc8a880, 1.6), usable.length);
-    usable.forEach(([x, z], i) => {
-      const hh = 0.88 + r() * 0.2;
-      q.setFromEuler(e.set((r() - 0.5) * 0.06, r() * 6, (r() - 0.5) * 0.06));
-      const kx = 0.88 + r() * 0.24;
-      st1.setMatrixAt(i, m4.compose(p3.set(x, 0.85 * hh, z), q, sc.set(kx, hh, kx)));
-      st2.setMatrixAt(i, m4.compose(p3.set(x, 1.7 * hh + 0.12, z), q, sc.set(kx, 1, kx)));
-      st1.setColorAt(i, col.setScalar(0.75 + r() * 0.35));
-    });
-    st1.castShadow = st2.castShadow = st1.receiveShadow = true;
-    g.add(st1, st2);
-    const v = (x, y, z) => new THREE.Vector3(x, y, z), rl = wood(0x8a6c50);
-    for (const y of [0.55, 1.2]) for (const [a, b] of [[[0.3, 0.29], [8.4, 0.29]], [[15.6, 0.29], [VW - 0.3, 0.29]], [[0.29, 0.3], [0.29, VH - 1]], [[0.3, VH - 0.99], [10.7, VH - 0.99]], [[14.3, VH - 0.99], [VW - 0.3, VH - 0.99]], [[VW - 0.29, 0.3], [VW - 0.29, 9.7]], [[VW - 0.29, 13.3], [VW - 0.29, VH - 1]]]) kit.strut(still, v(a[0], y, a[1]), v(b[0], y, b[1]), 0.07, 0.1, rl);
-    // 문루: 굵은 기둥 둘·들보·널지붕·깃발
-    const gate = (x, z, ry) => {
-      const G = new THREE.Group(), b = wood(0x7a5c42), W2 = 1.72;
-      for (const sx of [-1, 1]) { G.add(mesh(new THREE.BoxGeometry(0.28, 2.9, 0.28), b, sx * W2, 1.45, 0), mesh(new THREE.BoxGeometry(0.46, 0.4, 0.46), kit.M.wall(), sx * W2, 0.2, 0)); kit.strut(G, v(sx * W2, 2.1, 0), v(sx * (W2 - 0.6), 2.72, 0), 0.13, 0.13, b); kit.banner(G, sx * (W2 - 0.02), 2.05, 0.2, 0.4, 1.0, 0x9a3428); }
-      G.add(mesh(new THREE.BoxGeometry(W2 * 2 + 0.7, 0.24, 0.26), b, 0, 2.78, 0));
-      const rf = kit.roof(W2 * 2 + 0.3, 0.7, 0.42, 'shingle', { over: 0.22, gable: 0.2, seed: 6 }); rf.position.y = 2.9; G.add(rf);
-      put(G, x, z, ry);
-    };
-    gate(12.5, VH - 0.85, 0); gate(VW - 0.15, 11.5, Math.PI / 2);
+    // 이끼 낀 돌담: 마을(VW × VH)만 두른다. 낮아서 바깥 풍경이 보인다. 동문(z 10~13) 밖이 채석장, 남문(x 11~13) 밖이 숲
+    const v = (x, y, z) => new THREE.Vector3(x, y, z), X1 = VW - 0.15, Z1 = VH - 0.85;
+    [[[8.5, 0.15], [0.15, 0.15], [0.15, Z1], [10.1, Z1]], [[14.9, Z1], [X1, Z1], [X1, 13.9]], [[X1, 9.1], [X1, 0.15], [15.6, 0.15]]].forEach((P, i) => still.add(kit.dryWall(P, { seed: 3 + i, vines: 0.22 })));
+    put(kit.gatehouse({ seed: 2 }), 12.5, Z1); put(kit.gatehouse({ seed: 5 }), X1, 11.5, Math.PI / 2);
 
     // 모닥불
     {
@@ -1153,7 +1130,7 @@ export function createScene(canvas) {
       const back = cliffM(0xb4aa9a); for (const [x, y, z, R0, sd] of [[48.6, 3.0, -2.2, 3.6, 1], [49.4, 3.6, 5.2, 3.9, 2], [49.0, 3.2, 12.6, 3.7, 3], [49.6, 3.5, 19.4, 4.0, 4], [44.8, 0.6, -4.4, 2.7, 5], [44.9, 0.5, 24.0, 2.6, 6]]) { const c = mesh(crag(R0, 700 + sd, MOBILE ? 9 : 13), back, x, y, z); c.scale.set(1, 0.8, 1); c.rotation.y = sd * 1.3; still.add(c); }
     }
     for (const [x, z] of [[33.5, 9.6], [33.5, 12.4], [10.2, VH - 0.2], [14.8, VH - 0.2]]) put(torchPost(), x, z);
-    put(kit.fingerPost([['광산', Math.PI / 2, 1.24], ['채석장', 0, 1.08], ['숲', -Math.PI / 2, 0.92]]), 13.75, 12.55);
+    put(kit.fingerPost([['pick', Math.PI / 2, 1.24], ['block', 0, 1.05], ['tree', -Math.PI / 2, 0.86]]), 13.75, 12.55);
     // 숲 바닥: 낙엽·그늘 (숲 둘레는 큰 나무들이 이미 두른다)
     const ferns = [];
     for (let i = 0; i < 90; i++) {
@@ -1236,7 +1213,7 @@ export function createScene(canvas) {
     g.position.set(st.x, 0, st.z);
     if (st.type === 'cook') return cook.station(KITCHEN.at[0]);
     if (['loom', 'bench', 'rack', 'vat', 'patch'].includes(st.type)) return g;      // loomkit.js가 그린다
-    if (st.type === 'home') g.add(kit.house({ w: 3.1, d: 2.4, h: 1.7, rise: 1.4, kind: 'thatch', seed: 2, door: -0.45, shutter: 0x4a6a72, chim: [0.3, -0.22] }));
+    if (st.type === 'home') g.add(kit.house({ w: 3.1, d: 2.4, h: 1.75, rise: 1.7, seed: 2, door: -0.45, roofColor: 0xc8683c, shutter: 0x3f7078, chim: [0.3, -0.22], dorm: [0.72], lamp: true, star: true, vine: { x: 1.30, kind: 'rose' } }));
     else if (st.type === 'shop') {
       g.add(kit.shop(orePile));
     } else if (st.type === 'smith') {
@@ -1360,9 +1337,9 @@ export function createScene(canvas) {
     }
     if (st.type === 'plot') return g;   // 집터 이름표는 home-scene이 값과 함께 단다
     // 이름은 진짜 간판·팻말로
-    if (st.type === 'mine') { const b = kit.box(g, 0.95, 0.24, 0.05, kit.M.plank(0x6a4c30), 0, 2.32, 0.19); b.rotation.x = -0.04; const q = mesh(new THREE.PlaneGeometry(0.92, 0.22), kit.signMat('광 산', { w: 500 }), 0, 2.32, 0.218); q.rotation.x = -0.04; g.add(q); }
-    else if (st.type === 'mason') { const q = kit.stakeSign('석재 · 목재', 0.62); q.position.set(1.35, 0, 0.9); q.rotation.y = 0.2; g.add(q); }
-    else if (st.type === 'bed') { const q = kit.stakeSign(st.name.replace(' 채석 면', ''), 0.44); q.position.set(-0.3, 0, -1.75); q.rotation.y = -Math.PI / 2; g.add(q); }
+    if (st.type === 'mine') { const b = kit.box(g, 0.95, 0.24, 0.05, kit.M.plank(0x6a4c30), 0, 2.32, 0.19); b.rotation.x = -0.04; const q = kit.runes(8, 0.16, 3, 0x58e0e8); q.position.set(0, 2.32, 0.222); g.add(q); }
+    else if (st.type === 'mason') { const q = kit.stakeSign(['block', 'log'], 0.62, 2); q.position.set(1.35, 0, 0.9); q.rotation.y = 0.2; g.add(q); }
+    else if (st.type === 'bed') { const q = kit.stakeSign('block', 0.46, st.z > 14 ? 4 : st.z > 8 ? 6 : 1); q.position.set(-0.3, 0, -1.75); q.rotation.y = -Math.PI / 2; g.add(q); }
     return g;
   }
 
@@ -1820,7 +1797,7 @@ export function createScene(canvas) {
   }
   /** 타고 있는 가장 가까운 불 { d, x, z } */
   function nearFire(x, z) { let b = null, bd = 9, st = lastS; const dk = sky0 ? sky0.dark : 1; for (const f of fires) { if (f.night && dk < 0.17) continue; if (f.obj.userData.on && st && !f.obj.userData.on(st)) continue; const d = Math.hypot(f.x - x, f.z - z); if (d < bd) { bd = d; b = f; } } return b ? { d: bd, x: b.x, z: b.z } : null; }
-  return { los, groundAt, nearFire, get info() { return renderer.info; }, _d: { dig: () => digFace, smith: () => smithFace, PAINT, paintU, toonLight, grade, heroU, scene, camera, renderer, world: () => world, aura, gtao: () => gtao },
+  return { los, groundAt, nearFire, get info() { return renderer.info; }, _d: { dig: () => digFace, smith: () => smithFace, kit, skyD, W, U, B, PAINT, paintU, toonLight, grade, heroU, scene, camera, renderer, world: () => world, aura, gtao: () => gtao },
     render, resize, pick, project, quality, autoRes, get res() { return Q.pr; },
     refresh: () => { worldKey = ''; },
     orbit: (dx, dy, k) => view.orbit(dx, dy, k),

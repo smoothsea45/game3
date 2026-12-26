@@ -167,10 +167,24 @@ def oak():
 
 
 def thatch():
-    """이엉: 아래로 늘어진 짚 다발이 단마다 겹친다 (v 위 = 용마루)"""
-    M = 4; H = N / M; r = rnd(161); wob = (fbm(9, 1, 162, 3) - .5) * 60 + (fbm(46, 1, 163, 2) - .5) * 34; yy = Y + wob; row = np.floor(yy / H); t = yy / H - row; row = row.astype(int) % M      # t: 단의 위 0 → 아래 끝 1
-    straw = fbm(110, 5, 164, 2) * .55 + fbm(40, 3, 165, 2) * .45; c = mix(rgb(0xa9813f), rgb(0xe0bf77), E(sm(.30, .72, straw))); c = c * E(mix(.66, 1.10, sm(.02, .80, t))); c = mix(c, c * [.96, 1.0, 1.0] + [.0, .0, .02], E(fbm(4, 4, 166, 3))); a = 1.57 + (fbm(7, 5, 167, 3) - .5) * .5; o = row * 0. + t
-    c = dabs(c, a, 16, 58, 4.2, 23, .07, 1, wob=.05, order=o, rag=.9); c = dabs(c, a, 16, 34, 2.3, 24, .11, .8, wob=.08, order=o, rag=.9); lip = np.exp(-((1 - t) / .05) ** 2); top = np.exp(-(t / .10) ** 2); c = c * E(1 + .16 * lip) * E(1 - .42 * top); st = blur(c, .8).mean(-1); return c, t * 13 + st * 16 + straw * 5, .9, .97
+    """이엉: 처마까지 한 결로 곱게 빗어 내린 밀짚 (v 위 = 용마루). 단이 보이지 않게 이어지고, 비와 볕에 바랜 얼룩이 결을 따라 흐른다"""
+    w = X / N + (fbm(4, 3, 162, 3) - .5) * .030; straw = fbm(120, 5, 164, 2, x=w) * .55 + fbm(46, 3, 165, 2, x=w) * .45; c = mix(rgb(0x9a7740), rgb(0xdcbd7c), E(sm(.28, .74, straw))); old = sm(.46, .72, fbm(9, 3, 166, 4, x=w)); c = mix(c, c * [.80, .84, .90], E(old * .75)); a = 1.57 + (fbm(6, 4, 167, 3) - .5) * .42
+    c = dabs(c, a, 16, 60, 4.2, 23, .07, 1, wob=.05, rag=.9); c = dabs(c, a, 16, 36, 2.3, 24, .11, .8, wob=.08, rag=.9); lay_ = np.zeros((N, N), np.float32)
+    for k in range(5):      # 군데군데 끊기는 겹 자국: 다발 끝이 살짝 들린 자리
+        z = (Y / N - (k + .5) / 5 + (fbm(5, 1, 170 + k, 3) - .5) * .13 + (fbm(34, 1, 180 + k, 2) - .5) * .035 + .5) % 1 - .5; on = sm(.44, .60, fbm(5, 2, 190 + k, 3)); lay_ = lay_ + np.where(z < 0, np.exp(z / .030), np.exp(-z / .006)) * on * .5
+    c = c * E(1 - .34 * np.roll(lay_, 5, 0)) * E(1 + .16 * lay_); st = blur(c, .8).mean(-1); return c, st * 17 + straw * 6 + lay_ * 5, .9, .97
+
+
+def scale():
+    """비늘 기와: 아래 끝이 둥근 장을 반 장씩 어긋나게 덮는다 (8단 × 10장, 한 단 = 지붕 도형의 한 단). 빛깔은 재질이 입히므로 그림은 밝은 잿빛이고 장마다 밝기와 물든 정도만 다르다"""
+    M, K = 8, 10; H, B = N / M, N / K; r = rnd(191); n = M * K; row = np.floor(Y / H).astype(int); t = Y / H - row; wob = (value(X / N, Y / N, 30, 24, 192) - .5) * .07; R = .50; cut = r.random(n) * .07
+    def at(j, tt):      # j단의 장: 번호, 둥근 끝 안쪽 거리(1 = 가운데 줄), 가로 자리
+        q = X / B - .5 * (j % 2) + wob; k = np.floor(q).astype(int); i = (j % M) * K + k % K; a = (q - k - .5) * 2.04; s_ = np.maximum(0, (tt - (.97 - cut[i] - R)) / R); return i, 1 - np.hypot(s_, a), a, s_
+    i0, d0, a0, s0 = at(row, t); i1, d1, a1, s1 = at(row + 1, t - 1); _, dp, _, _ = at(row - 1, t + 1); in0 = sm(-.02, .06, d0)
+    pal = pick([0xd6d0c6, 0xbfb9b2, 0xe4ddd0, 0xaeabab, 0xcdc4b6], n, 193, .07); f = lambda i, a, tt: pal[i] * E((1.06 - .16 * a * a) * mix(.80, 1.05, sm(-.1, 1., tt)))
+    g = np.repeat(E(.62 + (fbm(7, 7, 194, 4) - .5) * .36 + (fbm(30, 14, 196, 2) - .5) * .26), 3, 2); g = dabs(g, 1.57, 32, 36, 10, 27, .05, .95, wob=.12, hue=.010); g = dabs(g, 1.57, 16, 18, 4, 28, .07, .6, wob=.16, hue=.012); g = g / .62      # 붓결은 장의 경계를 넘지 않게 밝기로만 곱한다
+    sh = lambda d: 1 - .52 * np.exp(-clip(-d, 0, 9) / .26) * (d < 0); c0, c1 = f(i0, a0, t) * g * E(sh(dp)), f(i1, a1, t - 1) * g * E(sh(d0)); rimk = np.exp(-((d0 - .12) / .060) ** 2) * sm(.02, .4, s0); c0 = c0 * E(1 + .26 * rimk); c = mix(c1, c0, E(in0))
+    ln = np.exp(-(d0 / .035) ** 2) * sm(-.1, .2, t); c = c * E(1 - .30 * ln); return c, in0 * (6 + 9 * t + 5 * (1 - a0 * a0) + r.random(n)[i0] * 3), 1.0, .82
 
 
 def _course(M, K, seed, jit, dx=.5):
@@ -284,6 +298,32 @@ def fol_grass():
     C.out('grass')
 
 
+def fol_ivy():
+    """벽을 타는 덩굴 네 가지 (2×2, 위가 벽 위쪽): 담쟁이 · 늘어진 담쟁이 / 덩굴장미 · 등나무꽃"""
+    C = Card(1024, 1024); r = rnd(261); dk, lt = rgb(0x35622f), rgb(0xa9c858)
+    def ivyleaf(x, y, a, L, c, fold=.10):      # 다섯 갈래 담쟁이 잎: 꼭지 (x, y), a 쪽으로 L
+        ca, sa = math.cos(a), math.sin(a); p = lambda u, v: (x + ca * u * L - sa * v * L, y + sa * u * L + ca * v * L); half = [(0, 0), (-.06, .16), (.10, .46), (.28, .30), (.48, .44), (.60, .20), (1, 0)]; k = 1 if ca > 0 else -1
+        C.poly([p(u, -v) for u, v in half], np.array(c) * (1 + fold * k)); C.poly([p(u, v) for u, v in half], np.array(c) * (1 - fold * k)); C.d.line([(q[0] * 2, q[1] * 2) for q in (p(0, 0), p(.9, 0))], fill=tuple(int(max(0, min(1, v * 1.16)) * 255) for v in c) + (255,), width=2)
+    def rose(x, y, R, c0, c1):
+        for ring, (n, q, l) in enumerate(((7, 1., .0), (6, .74, .35), (5, .48, .7), (3, .26, 1.))):
+            for k in range(n): a = k / n * 6.283 + ring * .6; C.leaf(x, y, a, R * q, R * q * .46, mix(c0, c1, l + r.normal(0, .05)), .05, .8)
+    for q in range(4):
+        ox, oy = (q % 2) * 512, (q // 2) * 512; ph = r.random(4) * 6.283; tail = [60, 210, 90, 60][q]; n = [200, 210, 170, 130][q]
+        wid = lambda y: (208 - (y - 40) / 440 * (130 if q == 1 else 60)) * (.86 + .14 * math.sin(y / 38 + ph[0]))
+        for k in range(4): x = ox + 256 + (k - 1.5) * 70; C.blade(x, oy + 8, 1.57 + r.normal(0, .06), 400, 9, rgb(0x6b5238), rgb(0x5c7238), r.uniform(-.2, .2), 9)
+        for k in range(n):
+            z = k / n; y = 26 + (400 if q != 1 else 430) * r.random() ** (.9 if q != 1 else 1.1); w = wid(y); x = r.uniform(-1, 1) * w; b = 1.57 + r.normal(0, .55) + x / 420; l = r.uniform(44, 70) * (1.05 - .22 * z) * (1 - .25 * (y > 380)); t = clip(.02 + .62 * z ** 1.2 + .16 * (1 - y / 460) + r.normal(0, .07)); ivyleaf(ox + 256 + x, oy + y, b, l, mix(dk, lt, t))
+        if q == 1:
+            for k in range(9): x0 = 60 + k * 49 + r.uniform(-14, 14); y0 = r.uniform(300, 400); [ivyleaf(ox + x0 + r.normal(0, 7), oy + y0 + j * 17, 1.57 + (j % 2 - .5) * 1.3, 36 - j * 2.2, mix(dk, lt, .35 + .08 * j)) for j in range(int(r.uniform(3, 6)))]
+        if q == 2:
+            for k in range(17): a = r.random() * 6.283; u = r.random() ** .6; x, y = 256 + math.cos(a) * 178 * u, 236 + math.sin(a) * 190 * u; R = r.uniform(26, 40); [ivyleaf(ox + x, oy + y, j * 2.1 + k, R * 1.5, mix(dk, lt, .5)) for j in range(3)]; pk = r.random(); rose(ox + x, oy + y, R, mix(rgb(0xd8506c), rgb(0xf0a8b4), pk), mix(rgb(0xf6b0b8), rgb(0xfff0e0), pk))
+        if q == 3:
+            for k in range(13):
+                x0 = 62 + k * 32 + r.uniform(-10, 10); y0 = r.uniform(110, 240); L = r.uniform(150, 230); sw = r.normal(0, .12)
+                for j in range(58): u = j / 58; w = 27 * (1 - u) ** .6 + 4; x = x0 + sw * u * L + r.uniform(-1, 1) * w; c = mix(mix(rgb(0x7a68c8), rgb(0xc8b4f0), clip(.2 + .6 * r.random() + .2 * (1 - u))), rgb(0xf6ecff), .35 * (r.random() > .8)); C.leaf(ox + x, oy + y0 + u * L, 1.57 + r.normal(0, .8), r.uniform(15, 21), 7.5, c, .09, .8)
+    C.out('ivy', 84)
+
+
 def clouds():
     """뭉게구름 여덟 덩이 (4×2칸): 큰 공 위에 작은 공이 거듭 돋은 덩어리. 빨강 = 위에서 받는 빛, 초록 = 옆(오른쪽)에서 받는 빛, 파랑 = 속 깊이, 알파 = 모양 (빛깔은 sky.js가 시각마다 입힌다)"""
     S = 512; out = np.zeros((S * 2, S * 4, 4), np.float32); gy, gx = np.mgrid[0:S, 0:S].astype(np.float32) + .5
@@ -307,8 +347,8 @@ def clouds():
     Image.fromarray((clip(out) * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, 'p_clouds.webp'), quality=90, method=6, exact=True)
 
 
-FOL = {'fol_oak': fol_oak, 'fol_fir': fol_fir, 'fol_pine': fol_pine, 'fol_leaf': fol_leaf, 'fol_fern': fol_fern, 'fol_grass': fol_grass, 'clouds': clouds}
-SET = {'cobble': cobble, 'stonewall': stonewall, 'rock': rock, 'cave': cave, 'plaster': plaster, 'dirt': dirt, 'grass': grass, 'planks': planks, 'beam': beam, 'bark': bark_, 'oak': oak, 'thatch': thatch, 'shingle': shingle, 'tile': tile}
+FOL = {'fol_oak': fol_oak, 'fol_fir': fol_fir, 'fol_pine': fol_pine, 'fol_leaf': fol_leaf, 'fol_fern': fol_fern, 'fol_grass': fol_grass, 'fol_ivy': fol_ivy, 'clouds': clouds}
+SET = {'cobble': cobble, 'stonewall': stonewall, 'rock': rock, 'cave': cave, 'plaster': plaster, 'dirt': dirt, 'grass': grass, 'planks': planks, 'beam': beam, 'bark': bark_, 'oak': oak, 'thatch': thatch, 'shingle': shingle, 'tile': tile, 'scale': scale}
 
 
 def save(name, c, h, nk, rough, small=512):
