@@ -5,6 +5,9 @@ export const VEIN_NOISE = `
   float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
   float fbm(vec2 p) { return vn(p) * 0.5 + vn(p * 2.03 + 7.1) * 0.3 + vn(p * 4.1 + 3.3) * 0.2; }
+  // 알갱이: 칸마다 한 점, 저마다 다른 쪽으로 기운 갸름한 얼룩 (네모난 잡음을 자르면 가까이서 톱니가 보인다)
+  float grit(vec2 p) { vec2 i = floor(p), f = fract(p); float m = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y); float h = h21(i + g + 3.7); vec2 d = g + vec2(h21(i + g), h21(i + g + 17.3)) - f; float a = h * 6.2832, c = cos(a), s = sin(a), R = 0.16 + 0.34 * fract(h * 7.13); d = vec2(c * d.x + s * d.y, (c * d.y - s * d.x) * 1.7); m = max(m, (1.0 - smoothstep(R * 0.55, R, length(d))) * step(0.42, fract(h * 3.7))); } return m; }
   float edgeDist(vec2 p) { vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y); vec2 o = vec2(h21(i + g), h21(i + g + 17.3));
       float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
@@ -36,7 +39,7 @@ export function setFace(u, face, ore, hosts, fw, tex) {
   u.uV3.value.set(v.wp, 0);
   u.uBand.value.set(ore.band); u.uBand2.value.set(ore.band2); u.uSpeck.value.set(ore.speck);
   if (ore.rust) { const c = u.uBand.value.clone().set(ore.rust[0]); u.uRust.value.set(c.r, c.g, c.b, ore.rust[1]); } else u.uRust.value.set(0.27, 0.17, 0.10, 0);
-  u.uMetal.value = ore.metal ? 1 : 0; u.uGlow.value = ore.glow ? 1 : 0;
+  u.uMetal.value = ore.metal ? 1 : 0; u.uGlow.value = ore.lum ? 2 : ore.glow ? 1 : 0;      // 2 = 스스로 빛나는 루멘석
   u.uHost.value.set(h.color); u.uHostLook.value = HOSTLOOK[h.look] ?? 1;
   u.uFW.value = fw;
 }
@@ -69,14 +72,14 @@ export function faceShader(m, u, key = 'tpface') {
         float dtk = 0.86 + 0.28 * smoothstep(0.30, 0.70, dtl);
         diffuseColor.rgb *= dtk; texL = mix(texL, texL * dtk, 0.7);
         // 모암 빛깔과 결: 석회암 = 켜(층리), 화강암 = 장석·흑운모 알갱이, 대리암 = 희끄무레한 결
-        vec3 hc = uHost * (0.5 + 1.0 * texL);
+        vec3 hc = uHost * (0.5 + 1.0 * texL); float mica = 0.0;
         if (uHostLook < 0.5) {
           float bed = vn(vec2(fp.x * 1.3, fp.y * 10.0) + 3.0);
           hc *= 0.86 + 0.24 * bed;
           hc *= 1.0 - 0.10 * smoothstep(0.90, 0.985, fract(fp.y * 2.6 + (fbm(fp * 1.7) - 0.5) * 0.5));
         } else if (uHostLook < 1.5) {
           hc = mix(hc, vec3(0.55, 0.47, 0.44) * (0.6 + 0.6 * texL), smoothstep(0.6, 0.75, vn(fp * 90.0)) * 0.35);
-          hc = mix(hc, vec3(0.1, 0.1, 0.11), smoothstep(0.78, 0.86, vn(fp * 120.0 + 7.0)) * 0.6);
+          mica = grit(fp * 78.0 + 7.0); hc = mix(hc, vec3(0.13, 0.12, 0.13), mica * 0.50);
         } else if (uHostLook > 2.5) {
           // 킴벌라이트: 푸른 회색 바탕에 모난 돌 조각(각력)과 감람석 초록 점
           vec2 bq = fp * 7.0 + (fbm(fp * 2.0) - 0.5) * 1.5;
@@ -94,13 +97,13 @@ export function faceShader(m, u, key = 'tpface') {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * 1.3, clamp(vCut * 1.5, 0.0, 1.0) * 0.55);
         if (uHostLook > 0.5 && uHostLook < 1.5) {
           // 갓 갈라진 화강암: 흰 석영·살빛 장석·까만 운모가 또렷하다
-          float gk = clamp(vCut * 1.5, 0.0, 1.0), g1 = vn(fp * 150.0 + 3.0), g2 = vn(fp * 96.0 + 21.0), g3 = vn(fp * 190.0 + 40.0);
+          float gk = clamp(vCut * 1.5, 0.0, 1.0), g1 = vn(fp * 150.0 + 3.0), g2 = vn(fp * 96.0 + 21.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 0.98, 0.90), smoothstep(0.55, 0.70, g2) * gk);
-          diffuseColor.rgb *= 1.0 + (smoothstep(0.60, 0.80, g1) * 0.30 - smoothstep(0.62, 0.74, g3) * 0.62) * gk;
+          diffuseColor.rgb *= 1.0 + (smoothstep(0.60, 0.80, g1) * 0.30 - mica * 0.30) * gk;
         }
         // 광맥 띠 (가장자리는 잡음으로 들쭉날쭉)
         float cy = uV1.x + uV1.y * (fp.x - uFW * 0.5) + uV1.z * sin(uV1.w * fp.x + uV2.x);
-        float hw = uV2.y * (1.0 + uV2.z * sin(uV2.w * fp.x + uV3.x));
+        float hw = max(0.004, uV2.y * (1.0 + uV2.z * sin(uV2.w * fp.x + uV3.x)) * (0.06 + 0.94 * smoothstep(-0.01, 0.17, min(fp.x, uFW - fp.x) + (vn(vec2(fp.y * 34.0, 5.0)) - 0.5) * 0.05)));      // 양 끝은 뾰족하게 잦아든다 (면 끝에서 반듯하게 잘려 보이지 않게)
         // 광맥 띠: 가장자리는 들쭉날쭉하고 곁가지(실맥)가 벽으로 뻗는다
         vec2 oq = fp + (vec2(vn(fp * 5.0), vn(fp * 5.0 + 9.0)) - 0.5) * 0.03;
         vec2 ouv = vec2(oq.x, -oq.y) * 2.5;
@@ -124,7 +127,8 @@ export function faceShader(m, u, key = 'tpface') {
         // 겉(풍화)은 먼지와 녹이 앉아 칙칙하고, 깨진 속살은 제 빛깔이 난다
         float dust = (1.0 - fresh) * (0.30 + 0.45 * smoothstep(0.35, 0.7, fbm(fp * 9.0 + 2.0)));
         vec3 vc = oreC * (0.95 + 0.6 * texL);
-        vc = mix(vc, mix(uHost * 0.55, mix(vec3(0.27, 0.17, 0.10), uRust.rgb, uRust.w * 0.8), oxk * 0.7) * (0.5 + texL), dust * (uGlow > 0.5 ? 0.35 : 0.6));
+        vc = mix(vc, mix(uHost * 0.55, mix(vec3(0.27, 0.17, 0.10), uRust.rgb, uRust.w * 0.8), oxk * 0.7) * (0.5 + texL), dust * (uGlow > 1.5 ? 0.16 : uGlow > 0.5 ? 0.35 : 0.6));
+        if (uGlow > 1.5) vc *= vec3(0.62, 1.04, 1.16);
         float sp = oreN.b * (1.0 - dust * 0.8), vH = 1.0;
         diffuseColor.rgb = mix(diffuseColor.rgb, vc, vm);
         // 금: 곡괭이로 친 자리에 갈라진 선
@@ -153,7 +157,8 @@ export function faceShader(m, u, key = 'tpface') {
           normal = normalize(normal + vTx * on.x + vTy * on.y);
         }
         #include <emissivemap_fragment>
-        totalEmissiveRadiance += uSpeck * specM * uGlow * 0.10;`);
+        totalEmissiveRadiance += uSpeck * specM * min(uGlow, 1.0) * 0.10;
+        if (uGlow > 1.5) totalEmissiveRadiance += vec3(0.05, 0.46, 0.62) * (vm * (0.09 + 0.08 * vn(fp * 7.0) + 0.55 * specM) * (1.0 - 0.60 * fresh) + halo * 0.07);`);
   };
   m.customProgramCacheKey = () => key;
   return m;

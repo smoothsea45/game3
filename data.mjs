@@ -6,7 +6,7 @@ export const ITEMS = {
   stone:    { name: '잡석',     value: 1,    color: 0x8a8580 },   // 옛 저장 호환용: 지금은 덩이마다 순도(나머지가 잡석)로 친다
   copper:   { name: '구리',     value: 60,   color: 0xd9824a },
   iron:     { name: '철',       value: 140,   color: 0xa9b4c2 },
-  crystal:  { name: '루멘석',   value: 220,  color: 0xdfe8ee },   // 옛 저장 호환: 열쇠는 crystal
+  crystal:  { name: '루멘석',   value: 220,  color: 0x7fe0f0 },   // 옛 저장 호환: 열쇠는 crystal
   gold:     { name: '금',       value: 520,  color: 0xf2c230 },
   emerald:  { name: '에메랄드', value: 1200,  color: 0x2fb36a },
   ruby:     { name: '루비',     value: 1400,  color: 0xe0304a },
@@ -29,14 +29,14 @@ export const HOSTS = {
 //   구리·철 광맥은 석영 맥석이 섞여 조금 튐
 // tier = 필요한 곡괭이 등급, vein = 광맥 반폭(m), yield = 광맥 하나에서 나오는 원석(kg), depth = 광맥이 안쪽으로 이어지는 깊이(m)
 // hard = 단단함(클수록 덜 깨지고 덜 깎임), floor = 나오기 시작하는 층, weight = 나올 비율
-// 겉모습: band = 광맥 바탕색(맥석), band2 = 둘째 바탕색, speck = 광물 알갱이 색, metal = 금속 광택, glow = 어둠에서 반짝
+// 겉모습: band = 광맥 바탕색(맥석), band2 = 둘째 바탕색, speck = 광물 알갱이 색, metal = 금속 광택, glow = 보석(반짝임), lum = 스스로 빛난다(루멘석)
 // host = 모암 고를 비율 (실제로 그 광물이 나는 바위)
 //   구리·철: 석회암과 화강암이 닿은 곳(스카른) / 석영·금: 화강암 속 석영맥 / 에메랄드: 화강암 페그마타이트
 //   루비·사파이어: 대리암 속 강옥 / 다이아몬드: 킴벌라이트 파이프
 export const ORES = {
   copper:   { kind: 'ore', spark: 0.4, item: 'copper',   tier: 1, vein: [0.09, 0.13],  yield: [6, 8], depth: [0.198, 0.252], hard: 1,   floor: 1,  weight: 6, band: 0x3f8f6a, band2: 0x4a4658, speck: 0xc8a040, rust: [0x3f9277, 1], metal: true, xp: 8,  host: { limestone: 0.6, granite: 0.4 } },
   iron:     { kind: 'ore', spark: 0.6, item: 'iron',     tier: 2, vein: [0.09, 0.13],  yield: [5, 7], depth: [0.198, 0.252], hard: 1.4, floor: 3,  weight: 5, band: 0x8a3a22, band2: 0x5a4030, speck: 0x3a3a40, rust: [0x96452a, 0.9], metal: true, xp: 12, host: { limestone: 0.5, granite: 0.5 } },
-  crystal:  { kind: 'ore', spark: 1, item: 'crystal',  tier: 2, vein: [0.08, 0.12],  yield: [4, 5],  depth: [0.18, 0.234],  hard: 1.8, floor: 5,  weight: 4, band: 0xe4e6e2, band2: 0xb8bcbc, speck: 0xf4fbff, glow: true, xp: 18, host: { granite: 1 } },
+  crystal:  { kind: 'ore', spark: 1, item: 'crystal',  tier: 2, vein: [0.08, 0.12],  yield: [4, 5],  depth: [0.18, 0.234],  hard: 1.8, floor: 5,  weight: 4, band: 0xc4e8ec, band2: 0x7fb0c2, speck: 0x9cf4ff, glow: true, lum: true, xp: 18, host: { granite: 1 } },
   gold:     { kind: 'ore', spark: 0.8, item: 'gold',     tier: 3, vein: [0.05, 0.08],  yield: [2, 4],   depth: [0.18, 0.234],  hard: 2.0, floor: 8,  weight: 3, band: 0xe4ded0, band2: 0xb8a888, speck: 0xf2c230, rust: [0x8a6232, 0.6], metal: true, xp: 26, host: { granite: 1 } },
   emerald:  { kind: 'ore', spark: 1, item: 'emerald',  tier: 3, vein: [0.05, 0.08],  yield: [2, 2],   depth: [0.18, 0.216],  hard: 2.3, floor: 11, weight: 2, band: 0xd6d2c4, band2: 0x5a5448, speck: 0x2fb36a, glow: true, xp: 40, host: { granite: 1 } },
   ruby:     { kind: 'ore', spark: 1, item: 'ruby',     tier: 4, vein: [0.05, 0.07],  yield: [2, 2],   depth: [0.18, 0.216],  hard: 2.6, floor: 13, weight: 2, band: 0xe8e0dc, band2: 0xa89a98, speck: 0xe0304a, glow: true, xp: 48, host: { marble: 1 } },

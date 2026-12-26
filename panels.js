@@ -19,7 +19,7 @@ const TIER = { copper: 1, iron: 2, crystal: 3, gold: 4, emerald: 5, ruby: 5, sap
 const barIcon = (k) => `${k}bar`;
 const recipeIcon = (k) => ({ hoe: 'homi', cpick: 'pick2', ipick: 'pick3', gpick: 'pick4', iaxe: 'axe2' }[k] || k);
 const MAT_ICON = { stone: 'granite', thatch: 'thatch', clay: 'clay' };
-const HOLD_ICON = { rice: 'grain', jang: 'jang', salt: 'salt', oil: 'oil' }, dishIcon = (k) => `d_${k}`;
+const HOLD_ICON = { rice: 'grain', jang: 'jang', salt: 'salt', oil: 'oil', honey: 'honey' }, dishIcon = (k) => `d_${k}`;
 const fxRange = (k) => { const f = MEAL_FX[DISHES[k].fx], p = (x) => Math.round(x * 100); return f ? f.text.replace('$', `${p(f.v[0])}~${p(f.v[3])}`) : ''; };
 const pct = (a, b, c = '') => `<div class="meter ${c}"><i style="width:${Math.max(0, Math.min(100, (a / b) * 100))}%"></i></div>`;
 const stat = (name, val, sub = '', meter = '') => `<div class="stat"><span>${name}</span><b>${val}</b>${meter}${sub ? `<small>${sub}</small>` : ''}</div>`;

@@ -5,7 +5,7 @@ import * as FO from './forest.mjs';
 import * as HO from './house.mjs';
 import { rng, hash } from './world.mjs';
 import { foldShadow } from './merge.js';
-import { BARK, barkUV, rootFlare, sew } from './village.js';
+import { BARK, barkUV, capUV, rootFlare, sew } from './village.js';
 import { makeAnvil, makeStump, makeForgeHammer, makeTongs, makeBellows, makeBloomery, makeKiln } from './forgekit.js';
 
 export function createHomeScene(C) {
@@ -17,6 +17,7 @@ export function createHomeScene(C) {
   // ---- 재질 ----
   const barkMat = (sp) => C.Bark(sp === 'oak' ? 'oak' : 'pine');      // UV는 barkUV로 다시 준다
   const freshMat = () => W('cutwood', 0xd2b07c, 2.2);   // 갓 벤 나무 속
+  const ringMat = () => U('rings', 0xc4a474);           // 톱으로 자른 면: 나이테 (UV는 동그라미 하나 = capUV)
   // 잎: 실사 솔가지·잎 무더기 그림을 엇갈린 카드에 붙인다 (알파 잘라내기)
   const core = (sp, k) => B(sp === 'pine' ? [0x1a2a16, 0x1e3018, 0x182614][k % 3] : [0x26361a, 0x2c3c1c, 0x223018][k % 3], { roughness: 0.95 });
   const fade = new Map();   // 나무마다 잎 재질(광부를 가리면 흐리게)
@@ -171,8 +172,8 @@ export function createHomeScene(C) {
     }
     // 그루터기 (자른 면은 갓 벤 빛깔, 쪼개졌으면 들쭉날쭉)
     const stH = CUT_Y + 0.02;
-    const sg = new THREE.CylinderGeometry(t.dia / 2 * 0.97, t.dia / 2 * 1.06, stH + 0.14, 28, 9); sg.translate(0, (stH - 0.14) / 2, 0); flare(t, sg.attributes.position, 0); barkUV(sg, t.sp, t.dia); sg.computeVertexNormals(); sew(sg, 29, 10);
-    g.add(mesh(sg, [bm, fm, fm]));
+    const sg = new THREE.CylinderGeometry(t.dia / 2 * 0.97, t.dia / 2 * 1.06, stH + 0.14, 28, 9); sg.translate(0, (stH - 0.14) / 2, 0); flare(t, sg.attributes.position, 0); capUV(barkUV(sg, t.sp, t.dia)); sg.computeVertexNormals(); sew(sg, 29, 10);
+    g.add(mesh(sg, [bm, ringMat(), fm]));
     if (t.clean === false) {
       const sp = mesh(new THREE.BoxGeometry(t.dia * 0.35, 0.35, t.dia * 0.5), fm, Math.cos(t.dir + Math.PI) * t.dia * 0.2, stH + 0.15, Math.sin(t.dir + Math.PI) * t.dia * 0.2);
       sp.rotation.y = -t.dir;
@@ -189,7 +190,7 @@ export function createHomeScene(C) {
     u.stH = stH; u.st = t.st;
     const own = new THREE.Group(); own.rotation.y = t.dir; body.add(own);      // 넘길 쪽으로 돌린 만큼 되돌려, 넘어가기 시작할 때 나무가 휙 돌지 않는다
     own.add(mesh(trunkGeo(t, b0, t.h * 0.97), bm));
-    const [mx, mz] = mid(t, b0), butt = mesh(new THREE.CircleGeometry(rad(t, b0), 24), fm, mx, b0 - 0.003, mz); butt.rotation.x = Math.PI / 2; own.add(butt);
+    const [mx, mz] = mid(t, b0), butt = mesh(new THREE.CircleGeometry(rad(t, b0), 24), ringMat(), mx, b0 - 0.003, mz); butt.rotation.x = Math.PI / 2; own.add(butt);
     own.add(crown(t, from > 0 ? b0 : -1));
     // 톱질할 자리: 줄기에 두른 분필 줄, 켠 만큼 위에서부터 벌어지는 톱 자국
     if (t.st === 'down' && t.next < logs.length) {
@@ -278,7 +279,7 @@ export function createHomeScene(C) {
   function logMesh(L) {
     const g = new THREE.Group();
     const r = L.dia / 2;
-    const c = mesh(barkUV(new THREE.CylinderGeometry(r * 0.94, r, L.len, 18), L.sp, L.dia, 10 + (L.id % 7) * 0.37), [barkMat(L.sp), freshMat(), freshMat()]);
+    const c = mesh(capUV(barkUV(new THREE.CylinderGeometry(r * 0.94, r, L.len, 18), L.sp, L.dia, 10 + (L.id % 7) * 0.37)), [barkMat(L.sp), ringMat(), ringMat()]);
     c.rotation.z = -Math.PI / 2;      // 밑동 쪽이 굵다
     g.add(c);
     if (L.split) { const sp = mesh(new THREE.BoxGeometry(L.len * 0.6, r * 0.2, r * 1.6), freshMat(), -L.len * 0.15, r * 0.9, 0); g.add(sp); }
@@ -561,7 +562,7 @@ export function createHomeScene(C) {
       { const uv = K.userData.mouth.attributes.uv, P = K.userData.mouth.attributes.position; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 0.4 + 0.5, P.getY(i) / 0.36); }
       // 쌓은 나무: 아궁이 안에 켜켜이 보이고, 많을수록 옆에도 쌓인다 (300kg마다 한 무더기)
       sm.kPile = new THREE.Group(); const kr = (a, b) => hash3(a, b, 5), bkP = W('bark', 0xb8aa98, 0.9);
-      for (let q = 0; q < 3; q++) { const S = new THREE.Group(), L = q ? 0.62 : 0.30; (q ? [[0, 0], [1, 0], [2, 0], [3, 0], [0.5, 1], [1.5, 1], [2.5, 1], [1, 2], [2, 2]] : [[0, 0], [1, 0], [2, 0], [0.5, 1], [1.5, 1], [1, 2]]).forEach(([a, b], n) => { const rr = (q ? 0.062 : 0.052) * (0.9 + kr(n, q) * 0.24), x = (a - (q ? 1.5 : 1)) * (q ? 0.132 : 0.112), y = rr + b * (q ? 0.112 : 0.096), z = (kr(q, n) - 0.5) * 0.05, l = mesh(new THREE.CylinderGeometry(rr, rr * 1.05, L, 11, 1, true), bkP, x, y, z), c = mesh(new THREE.CircleGeometry(rr * 1.01, 11), freshMat(), x, y, z + L / 2 + 0.001, false); l.rotation.x = Math.PI / 2; S.add(l, c); }); S.position.set(...(q ? [q > 1 ? -1.02 : 1.02, 0, 1.12] : [0, 0.03, 1.10])); S.rotation.y = q ? (q > 1 ? 0.5 : -0.42) : 0; sm.kPile.add(C.bake(foldShadow(S))); }
+      for (let q = 0; q < 3; q++) { const S = new THREE.Group(), L = q ? 0.62 : 0.30; (q ? [[0, 0], [1, 0], [2, 0], [3, 0], [0.5, 1], [1.5, 1], [2.5, 1], [1, 2], [2, 2]] : [[0, 0], [1, 0], [2, 0], [0.5, 1], [1.5, 1], [1, 2]]).forEach(([a, b], n) => { const rr = (q ? 0.062 : 0.052) * (0.9 + kr(n, q) * 0.24), x = (a - (q ? 1.5 : 1)) * (q ? 0.132 : 0.112), y = rr + b * (q ? 0.112 : 0.096), z = (kr(q, n) - 0.5) * 0.05, l = mesh(new THREE.CylinderGeometry(rr, rr * 1.05, L, 11, 1, true), bkP, x, y, z), c = mesh(new THREE.CircleGeometry(rr * 1.01, 11), ringMat(), x, y, z + L / 2 + 0.001, false); c.rotation.z = kr(n, q + 3) * 6.28; l.rotation.x = Math.PI / 2; S.add(l, c); }); S.position.set(...(q ? [q > 1 ? -1.02 : 1.02, 0, 1.12] : [0, 0.03, 1.10])); S.rotation.y = q ? (q > 1 ? 0.5 : -0.42) : 0; sm.kPile.add(C.bake(foldShadow(S))); }
       g.add(sm.kPile);
       // 다 구운 숯: 긁어낸 숯 토막 더미 (결 따라 갈라진 막대)
       sm.kChar = new THREE.Group();

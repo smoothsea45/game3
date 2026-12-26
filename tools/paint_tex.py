@@ -167,6 +167,18 @@ def beam():
     z = fbm(9, 1, 131, 3, x=X / N + (fbm(3, 3, 132, 2) - .5) * .03) - .5; on = sm(.55, .66, fbm(5, 3, 133, 2)); wd = .0045 + .010 * value(X / N, Y / N, 5, 4, 134); ck = np.exp(-(z / wd) ** 2) * on; c = ink(c, ck, rgb(0x46321f), .85); c = c * E(1 + .22 * np.roll(ck, 4, 1) * (1 - ck)); c = dabs(c, a, 16, 40, 2.8, 18, .06, .5, wob=.03); return c, adz * 7 - ln * 1.2 - ck * 7 - kn * 2, .95, .92
 
 
+def rings():
+    """통나무 자른 면: 조금 비뚤어진 나이테, 짙은 속살과 밝은 겉살, 볕에 튼 금 몇 줄, 둘레에 껍질 (그림 한 장 = 동그라미 하나)"""
+    x, y = (X / N - .5) * 2, (Y / N - .5) * 2; r0 = np.hypot(x, y); t = np.arctan2(y, x); th = (t / (2 * np.pi)) % 1; lob = (value(th, r0 * 0 + .5, 5, 1, 301) - .5) * .10 + (value(th, r0 * 0 + .5, 13, 1, 302) - .5) * .045
+    px, py = x - .10 * (1 - clip(r0)), y + .07 * (1 - clip(r0)); p = np.hypot(px, py) * (1 + lob); q = clip(p); z = (q ** .86) * 13 + (fbm(5, 5, 303, 3) - .5) * .5; f = z % 1; late = sm(.52, .93, f) * sm(1., .955, f); i = np.floor(z).astype(int)
+    c = mix(rgb(0xc08a52), rgb(0xe9cf9c), E(sm(.30, .62, q))); c = c * E(1 + (np.asarray(rnd(304).random(40))[np.clip(i, 0, 39)] - .5) * .13) * E(1 + (fbm(6, 6, 305, 3) - .5) * .16); c = mix(c, c * [.66, .55, .43], E(late * .78)); c = ink(c, np.exp(-(q / .035) ** 2), rgb(0x7a5230), .8)
+    ck = np.zeros((N, N), np.float32); g = rnd(306)
+    for k in range(6):      # 볕에 마르며 튼 금: 겉에서 속으로 쐐기꼴
+        a = k * 1.05 + g.random() * .7; L0 = .30 + .55 * g.random(); d = np.abs((t + (fbm(4, 4, 310 + k, 2) - .5) * .16 - a + np.pi) % (2 * np.pi) - np.pi) * q; w = .017 * clip((q - (1 - L0)) / L0) + .0008; ck = np.maximum(ck, sm(w, w * .35, d) * sm(1 - L0, 1 - L0 + .04, q))
+    c = dabs(c, t + 1.5708, 16, 26, 3.4, 31, .04, .9, wob=.10, rag=.8); c = ink(c, ck, rgb(0x5a3a22), .85); bk = sm(.895, .925, q); c = mix(c, np.broadcast_to(rgb(0xf3e0b4), c.shape), E(np.exp(-((q - .885) / .018) ** 2) * .55)); b = mix(rgb(0x4d3828), rgb(0x7c5f45), E(fbm(26, 26, 307, 3))); c = mix(c, b, E(bk)); c = ink(c, np.exp(-((q - .905) / .012) ** 2), rgb(0x3a281b), .8)
+    return c, -late * 2.2 - ck * 6 - bk * 1.5 + (fbm(7, 40, 308, 2) - .5) * 1.4, .9, .93
+
+
 def bark_():
     """소나무 껍질: 세로로 긴 비늘 판, 판마다 밝은 모서리, 골은 짙은 갈색"""
     P = relax(rnd(141).random((64, 2)), 2, ax=2.9, ay=1., k=.6); c, h, d, i, inn, t = stones(P, [0x9c7f62, 0x92755a, 0xa4876a, 0x987458, 0x94795f], 143, 4 + 6 * sm(.4, .7, fbm(9, 4, 146, 3)), 17, side=.2, tilt=.18, ax=2.9, wob=22, var=.03, soft=7.); gw = 4 + 6 * sm(.4, .7, fbm(9, 4, 146, 3)); low = mix(rgb(0x5a4030), rgb(0x73543c), E(fbm(9, 5, 145, 3))); c = rim(c, h, 7, .28, 0); c = dabs(mix(low, c, E(inn)), 1.57, 32, 48, 9, 19, .03, .95, wob=.12); c = dabs(rim(c, h, 5, .14, 0), 1.57, 16, 26, 4.2, 20, .035, .6, wob=.15); f = mix(low, c, E(sm(-3, 2, d - gw))); return f, h * 11 * inn, 1.1, .95
@@ -359,7 +371,7 @@ def clouds():
 
 
 FOL = {'fol_oak': fol_oak, 'fol_fir': fol_fir, 'fol_pine': fol_pine, 'fol_leaf': fol_leaf, 'fol_fern': fol_fern, 'fol_grass': fol_grass, 'fol_ivy': fol_ivy, 'clouds': clouds}
-SET = {'cobble': cobble, 'stonewall': stonewall, 'rock': rock, 'cave': cave, 'plaster': plaster, 'dirt': dirt, 'grass': grass, 'planks': planks, 'beam': beam, 'bark': bark_, 'oak': oak, 'thatch': thatch, 'shingle': shingle, 'tile': tile, 'scale': scale}
+SET = {'cobble': cobble, 'stonewall': stonewall, 'rock': rock, 'cave': cave, 'plaster': plaster, 'dirt': dirt, 'grass': grass, 'planks': planks, 'beam': beam, 'rings': rings, 'bark': bark_, 'oak': oak, 'thatch': thatch, 'shingle': shingle, 'tile': tile, 'scale': scale}
 
 
 def save(name, c, h, nk, rough, small=512):

@@ -100,11 +100,11 @@ export function creaseNormals(g, cos = 0.7) {
 }
 
 // ---- 보석 결정 ----
-// 빛이 겉에서 꺾여 들어가 속의 면들에 되비치고, 지나온 길이만큼 물든다(면 하나하나를 화소마다 셈한다). 스스로 빛나지 않고 닿은 불빛만큼 환하다
+// 빛이 겉에서 꺾여 들어가 속의 면들에 되비치고, 지나온 길이만큼 물든다(면 하나하나를 화소마다 셈한다). 닿은 불빛만큼 환하다 (루멘석만 glow만큼 스스로 빛난다)
 // ior 굴절, ab 길이마다 먹는 빛(빨·초·파), veil·vk 속 흠(물결 같은 막)의 빛깔·세기, milk 밑동의 뿌연 정도, st 겉 줄무늬 [0 가로 | 1 세로, 촘촘함, 세기]
 // len·tip·top 길이·뿔 높이·맨 위 굵기
 export const GEM = {
-  crystal:  { ior: 1.55, ab: [0.16, 0.12, 0.10], veil: [0.90, 0.92, 0.94], vk: 0.45, milk: 0.9, st: [0, 30, 0.10], rough: 0.10, len: 1.5, tip: 1.26, top: 0.08 },
+  crystal:  { ior: 1.55, ab: [1.55, 0.20, 0.10], veil: [0.42, 0.94, 1.0], vk: 0.55, milk: 0.7, st: [0, 30, 0.10], rough: 0.10, len: 1.5, tip: 1.26, top: 0.08, glow: [0.10, 0.80, 1.02] },      // 루멘석: 밑동 가까이 밴 빛이 속에서 스스로 난다
   emerald:  { ior: 1.58, ab: [2.60, 0.36, 1.45], veil: [0.18, 0.66, 0.36], vk: 0.55, milk: 0.30, st: [1, 26, 0.10], rough: 0.14, len: 1.5, tip: 0, top: 0.96 },
   ruby:     { ior: 1.77, ab: [0.34, 3.40, 2.50], veil: [0.86, 0.10, 0.16], vk: 0.45, milk: 0.25, st: [0, 16, 0.09], rough: 0.16, len: 0.80, tip: 0.22, top: 0.78 },
   sapphire: { ior: 1.77, ab: [2.70, 1.55, 0.28], veil: [0.14, 0.26, 0.86], vk: 0.45, milk: 0.25, st: [0, 22, 0.12], rough: 0.15, len: 1.15, tip: 1.05, top: 0.16 },
@@ -173,7 +173,7 @@ export function gemMat(type) {
   if (!gemMats.has(type)) {
     const G = GEM[type], f = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(+v.toFixed(5))), v3 = (a) => `vec${a.length}(${a.map(f).join(', ')})`, m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: G.rough, metalness: 0, ior: Math.min(2.33, G.ior), specularIntensity: 0.4, envMapIntensity: 1 });
     Object.assign(m.defines, { GEM_IOR: f(G.ior), GEM_AB: v3(G.ab), GEM_VEIL: v3([...G.veil, G.vk]), GEM_MILK: f(G.milk), GEM_ST: v3(G.st) });
-    if (type === 'diamond') m.defines.GEM_OCT = 1;
+    if (type === 'diamond') m.defines.GEM_OCT = 1; if (G.glow) m.defines.GEM_GLOW = v3(G.glow);
     if (G.tip) { const l = Math.hypot(G.tip, 0.794 * (1 - G.top)); m.defines.GEM_TIP = v3([G.tip / l, 0.794 * (1 - G.top) / l, G.tip]); }
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aG, aE; attribute vec3 aX, aY; varying vec4 vGp, vGE; varying vec3 vGv, vGL, vGY, vGN;')
@@ -191,6 +191,10 @@ export function gemMat(type) {
           }
           #undef RE_Direct
           #define RE_Direct RE_Direct_Gem`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          #ifdef GEM_GLOW
+            { float gh = clamp(vGp.y / max(vGp.w, 1e-3) * 0.5 + 0.5, 0.0, 1.0), ge = 1.0 - smoothstep(0.0, 0.10, min(min(vGE.x, vGE.y), min(vGE.z, vGE.w))); totalEmissiveRadiance += GEM_GLOW * (1.0 - gemDust * 0.7) * (0.35 + 0.75 * (1.0 - gh) + 0.55 * ge + 0.45 * smoothstep(0.05, 0.40, gWave(vGp.xyz * 2.1 + 6.0))); }
+          #endif`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           reflectedLight.directDiffuse += gemLight * gemC * RECIPROCAL_PI * 2.0;
           reflectedLight.indirectDiffuse += (irradiance + iblIrradiance) * gemC * RECIPROCAL_PI * 1.3;`);
@@ -243,15 +247,15 @@ export function makeLumpModel(T, type, { r = 1, p = 0.8, seed = 1, host = 0x9c90
   for (let i = 0; i < P.count; i++) a[i] = Math.max(0, Math.min(1, 0.5 + (val[i] - cut) * 0.9));
   geo.setAttribute('aOre', new THREE.BufferAttribute(a, 1));
   geo.userData.keep = false;
-  const body = new THREE.Mesh(geo, lumpMat(T, type, host, tk)); body.castShadow = body.receiveShadow = true; g.add(body);
+  const lum = type === 'crystal', body = new THREE.Mesh(geo, lumpMat(T, type, lum ? 0xa8bcc8 : host, tk)); if (lum) body.scale.setScalar(0.80); body.castShadow = body.receiveShadow = true; g.add(body);
   if (gem) {
-    const n = type === 'crystal' ? 6 : type === 'diamond' ? 2 : 3, up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3();
+    const n = lum ? 9 : type === 'diamond' ? 2 : 3, up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
-      const s = r * (type === 'crystal' ? 0.17 + q() * 0.16 : 0.24 + q() * 0.14) * (i ? 0.8 : 1.25), m = new THREE.Mesh(gemGeo(type, s, 0.8 + q() * 0.6, seed * 7 + i), gemMat(type));
-      d.set((q() - 0.5) * 1.5, (q() - 0.35) * 1.3, 0.75 + q() * 0.5).normalize();
+      const s = r * (lum ? 0.25 + q() * 0.17 : 0.24 + q() * 0.14) * (i ? 0.8 : 1.25), m = new THREE.Mesh(gemGeo(type, s, 0.8 + q() * 0.6, seed * 7 + i), gemMat(type));
+      if (lum) { const a = i * 2.40, w = 0.28 + 0.72 * Math.sqrt(i / n); d.set(Math.cos(a) * w, Math.sin(a) * w, 0.95 - 0.35 * w).normalize(); } else d.set((q() - 0.5) * 1.5, (q() - 0.35) * 1.3, 0.75 + q() * 0.5).normalize();
       if (!i) d.set(-0.15, 0.3, 1).normalize();
-      m.position.copy(d).multiplyScalar(r * 0.74);
-      d.x += (q() - 0.5) * 0.9; d.y += (q() - 0.2) * 0.9;
+      m.position.copy(d).multiplyScalar(r * (lum ? 0.50 : 0.74));
+      if (lum) { d.x += (q() - 0.5) * 0.45; d.y += (q() - 0.4) * 0.45; } else { d.x += (q() - 0.5) * 0.9; d.y += (q() - 0.2) * 0.9; }      // 루멘석은 한 뿌리에서 사방으로 뻗은 결정 송이
       m.quaternion.setFromUnitVectors(up, d.normalize()); m.castShadow = true; g.add(m);
     }
   }

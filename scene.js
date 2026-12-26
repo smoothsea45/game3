@@ -41,7 +41,7 @@ const MOBILE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse
 // p_로 시작하는 것은 손으로 칠한 듯 만든 그림(tools/paint_tex.py), 나머지는 스캔 그림(광산 벽·바닥, 가죽·천·쇠의 결)
 const TEX_SETS = {
   rock: 'p_cave', trail: 'p_dirt', leather: 'brown_leather', fabric: 'denim_fabric', metal: 'rusty_metal_02',
-  rockv: 'p_rock', mud: 'p_dirt', planks: 'p_planks', bark: 'p_bark', oak: 'p_oak', cutwood: 'p_beam', thatch: 'p_thatch', clay: 'p_plaster', stonewall: 'p_stonewall',
+  rockv: 'p_rock', mud: 'p_dirt', planks: 'p_planks', bark: 'p_bark', oak: 'p_oak', cutwood: 'p_beam', rings: 'p_rings', thatch: 'p_thatch', clay: 'p_plaster', stonewall: 'p_stonewall',
   grass: 'p_grass', cobble: 'p_cobble', shingle: 'p_shingle', tile: 'p_tile', scale: 'p_scale',
 };
 // 잎 카드(알파)
@@ -496,7 +496,7 @@ export function createScene(canvas) {
   const kin = (m, fam, make) => { if (m.vertexColors) return m; m.userData.fam = fam; m.userData.twin = () => memo(`V${fam}`, () => nearFade(make())); return m; };
   const B = (color, o = {}) => memo('B' + color + JSON.stringify(o), () => kin(nearFade(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o })), `B${JSON.stringify(o)}`, () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, ...o })));
   // 그림의 평균 빛(선형) + [밝기 몫, 그림 제 빛깔을 따르는 몫]: 준 빛깔이 겉빛이 되고, 갈색·잿빛을 준 나무·돌은 그림의 따뜻한 빛깔을 함께 따른다 (평균은 assets/tex/paint.json)
-  const TONE = { leather: [0.082, 0.027, 0.0065, 0.85, 0], rockv: [0.4173, 0.3757, 0.3181, 1, 0.45], planks: [0.3658, 0.2355, 0.1288, 1, 0.55], bark: [0.3433, 0.2175, 0.1348, 1, 0.55], oak: [0.3087, 0.2486, 0.1632, 1, 0.55], cutwood: [0.3469, 0.2378, 0.1319, 1, 0.55], clay: [0.8608, 0.7716, 0.608, 1, 0.35], shingle: [0.3063, 0.2159, 0.1511, 1, 0.5], tile: [0.4785, 0.1887, 0.085, 1, 0.7], scale: [0.4444, 0.4198, 0.3843, 1, 0], thatch: [0.4333, 0.2896, 0.1048, 1, 0.75], stonewall: [0.4176, 0.3618, 0.2817, 1, 0.5], mud: [0.4584, 0.3091, 0.146, 1, 0.5] };
+  const TONE = { leather: [0.082, 0.027, 0.0065, 0.85, 0], rockv: [0.4173, 0.3757, 0.3181, 1, 0.45], planks: [0.3658, 0.2355, 0.1288, 1, 0.55], bark: [0.3433, 0.2175, 0.1348, 1, 0.55], oak: [0.3087, 0.2486, 0.1632, 1, 0.55], rings: [0.4055, 0.2706, 0.1334, 1, 0.55], cutwood: [0.3469, 0.2378, 0.1319, 1, 0.55], clay: [0.8608, 0.7716, 0.608, 1, 0.35], shingle: [0.3063, 0.2159, 0.1511, 1, 0.5], tile: [0.4785, 0.1887, 0.085, 1, 0.7], scale: [0.4444, 0.4198, 0.3843, 1, 0], thatch: [0.4333, 0.2896, 0.1048, 1, 0.75], stonewall: [0.4176, 0.3618, 0.2817, 1, 0.5], mud: [0.4584, 0.3091, 0.146, 1, 0.5] };
   const SAT = { leather: 0.4 };   // 스캔 그림의 튀는 빛깔을 평균빛 쪽으로 모은다
   function tone(set, color) {
     const c = new THREE.Color(color), t = TONE[set]; if (!t) return c; const lum = (r, g, b) => r * 0.2126 + g * 0.7152 + b * 0.0722, l = lum(c.r, c.g, c.b), hi = Math.max(c.r, c.g, c.b, 1e-4), sat = 1 - Math.min(c.r, c.g, c.b) / hi;
@@ -1095,7 +1095,7 @@ export function createScene(canvas) {
       for (const [lx, lz, ry] of [[-1.35, 0.3, -1.35], [1.05, 1.0, 0.81], [0.4, -1.35, -0.29]]) {
         const lg = new THREE.Group(); lg.position.set(lx, 0.115, lz); lg.rotation.y = ry;
         const a = mesh(new THREE.CylinderGeometry(0.17, 0.18, 1.2, 12, 1, true), bark(0xb09880)); a.rotation.z = Math.PI / 2; lg.add(a);
-        for (const sx of [-1, 1]) { const c = mesh(new THREE.CircleGeometry(0.175, 12), W('cutwood', 0xe0c498, 2.2), sx * 0.6, 0, 0); c.rotation.y = sx * Math.PI / 2; lg.add(c); }
+        for (const sx of [-1, 1]) { const c = mesh(new THREE.CircleGeometry(0.175, 14), kit.M.ring(), sx * 0.6, 0, 0); c.rotation.y = sx * Math.PI / 2; lg.add(c); }
         fire.add(lg);
       }
       // 솥걸이
@@ -1108,7 +1108,7 @@ export function createScene(canvas) {
     }
     // 마을 사람들이 일하는 자리: 그루터기 의자·모탕·다듬는 돌·대장간 모루
     {
-      const cut = W('cutwood', 0xd8b888, 2.0), log = (x, z, R0, H0, y = 0) => { const a = mesh(new THREE.CylinderGeometry(R0 * 0.97, R0, H0, 14, 1, true), bark(0xa89078), x, y + H0 / 2, z), c = mesh(new THREE.CircleGeometry(R0 * 0.97, 14), cut, x, y + H0 + 0.001, z); c.rotation.x = -Math.PI / 2; still.add(a, c); return a; };
+      const cut = W('cutwood', 0xd8b888, 2.0), log = (x, z, R0, H0, y = 0) => { const a = mesh(new THREE.CylinderGeometry(R0 * 0.97, R0, H0, 14, 1, true), bark(0xa89078), x, y + H0 / 2, z), c = mesh(new THREE.CircleGeometry(R0 * 0.97, 16), kit.M.ring(), x, y + H0 + 0.001, z); c.rotation.x = -Math.PI / 2; still.add(a, c); return a; };
       log(14.22, 4.92, 0.165, 0.25);      // 범이 앉는 자리 (npc.mjs의 mineSeat): 엉덩이가 그루터기 위에 온다
       const bx = 15.75 + Math.sin(-0.6) * 0.62, bz = 17.75 + Math.cos(-0.6) * 0.62; log(bx, bz, 0.19, 0.28);
       for (let i = 0; i < 9; i++) { const a = mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.34, 7, 1, false, 0, Math.PI * (i % 2 ? 1 : 0.6)), i % 3 ? cut : bark(), bx + Math.cos(i * 2.4) * (0.42 + (i % 3) * 0.12), 0.05, bz + Math.sin(i * 2.4) * (0.40 + (i % 2) * 0.15)); a.rotation.set(Math.PI / 2, 0, i * 1.7); still.add(a); }

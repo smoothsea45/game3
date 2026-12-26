@@ -10,6 +10,12 @@ export function barkUV(g, sp, dia, y0 = 0) {
   const [k, a] = BARK[sp], c = Math.PI * dia, n = Math.max(1, Math.round(c * k)), q = n / c * a, p = g.attributes.position, u = g.attributes.uv;
   for (let i = 0; i < p.count; i++) u.setXY(i, u.getX(i) * n, p.getY(i) * q + y0); return g;
 }
+/** 자른 면(마구리)의 UV를 되돌린다: 나이테 그림 한 장이 동그라미 하나에 꼭 맞게 (껍질 UV를 준 원통에 쓴다) */
+export function capUV(g) {
+  const p = g.attributes.position, u = g.attributes.uv, I = g.index;
+  for (const q of g.groups) { if (!q.materialIndex) continue; let R = 1e-6; for (let i = q.start; i < q.start + q.count; i++) { const k = I.getX(i); R = Math.max(R, Math.hypot(p.getX(k), p.getZ(k))); } for (let i = q.start; i < q.start + q.count; i++) { const k = I.getX(i); u.setXY(k, p.getX(k) / R * 0.5 + 0.5, p.getZ(k) / R * 0.5 + 0.5); } }
+  return g;
+}
 /** 뿌리목: 땅 가까이에서 줄기가 몇 갈래로 벌어지는 몫 (th 둘레 각, y 높이) */
 export const rootFlare = (th, y, dia, seed) => { const f = Math.exp(-Math.max(0, y) / (0.05 + dia * 0.24)); return f < 0.01 ? 0 : f * (0.14 + 0.62 * Math.pow(0.5 + 0.3 * Math.sin(th * 3 + seed) + 0.2 * Math.sin(th * 5 + seed * 2.3), 1.7)); };
 /** 원통의 이음매(첫 줄 = 끝 줄) 법선을 잇는다 */
@@ -23,6 +29,7 @@ export function createVillageKit(C) {
   // ---- 재질 ----
   const M = {
     beam: (c = 0x7a6a56) => G('cutwood', c, 'beam'),
+    ring: (c = 0xb09468) => U('rings', c),      // 통나무 자른 면 (나이테 한 장 = 동그라미 하나)
     plank: (c = 0xa89a80) => G('planks', c, 'plank'),
     plaster: (c = 0xf4e6cc) => W('clay', c, 0.55, {}, 0.8),
     wall: (c = 0xc8bca8) => W('stonewall', c, 0.62, {}, 1.3),
@@ -53,7 +60,8 @@ export function createVillageKit(C) {
     return panes[paneN++ % panes.length];
   }
   // 시각에 맞춰 창·길등을 켠다 (h 시각 6~30, dark 어둠)
-  function setHour(h, dark) { for (const m of panes) { const [a, b] = m.userData.span, k = Math.min(1, Math.max(0, (h - a) / 0.25)) * (1 - Math.min(1, Math.max(0, (h - b) / 0.2))); m.emissiveIntensity = k * (0.9 + dark * 0.7); } }
+  const uGlowN = { value: 0 };      // 밤에 빛나는 풀·버섯 (정점 빛깔이 1을 넘는 몫)
+  function setHour(h, dark) { uGlowN.value = dark; for (const m of panes) { const [a, b] = m.userData.span, k = Math.min(1, Math.max(0, (h - a) / 0.25)) * (1 - Math.min(1, Math.max(0, (h - b) / 0.2))); m.emissiveIntensity = k * (0.9 + dark * 0.7); } }
 
   // ---- 도형 도우미 ----
   const box = (g, w, h, d, mat, x, y, z, ry = 0) => { const m = mesh(new THREE.BoxGeometry(w, h, d), mat, x, y, z); m.rotation.y = ry; g.add(m); return m; };
@@ -192,12 +200,12 @@ export function createVillageKit(C) {
     return g;
   }
   function woodpile(L = 1.4, rows = 5, seed = 1) {
-    const g = new THREE.Group(), r = rng(seed * 13 + 3), R = 0.075, bk = M.bark(0xb09880), cut = W('cutwood', 0xe8cc9c, 2.2);
+    const g = new THREE.Group(), r = rng(seed * 13 + 3), R = 0.075, bk = M.bark(0xb09880), cut = [M.ring(0xb29a72), M.ring(0x9c8462), M.ring(0xb88e5c)];
     const n = Math.round(L / (R * 2.05));
     for (let k = 0; k < rows; k++) for (let i = 0; i < n - (k % 2); i++) {
-      const rr = R * (0.85 + r() * 0.28), x = -L / 2 + R + i * R * 2.05 + (k % 2) * R, y = R + k * R * 1.78, z = (r() - 0.5) * 0.08;
-      const a = mesh(new THREE.CylinderGeometry(rr, rr, 0.55, 8, 1, true), bk, x, y, z); a.rotation.x = Math.PI / 2; g.add(a);
-      for (const s of [1, -1]) { const e = mesh(new THREE.CircleGeometry(rr, 8), cut, x, y, z + s * 0.276, false); if (s < 0) e.rotation.y = Math.PI; g.add(e); }      // 마구리는 앞뒤 다: 한쪽만 막으면 뒤에서 볼 때 통나무 속이 뚫려 보인다
+      const rr = R * (0.80 + r() * 0.34), x = -L / 2 + R + i * R * 2.05 + (k % 2) * R, y = R + k * R * 1.78, z = (r() - 0.5) * 0.08;
+      const a = mesh(new THREE.CylinderGeometry(rr, rr, 0.55, 9, 1, true), bk, x, y, z), t = r() * 6.28, cm = cut[(r() * 3) | 0]; a.rotation.x = Math.PI / 2; g.add(a);
+      for (const s of [1, -1]) { const e = mesh(new THREE.CircleGeometry(rr * 0.985, 9), cm, x, y, z + s * 0.272, false); e.rotation.set(0, s < 0 ? Math.PI : 0, t); g.add(e); }      // 마구리는 앞뒤 다: 한쪽만 막으면 뒤에서 볼 때 통나무 속이 뚫려 보인다
     }
     for (const s of [-1, 1]) box(g, 0.08, rows * R * 2 + 0.15, 0.08, M.beam(), s * (L / 2 + 0.05), rows * R + 0.05, 0);
     return g;
@@ -849,8 +857,8 @@ bloomG = { g, m: bloomMat() };
   function herbMat(hot = false, back = 0) {      // hot: 지금 겨눈 낱개 (살짝 밝다), back: 잎 뒷면이 은빛으로 흰 정도(모시)
     return track0(back ? 'herbBack' : hot ? 'herbHot' : 'herb', () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide }); if (hot) { m.color.setScalar(1.22); m.emissive.setRGB(0.20, 0.17, 0.07); m.emissiveIntensity = 0.55; }
       m.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; attribute float aW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec3 go = modelMatrix[3].xyz;\n#ifdef USE_INSTANCING\n go = (modelMatrix * instanceMatrix[3]).xyz;\n#endif\n transformed.x += (sin(uTime * 2.1 + go.x * 2.1 + go.z + position.y * 3.0) * 0.010 + (sin(uTime * 1.25 + go.x * 0.55 + go.z * 0.4) * 0.5 + 0.5) * 0.022) * aW; transformed.z += cos(uTime * 1.7 + go.z * 1.9 + position.x * 5.0) * 0.008 * aW; }');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT).replace('#include <lights_physical_fragment>', dull('0.45')).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;'); };
-      if (back) { const f = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { f(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.71, 0.56) * (0.55 + 1.1 * dot(diffuseColor.rgb, vec3(0.33))), ${back.toFixed(2)});`); }; }
+        sh.uniforms.uGlowN = uGlowN; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlowN;').replace('#include <color_fragment>', 'float gm = max(1.0, max(vColor.r, max(vColor.g, vColor.b))); vec3 gc = vColor.rgb / gm; diffuseColor.rgb *= gc;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gc * (gm - 1.0) * (0.22 + 1.35 * uGlowN);').replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT).replace('#include <lights_physical_fragment>', dull('0.45')).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;'); };
+      if (back) { const f = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { f(sh, r); sh.fragmentShader = sh.fragmentShader.replace('diffuseColor.rgb *= gc;', `diffuseColor.rgb *= gc;\nif (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.71, 0.56) * (0.55 + 1.1 * dot(diffuseColor.rgb, vec3(0.33))), ${back.toFixed(2)});`); }; }
       m.customProgramCacheKey = () => (back ? 'herbB' : 'herb1'); return nearFade(m); });
   }
   // ---- 집: 지붕·창·문·굴뚝·탑 (fable.js) ----

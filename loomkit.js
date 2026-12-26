@@ -15,8 +15,8 @@ const M4 = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), E1 = new THREE.Eule
 
 // ---- 빛깔 ----
 const WD = { dk: col(0x5e4430), mid: col(0x8a6846), lt: col(0xb48e62), edge: col(0xdcbb8a), end: col(0xc8a474) }, BB = { dk: col(0x9c7a50), mid: col(0xc4a274), lt: col(0xe4cba0) }, PT = { teal: col(0x2f6f78), teal2: col(0x4f97a0), gold: col(0xd6a23c), gold2: col(0xf2cf78), red: col(0xa8483a), cream: col(0xeadfc2), iron: col(0x4a4a50), iron2: col(0x767880) }, ST = { dk: col(0xa07a3c), mid: col(0xcfa95e), lt: col(0xecd08e) }, CO = { dk: col(0xb8a684), mid: col(0xe2d4b4), lt: col(0xf7eed8) };
-const RA = { leaf: col(0x3f8a3a), leaf2: col(0x7fbe4a), rib: col(0xcfe09a), young: col(0xa4d45c), stem: col(0x8fb24e), stem2: col(0x7a9a44), ripe: col(0x8a6236), cut: col(0xe6e3b0) };
-const CY = { dk: col(0x3a2013), mid: col(0x63371f), hi: col(0x9a6038), glaze: col(0x7c4526) };
+// 은쐐기풀: 달빛 도는 잎, 어린 순은 옅게 빛난다
+const RA = { leaf: col(0x4f8f84), leaf2: col(0x92c8bc), rib: [1.10, 1.26, 1.24], young: col(0xc8eee4), stem: col(0x9fc0b4), stem2: col(0x7f9a86), ripe: col(0x8a6236), cut: col(0xe6eedc) };
 /** 태모시·실·베의 바탕빛: 0 풀빛 도는 누런 → 1 눈처럼 흰 */
 const RAW = [[0, col(0xb9b266)], [0.35, col(0xd6cb94)], [0.7, col(0xeae3c6)], [1, col(0xfbf8ee)]];
 export function rawTone(w) { for (let i = 1; i < RAW.length; i++) if (w <= RAW[i][0]) { const [a, p] = RAW[i - 1], [b, q] = RAW[i]; return mixc(p, q, clamp((w - a) / (b - a), 0, 1)); } return RAW[RAW.length - 1][1]; }
@@ -47,7 +47,7 @@ function lash(g, p, d, r, w, c = ST.mid) { const n = Math.max(2, Math.round(w / 
 /** 굽은 널: 네모판 (모를 죽인) */
 function slab(g, x, y, z, w, h, d, o = {}) { return bar(g, V(x - w / 2, y + h / 2, z), V(x + w / 2, y + h / 2, z), d, h, { ...o, b: o.b ?? 0.007 }); }
 
-// ---- 모시풀 ---- 곧은 대에 어긋나게 달린 깻잎 닮은 잎. 잎 뒷면이 은빛으로 희다. 다 익으면 밑동이 갈색으로 여물고 아랫잎이 진다
+// ---- 은쐐기풀 ---- 곧은 대에 어긋나게 달린 톱니 잎. 잎 뒷면이 은빛으로 희다. 다 익으면 밑동이 갈색으로 여물고 아랫잎이 진다
 const RH = 1.52;
 /** 한 대. ripe 0~1 = 밑동이 여문 만큼 (잎 진 자리는 마디로 남는다) */
 function stalkGeo(seed, lite = false) {
@@ -56,7 +56,7 @@ function stalkGeo(seed, lite = false) {
   const n = lite ? 8 : 10; for (let i = 0; i < n; i++) {
     const t = 0.30 + 0.70 * Math.pow(i / (n - 1), 0.92), p = at(t), a = i * 2.40 + seed + (r() - 0.5) * 0.4, L = (0.175 - 0.085 * Math.pow(Math.max(0, t - 0.45) / 0.55, 1.6)) * (0.88 + 0.24 * r()), d = V(Math.cos(a), 0, Math.sin(a)), e = 0.55 + 0.35 * t, pe = 0.062 * (1.15 - 0.6 * t), q = p.clone().addScaledVector(d, pe * Math.cos(e)).addScaledVector(UP, pe * Math.sin(e)), top = clamp((t - 0.72) / 0.28, 0, 1), c0 = mixc(RA.leaf, RA.leaf2, 0.15 + 0.35 * r() + 0.4 * top), c1 = mixc(c0, RA.young, 0.25 + 0.5 * top);
     g.tube([{ p, r: 0.0032, c: RA.stem, w: t * t }, { p: q, r: 0.0026, c: RA.rib, w: t * t + 0.1 }], 3, false);
-    g.leaf(q, d, e - 0.35 - 0.5 * (1 - t), L, (u) => L * 0.43 * Math.pow(Math.sin(Math.PI * clamp(Math.pow(u, 0.66) * 0.985 + 0.012, 0, 1)), 0.9) + 0.0015, { rows: lite ? 4 : 5, droop: 1.05, fold: 0.20, wave: 0.004, ph: i, serr: 1, tooth: 0.13, c0, c1, edge: RA.young, edgeK: 0.30, w0: t * t + 0.15, w1: t * t + 0.75 }); far.push([q, d, e - 0.35 - 0.5 * (1 - t), L, c0, mixc(c1, RA.young, 0.2), t * t]);
+    g.leaf(q, d, e - 0.35 - 0.5 * (1 - t), L, (u) => L * 0.335 * Math.pow(Math.sin(Math.PI * clamp(Math.pow(u, 0.60) * 0.99 + 0.010, 0, 1)), 0.95) + 0.0010, { rows: lite ? 5 : 7, droop: 1.05, fold: 0.24, wave: 0.006, ph: i, c0, c1, edge: RA.young, edgeK: 0.42, rib: lite ? null : RA.rib, w0: t * t + 0.15, w1: t * t + 0.75 }); far.push([q, d, e - 0.35 - 0.5 * (1 - t), L, c0, mixc(c1, RA.young, 0.2), t * t]);
   }
   // 멀리서와 그림자에 쓰는 성긴 모습(번호 뒤쪽): 세모 대 + 잎마다 마름모 하나
   const main = g.I.length; g.tube([0, 2, 4].map((i) => pts[Math.round(i / 4 * N)]), 3, false);
@@ -188,13 +188,21 @@ function sheet(nx, ny, f, tu = 1, tv = 1) {
 }
 function join(L) { const P = [], C = [], T = [], I = []; for (const g of L) { const b = P.length / 3, A = g.attributes; for (let i = 0; i < A.position.count; i++) { P.push(A.position.getX(i), A.position.getY(i), A.position.getZ(i)); C.push(A.color.getX(i), A.color.getY(i), A.color.getZ(i)); T.push(A.uv.getX(i), A.uv.getY(i)); } for (let i = 0; i < g.index.count; i++) I.push(g.index.getX(i) + b); g.dispose(); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(I); g.computeVertexNormals(); return g; }
 /** 모시 적삼 (어깨줄이 y 0): 몸판·소매·깃과 동정·고름. 두 손이 어깨를 쥐고 든다 */
-export function jeoksamGeo() {
-  const S = (u, v) => 0.022 * Math.sin(u * 8 + 0.6) * v + 0.010 * Math.sin(u * 17 + v * 3) * v, neck = (x) => Math.max(0, 0.072 - Math.abs(x)) * 1.9, L = [];
-  L.push(sheet(26, 16, (u, v) => { const q = u * 2 - 1, x = q * (0.185 + 0.045 * v), y0 = -neck(x) - 0.018 * Math.abs(q); return [x, lerp(y0, -0.44 - 0.012 * Math.cos(q * 5), v), S(q, v), 0.95 + 0.05 * Math.sin(u * 40) - 0.16 * Math.max(0, -Math.cos(q * 8 + 0.6)) * v]; }, 6, 6));
-  for (const s of [-1, 1]) L.push(sheet(14, 10, (u, v) => { const a = 0.62, l = u * 0.33, w = 0.165 - 0.045 * u + 0.026 * Math.sin(Math.PI * u), x = 0.178 + l * Math.cos(a) - v * w * Math.sin(a) * 0.55, y = -0.020 - l * Math.sin(a) * 1.12 - v * w * 0.95; return [s * x, y, 0.008 + 0.014 * Math.sin(u * 7 + v * 4) * (0.4 + u), 0.97 - 0.14 * Math.max(0, Math.sin(v * 9 + u * 5)) * 0.8]; }, 4, 2));
-  const strip = (pts, w, k, z = 0.012) => sheet(12, 1, (u, v) => { const f = u * (pts.length - 1), i = Math.min(pts.length - 2, f | 0), a = pts[i], b = pts[i + 1], t = f - i, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, q = (v - 0.5) * w; return [lerp(a[0], b[0], t) - dy / l * q, lerp(a[1], b[1], t) + dx / l * q, z + (a[2] || 0) + 0.004 * Math.sin(u * 9), k]; }, 5, 0.4);
-  L.push(strip([[-0.066, 0.000], [-0.040, -0.070], [0.012, -0.150], [0.082, -0.232]], 0.036, 0.90)); L.push(strip([[0.066, 0.000], [0.044, -0.070], [0.010, -0.135]], 0.036, 0.90, 0.006)); L.push(strip([[-0.058, 0.004], [-0.031, -0.068], [0.018, -0.142]], 0.012, 1.18, 0.016)); L.push(strip([[0.058, 0.004], [0.036, -0.066], [0.012, -0.112]], 0.012, 1.18, 0.012));
-  L.push(strip([[0.082, -0.226], [0.076, -0.32], [0.092, -0.43], [0.084, -0.50]], 0.028, 0.86, 0.020)); L.push(strip([[0.076, -0.226], [0.040, -0.30], [0.034, -0.38], [0.044, -0.44]], 0.028, 0.92, 0.024)); return join(L);
+export function tunicGeo() {
+  const S = (u, v) => 0.020 * Math.sin(u * 8 + 0.6) * v * v + 0.012 * Math.sin(u * 17 + v * 3) * v, L = [], hw = (v) => (v < 0.42 ? lerp(0.178, 0.152, ease(v / 0.42)) : lerp(0.152, 0.232, ease((v - 0.42) / 0.58))), neck = (x, v) => (Math.max(0, 0.062 - Math.abs(x)) * 0.85) * (1 - v);
+  L.push(sheet(30, 20, (u, v) => { const q = u * 2 - 1, x = q * hw(v), y0 = -neck(x, 0) - 0.022 * Math.abs(q); return [x, lerp(y0, -0.60 - 0.010 * Math.cos(q * 6), v), S(q, v), 0.97 + 0.04 * Math.sin(u * 40) - 0.17 * Math.max(0, -Math.cos(q * 9 + 0.6)) * Math.max(0, v - 0.35)]; }, 6, 8));
+  for (const s of [-1, 1]) { L.push(sheet(12, 10, (u, v) => { const a = 0.86, l = u * 0.235, w = 0.140 + 0.030 * Math.sin(Math.PI * u * 0.8), x = 0.168 + l * Math.cos(a) - v * w * Math.sin(a) * 0.72, y = -0.020 - l * Math.sin(a) * 1.1 - v * w * 0.82; return [s * x, y, 0.010 + 0.015 * Math.sin(u * 7 + v * 4) * (0.4 + u), 0.99 - 0.15 * Math.max(0, Math.sin(v * 9 + u * 5)) * 0.8]; }, 4, 2)); L.push(sheet(2, 10, (u, v) => { const a = 0.86, l = 0.226 + u * 0.026, w = 0.158, x = 0.168 + l * Math.cos(a) - v * w * Math.sin(a) * 0.72, y = -0.020 - l * Math.sin(a) * 1.1 - v * w * 0.82; return [s * x, y, 0.026 + 0.006 * Math.sin(v * 6), 1.14]; }, 0.5, 2)); }
+  // 단: 도련에 두른 띠
+  L.push(sheet(30, 1, (u, v) => { const q = u * 2 - 1, f = lerp(0.925, 0.985, v), x = q * hw(f) * 1.004; return [x, lerp(-0.555, -0.592, v) - 0.010 * Math.cos(q * 6), S(q, f) + 0.004, 1.16]; }, 6, 0.5)); L.push(sheet(30, 1, (u, v) => { const q = u * 2 - 1, f = lerp(0.895, 0.905, v), x = q * hw(f) * 1.004; return [x, lerp(-0.540, -0.546, v) - 0.010 * Math.cos(q * 6), S(q, f) + 0.004, 0.80]; }, 6, 0.2));
+  const strip = (pts, w, k, z = 0.012) => sheet(12, 1, (u, v) => { const f = u * (pts.length - 1), i = Math.min(pts.length - 2, f | 0), a = pts[i], b = pts[i + 1], t = f - i, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, q = (v - 0.5) * w; return [lerp(a[0], b[0], t) - dy / l * q, lerp(a[1], b[1], t) + dx / l * q, z + (a[2] || 0), k]; }, 5, 0.4);
+  for (const s of [-1, 1]) L.push(strip([[s * 0.064, -0.002], [s * 0.044, -0.045], [s * 0.020, -0.090], [s * 0.006, -0.150]], 0.020, 1.16)); L.push(strip([[0.0, -0.045], [0.0, -0.140]], 0.022, 0.30, 0.006)); return join(L);
+}
+/** 튜닉에 꿴 가죽끈 (belt: 허리띠까지, 아이콘용) */
+export function laceGeo(belt = false) {
+  const g = new Paint(), c = col(0x6a3a1e), c2 = col(0x9a5c30), z = 0.022, E = [[0.040, -0.052], [0.030, -0.078], [0.021, -0.104], [0.013, -0.130]]; E.forEach(([x, y], i) => { const n = E[i + 1]; if (n) for (const s of [-1, 1]) g.tube([{ p: V(s * x, y, z), r: 0.0034, c }, { p: V(0, (y + n[1]) / 2, z + 0.006), r: 0.0034, c: c2 }, { p: V(-s * n[0], n[1], z), r: 0.0034, c }], 5); });
+  for (const s of [-1, 1]) g.tube([{ p: V(s * 0.040, -0.052, z), r: 0.0034, c }, { p: V(s * 0.052, -0.085, z + 0.006), r: 0.0034, c: c2 }, { p: V(s * 0.046, -0.150, z + 0.004), r: 0.0034, c }, { p: V(s * 0.052, -0.190, z + 0.004), r: 0.0060, c: PT.gold }], 5);
+  if (belt) { const q = []; for (let i = 0; i <= 14; i++) { const u = i / 14 * 2 - 1; q.push({ p: V(u * 0.160, -0.262 - 0.006 * u * u, 0.026 - 0.020 * u * u), r: 0.0165, c: i % 2 ? c : dim(c, 1.12), shade: (h) => 0.82 + 0.25 * Math.max(0, Math.sin(h * 2 + 1)) }); } g.tube(q, 8); for (const [a, b] of [[[-0.022, -0.282], [0.022, -0.282]], [[0.022, -0.282], [0.022, -0.240]], [[0.022, -0.240], [-0.022, -0.240]], [[-0.022, -0.240], [-0.022, -0.282]], [[0, -0.261], [0.024, -0.261]]]) g.tube([{ p: V(a[0], a[1], 0.046), r: 0.0046, c: PT.gold2 }, { p: V(b[0], b[1], 0.046), r: 0.0046, c: PT.gold }], 6); g.tube([{ p: V(0.040, -0.268, 0.040), r: 0.0085, c }, { p: V(0.060, -0.330, 0.042), r: 0.0085, c: c2 }, { p: V(0.054, -0.400, 0.040), r: 0.0060, c }], 6); }
+  return g.geo();
 }
 /** 개어 놓은 베: 접힌 켜가 옆에서 보인다 */
 export function foldGeo() { const L = [], n = 7; for (let j = 0; j < n; j++) { const y = j * 0.0115, k = 0.94 + 0.08 * ((j * 3) % 4) / 3, dx = 0.004 * Math.sin(j * 2.3); L.push(sheet(12, 8, (u, v) => { const a = v * Math.PI * 2, e = Math.pow(Math.abs(Math.cos(a)), 0.35) * Math.sign(Math.cos(a)); return [(u - 0.5) * 0.33 + dx, y + 0.0062 * Math.sin(a), e * 0.105 + 0.003 * Math.sin(u * 6 + j), k * (0.86 + 0.14 * Math.abs(Math.sin(a)))]; }, 5, 3)); } return join(L); }
@@ -220,14 +228,14 @@ const curlGeo = (seed) => { const g = new Paint(), r = rng(seed * 9 + 1), n = 26
 export const KN = V(-0.055, 0.815, 0.175);
 /** 훑은 가닥을 당기는 왼손: 칼에서 d만큼 */
 export const stripWay = (d, out = V()) => out.set(KN.x + d * 0.935, KN.y + d * 0.21, KN.z - d * 0.29);
-// 무릎에 펼친 천: 허리 앞에서 무릎을 넘어 드리운다
+// 무릎에 펼친 천: 허리 앞에서 무릎을 넘어 드리운다 (무릎부터는 up만큼 띄운다: 입은 옷의 자락 끝이 그 밑에 접혀 있다)
 const LAP = new THREE.SplineCurve([[-0.165, 0.660], [-0.06, 0.650], [0.045, 0.632], [0.125, 0.604], [0.185, 0.540], [0.212, 0.440], [0.224, 0.340], [0.226, 0.255]].map(([a, b]) => new THREE.Vector2(a, b))), LP = new THREE.Vector2(), SEAM = 0.335;
-const lapAt = (x, v, lift = 0) => { LAP.getPoint(clamp(v, 0, 1), LP); const e = Math.max(0, Math.abs(x) - 0.238), kn = clamp((v - 0.42) / 0.26, 0, 1), up = 0.017 * kn * kn * (3 - 2 * kn); return [x * (1 - 0.05 * v), LP.y + lift + up * (1 - 0.5 * v) - 0.010 * Math.cos(Math.PI * x / 0.12) * (1 - v * 0.6) - e * 1.5 - e * e * 5 + 0.004 * Math.sin(x * 31 + v * 7), LP.x + lift * 0.4 + up * 1.2 + 0.012 * Math.sin(x * 24 + 1) * v * v]; };
+const lapAt = (x, v, lift = 0) => { LAP.getPoint(clamp(v, 0, 1), LP); const e = Math.max(0, Math.abs(x) - 0.238), kn = clamp((v - 0.36) / 0.20, 0, 1), up = 0.040 * kn * kn * (3 - 2 * kn); return [x * (1 - 0.05 * v), LP.y + lift + up * (1 - 0.5 * v) - 0.010 * Math.cos(Math.PI * x / 0.12) * (1 - v * 0.6) - e * 1.5 - e * e * 5 + 0.004 * Math.sin(x * 31 + v * 7), LP.x + lift * 0.4 + up * 1.2 + 0.012 * Math.sin(x * 24 + 1) * v * v]; };
 export const seamAt = (u, out = V()) => out.set(...lapAt(lerp(-0.172, 0.172, u), SEAM + 0.008 * Math.sin(u * 5), 0.0088));
 
 /** C = { kit, nearFade, track, burst, puff, groundY(x, z), MOBILE, time } */
 /** 아이콘을 굽는 데 쓰는 모형들 (tools/icons2.html) */
-export const loomGeo = { frame: frameGeo, beam: beamGeo, roll: rollGeo, heddle: heddleGeo, reed: reedGeo, shuttle: shuttleGeo, shoe: shoeGeo, lap: lapGeo, vat: vatGeo, ink: inkGeo, hank: hankGeo, stalk: stalkGeo, soku: sokuGeo, coil: coilGeo, fold: foldGeo, coat: jeoksamGeo, SUNK };
+export const loomGeo = { frame: frameGeo, beam: beamGeo, roll: rollGeo, heddle: heddleGeo, reed: reedGeo, shuttle: shuttleGeo, shoe: shoeGeo, lap: lapGeo, vat: vatGeo, ink: inkGeo, hank: hankGeo, stalk: stalkGeo, soku: sokuGeo, coil: coilGeo, fold: foldGeo, coat: tunicGeo, lace: laceGeo, SUNK };
 
 export function createLoomScene(C) {
   const { kit, nearFade, track, groundY, MOBILE } = C, root = new THREE.Group(); root.visible = false;
@@ -356,7 +364,7 @@ export function createLoomScene(C) {
     // 쪽물에 담갔다 드는 천 (매 프레임 접힌다)
     W.dyM = clothMat(); W.dyM.color.setRGB(1, 1, 1); { const q = sheet(DN[0], DN[1], (u, v) => [u, -v, 0, 1], 6, 7); for (const k of ['position', 'color', 'normal']) q.attributes[k].setUsage(THREE.DynamicDrawUsage); put('dyC', mesh(q, W.dyM)).frustumCulled = false; }
     // 다 된 것
-    W.hdM = clothMat(); put('bolt', mesh(foldGeo(), W.hdM)); put('coat', mesh(jeoksamGeo(), W.hdM)); W.hank = tinted(hankGeo(7)); g.add(W.hank);
+    W.hdM = clothMat(); put('bolt', mesh(foldGeo(), W.hdM)); put('coat', mesh(tunicGeo(), W.hdM)); W.coat.add(mesh(laceGeo(), food())); W.hank = tinted(hankGeo(7)); g.add(W.hank);
   }
   const tintedN = (q, n) => { const m = new THREE.InstancedMesh(q, food(), n); m.setColorAt(0, cA.setRGB(1, 1, 1)); m.receiveShadow = true; m.frustumCulled = false; m.count = 0; return m; };
   const DN = [26, 14];

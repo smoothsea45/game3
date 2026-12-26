@@ -20,7 +20,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #050505; tou
 [hidden] { display: none !important; }
 a { color: inherit; } em { font-style: normal; }
 .bad { color: var(--bad) !important; } .up { color: var(--leaf); }
-.ic { display: inline-block; flex: none; width: var(--s, 1.5em); height: var(--s, 1.5em); vertical-align: -.4em; background: url(assets/ui/items.webp?h=5af6906b) no-repeat; background-size: 1000% 800%; } .ic.two { background-image: url(assets/ui/items2.webp?h=2781589b); background-size: 800% 600%; }
+.ic { display: inline-block; flex: none; width: var(--s, 1.5em); height: var(--s, 1.5em); vertical-align: -.4em; background: url(assets/ui/items.webp?h=3f95fc48) no-repeat; background-size: 1000% 800%; } .ic.two { background-image: url(assets/ui/items2.webp?h=07c4c7a9); background-size: 800% 600%; }
 .gl { width: 1.35em; height: 1.35em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
 button { font: 400 15px/1.2 var(--ui); cursor: pointer; color: inherit; border: 0; padding: 8px 14px; background: none; touch-action: manipulation; }
 button:disabled { opacity: .4; cursor: default; }

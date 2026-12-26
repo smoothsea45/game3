@@ -17,12 +17,12 @@ export function paintOutput(pass, v = 1) {
 }
 /** 모든 만화풍 재질이 같이 쓰는 빛 계산. s = 밝은 쪽 1, 그늘 0 (경계가 또렷하다) */
 const CORE = `
-  uniform vec3 uRim, uRimD; uniform vec4 uTL; vec3 tGN = vec3(0., 0., 1.); float tK = .3, tLim = 0., tAO = 0., tSoft = .07, tSkin = 0., tMetal = 0., tHide = 0., tRim = 1., tBand = 0., tFlat = 0., tMap = 1., tOpen = 1., tLit = 1.; vec3 tShade = vec3(1.);`;
+  uniform vec3 uRim, uRimD; uniform vec4 uTL; vec3 tGN = vec3(0., 0., 1.); float tK = .3, tLim = 0., tAO = 0., tSoft = .07, tSkin = 0., tMetal = 0., tHide = 0., tRim = 1., tBand = 0., tFlat = 0., tMap = 1., tOpen = 1., tLit = 1.; vec3 tShade = vec3(1.), tFire = vec3(0.);`;
 const DIRECT = `
   void RE_Direct_Toon(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
     vec3 L = directLight.direction, C = directLight.color * tK, dif = material.diffuseColor; if (tLim > .5) C /= 1. + max(C.r, max(C.g, C.b)) * .55;      /* 손에 든 횃불·곁의 모닥불에 하얗게 타지 않게 */ /* 천은 그늘 경계를 큰 모양이 정한다: 법선 그림의 잔주름 몫을 tMap만큼만 (얼룩 같은 그늘 점이 흩어지지 않게) */ float d = dot(normalize(mix(tGN, geometryNormal, tMap)), L) + tAO, s = mix(smoothstep(-.02, tSoft, d) * smoothstep(-.22, .02, dot(tGN, L)), 1., tFlat) * (tLim > .5 ? .5 + .5 * tLit : tLit)      /* 등진 면에서 법선 그림의 돌기만 밝아지지 않게 */, nv = clamp(dot(geometryNormal, geometryViewDir), 0., 1.);
-    reflectedLight.directDiffuse += C * dif * (s + s * (1. - s) * 2.2 * tSkin * vec3(.34, .04, 0.));                                                            // 살은 그늘 경계가 붉다
-    reflectedLight.directDiffuse += C * tRim * tOpen * smoothstep(.62, .76, 1. - nv) * smoothstep(-.20, .40, d) * (dif * .60 + .035);                                  // 가장자리에 걸린 빛
+    vec3 A = C * dif * (s + s * (1. - s) * 2.2 * tSkin * vec3(.34, .04, 0.));                                                            // 살은 그늘 경계가 붉다
+    A += C * tRim * tOpen * smoothstep(.62, .76, 1. - nv) * smoothstep(-.20, .40, d) * (dif * .60 + .035); if (tLim > .5) tFire += A; else reflectedLight.directDiffuse += A;                                  // 가장자리에 걸린 빛
     float h = clamp(dot(geometryNormal, normalize(L + geometryViewDir)), 0., 1.);
     reflectedLight.directSpecular += C * s * (tMetal * (smoothstep(.90, .93, h) * 1.6 + smoothstep(.62, .70, h) * .45) * (dif + .10) + tHide * smoothstep(.78, .96, h) * (dif * .45 + .02) + tBand * (dif * .60 + .012));
   }
@@ -38,7 +38,8 @@ const AMBIENT = `vec3 tAmb = irradiance * uTL.z;
   #if NUM_DIR_LIGHTS > 0
     tAmb += directionalLights[0].color * uTL.y;
   #endif
-  reflectedLight.indirectDiffuse = material.diffuseColor * tShade * tAmb;`;
+  reflectedLight.indirectDiffuse = material.diffuseColor * tShade * tAmb;
+  reflectedLight.directDiffuse += tFire * 1.15 / (1. + max(tFire.r, max(tFire.g, tFire.b)));      // 횃불 여럿이 겹쳐도 살빛이 하얗게 타지 않게: 모아서 한 번 더 눌러 담는다`;
 const RIM = `{ float nv = clamp(dot(normal, normalize(vViewPosition)), 0., 1.); outgoingLight += uRim * tOpen * smoothstep(.58, .80, 1. - nv) * smoothstep(-.15, .55, dot(normal, uRimD)) * (.10 + .9 * diffuseColor.rgb) * (1. - tFlat); }
   #include <opaque_fragment>`;
 /** 제 몸이 드리우는 얼룩 그림자를 피해 해 쪽으로 lift만큼 옮긴 자리에서 그림자를 잰다 (지붕·나무 그림자는 그대로 받는다) */
