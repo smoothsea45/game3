@@ -27,7 +27,7 @@ export function buyPantry(s, k, n = 1) {
   const cost = PANTRY[k].cost * n; if (holdN(s, k) + n > COOK.hold) return { ok: false, why: 'full' }; if (s.money < cost) return { ok: false, why: 'money' };
   s.money -= cost; s.kitchen.hold[k] = holdN(s, k) + n; return { ok: true, cost };
 }
-/** 우리는 고사리: 하룻밤 지났나 */
+/** 우리는 용꼬리순: 하룻밤 지났나 */
 export const soaked = (s) => !!(s.kitchen.soak && s.day > s.kitchen.soak.day);
 
 // ---- 요리책 ----
@@ -38,10 +38,10 @@ export const MENU = Object.keys(DISHES).filter((k) => !DISHES[k].tame);
 /** 드는 것 [{ kind:'herb'|'hold'|'soak', k, name, have, want, unit, ok }] */
 export function needOf(s, key) {
   const D = DISHES[key], out = []; for (const [k, g] of Object.entries(D.herb || {})) out.push({ kind: 'herb', k, name: HERBS[k].name, have: Math.floor(herbG(s, k)), want: g, unit: 'g', ok: herbG(s, k) >= g });
-  if (D.soak) out.push({ kind: 'soak', k: 'gosari', name: s.kitchen.soak && !soaked(s) ? '우리는 고사리' : '우린 고사리', have: soaked(s) ? 1 : 0, want: 1, unit: '', ok: soaked(s) });
+  if (D.soak) out.push({ kind: 'soak', k: 'gosari', name: s.kitchen.soak && !soaked(s) ? '우리는 용꼬리순' : '우린 용꼬리순', have: soaked(s) ? 1 : 0, want: 1, unit: '', ok: soaked(s) });
   for (const [k, n] of Object.entries(D.use || {})) out.push({ kind: 'hold', k, name: PANTRY[k].name, have: holdN(s, k), want: n, unit: PANTRY[k].unit, ok: holdN(s, k) >= n }); return out;
 }
-/** 요리책에 적혔나: 그 나물을 한 번이라도 캐 봤으면 안다 */
+/** 요리책에 적혔나: 그 약초를 한 번이라도 캐 봤으면 안다 */
 export const knows = (s, key) => { const D = DISHES[key], K = s.stats.herbK || {}; if (D.tame) return !tamed(s); if (D.soak) return !!(s.kitchen.soak || s.kitchen.made.blanch); return Object.keys(D.herb).every((k) => K[k] || herbG(s, k) > 0); };
 export function canCook(s, key) { if (s.kitchen.on) return { ok: false, why: 'busy' }; if (!DISHES[key].tame !== tamed(s)) return { ok: false, why: tamed(s) ? 'done' : 'rust' }; if (key === 'blanch' && s.kitchen.soak) return { ok: false, why: 'soak' }; return needOf(s, key).every((n) => n.ok) ? { ok: true } : { ok: false, why: 'need' }; }
 
@@ -115,10 +115,10 @@ export const STEP = {
       it.c.push(r3(st.x)); st.cd = 0.10; const v = win(t / q.w, 0.90 - zone(s) * 0.6, 1.10 + zone(s) * 0.6, 0.85); st.q.push(r3(v)); ev.push({ type: 'slice', t, v, j: st.j, i: it.c.length - 1, x: st.x });
     },
   },
-  // 맑은 국: 은근히 우린다. 팔팔 끓이면 탁해진다. 소금은 맛을 보며
+  // 맑은 수프: 은근히 우린다. 팔팔 끓이면 탁해진다. 소금은 맛을 보며
   soup: {
     at: 0, make: () => ({ k: 'soup', in: 0, done: 0, cloud: 0, salt: 0, sp: 0, on: 0, ts: '' }),
-    verb: (s, C, st) => (st.in ? { t: '소금 치기', hold: true } : { t: '표고 넣기' }), alt: (s, C, st) => (st.in ? '푸기' : ''),
+    verb: (s, C, st) => (st.in ? { t: '소금 치기', hold: true } : { t: '버섯 넣기' }), alt: (s, C, st) => (st.in ? '푸기' : ''),
     tick(s, C, st, dt, I, ev) {
       boilOver(s, C, st, dt, ev); if (!st.in) return; const { T, b } = C.P; st.done += dt / 11 * (T > 0.97 ? 0.5 + 0.5 * Math.min(1, b / 0.3) : T > 0.8 ? 0.2 : 0); st.cloud = Math.min(1, st.cloud + Math.max(0, b - 0.72) * dt * 0.16);
       if (st.on) { st.salt = Math.min(2.4, st.salt + dt * 0.40); st.pinch = (st.pinch || 0) + dt; }
@@ -130,23 +130,23 @@ export const STEP = {
       done(s, C, ev, 0.40 * d + 0.25 * (1 - st.cloud) + 0.35 * sa - 0.10 * (st.over || 0), say(st.cloud < 0.12 && d > 0.9, '국물이 맑고 깊다', d < 0.7, '덜 우러났다') || say(false, '', st.cloud > 0.4, '국물이 탁하다'), st.salt < 0.05 ? '간을 안 했다' : tasteOf(s, st.salt));
     },
   },
-  // 된장국: 된장을 풀고, 끓을 때 나물을 넣어 파랄 때 푼다
+  // 치즈 수프: 치즈를 풀고, 끓을 때 잎을 넣어 파랄 때 푼다
   toen: {
     at: 0, make: () => ({ k: 'toen', jang: 0, mix: 0, in: 0, done: 0, cold: 0, sp: 0, on: 0 }),
-    verb: (s, C, st) => (!st.jang ? { t: '된장 뜨기' } : st.mix < 1 ? { t: '된장 풀기', hold: true } : !st.in ? { t: '나물 넣기' } : { t: '젓기', hold: true }), alt: (s, C, st) => (st.in ? '푸기' : ''),
+    verb: (s, C, st) => (!st.jang ? { t: '치즈 넣기' } : st.mix < 1 ? { t: '치즈 녹이기', hold: true } : !st.in ? { t: '잎 넣기' } : { t: '젓기', hold: true }), alt: (s, C, st) => (st.in ? '푸기' : ''),
     tick(s, C, st, dt, I, ev) {
       boilOver(s, C, st, dt, ev); const { T, b } = C.P; if (st.on && st.jang && st.mix < 1) { st.mix = Math.min(1, st.mix + dt / 2.4 * (T > 0.4 ? 1 : 0.6) * hand(s)); if (st.mix >= 1) { st.on = 0; ev.push({ type: 'mixed' }); } }
       if (st.in) { const a = st.done; st.done += dt / 6.5 * (T > 0.97 ? 0.55 + 0.45 * Math.min(1, b / 0.4) : T > 0.8 ? 0.35 : 0.08); if (a < 0.85 && st.done >= 0.85) ev.push({ type: 'ready' }); }
     },
     press(s, C, st, I, ev) { if (!st.jang) { st.jang = 1; ev.push({ type: 'jang' }); return; } if (st.mix < 1) { st.on = 1; return; } if (!st.in) { st.in = 1; st.cold = C.P.T < 0.9 ? 1 : 0; C.P.T = Math.max(0, C.P.T - 0.08); ev.push({ type: 'drop', k: 'chwi' }); return; } st.on = 1; },
     release(s, C, st) { st.on = 0; },
-    alt2(s, C, st, I, ev) { if (!st.in) return; const w = win(st.done, 0.80 - zone(s) * 0.5, 1.25 + zone(s), 0.7); done(s, C, ev, 0.68 * w + 0.32 * (st.cold ? 0.4 : 1) - 0.10 * (st.over || 0), st.done < 0.6 ? '나물이 설익었다' : st.done > 1.7 ? '나물이 누렇게 물렀다' : w > 0.95 ? '나물이 파릇하다' : '', st.cold ? '찬물에 넣어 풋내가 난다' : ''); },
+    alt2(s, C, st, I, ev) { if (!st.in) return; const w = win(st.done, 0.80 - zone(s) * 0.5, 1.25 + zone(s), 0.7); done(s, C, ev, 0.68 * w + 0.32 * (st.cold ? 0.4 : 1) - 0.10 * (st.over || 0), st.done < 0.6 ? '잎이 설익었다' : st.done > 1.7 ? '잎이 누렇게 물렀다' : w > 0.95 ? '잎이 파릇하다' : '', st.cold ? '찬물에 넣어 풋내가 난다' : ''); },
   },
-  // 솥밥: 센불 → 넘치기 전에 장작을 빼고 → 물이 잦으면 나물을 얹어 → 뜸
+  // 보리 필라프: 센불 → 넘치기 전에 장작을 빼고 → 물이 잦으면 잎을 얹어 → 뜸
   bap: {
     at: 0, make(C) { C.P.lid = 1; return { k: 'bap', ab: 0, sc: 0, stm: 0, in: 0, open: 0, fl: 0, sp: 0, on: 0 }; },
     verb(s, C, st) {
-      if (st.open) return { t: '밥 뒤적이기', hold: true }; if (st.ab >= 1 && !st.in) return { t: '나물 얹기' }; const n = C.F.L.filter((l) => l.f > 0.12).length;
+      if (st.open) return { t: '뒤적이기', hold: true }; if (st.ab >= 1 && !st.in) return { t: '잎 얹기' }; const n = C.F.L.filter((l) => l.f > 0.12).length;
       if (st.in) return st.stm >= 1 ? { t: '뚜껑 열기' } : n ? { t: '장작 빼기' } : { t: '' }; return n && (st.sp > 0.22 || C.P.b > 0.8) ? { t: '장작 빼기' } : n < (C.P.T < 0.985 && st.ab < 0.3 ? 3 : 1) ? { t: '장작 넣기' } : { t: '불 뒤적이기' };
     },
     alt: (s, C, st) => (st.in && !st.open && st.stm < 1 ? '뚜껑 열기' : ''),
@@ -176,12 +176,12 @@ export const STEP = {
   },
   // 굽기: 자리마다 불이 다르다. 익은 빛을 보고 뒤집고, 다 익은 것은 집어낸다
   grill: {
-    at: -1, aim: 'plane', verb: (s, C, st) => ({ t: st.P.some((p) => p.on && p.c[0] > 0.72 && p.c[1] > 0.72) ? '집기·뒤집기' : '뒤집기' }), alt: () => '기름장 바르기',
+    at: -1, aim: 'plane', verb: (s, C, st) => ({ t: st.P.some((p) => p.on && p.c[0] > 0.72 && p.c[1] > 0.72) ? '집기·뒤집기' : '뒤집기' }), alt: () => '꿀 바르기',
     make: (C, r) => ({ k: 'grill', P: Array.from({ length: 6 }, (_, i) => ({ x: r3(((i % 3) - 1) * 0.107 + (r() - 0.5) * 0.008), y: r3((i < 3 ? -1 : 1) * 0.056 + (r() - 0.5) * 0.010), h: r3(1.22 - 0.30 * Math.abs((i % 3) - 1) + (r() - 0.5) * 0.24), dn: 0, c: [0, 0], o: 0, on: 1, fl: 0 })), cd: 0, t: 0 }),
     tick(s, C, st, dt, I, ev) { st.t += dt; st.cd = Math.max(0, st.cd - dt); st.P.forEach((p, i) => { if (!p.on) return; if (p.fl > 0) { p.fl -= dt; return; } const a = p.c[p.dn]; p.c[p.dn] = Math.min(2, a + dt / 6.2 * p.h * (1 + 0.12 * Math.sin(st.t * 0.7 + i * 2))); if (a < 1.3 && p.c[p.dn] >= 1.3) ev.push({ type: 'burn', i }); }); },
     press(s, C, st, I, ev) {
       let i = -1, bd = 0.075; st.P.forEach((p, k) => { if (!p.on || p.fl > 0) return; const d = Math.hypot(p.x - (I.x || 0), p.y - (I.y || 0)); if (d < bd) { bd = d; i = k; } }); if (i < 0) return; const p = st.P[i];
-      if (p.c[0] > 0.72 && p.c[1] > 0.72) { p.on = 0; ev.push({ type: 'take', i }); if (st.P.every((q) => !q.on)) { const side = (c) => win(c, 0.78 - zone(s) * 0.4, 1.18 + zone(s) * 0.6, 0.55), v = avg(st.P.map((q) => (side(q.c[0]) + side(q.c[1])) / 2)), o = avg(st.P.map((q) => q.o)), bn = st.P.filter((q) => Math.max(...q.c) > 1.5).length; done(s, C, ev, 0.74 * v + 0.26 * o, say(v > 0.88, '앞뒤로 노릇하다', bn > 1, '여러 조각이 탔다'), o < 0.3 ? '기름장이 덜 배었다' : ''); } return; }
+      if (p.c[0] > 0.72 && p.c[1] > 0.72) { p.on = 0; ev.push({ type: 'take', i }); if (st.P.every((q) => !q.on)) { const side = (c) => win(c, 0.78 - zone(s) * 0.4, 1.18 + zone(s) * 0.6, 0.55), v = avg(st.P.map((q) => (side(q.c[0]) + side(q.c[1])) / 2)), o = avg(st.P.map((q) => q.o)), bn = st.P.filter((q) => Math.max(...q.c) > 1.5).length; done(s, C, ev, 0.74 * v + 0.26 * o, say(v > 0.88, '앞뒤로 노릇하다', bn > 1, '여러 조각이 탔다'), o < 0.3 ? '꿀이 덜 배었다' : ''); } return; }
       p.dn ^= 1; p.fl = 0.28; ev.push({ type: 'flip', i, c: p.c[p.dn ^ 1] });
     },
     alt2(s, C, st, I, ev) { if (st.cd > 0) return; st.cd = 1.0; for (const p of st.P) if (p.on) p.o = Math.max(p.o, p.c[p.dn ^ 1] > 0.25 ? 1 : 0.5); ev.push({ type: 'brush' }); },
@@ -199,7 +199,7 @@ export const STEP = {
   // 볶기: 지글거림이 오르면 뒤적인다. 두면 눌어붙는다
   fry: {
     at: 0, make: () => ({ k: 'fry', oil: 0, in: 0, done: 0, st: 0, burn: 0, pt: 0, tt: 0, q: [] }),
-    verb: (s, C, st) => (!st.oil ? { t: '들기름 두르기' } : !st.in ? { t: '나물 넣기' } : { t: '뒤적이기' }), alt: (s, C, st) => (st.in && st.done > 0.5 ? '담기' : ''),
+    verb: (s, C, st) => (!st.oil ? { t: '호두기름 두르기' } : !st.in ? { t: '재료 넣기' } : { t: '뒤적이기' }), alt: (s, C, st) => (st.in && st.done > 0.5 ? '담기' : ''),
     tick(s, C, st, dt, I, ev) { st.pt += (clamp(C.F.H * 1.15, 0, 1.5) - st.pt) * to(dt, 1.3); st.tt = Math.max(0, st.tt - dt); if (!st.in) return; const a = st.done; st.done += dt / 9 * clamp(st.pt / 0.7, 0, 1.35); st.st = Math.min(1.6, st.st + dt * 0.95 * st.pt); if (st.st > 0.9) st.burn = Math.min(1, st.burn + (st.st - 0.9) * dt * 0.8 * st.pt); if (a < 0.9 && st.done >= 0.9) ev.push({ type: 'ready' }); },
     press(s, C, st, I, ev) {
       if (!st.oil) { st.oil = 1; ev.push({ type: 'oil' }); return; } if (!st.in) { st.in = 1; st.cold = st.pt < 0.35 ? 1 : 0; ev.push({ type: 'drop', k: mainHerb(C) }); return; }
@@ -209,7 +209,7 @@ export const STEP = {
   },
   // 삶기: 끓는 물에 넣어 무르기 전에 건진다
   blanch: {
-    at: 0, make: () => ({ k: 'blanch', in: 0, done: 0, cold: 0, sp: 0 }), verb: (s, C, st) => ({ t: st.in ? '건지기' : '고사리 넣기' }),
+    at: 0, make: () => ({ k: 'blanch', in: 0, done: 0, cold: 0, sp: 0 }), verb: (s, C, st) => ({ t: st.in ? '건지기' : '순 넣기' }),
     tick(s, C, st, dt, I, ev) { boilOver(s, C, st, dt, ev); if (st.in) { const a = st.done, { T, b } = C.P; st.done += dt / 8 * (T > 0.97 ? 0.6 + 0.4 * Math.min(1, b / 0.5) : T > 0.8 ? 0.35 : 0.08); if (a < 0.85 && st.done >= 0.85) ev.push({ type: 'ready' }); } },
     press(s, C, st, I, ev) { if (!st.in) { st.in = 1; st.cold = C.P.T < 0.9 ? 1 : 0; C.P.T = Math.max(0, C.P.T - 0.10); ev.push({ type: 'drop', k: 'gosari' }); return; } if (st.done < 0.15) return; const w = win(st.done, 0.82 - zone(s) * 0.5, 1.25 + zone(s), 0.7); done(s, C, ev, w * (st.cold ? 0.85 : 1), st.done < 0.6 ? '덜 삶겨 질기다' : st.done > 1.6 ? '너무 물렀다' : w > 0.95 ? '알맞게 삶았다' : ''); },
   },
@@ -219,10 +219,10 @@ export const STEP = {
     tick(s, C, st, dt, I, ev) { if (!st.on) return; const a = st.rust; st.rust = Math.max(0, st.rust - dt / 5.5 * hand(s)); if (a > 0.45 && st.rust <= 0.45) ev.push({ type: 'letters' }); if (st.rust <= 0) done(s, C, ev, 1, '검은 쇠가 드러났다'); },
     press(s, C, st) { st.on = 1; }, release(s, C, st) { st.on = 0; },
   },
-  // 기름 먹이기: 솥을 달구고, 뜨거울 때 들기름을 얇게 문지른다. 너무 뜨거우면 기름이 타서 끈적인다
+  // 기름 먹이기: 솥을 달구고, 뜨거울 때 호두기름을 얇게 문지른다. 너무 뜨거우면 기름이 타서 끈적인다
   season: {
     at: 0, make: () => ({ k: 'season', pt: 0, coat: 0, burn: 0, on: 0, fin: 0 }),
-    verb: (s, C, st) => (st.fin ? { t: '' } : st.pt > 0.42 || st.on ? { t: '들기름 먹이기', hold: true } : C.F.L.length < 2 ? { t: '장작 넣기' } : { t: '불 뒤적이기' }),
+    verb: (s, C, st) => (st.fin ? { t: '' } : st.pt > 0.42 || st.on ? { t: '기름 먹이기', hold: true } : C.F.L.length < 2 ? { t: '장작 넣기' } : { t: '불 뒤적이기' }),
     tick(s, C, st, dt, I, ev) {
       if (st.fin) { st.fin += dt; if (st.fin > 2.0) done(s, C, ev, 1 - 0.5 * st.burn, say(st.burn < 0.3, '검게 윤이 난다', true, '조금 끈적하지만 쓸 만하다')); return; }
       st.pt += (clamp(C.F.H * 1.15, 0, 1.5) - st.pt) * to(dt, 1.3); if (!st.on) return; const hot = win(st.pt, 0.40, 1.05, 0.35); st.coat = Math.min(1, st.coat + dt / 6.5 * Math.max(0.2, hot) * hand(s)); if (st.pt > 1.1) st.burn = Math.min(1, st.burn + dt * 0.22); if (st.coat >= 1) { st.on = 0; st.fin = 0.001; ev.push({ type: 'glossy' }); }
@@ -233,8 +233,8 @@ export const STEP = {
 /** 겨눈 데가 벌써 얇으면 가까운 두꺼운 데로 최대 4cm 비켜 친다 (서툴러도 끝까지 펴진다) */
 function slip(p, x) { const at = (i) => ((i + 0.5) / 15 - 0.5) * p.L, j = clamp(Math.floor((x / p.L + 0.5) * 15), 0, 14); if (p.t[j] > 0.50) return x; let b = -1, bd = 9; p.t.forEach((t, i) => { const d = Math.abs(at(i) - x); if (t > 0.50 && d < bd) { bd = d; b = i; } }); return b < 0 ? x : x + clamp(at(b) - x, -0.04, 0.04); }
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
-function fin(s, C, st, ev) {      // 밥을 다 뒤적였다
-  const sc = st.sc, a = win(sc, 0.05, 0.60, 0.7), over = st.over || 0; done(s, C, ev, 0.30 * (1 - 0.45 * Math.min(2, over)) + 0.40 * a + 0.30 * st.stm, over ? '넘쳐서 밥물이 줄었다' : st.stm < 0.8 ? '뜸이 덜 들었다' : '고슬고슬하다', sc > 0.95 ? '바닥이 탔다' : sc > 0.12 ? '누룽지가 노릇하다' : '');
+function fin(s, C, st, ev) {      // 필라프를 다 뒤적였다
+  const sc = st.sc, a = win(sc, 0.05, 0.60, 0.7), over = st.over || 0; done(s, C, ev, 0.30 * (1 - 0.45 * Math.min(2, over)) + 0.40 * a + 0.30 * st.stm, over ? '넘쳐서 물이 줄었다' : st.stm < 0.8 ? '뜸이 덜 들었다' : '고슬고슬하다', sc > 0.95 ? '바닥이 탔다' : sc > 0.12 ? '바닥이 노릇하게 눌었다' : '');
 }
 /** 한 가지 일이 끝났다: 솜씨 v(0~1)와 한마디들 */
 function done(s, C, ev, v, ...t) { v = r3(clamp(v, 0, 1)); C.sc.push({ k: C.st.k, v, t: t.filter(Boolean) }); C.st.on = 0; C.st.end = 1; ev.push({ type: 'done', k: C.st.k, v }); next(s, C, ev); }
@@ -264,7 +264,7 @@ export function cookVerb(s) { const C = cooking(s); if (!C || C.away || C.res ||
 /** 지금 모습 한마디 (숫자 대신 눈과 귀로) */
 export function cookSay(s) {
   const C = cooking(s); if (!C || C.res || !C.st) return ''; const { T, b } = C.P, st = C.st, water = T < 0.35 ? '물이 차다' : T < 0.7 ? '물이 미지근하다' : T < 0.985 ? '잔거품이 인다' : b < 0.10 ? '김만 오른다' : b < 0.62 ? '보글보글 끓는다' : b < 1.05 ? '팔팔 끓는다' : '넘칠 듯 끓는다';
-  if (st.k === 'soup') return st.in && st.done >= 1 && b < 1.05 ? '국물이 우러났다' : water; if (st.k === 'toen') return st.in ? (st.done < 0.85 ? water : st.done < 1.4 ? '나물이 파랗다' : '나물이 누레진다') : water; if (st.k === 'blanch') return st.in ? (st.done < 0.85 ? '아직 뻣뻣하다' : st.done < 1.4 ? '알맞게 물렀다' : '너무 무른다') : water;
+  if (st.k === 'soup') return st.in && st.done >= 1 && b < 1.05 ? '국물이 우러났다' : water; if (st.k === 'toen') return st.in ? (st.done < 0.85 ? water : st.done < 1.4 ? '잎이 파랗다' : '잎이 누레진다') : water; if (st.k === 'blanch') return st.in ? (st.done < 0.85 ? '아직 뻣뻣하다' : st.done < 1.4 ? '알맞게 물렀다' : '너무 무른다') : water;
   if (st.k === 'bap') return st.open ? '' : st.sc > 0.95 ? '탄내가 난다' : st.in ? (st.stm < 1 ? '뜸이 든다' : '구수한 냄새가 난다') : st.ab >= 1 ? '타닥타닥 물이 다 잦았다' : st.ab > 0.8 ? '보글대는 소리가 잦아든다' : st.sp > 0.25 ? '거품이 비어져 나온다' : b > 0.4 ? '뚜껑이 달그락거린다' : T > 0.9 ? '김이 새어 나온다' : '솥이 조용하다';
   if (st.k === 'scrub') return st.rust > 0.7 ? '붉은 녹이 두껍다' : st.rust > 0.3 ? '검은 쇠가 드러난다' : '거의 다 벗겼다'; if (st.k === 'season') return st.pt < 0.22 ? '솥이 차다' : st.pt < 0.42 ? '솥이 달아오른다' : st.pt > 1.1 ? '연기가 맵다 · 너무 뜨겁다' : st.coat < 0.5 ? '솥이 달았다' : '검게 윤이 난다';
   if (st.k === 'fry') return !st.oil ? (st.pt < 0.35 ? '솥이 아직 차다' : '솥이 달았다') : !st.in ? '' : st.st > 0.9 ? '눌어붙는다' : st.st > 0.45 ? '지글지글 익는다' : '';
@@ -280,7 +280,7 @@ export function eatDish(s, k, q) {
   const D = DISHES[k], f = MEAL_FX[D.fx], v = f.v[q], full = fullOf(k, q); s.full = Math.min(100, s.full + full); let gain = 0;
   if (D.fx === 'vigor') { const m = maxStamina(s), a = s.stamina; s.stamina = Math.min(m, Math.round(s.stamina + m * v)); gain = s.stamina - a; s.buff = null; } else s.buff = { k, fx: D.fx, v, q }; s.stats.ate = (s.stats.ate || 0) + 1; return { ok: true, full, gain, fx: D.fx };
 }
-/** 다 된 음식을 어떻게 할까: 'eat' 먹기 · 'pack' 싸 두기 (삶은 고사리는 물에 담근다) */
+/** 다 된 음식을 어떻게 할까: 'eat' 먹기 · 'pack' 싸 두기 (삶은 용꼬리순은 물에 담근다) */
 export function takeDish(s, how) {
   const C = cooking(s); if (!C || !C.res) return { ok: false }; const { dish, q, v } = C.res; if (DISHES[dish].pre) { s.kitchen.soak = { q: r3(0.35 + 0.65 * v), day: s.day }; s.kitchen.on = null; return { ok: true, soak: true }; }
   if (how === 'pack') { const L = s.kitchen.pack ||= []; if (L.length >= COOK.pack) return { ok: false, why: 'full' }; L.push({ k: dish, q, d: s.day }); s.kitchen.on = null; return { ok: true, pack: true }; }
@@ -288,7 +288,7 @@ export function takeDish(s, how) {
 }
 export const packed = (s) => s.kitchen.pack || [];
 export function eatPacked(s, i) { const e = packed(s)[i]; if (!e) return { ok: false }; s.kitchen.pack.splice(i, 1); return { ...eatDish(s, e.k, e.q), k: e.k, q: e.q }; }
-/** 해미가 사는 값 */
+/** 헤이젤이 사는 값 */
 export const dishValue = (k, q) => { const D = DISHES[k]; let v = 6; for (const [h, g] of Object.entries(D.herb || { gosari: 80 })) v += HERBS[h].value * g / 100; for (const [p, n] of Object.entries(D.use || {})) v += PANTRY[p].cost * n; return Math.round(v * [1.0, 1.35, 1.75, 2.3][q]); };
 export function sellPacked(s, i) { const e = packed(s)[i]; if (!e) return { ok: false }; const gain = dishValue(e.k, e.q); s.kitchen.pack.splice(i, 1); s.money += gain; s.stats.earned = (s.stats.earned || 0) + gain; return { ok: true, gain, ...e }; }
 /** 하룻밤: 싸 둔 음식은 이틀이면 쉰다 */

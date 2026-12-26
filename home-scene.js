@@ -335,7 +335,7 @@ export function createHomeScene(C) {
     const earth = W('mud', 0x8a7a60, 0.6), hewn = W('cutwood', 0xd8c0a0, 1.6), bkM = W('bark', 0xb8aa98, 0.9);
     // 말뚝·줄 (땅을 사면)
     if (!h) {
-      const sign = C.sign ? C.sign(`집터 · ${HOUSE.price}닢`) : null;
+      const sign = C.sign ? C.sign(`집터 · ${HOUSE.price}실버`) : null;
       if (sign) { sign.position.set(0, 0, d / 2 + 0.6); g.add(sign); }
     }
     if (!h || h.stage < 3) for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.add(mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.6, 6), bkM, sx * (w / 2 + 0.5), 0.3, sz * (d / 2 + 0.5)));

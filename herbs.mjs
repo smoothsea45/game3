@@ -1,4 +1,4 @@
-// 의식주 — 산나물·버섯·뿌리 규칙 (순수: 한 포기씩 다룬다. 기력·숙련·다래끼는 gather.mjs)
+// 의식주 — 약초·버섯·뿌리 규칙 (순수: 한 포기씩 다룬다. 기력·숙련·바구니는 gather.mjs)
 // 포기 자리 x·z는 마을 칸 좌표, 포기 안의 치수는 미터(x 동쪽, y 위, z 남쪽). 생김새는 씨앗에서 늘 같게 나온다
 //   포기 h = { id, k: 종류, x, z, ry, seed, gen: 몇 번째로 난 것, got: 딴 낱개 번호들, wait: 다시 나기까지(일) | 0, age: 버섯이 돋은 지(일) }
 import { HERBS, HERB, KILN } from './data.mjs';
@@ -10,7 +10,7 @@ const r3 = (x) => Math.round(x * 1000) / 1000;
 export const isRoot = (h) => HERBS[h.k].how === 'dig';
 
 // ---- 자리 ----
-// 도라지: 볕 드는 풀밭 (마을 안팎의 빈 풀밭 가운데 몇 곳)
+// 람피온(doraji): 볕 드는 풀밭 (마을 안팎의 빈 풀밭 가운데 몇 곳)
 const MEADOW = [[8.7, 7.7], [1.7, 17.4], [16.4, 13.6], [22.4, 17.4], [25.0, 8.9], [32.2, 8.8], [24.9, 13.3], [32.4, 13.6], [9.7, 17.6]];
 /** 숲과 풀밭에 난 포기들. trees = 숲 나무 (둥치에 겹치지 않게) */
 export function genHerbs(seed, trees) {
@@ -28,7 +28,7 @@ export function genHerbs(seed, trees) {
   let first = true; for (const h of out) if (h.k === 'pyogo') { h.wait = first ? 0 : 1; h.age = first ? 1 : 0; first = false; }
   return out;
 }
-/** 길쌈 마당이 들어선 자리에 났던 도라지를 옮긴다 (저장 19판) */
+/** 직조 마당이 들어선 자리에 났던 람피온을 옮긴다 (저장 19판) */
 export function moveOld(L) { for (const h of L || []) for (const [a, b] of [[[2.1, 6.6], MEADOW[0]], [[1.7, 13.6], MEADOW[1]]]) if (h.k === 'doraji' && Math.hypot(h.x - a[0], h.z - a[1]) < 0.5) { h.x = r3(h.x - a[0] + b[0]); h.z = r3(h.z - a[1] + b[1]); } }
 /** 지금 딸 것이 있나 */
 export const ready = (h) => !h.wait && left(h) > 0;
@@ -37,7 +37,7 @@ export const left = (h) => (isRoot(h) ? 1 : piecesOf(h).filter((p) => !p.bud).le
 // ---- 생김새 ----
 const memo = new Map();
 const recall = (h, f) => { const key = `${h.k}:${h.seed}:${h.gen}:${h.age || 0}`; let v = memo.get(key); if (!v) { if (memo.size > 200) memo.clear(); memo.set(key, v = f(rng(hash(h.seed, h.gen, 7)))); } return v; };
-/** 낱개(순·잎·갓). 고사리 {x,z,h 키,la 기운 쪽,lm 기운 정도,tough 질긴 밑동 비율} · 취나물 {a 돌려난 각,len 잎자루,size 잎,up 선 정도,old 0 어림~1 쇰} · 표고 {u 통나무 따라,th 둘레 각,size 갓 지름,open 핀 정도} */
+/** 낱개(순·잎·갓). 용꼬리순 gosari {x,z,h 키,la 기운 쪽,lm 기운 정도,tough 질긴 밑동 비율} · 실버리프 chwi {a 돌려난 각,len 잎자루,size 잎,up 선 정도,old 0 어림~1 쇰} · 등불버섯 pyogo {u 통나무 따라,th 둘레 각,size 갓 지름,open 핀 정도} */
 export function piecesOf(h) {
   return recall(h, (r) => {
     const out = [];
@@ -69,7 +69,7 @@ export function rootOf(h) {
 
 // ---- 손으로 따기 ----
 // 누르고 있으면 힘이 1초에 1씩(손놀림만큼 빠르게) 는다. need를 넘기면 떨어진다. 다 안 됐을 때 놓으면 도로 돌아간다(벌 없음)
-/** 낱개 i를 u(고사리: 쥔 높이 0 밑동~1 끝)에서 떼는 데 드는 힘 */
+/** 낱개 i를 u(용꼬리순: 쥔 높이 0 밑동~1 끝)에서 떼는 데 드는 힘 */
 export function pickNeed(h, i, u = 0.6) {
   const p = piecesOf(h)[i]; if (!p) return Infinity; const how = HERBS[h.k].how;
   if (how === 'snap') return u >= p.tough ? 0.30 + 0.22 * (1 - u) : 0.62 + 2.1 * (p.tough - u) / p.tough;      // 연한 데는 똑, 질긴 밑동은 휘기만 한다
@@ -100,7 +100,7 @@ export function nightOver(h, wet) {
   if (h.pit && h.wait) delete h.pit;      // 파헤친 자리는 메워진다
 }
 
-// ---- 호미질: 포기 둘레의 흙 ----
+// ---- 괭이질: 포기 둘레의 흙 ----
 const N = HERB.grid, W = HERB.span, C = W / N;
 export const newPit = () => ({ d: new Array(N * N).fill(0), hurt: [], n: 0, cut: NP });      // d = 땅겉에서 판 깊이(m, 쌓이면 음수), hurt = 뿌리에 난 상처 [{i, s}], cut = 여기부터 아래는 끊겨 나갔다
 const cell = (v) => (v + W / 2) / C - 0.5;
@@ -117,7 +117,7 @@ export function rootOpen(pit, root) {
 export function rootHold(pit, root) {
   const ex = rootOpen(pit, root); let a = 0, b = 0; for (let i = 0; i < pit.cut; i++) { const p = root.pts[i]; a += (1 - ex[i]) * p.r * (1 + 3 * Math.max(0, -p.y - depthAt(pit, p.x, p.z))); b += p.r; } return b ? a / b : 0;
 }
-/** 호미 한 번: (x, z)를 찍어 몸 쪽(hero, m)으로 당긴다. pw 힘 0~1, k 호미·손놀림 → { v 파낸 부피(L), hit 뿌리에 닿음 0~1, i 닿은 마디, cut 끊김 } */
+/** 괭이 한 번: (x, z)를 찍어 몸 쪽(hero, m)으로 당긴다. pw 힘 0~1, k 괭이·손놀림 → { v 파낸 부피(L), hit 뿌리에 닿음 0~1, i 닿은 마디, cut 끊김 } */
 export function hoe(pit, root, x, z, pw, hero, k = 1) {
   const dl = Math.hypot(hero[0] - x, hero[1] - z) || 1, ux = (hero[0] - x) / dl, uz = (hero[1] - z) / dl, d0 = depthAt(pit, x, z), D = pit.d;
   const e = lerp(HERB.scoop[0], HERB.scoop[1], pw) * k / (1 + Math.max(0, d0) * 1.6), L = HERB.len * (0.75 + 0.25 * pw), hw = HERB.half;

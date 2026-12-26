@@ -45,10 +45,10 @@ export function createPanels(A) {
   function restItems(s) {
     const out = [];
     if (s.rice) out.push({ key: 'rice', icon: 'rice', n: s.rice, tier: 0, name: FOOD.rice.name, desc: `배 +${FOOD.rice.full}`, act: `<button id="eatNow" class="big prim" ${s.full < 99.5 ? '' : 'disabled'}>먹기</button>` });
-    if (s.story && s.story.side.horse === 2) out.push({ key: 'horse', icon: 'log', n: 1, tier: 0, name: '목각 말 바람이', desc: '보리가 찾던 말. 코가 까매졌다' });
-    if (s.story && s.story.flags.lamp && !s.story.flags.lit) out.push({ key: 'relic', icon: 'lamp', n: 1, tier: 0, name: '아버지의 등', desc: '옆에 난 흠집. 심지는 끝까지 탔다' });
+    if (s.story && s.story.side.horse === 2) out.push({ key: 'horse', icon: 'log', n: 1, tier: 0, name: '나무 그리핀 깃털이', desc: '피프가 찾던 그리핀. 부리가 까매졌다' });
+    if (s.story && s.story.flags.lamp && !s.story.flags.lit) out.push({ key: 'relic', icon: 'lamp', n: 1, tier: 0, name: '아버지의 등', desc: '옆에 난 흠집. 속의 루멘석이 하얗게 식었다' });
     CK.packed(s).forEach((e, i) => out.push({ key: `P${i}`, icon: dishIcon(e.k), n: 1, unit: '그릇', tier: 1 + e.q, name: CK.dishName(e.k, e.q), desc: `배 +${CK.fullOf(e.k, e.q)} · ${CK.fxText(e.k, e.q)}`, rows: [['만든 날', e.d === s.day ? '오늘' : '어제 · 오늘까지 먹는다']], act: `<button class="big prim" data-eatpack="${i}">먹기</button>` }));
-    if (s.charcoal) out.push({ key: 'char', icon: 'charcoal', n: s.charcoal, unit: 'kg', tier: 0, name: '숯', desc: '쇠부리와 화덕에 쓴다' });
+    if (s.charcoal) out.push({ key: 'char', icon: 'charcoal', n: s.charcoal, unit: 'kg', tier: 0, name: '숯', desc: '제련로와 화덕에 쓴다' });
     for (const [k, v] of Object.entries(s.metal)) if (v > 0) out.push({ key: `M${k}`, icon: barIcon(k), n: v, unit: 'kg', tier: TIER[k], name: METALS[k].name, desc: '모루에서 벼려 연장을 만든다' });
     for (const [k, v] of Object.entries(s.goods)) if (v) out.push({ key: `G${k}`, good: k, icon: recipeIcon(k), n: v, tier: 1 + Math.max(0, ((s.qual && s.qual[k]) || []).reduce((a, n, q) => (n ? q : a), 0)), name: RECIPES[k].name, act: G.canUse(s, k) ? `<button data-usetool="${k}" class="big prim">내가 쓰기</button>` : '', desc: ((s.qual && s.qual[k]) || []).map((n, q) => (n ? `${QUALITY[q].name} ${n}` : '')).filter(Boolean).reverse().join(' · ') || '손수 벼린 것', value: S.goodsValue(s, k) });
     return out;
@@ -56,10 +56,10 @@ export function createPanels(A) {
   /** 모싯대·태모시·실·베·옷 */
   function clothItems(s, sell = false) {
     const c = s.cloth, out = []; if (!c) return out; const put = (k, i, o) => out.push({ key: `C${k}${i}`, cl: `${k}:${i}`, n: 1, unit: '', value: CL.clothValue(k, c[k][i]), ...o });
-    if (!sell && c.cut) out.push({ key: 'Ccut', icon: 'ramie', n: c.cut.n, unit: '대', tier: 0, name: '모싯대', desc: CL.dryOf(s) > 0 ? '말라 간다. 얼른 훑자' : '평상에서 훑으면 태모시가 된다' });
-    c.tae.forEach((e, i) => { if (!e.hang) put('tae', i, { icon: 'tae', tier: 1, unit: '타래', name: '태모시', desc: '째고 이으면 실이 된다', rows: [['결', evenName(e.q)], ['빛깔', whiteName(e.w)]] }); });
-    c.yarn.forEach((e, i) => put('yarn', i, { icon: 'yarn', tier: 1 + e.sae, unit: '굿', name: SAE[e.sae].yarn, desc: `${SAE[e.sae].name}를 짠다`, rows: [['굵기', evenName(e.q)], ['빛깔', whiteName(e.w)]] }));
-    c.bolt.forEach((e, i) => !(sell && e.mom) && put('bolt', i, { icon: toneIcon('bolt', e), tier: 1 + e.q, unit: '감', name: `${CLOTH_Q[e.q]} ${CL.boltName(e)}`, desc: e.mom ? '어머니와 이어 짠 베' : '옷 한 벌 감', rows: e.u > 0.2 ? [['얼룩', '있다']] : [] }));
+    if (!sell && c.cut) out.push({ key: 'Ccut', icon: 'ramie', n: c.cut.n, unit: '대', tier: 0, name: '은쐐기 줄기', desc: CL.dryOf(s) > 0 ? '말라 간다. 얼른 훑자' : '작업대에서 훑으면 속껍질이 나온다' });
+    c.tae.forEach((e, i) => { if (!e.hang) put('tae', i, { icon: 'tae', tier: 1, unit: '묶음', name: '은쐐기 속껍질', desc: '갈라 이으면 실이 된다', rows: [['결', evenName(e.q)], ['빛깔', whiteName(e.w)]] }); });
+    c.yarn.forEach((e, i) => put('yarn', i, { icon: 'yarn', tier: 1 + e.sae, unit: '타래', name: SAE[e.sae].yarn, desc: `${SAE[e.sae].name}을 짠다`, rows: [['굵기', evenName(e.q)], ['빛깔', whiteName(e.w)]] }));
+    c.bolt.forEach((e, i) => !(sell && e.mom) && put('bolt', i, { icon: toneIcon('bolt', e), tier: 1 + e.q, unit: '필', name: `${CLOTH_Q[e.q]} ${CL.boltName(e)}`, desc: e.mom ? '어머니와 이어 짠 천' : '옷 한 벌 감', rows: e.u > 0.2 ? [['얼룩', '있다']] : [] }));
     c.wear.forEach((e, i) => { if (sell && (e.mom || c.worn === e.id)) return; put('wear', i, { icon: toneIcon('wear', e), tier: 1 + e.q, unit: '벌', name: `${CLOTH_Q[e.q]} ${CL.wearName(e)}`, desc: coolText(e), act: `<button class="big prim" data-wear="${e.id}">${c.worn === e.id ? '벗기' : '입기'}</button>` }); }); return out;
   }
   const coolText = (w) => `${WEAR[w.k].desc} · 한낮 바깥일 기력 -${Math.round(CL.coolOf(w) * 100)}%`;
@@ -96,21 +96,21 @@ export function createPanels(A) {
       : `<div class="cards">${card({ icon: 'rice', name: FOOD.rice.name, meta: `배 +${FOOD.rice.full} · 가진 것 ${s.rice}/${HUNGER.carry}`, btn: `<button id="buyRice" class="prim" ${s.money >= FOOD.rice.price && s.rice < HUNGER.carry ? '' : 'disabled'}>💰${FOOD.rice.price}</button>` })}${
         Object.entries(PANTRY).map(([k, P]) => card({ icon: HOLD_ICON[k], name: `${P.name} <em>한 ${P.unit}</em>`, meta: `솥에 쓴다 · 찬장에 ${CK.holdN(s, k)}/${COOK.hold}`, btn: `<button class="prim" data-pantry="${k}" ${s.money >= P.cost && CK.holdN(s, k) < COOK.hold ? '' : 'disabled'}>💰${P.cost}</button>` })).join('')}${
         s.house && !s.house.done ? Object.entries(SUPPLY).map(([k, U]) => card({ icon: k, name: `${U.name} ×${U.pack}`, meta: `집터로 날라 준다 · 집터에 ${s.house.mats[k] || 0}`, btn: `<button class="prim" data-supply="${k}" ${s.money >= U.price * U.pack ? '' : 'disabled'}>💰${U.price * U.pack}</button>` })).join('') : ''}</div>`;
-    return win({ icon: 'coin', title: '누리의 상점', sub: `가방 ${S.bagCount(s)} / ${S.bagOf(s).size}kg`, purse: purse(s), tabs, body, foot: shopTab === 'sell' ? `<button class="big prim" id="sellAll" ${s.ores.length ? '' : 'disabled'}>원석 모두 팔기 💰${total}</button>` : '' });
+    return win({ icon: 'coin', title: '핀의 상점', sub: `가방 ${S.bagCount(s)} / ${S.bagOf(s).size}kg`, purse: purse(s), tabs, body, foot: shopTab === 'sell' ? `<button class="big prim" id="sellAll" ${s.ores.length ? '' : 'disabled'}>원석 모두 팔기 💰${total}</button>` : '' });
   }
   function smithPanel(s) {
     const np = S.nextPick(s), nb = S.nextBag(s), pk = S.pickOf(s), bg = S.bagOf(s), ax = S.axeOf(s), na = S.nextAxe(s), ai = AXES.indexOf(na) + 1;
     const wood = (na ? card({ icon: `axe${ai || 1}`, name: na.name, meta: `힘 ${ax ? `${ax.power} → ` : ''}<b class="up">${na.power}</b>`, chips: req(s.level >= na.need, `숙련도 ${na.need}`) + costChips(s, na.cost), btn: `<button id="buyAxe" class="prim" ${S.afford(s, na.cost) && s.level >= na.need ? '' : 'disabled'}>${ax ? '바꾸기' : '사기'}</button>` })
       : card({ icon: 'axe3', name: ax.name, meta: '최고 도끼', cls: 'own' })) +
-      Object.entries(TOOLS).map(([k, T]) => card({ icon: recipeIcon(k), name: T.name, meta: { saw: '누운 나무를 토막 낸다', adze: '통나무를 깎아 기둥을 다듬는다', hoe: '더덕·도라지를 캔다' }[k], cls: s.tools[k] ? 'own' : '', chips: s.tools[k] ? '' : costChips(s, T.cost), btn: s.tools[k] ? '<span class="has">있음</span>' : `<button class="prim" data-tool="${k}" ${S.afford(s, T.cost) ? '' : 'disabled'}>사기</button>` })).join('');
-    return win({ icon: 'anvil', title: '도담의 대장간', sub: `숙련도 ${s.level}`, purse: purse(s), body: `<div class="cards">${
+      Object.entries(TOOLS).map(([k, T]) => card({ icon: recipeIcon(k), name: T.name, meta: { saw: '누운 나무를 토막 낸다', adze: '통나무를 깎아 기둥을 다듬는다', hoe: '만드라고라·람피온을 캔다' }[k], cls: s.tools[k] ? 'own' : '', chips: s.tools[k] ? '' : costChips(s, T.cost), btn: s.tools[k] ? '<span class="has">있음</span>' : `<button class="prim" data-tool="${k}" ${S.afford(s, T.cost) ? '' : 'disabled'}>사기</button>` })).join('');
+    return win({ icon: 'anvil', title: '브리타의 대장간', sub: `숙련도 ${s.level}`, purse: purse(s), body: `<div class="cards">${
       np ? card({ icon: `pick${s.pick + 1}`, name: np.name, meta: `힘 ${pk.power} → <b class="up">${np.power}</b> · 등급 ${pk.tier} → <b class="up">${np.tier}</b>`, chips: req(s.level >= np.need, `숙련도 ${np.need}`) + costChips(s, np.cost), btn: `<button id="upPick" class="prim" ${S.afford(s, np.cost) && s.level >= np.need ? '' : 'disabled'}>만들기</button>` })
         : card({ icon: `pick${s.pick}`, name: pk.name, meta: '최고 곡괭이', cls: 'own' })}${
       nb ? card({ icon: `bag${s.bag + 1}`, name: nb.name, meta: `${bg.size} → <b class="up">${nb.size}kg</b>`, chips: costChips(s, nb.cost), btn: `<button id="upBag" class="prim" ${S.afford(s, nb.cost) ? '' : 'disabled'}>사기</button>` })
         : card({ icon: `bag${s.bag}`, name: bg.name, meta: '최고 가방', cls: 'own' })}${wood}</div>` +
-      hint('쇠가 있으면 마당 화덕·모루(대장간 앞)에서 손수 벼려 품삯을 아낀다. 쇠는 쇠부리 가마에서 광석을 숯불에 녹여 얻는다.') });
+      hint('쇠가 있으면 마당 화덕·모루(대장간 앞)에서 손수 벼려 품삯을 아낀다. 쇠는 제련로에서 광석을 숯불에 녹여 얻는다.') });
   }
-  // 대장간 마당: 쇠부리(제련)·단조(벼리기)
+  // 대장간 마당: 제련(제련)·단조(벼리기)
   function forgePanel(s) {
     const tab = forgeTab, chips = `<div class="chips"><span>${ic('charcoal')}숯 ${s.charcoal}kg</span>${Object.entries(METALS).filter(([k]) => s.metal[k] > 0).map(([k, M]) => `<span>${ic(barIcon(k))}${M.name} ${s.metal[k]}kg</span>`).join('')}</div>`;
     const T = s.work ? '' : `<nav class="tabs">${[['smelt', '쇠 녹이기'], ['forge', '벼리기']].map(([k, n]) => `<button data-ftab="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</nav>`;
@@ -129,7 +129,7 @@ export function createPanels(A) {
       const c = S.canForge(s, k), have = c.why === 'have';
       return card({ icon: recipeIcon(k), name: R.name, cls: have ? 'own' : '', meta: R.gives ? (have ? '이미 있다' : '내 연장') : `💰${R.sell} ~ ${Math.round(R.sell * QUALITY[3].k)} (품질만큼)`,
         chips: have ? '' : (c.why === 'weak' ? req(false, `숙련도 ${c.need}`) : c.why === 'smith' ? req(false, `대장일 ${c.need}`) : '') + Object.entries(R.metal).map(([m, kg]) => req((s.metal[m] || 0) >= kg, `${ic(barIcon(m))}${METALS[m].name} ${s.metal[m] || 0}/${kg}kg`)).join('') + (R.char ? req(s.charcoal >= R.char, `${ic('charcoal')}숯 ${s.charcoal}/${R.char}kg`) : '') + fee, btn: have ? '<span class="has">있음</span>' : `<button class="prim" data-forge="${k}" ${c.ok ? '' : 'disabled'}>시작</button>` });
-    }).join('')}${card({ icon: 'ironbar', name: `쇠막대 ${IRONBAR.kg}kg`, meta: '쇠부리로 직접 녹이면 더 싸다', btn: `<button id="buyIron" ${s.money >= IRONBAR.price ? '' : 'disabled'}>💰${IRONBAR.price}</button>` })}</div>
+    }).join('')}${card({ icon: 'ironbar', name: `쇠막대 ${IRONBAR.kg}kg`, meta: '제련로에서 직접 녹이면 더 싸다', btn: `<button id="buyIron" ${s.money >= IRONBAR.price ? '' : 'disabled'}>💰${IRONBAR.price}</button>` })}</div>
       ${hint('<b>화덕</b> 꾹 눌러 풀무질, 막대로 쇠를 밀어 고루 노랗게. 흰빛이면 탄다.<br><b>모루</b> 막대로 망치 자리를 옮겨 가며 친다. 같은 자리를 거푸 치면 헛손질. 한쪽이 다 펴지면 뒤집는다. 식으면 다시 달군다(벌 없음).<br><b>담금질</b> 앵두빛일 때 물에.<br>제대로 친 비율이 품질이다: 거친 → 쓸 만한 → 잘 벼린(대장일 2) → 명품(대장일 6). 내 곡괭이는 품질만큼 힘이 세다.')}`);
   }
   // 숯가마: 통나무 썰매 부리기 → 불 지피기 → 하룻밤 → 숯
@@ -139,7 +139,7 @@ export function createPanels(A) {
     return win({ icon: 'kiln', title: '숯가마', sub: `가진 숯 ${s.charcoal}kg`, body:
       card({ icon: ready ? 'charcoal' : lit ? 'fire' : 'log', name: state, meta: `나무 ${k ? k.kg : 0} / ${KILN.cap}kg`, chips: pct(k ? k.kg : 0, KILN.cap), btn: ready ? '<button id="takeChar" class="prim">숯 꺼내기</button>' : `<button id="lightKiln" class="prim" ${k && k.kg && !lit ? '' : 'disabled'}>불 지피기</button>` }) +
       (s.sled && s.sled.kind === 'logs' ? card({ icon: 'sled', name: `${cargoName(s.sled)} <em>${s.sled.w}kg</em>`, chips: S.sledAtKiln(s) ? '' : req(false, '가마 곁까지 끌고 오자'), btn: `<button id="loadKiln" ${S.sledAtKiln(s) && !lit ? '' : 'disabled'}>쌓기</button>` }) : '') +
-      hint(`통나무를 썰매째 끌고 와 쌓고 불을 지핀다. 나무 무게의 ${Math.round(KILN.yield * 100)}%가 숯이 된다. 쇠부리·화덕에 쓴다.`) });
+      hint(`통나무를 썰매째 끌고 와 쌓고 불을 지핀다. 나무 무게의 ${Math.round(KILN.yield * 100)}%가 숯이 된다. 제련로·화덕에 쓴다.`) });
   }
   const mealCard = (s, F) => card({ icon: 'meal', name: F.name, meta: `배 ${Math.round(s.full)} → <b class="up">${Math.min(100, Math.round(s.full + F.full))}</b>`, chips: pct(s.full, 100, 'green'), btn: `<button id="eatHome" class="prim" ${s.money >= F.price && s.full < 99.5 ? '' : 'disabled'}>먹기 💰${F.price}</button>` });
   function homePanel(s) {
@@ -155,15 +155,15 @@ export function createPanels(A) {
   function plotPanel(s) {
     const h = s.house;
     if (!h) {
-      return win({ icon: 'house', title: '집터', purse: purse(s), body: `<div class="hero">${ic('house', 128)}<div><h3>초가 두 칸, 내 손으로</h3><div class="chips"><span>방세 없음</span><span>${ic('meal')}부엌 밥 💰${FOOD.own.price}</span><span>${ic('chest')}광(원석 보관)</span></div></div></div>
-        ${hint('사면 내 손으로 집을 짓는다: 터 다지기 → 기단·주춧돌 → 기둥 다듬기 → 기둥·보 세우기 → 서까래·이엉 → 흙벽. 돌은 채석장(동쪽)에서, 통나무는 남문 밖 숲에서 썰매로 날라 온다.')}`,
+      return win({ icon: 'house', title: '집터', purse: purse(s), body: `<div class="hero">${ic('house', 128)}<div><h3>오두막 두 칸, 내 손으로</h3><div class="chips"><span>방세 없음</span><span>${ic('meal')}내 부엌 💰${FOOD.own.price}</span><span>${ic('chest')}창고(원석 보관)</span></div></div></div>
+        ${hint('사면 내 손으로 집을 짓는다: 터 다지기 → 주춧돌 → 기둥 다듬기 → 기둥·보 세우기 → 서까래·짚 지붕 → 흙벽. 돌은 채석장(동쪽)에서, 통나무는 남문 밖 숲에서 썰매로 날라 온다.')}`,
         foot: `<button class="big prim" id="buyPlot" ${s.money >= HOUSE.price ? '' : 'disabled'}>집터 사기 💰${HOUSE.price}</button>` });
     }
     if (h.done) {
       const list = lumpItems(s, s.store);
       return win({ icon: 'house', title: '내 집', sub: `${s.day}일째 · ${S.clockText(s)} · 등잔 기름 💰${S.livingCost(s)}`, purse: purse(s), body:
         `<div class="cards">${card({ icon: 'moon', name: '기력', meta: `${Math.floor(s.stamina)} / ${S.maxStamina(s)}`, chips: pct(s.stamina, S.maxStamina(s), 'amber') })}${mealCard(s, S.homeMeal(s))}</div>
-        <h3>광 <small>${list.length}덩이</small><button id="storeAll" ${s.ores.length ? '' : 'disabled'}>가방 원석 넣기</button></h3>${list.length ? split(list, 'take', 12) : none('chest', '광이 비었다')}`,
+        <h3>창고 <small>${list.length}덩이</small><button id="storeAll" ${s.ores.length ? '' : 'disabled'}>가방 원석 넣기</button></h3>${list.length ? split(list, 'take', 12) : none('chest', '창고가 비었다')}`,
         foot: '<button class="big prim" id="sleep">자고 일어나기</button>' });
     }
     const st = S.houseStage(s), miss = missing(h, st), toolOk = !st.tool || s.tools[st.tool];
@@ -171,10 +171,10 @@ export function createPanels(A) {
     const need = Object.entries(st.need).map(([k, v]) => req(!miss[k], `${ic(MAT_ICON[k] || 'log')}${MAT_NAME[k]} ${v}${miss[k] ? ` · ${miss[k]} 모자람` : ''}`)).join('');
     return win({ icon: 'house', title: '집터', sub: `${h.stage + 1} / ${HOUSE.stages.length}단계`, body:
       `<ol class="steps">${HOUSE.stages.map((q, i) => `<li class="${i < h.stage ? 'done' : i === h.stage ? 'now' : ''}"><i>${i < h.stage ? gl('check') : i + 1}</i>${q.name}</li>`).join('')}</ol>` +
-      card({ icon: { rhythm: 'hammer', swing: 'adze', heave: 'granite' }[st.how], name: `${st.name}${h.started ? ` <em>${Math.round(prog * 100)}%</em>` : ''}`, meta: { rhythm: '박자 맞춰 누르기', swing: '누르고 있다가 알맞은 힘에 놓기', heave: '누르고 버티기 (오래 버티면 놓친다)' }[st.how], chips: (h.started ? pct(prog, 1) + `<small>빛나는 자리마다 ${st.verb}</small>` : need || req(true, '재료 없이 맨손·달구로')) + (toolOk ? '' : req(false, `${TOOLS[st.tool].name} (대장간)`)) }) +
+      card({ icon: { rhythm: 'hammer', swing: 'adze', heave: 'granite' }[st.how], name: `${st.name}${h.started ? ` <em>${Math.round(prog * 100)}%</em>` : ''}`, meta: { rhythm: '박자 맞춰 누르기', swing: '누르고 있다가 알맞은 힘에 놓기', heave: '누르고 버티기 (오래 버티면 놓친다)' }[st.how], chips: (h.started ? pct(prog, 1) + `<small>빛나는 자리마다 ${st.verb}</small>` : need || req(true, '재료 없이 맨손과 다짐돌로')) + (toolOk ? '' : req(false, `${TOOLS[st.tool].name} (대장간)`)) }) +
       (s.sled ? card({ icon: 'sled', name: `${cargoName(s.sled)} <em>${s.sled.w}kg</em>`, chips: S.sledAtPlot(s) ? '' : req(false, '집터 곁까지 끌고 오자'), btn: `<button id="deliver" class="prim" ${S.sledAtPlot(s) ? '' : 'disabled'}>부리기</button>` }) : '') +
-      `<h3>쌓인 재료</h3><div class="chips"><span>${ic('granite')}돌 ${h.mats.stone}kg</span><span>${ic('log')}통나무 ${h.mats.logs.length}</span><span>${ic('thatch')}볏짚 ${h.mats.thatch}</span><span>${ic('clay')}진흙 ${h.mats.clay}</span></div>` +
-      hint('볏짚·진흙은 상점에서 사면 집터로 날라 준다. 돌·통나무는 썰매째 끌고 와 부린다.') });
+      `<h3>쌓인 재료</h3><div class="chips"><span>${ic('granite')}돌 ${h.mats.stone}kg</span><span>${ic('log')}통나무 ${h.mats.logs.length}</span><span>${ic('thatch')}밀짚 ${h.mats.thatch}</span><span>${ic('clay')}진흙 ${h.mats.clay}</span></div>` +
+      hint('밀짚·진흙은 상점에서 사면 집터로 날라 준다. 돌·통나무는 썰매째 끌고 와 부린다.') });
   }
   function bedPanel(s) {
     const S0 = STONES[bedKey], cap = S.haulCap(s);
@@ -191,39 +191,39 @@ export function createPanels(A) {
   const packCards = (s, btn) => CK.packed(s).map((e, i) => card({ icon: dishIcon(e.k), name: CK.dishName(e.k, e.q), meta: `배 +${CK.fullOf(e.k, e.q)} · ${CK.fxText(e.k, e.q)}`, btn: btn(e, i) })).join('');
   function cookPanel(s) {
     if (!CK.tamed(s)) return win({ icon: 'pot', title: '아버지의 솥', sub: '오래 비워 두어 녹이 슬었다', purse: purse(s), body:
-      card({ icon: 'wisp', name: DISHES.season.name, meta: DISHES.season.desc, chips: CK.needOf(s, 'season').map(needChip).join(''), btn: `<button class="prim" data-cook="season" ${CK.canCook(s, 'season').ok ? '' : 'disabled'}>시작</button>` }) + hint('무쇠솥은 비워 두면 녹이 슨다. 짚으로 녹을 벗기고, 불에 달궈 들기름을 얇게 먹이면 검게 윤이 나고 눌어붙지 않는다. 들기름은 누리의 상점에 있다.') });
+      card({ icon: 'wisp', name: DISHES.season.name, meta: DISHES.season.desc, chips: CK.needOf(s, 'season').map(needChip).join(''), btn: `<button class="prim" data-cook="season" ${CK.canCook(s, 'season').ok ? '' : 'disabled'}>시작</button>` }) + hint('무쇠솥은 비워 두면 녹이 슨다. 짚으로 녹을 벗기고, 불에 달궈 호두기름을 얇게 먹이면 검게 윤이 나고 눌어붙지 않는다. 호두기름은 핀의 상점에 있다.') });
     const book = CK.MENU.filter((k) => CK.knows(s, k)), more = CK.MENU.filter((k) => !CK.knows(s, k) && k !== 'gosa').length, so = s.kitchen.soak, P = CK.packed(s);
     const row = (k) => { const D = DISHES[k], b = s.kitchen.made[k] || 0, c = CK.canCook(s, k); return card({ icon: dishIcon(k), name: `${D.name}${b && !D.pre ? ` <em>${DISH_Q[b - 1]}</em>` : ''}`, meta: D.pre ? D.desc : `배 +${CK.fullOf(k, Math.max(0, b - 1))} · ${b ? CK.fxText(k, b - 1) : fxRange(k)}`, chips: k === 'blanch' && so ? req(CK.soaked(s), CK.soaked(s) ? '다 우렸다' : '우리는 중 · 내일 아침이면 된다') : CK.needOf(s, k).map(needChip).join(''), btn: `<button class="prim" data-cook="${k}" ${c.ok ? '' : 'disabled'}>${D.pre ? '삶기' : '만들기'}</button>` }); };
-    return win({ icon: 'pot', title: '아버지의 솥', sub: s.buff ? `오늘 · ${CK.fxText(s.buff.k, s.buff.q)}` : '“물은 손등까지”', purse: purse(s), body: `<h3>찬장</h3>${larder(s)}` + (book.length ? `<h3>요리책</h3><div class="cards">${book.map(row).join('')}</div>` : none('darae', '산나물이나 버섯을 캐 오자')) + (book.length && more ? `<p><small>새 산나물을 캐면 요리가 더 적힌다 · ${more}가지 남음</small></p>` : '') +
+    return win({ icon: 'pot', title: '아버지의 솥', sub: s.buff ? `오늘 · ${CK.fxText(s.buff.k, s.buff.q)}` : '“물은 손등까지”', purse: purse(s), body: `<h3>찬장</h3>${larder(s)}` + (book.length ? `<h3>요리책</h3><div class="cards">${book.map(row).join('')}</div>` : none('darae', '숲에서 약초나 버섯을 캐 오자')) + (book.length && more ? `<p><small>새 약초를 캐면 요리가 더 적힌다 · ${more}가지 남음</small></p>` : '') +
       (P.length ? `<h3>싸 둔 음식 <small>${P.length} / ${COOK.pack}</small></h3><div class="cards">${packCards(s, (e, i) => `<button class="prim" data-eatpack="${i}">먹기</button>`)}</div>` : '') +
-      hint('불은 장작으로 다스린다. 소리와 김, 빛깔을 보고 장작을 넣고 뺀다. 싱싱한 나물을 고르게 다듬고 알맞게 익힐수록 맛깔나고 기운도 세다. 기운은 하루 한 가지, 자고 나면 사라진다. 싸 둔 음식은 이튿날까지 먹는다.') });
+      hint('불은 장작으로 다스린다. 소리와 김, 빛깔을 보고 장작을 넣고 뺀다. 싱싱한 약초를 고르게 다듬고 알맞게 익힐수록 맛깔나고 기운도 세다. 기운은 하루 한 가지, 자고 나면 사라진다. 싸 둔 음식은 이튿날까지 먹는다.') });
   }
-  const dishPanel = (s) => win({ icon: 'meal', title: '해미에게 음식 팔기', purse: purse(s), body: CK.packed(s).length ? `<div class="cards">${packCards(s, (e, i) => `<button class="prim" data-selldish="${i}">팔기 💰${CK.dishValue(e.k, e.q)}</button>`)}</div>` : none('pot', '싸 온 음식이 없다') });
+  const dishPanel = (s) => win({ icon: 'meal', title: '헤이젤에게 음식 팔기', purse: purse(s), body: CK.packed(s).length ? `<div class="cards">${packCards(s, (e, i) => `<button class="prim" data-selldish="${i}">팔기 💰${CK.dishValue(e.k, e.q)}</button>`)}</div>` : none('pot', '싸 온 음식이 없다') });
   // ---- 길쌈 마당 ---- 모싯대 → 태모시 → 실 → 베 → 옷
-  const chain = (s, on) => { const c = s.cloth, L = [['ramie', '모싯대', c.cut ? c.cut.n : 0], ['tae', '태모시', c.tae.length], ['yarn', '실', c.yarn.length], ['bolt0', '베', c.bolt.length], ['wear0', '옷', c.wear.length]]; return `<ol class="chain">${L.map(([i, n, k], j) => `<li class="${on === j ? 'from' : on + 1 === j ? 'to' : ''}">${ic(i)}<b>${k}</b><small>${n}</small></li>`).join('')}</ol>`; };
-  const JOBN = { strip: '모시 훑기', split: '째기·삼기', sew: '바느질', weave: '베 짜기', dye: '쪽물 들이기' };
+  const chain = (s, on) => { const c = s.cloth, L = [['ramie', '은쐐기 줄기', c.cut ? c.cut.n : 0], ['tae', '은쐐기 속껍질', c.tae.length], ['yarn', '실', c.yarn.length], ['bolt0', '천', c.bolt.length], ['wear0', '옷', c.wear.length]]; return `<ol class="chain">${L.map(([i, n, k], j) => `<li class="${on === j ? 'from' : on + 1 === j ? 'to' : ''}">${ic(i)}<b>${k}</b><small>${n}</small></li>`).join('')}</ol>`; };
+  const JOBN = { strip: '은쐐기 훑기', split: '가르기·잇기', sew: '바느질', weave: '천 짜기', dye: '하늘잎 물들이기' };
   const doing = (s) => { const C = CL.working(s); return C ? `<div class="cards">${card({ icon: { strip: 'mosi', split: 'yarn', sew: 'needle' }[C.k] || 'loom', name: `하던 일 <em>${JOBN[C.k]}</em>`, btn: '<button class="prim" id="clGo">이어 하기</button>', chips: `<button class="link" id="clDrop">${Date.now() - dropArmed < 4000 ? '한 번 더 누르면 버린다' : '버리기'}</button>` })}</div>` : ''; };
   const go = (s, k, a, t) => `<button class="prim" data-cl="${k}" data-a="${a}" ${CL.canDo(s, k, a).ok ? '' : 'disabled'}>${t}</button>`;
   function benchPanel(s) {
     const c = s.cloth, lv = s.skills.weave.lv, cut = c.cut ? c.cut.n : 0, dry = CL.dryOf(s), hg = CL.hung(s).length, nt = c.tae.length - hg;
-    return win({ icon: 'mosi', title: '평상', sub: `길쌈 ${lv}`, body: chain(s, -9) + doing(s) + `<div class="cards">${
-      card({ icon: 'tae', name: '모시 훑기', meta: '겉껍질을 벗겨 태모시로', chips: req(cut >= CLOTH.bunch, `모싯대 ${cut}/${CLOTH.bunch}`) + (cut && dry > 0 ? req(false, dry > 0.3 ? '바싹 말랐다' : '말라 간다') : ''), btn: go(s, 'strip', 0, '훑기') })}${
-      SAE.map((E, i) => (i && lv < SAE[i - 1].need ? '' : card({ icon: 'yarn', name: `째기·삼기 <em>${E.yarn}</em>`, meta: `${E.name} 짤 실`, cls: lv < E.need ? 'own' : '', chips: lv < E.need ? req(false, `길쌈 ${E.need}`) : req(nt > 0, `태모시 ${nt}/1`) + (!nt && hg ? req(false, '널대에서 걷어 오자') : ''), btn: go(s, 'split', i, '째기') }))).join('')}</div><h3>옷 짓기</h3>${
-      c.bolt.length ? `<div class="cards">${c.bolt.map((b, i) => card({ icon: toneIcon('bolt', b), name: `${CLOTH_Q[b.q]} ${CL.boltName(b)}`, meta: `${WEAR.jeoksam.name} 한 벌 감`, chips: c.sew ? '' : req(false, '바느질을 아직 모른다'), btn: go(s, 'sew', i, '짓기') })).join('')}</div>` : '<p>베를 짜 오면 옷을 짓는다.</p>'}` +
-      hint('모싯대는 벤 날 훑어야 껍질이 잘 벗겨진다. 태모시는 물에 적셔 볕에 널수록 희어진다. 희고 고른 실이라야 고운 베가 된다. 길쌈이 늘면 더 가늘게 짼다.') });
+    return win({ icon: 'mosi', title: '작업대', sub: `직조 ${lv}`, body: chain(s, -9) + doing(s) + `<div class="cards">${
+      card({ icon: 'tae', name: '은쐐기 훑기', meta: '겉껍질을 벗겨 속껍질만', chips: req(cut >= CLOTH.bunch, `모싯대 ${cut}/${CLOTH.bunch}`) + (cut && dry > 0 ? req(false, dry > 0.3 ? '바싹 말랐다' : '말라 간다') : ''), btn: go(s, 'strip', 0, '훑기') })}${
+      SAE.map((E, i) => (i && lv < SAE[i - 1].need ? '' : card({ icon: 'yarn', name: `째기·삼기 <em>${E.yarn}</em>`, meta: `${E.name} 짤 실`, cls: lv < E.need ? 'own' : '', chips: lv < E.need ? req(false, `직조 ${E.need}`) : req(nt > 0, `태모시 ${nt}/1`) + (!nt && hg ? req(false, '건조대에서 걷어 오자') : ''), btn: go(s, 'split', i, '가르기') }))).join('')}</div><h3>옷 짓기</h3>${
+      c.bolt.length ? `<div class="cards">${c.bolt.map((b, i) => card({ icon: toneIcon('bolt', b), name: `${CLOTH_Q[b.q]} ${CL.boltName(b)}`, meta: `${WEAR.jeoksam.name} 한 벌 감`, chips: c.sew ? '' : req(false, '바느질을 아직 모른다'), btn: go(s, 'sew', i, '짓기') })).join('')}</div>` : '<p>천을 짜 오면 옷을 짓는다.</p>'}` +
+      hint('줄기는 벤 날 훑어야 껍질이 잘 벗겨진다. 속껍질은 물에 적셔 볕에 널수록 희어진다. 희고 고른 실이라야 고운 천이 된다. 직조가 늘면 더 가늘게 가른다.') });
   }
   function loomPanel(s) {
-    const c = s.cloth, L = c.loom, W = (body) => win({ icon: 'loom', title: '어머니의 베틀', sub: `길쌈 ${s.skills.weave.lv}`, body: chain(s, 2) + doing(s) + `<div class="cards">${body}</div>` + hint('실 한 굿은 날실로 건다. 풀을 먹여 하룻밤 말린 다음, 다른 한 굿을 씨실로 북에 넣어 짠다. 발을 당겨 날실을 벌리고 북을 보내고 바디로 친다. 고르게 칠수록 짱짱하다.') });
-    if (L) { const n = L.rows.length, wait = !CL.loomReady(s), y = c.yarn.filter((e) => e.sae === L.sae || L.mom).length; return W(card({ icon: 'bolt0', name: L.mom ? '어머니가 짜던 베' : SAE[L.sae].name, meta: wait ? '풀 먹인 날실이 마르는 중 · 내일 짠다' : n ? `${n} / ${L.N}줄` : '날실을 걸어 두었다', chips: pct(n, L.N) + (L.weft ? '' : req(y > 0, `씨실로 쓸 ${L.mom ? '실' : SAE[L.sae].yarn} ${y}/1굿`)), btn: go(s, 'weave', 0, n ? '이어 짜기' : '짜기') })); }
-    const K = CL.warpable(s); return W(K.length ? K.map((i) => { const n = c.yarn.filter((y) => y.sae === i).length; return card({ icon: 'yarn', name: `${SAE[i].name} <em>${SAE[i].yarn} ${n}굿</em>`, meta: '날실을 걸고 풀을 먹인다 · 내일 짠다', chips: req(true, '날실 한 굿') + req(n > 1, '씨실 한 굿'), btn: `<button class="prim" data-warp="${i}">날실 걸기</button>` }); }).join('') : none('yarn', '걸 실이 없다. 평상에서 태모시를 째자'));
+    const c = s.cloth, L = c.loom, W = (body) => win({ icon: 'loom', title: '어머니의 베틀', sub: `직조 ${s.skills.weave.lv}`, body: chain(s, 2) + doing(s) + `<div class="cards">${body}</div>` + hint('실 한 타래는 날실로 건다. 풀을 먹여 하룻밤 말린 다음, 다른 한 타래를 씨실로 북에 넣어 짠다. 발판을 밟아 날실을 벌리고 북을 보내고 바디로 친다. 고르게 칠수록 짱짱하다.') });
+    if (L) { const n = L.rows.length, wait = !CL.loomReady(s), y = c.yarn.filter((e) => e.sae === L.sae || L.mom).length; return W(card({ icon: 'bolt0', name: L.mom ? '어머니가 짜던 천' : SAE[L.sae].name, meta: wait ? '풀 먹인 날실이 마르는 중 · 내일 짠다' : n ? `${n} / ${L.N}줄` : '날실을 걸어 두었다', chips: pct(n, L.N) + (L.weft ? '' : req(y > 0, `씨실로 쓸 ${L.mom ? '실' : SAE[L.sae].yarn} ${y}/1타래`)), btn: go(s, 'weave', 0, n ? '이어 짜기' : '짜기') })); }
+    const K = CL.warpable(s); return W(K.length ? K.map((i) => { const n = c.yarn.filter((y) => y.sae === i).length; return card({ icon: 'yarn', name: `${SAE[i].name} <em>${SAE[i].yarn} ${n}타래</em>`, meta: '날실을 걸고 풀을 먹인다 · 내일 짠다', chips: req(true, '날실 한 타래') + req(n > 1, '씨실 한 타래'), btn: `<button class="prim" data-warp="${i}">날실 걸기</button>` }); }).join('') : none('yarn', '걸 실이 없다. 작업대에서 속껍질을 가르자'));
   }
   function vatPanel(s) {
-    const c = s.cloth; return win({ icon: 'indigo', title: '쪽독', sub: '담글수록 짙어진다', body: doing(s) + (c.bolt.length ? `<div class="cards">${c.bolt.map((b, i) => card({ icon: toneIcon('bolt', b), name: `${CLOTH_Q[b.q]} ${CL.boltName(b)}`, meta: b.u > 0.2 ? '얼룩이 있다' : '', btn: go(s, 'dye', i, '물들이기') })).join('')}</div>` : none('bolt0', '물들일 베가 없다')) + hint('쪽물은 독 안에서는 누런 풀빛이다. 건져 바람을 쐬면 푸르러진다. 다 푸르러진 다음에 다시 담가야 얼룩이 안 진다.') });
+    const c = s.cloth; return win({ icon: 'indigo', title: '염색통', sub: '담글수록 짙어진다', body: doing(s) + (c.bolt.length ? `<div class="cards">${c.bolt.map((b, i) => card({ icon: toneIcon('bolt', b), name: `${CLOTH_Q[b.q]} ${CL.boltName(b)}`, meta: b.u > 0.2 ? '얼룩이 있다' : '', btn: go(s, 'dye', i, '물들이기') })).join('')}</div>` : none('bolt0', '물들일 천이 없다')) + hint('하늘잎 물은 통 안에서는 누런 풀빛이다. 건져 바람을 쐬면 푸르러진다. 다 푸르러진 다음에 다시 담가야 얼룩이 안 진다.') });
   }
   const wardrobe = (s) => `<h3>옷</h3><div class="cards">${s.cloth.wear.map((w) => card({ icon: toneIcon('wear', w), name: `${CLOTH_Q[w.q]} ${CL.wearName(w)}`, meta: coolText(w), chips: s.cloth.worn === w.id ? req(true, '입고 있다') : '', btn: `<button class="${s.cloth.worn === w.id ? 'plain' : 'prim'}" data-wear="${w.id}">${s.cloth.worn === w.id ? '벗기' : '입기'}</button>` })).join('')}</div>`;
   function masonPanel(s) {
     const sl = s.sled, st = s.stations.find((q) => q.type === 'mason'), near = sl && st && Math.hypot(sl.x - st.x, sl.z - st.z) <= st.r + 2.7;
-    return win({ icon: 'granite', title: '돌미의 석재 마당', purse: purse(s), body:
+    return win({ icon: 'granite', title: '돌프의 석재 마당', purse: purse(s), body:
       (sl ? card({ icon: sl.kind === 'logs' ? 'log' : sl.stone, name: `${cargoName(sl)} <em>${sl.w}kg</em>`, chips: near ? '' : req(false, '썰매를 마당까지 끌고 오자'), btn: `<button id="sellStone" class="prim" ${near ? '' : 'disabled'}>팔기 💰${sl.value}</button>` }) : none('sled', '썰매가 비었다')) +
       `<h3>시세 <small>kg당</small></h3><div class="chips">${Object.entries(STONES).map(([k, S0]) => `<span>${ic(k)}${S0.name} 💰${S0.value}${s.level < S0.need ? ` <small>숙련도 ${S0.need}</small>` : ''}</span>`).join('')}${Object.values(TREES).map((T) => `<span>${ic('log')}${T.name} 💰${T.value}</span>`).join('')}</div>` +
       hint('채석장(동쪽 문 밖)에서 뜬 돌이나 숲(남문 밖)에서 켠 통나무를 썰매째 끌고 오면 무게만큼 사 준다. 밑동이 쪼개진 토막은 값이 적다.') });
@@ -244,7 +244,7 @@ export function createPanels(A) {
   }
 
   // ---- 꾸러미: 일지·상태·가방·숙련·약도·설정 ----
-  const TABS = [['log', '일지'], ['stat', '상태'], ['bag', '가방'], ['skill', '숙련'], ['map', '약도'], ['opt', '설정']];
+  const TABS = [['log', '일지'], ['stat', '상태'], ['bag', '가방'], ['skill', '숙련'], ['map', '지도'], ['opt', '설정']];
   function menuPanel(s) {
     const T = `<nav class="tabs">${TABS.map(([k, n]) => `<button data-tab="${k}" class="${menuTab === k ? 'on' : ''}">${n}</button>`).join('')}</nav>`;
     const W = (o) => win({ ...o, tabs: T, purse: purse(s) }), need = xpNeed(s.level);
@@ -261,8 +261,8 @@ export function createPanels(A) {
       const eq = (icon, name, sub, off) => `<div class="eq ${off ? 'off' : ''}">${ic(icon)}<b>${name}</b><small>${sub}</small></div>`, rec = (n, v) => `<div><b>${v}</b><small>${n}</small></div>`;
       return W({ icon: 'lamp', title: `광부 <em>${s.level}</em>`, sub: `${s.day}일째 · ${s.house && s.house.done ? '내 집' : `오늘 밤 살림값 💰${S.livingCost(s)}`}`, body:
         `<div class="vitals">${stat('기력', `${Math.floor(s.stamina)} / ${sm}`, '', pct(s.stamina, sm, 'amber'))}${stat('배', `${Math.round(s.full)} / 100`, s.full < HUNGER.weak ? '<span class="bad">배고프다. 연장 힘이 빠진다</span>' : '', pct(s.full, 100, s.full < HUNGER.weak ? 'red' : 'green'))}${stat('경험치', `${s.xp} / ${need}`, '', pct(s.xp, need))}${s.buff ? stat('오늘의 기운', MEAL_FX[s.buff.fx].name, CK.fxText(s.buff.k, s.buff.q)) : ''}${s.debt ? stat('<span class="bad">밀린 살림값</span>', `💰${s.debt}`, `하루 이자 ${Math.round(DEBT_RATE * 100)}%`) : ''}</div>
-        <h3>연장</h3><div class="equip">${eq(`pick${s.pick}`, pk.name, `힘 ${pk.power}${np ? ` · 다음 숙련도 ${np.need}` : ''}`)}${eq(`bag${s.bag}`, bg.name, `${S.bagCount(s)} / ${bg.size}kg`)}${eq(`axe${ax ? AXES.indexOf(ax) + 1 : 1}`, ax ? ax.name : '도끼', ax ? `힘 ${ax.power}` : '없음', !ax)}${eq('saw', '톱', s.tools.saw ? '있음' : '없음', !s.tools.saw)}${eq('adze', '자귀', s.tools.adze ? '있음' : '없음', !s.tools.adze)}${eq('homi', '호미', s.tools.hoe ? QUALITY[s.tools.hoe - 1].name : '없음', !s.tools.hoe)}${eq('sickle', '낫', s.tools.sickle ? QUALITY[s.tools.sickle - 1].name : '없음', !s.tools.sickle)}</div>${s.cloth && s.cloth.wear.length ? wardrobe(s) : ''}
-        <h3>기록</h3><div class="recs">${rec('최고 층', s.deepest)}${rec('캔 덩이', st.mined)}${rec('곡괭이질', st.swings)}${rec('번 돈', st.earned)}${rec('상자', st.chests)}${rec('의뢰', st.orders)}${rec('벤 나무', st.trees || 0)}${rec('딴 산나물', st.herbs || 0)}${rec('지은 음식', st.meals || 0)}${rec('벤 모시', st.ramie || 0)}${rec('짠 베', (s.cloth && s.cloth.made.bolt) || 0)}${rec('지은 옷', (s.cloth && s.cloth.made.wear) || 0)}</div>` });
+        <h3>연장</h3><div class="equip">${eq(`pick${s.pick}`, pk.name, `힘 ${pk.power}${np ? ` · 다음 숙련도 ${np.need}` : ''}`)}${eq(`bag${s.bag}`, bg.name, `${S.bagCount(s)} / ${bg.size}kg`)}${eq(`axe${ax ? AXES.indexOf(ax) + 1 : 1}`, ax ? ax.name : '도끼', ax ? `힘 ${ax.power}` : '없음', !ax)}${eq('saw', '톱', s.tools.saw ? '있음' : '없음', !s.tools.saw)}${eq('adze', '자귀', s.tools.adze ? '있음' : '없음', !s.tools.adze)}${eq('homi', '약초괭이', s.tools.hoe ? QUALITY[s.tools.hoe - 1].name : '없음', !s.tools.hoe)}${eq('sickle', '낫', s.tools.sickle ? QUALITY[s.tools.sickle - 1].name : '없음', !s.tools.sickle)}</div>${s.cloth && s.cloth.wear.length ? wardrobe(s) : ''}
+        <h3>기록</h3><div class="recs">${rec('최고 층', s.deepest)}${rec('캔 덩이', st.mined)}${rec('곡괭이질', st.swings)}${rec('번 돈', st.earned)}${rec('상자', st.chests)}${rec('의뢰', st.orders)}${rec('벤 나무', st.trees || 0)}${rec('딴 약초', st.herbs || 0)}${rec('지은 음식', st.meals || 0)}${rec('벤 은쐐기풀', st.ramie || 0)}${rec('짠 천', (s.cloth && s.cloth.made.bolt) || 0)}${rec('지은 옷', (s.cloth && s.cloth.made.wear) || 0)}</div>` });
     }
     if (menuTab === 'skill') {
       const b = levelBonus(s.level), n = levelBonus(s.level + 1), p100 = (x) => `${Math.round(x * 100)}%`;
@@ -281,14 +281,14 @@ export function createPanels(A) {
         stat('빗나감', `${(b.scatter * 100).toFixed(1)}cm${up(b.scatter, n.scatter, (x) => (x * 100).toFixed(1) + 'cm', -1)}`, '낮을수록 좋다') +
         stat('손놀림', `${p100(b.ctrl)}${up(b.ctrl, n.ctrl, p100)}`, '연장이 겨눈 곳을 따라가는 빠르기') +
         stat('잘 먹히는 힘', `${p100(b.sweet[0])}~${p100(b.sweet[1])}`, `힘 차는 시간 ${b.fill.toFixed(2)}초`) +
-        '</div><h3>생활 숙련</h3>' + life + `<h3>산나물</h3><div class="cards">${Object.entries(HERBS).map(([k, H]) => { const n = (s.stats.herbK || {})[k] || 0; return card({ icon: k, name: H.name, meta: H.where, cls: n ? '' : 'own', chips: n ? `<span>${n}번 땄다</span>` : '<span>아직 못 만났다</span>' }); }).join('')}</div>` });
+        '</div><h3>생활 숙련</h3>' + life + `<h3>약초</h3><div class="cards">${Object.entries(HERBS).map(([k, H]) => { const n = (s.stats.herbK || {})[k] || 0; return card({ icon: k, name: H.name, meta: H.where, cls: n ? '' : 'own', chips: n ? `<span>${n}번 땄다</span>` : '<span>아직 못 만났다</span>' }); }).join('')}</div>` });
     }
     if (menuTab === 'bag') {
       const bg = S.bagOf(s), list = [...lumpItems(s), ...restItems(s), ...herbItems(s), ...clothItems(s)], hg = G.basketG(s);
       return W({ icon: `bag${s.bag}`, title: bg.name, sub: `${S.bagCount(s)} / ${bg.size}kg`, body: pct(S.bagCount(s), bg.size, S.bagSpace(s) <= 0 ? 'red' : '') +
-        (list.length ? split(list, 'bag', 24) : none(`bag${s.bag}`, '가방이 비었다')) + (hg ? `<p>${ic('darae')} 다래끼 ${hg} / ${HERB.cap}g</p>` : '') + (s.store.length ? `<p>${ic('chest')} 집 광에 원석 ${s.store.length}덩이</p>` : '') });
+        (list.length ? split(list, 'bag', 24) : none(`bag${s.bag}`, '가방이 비었다')) + (hg ? `<p>${ic('darae')} 약초 바구니 ${hg} / ${HERB.cap}g</p>` : '') + (s.store.length ? `<p>${ic('chest')} 집 창고에 원석 ${s.store.length}덩이</p>` : '') });
     }
-    if (menuTab === 'map') return W({ icon: 'scroll', title: s.where === 'mine' ? `갱 ${s.floor}층` : '구름골 약도', sub: s.where === 'mine' ? '지나온 자리만 그려진다' : '', body: '<canvas id="mapCv"></canvas>' });
+    if (menuTab === 'map') return W({ icon: 'scroll', title: s.where === 'mine' ? `갱 ${s.floor}층` : '루멘데일 지도', sub: s.where === 'mine' ? '지나온 자리만 그려진다' : '', body: '<canvas id="mapCv"></canvas>' });
     return W({ icon: 'anvil', title: '설정', body: optRows() });
   }
 
@@ -306,11 +306,11 @@ export function createPanels(A) {
   const K = (...k) => k.map((x) => `<kbd>${x}</kbd>`).join('');
   function keysHtml() {
     const L = A.touch() ? [['왼쪽 막대', '걷기 · 끝까지 밀면 달리기'], ['화면 끌기', '둘러보기 · 두 손가락으로 가까이'], ['연장 버튼', '일하기 (캐기·베기·켜기·메질)'], ['떠오르는 글', '말 걸기·열기·싣기'], ['채굴', '막대로 겨누고 곡괭이를 누르고 있다가 뗀다']]
-      : A.padOn() ? [['왼쪽 막대', '걷기 (누르면 달리기)'], ['오른쪽 막대', '둘러보기'], ['A', '말 걸기·열기·싣기'], ['X · RT', '일하기'], ['Y', '꾸러미'], ['LB · RB', '주먹밥 · 썰매'], ['B', '나가기']]
-        : [[K('W', 'A', 'S', 'D'), '걷기'], [K('Shift') + ' ' + K('Ctrl'), '달리기 · 살살 걷기'], ['마우스', '둘러보기 (화면을 누르면 잡힌다, 휠로 가까이)'], [K('E'), '말 걸기·열기·싣기'], [K('T'), '곁의 다른 일'], ['왼쪽 단추 ' + K('Space'), '일하기 (캐기·베기·켜기·메질)'], [K('1') + K('2'), '채굴 중 곡괭이·정'], [K('F') + ' ' + K('G'), '주먹밥 · 썰매 밧줄'], [K('Tab') + ' ' + K('M') + ' ' + K('I'), '일지 · 약도 · 가방'], [K('Esc'), '나가기 · 쉬어 가기']];
+      : A.padOn() ? [['왼쪽 막대', '걷기 (누르면 달리기)'], ['오른쪽 막대', '둘러보기'], ['A', '말 걸기·열기·싣기'], ['X · RT', '일하기'], ['Y', '꾸러미'], ['LB · RB', '여행빵 · 썰매'], ['B', '나가기']]
+        : [[K('W', 'A', 'S', 'D'), '걷기'], [K('Shift') + ' ' + K('Ctrl'), '달리기 · 살살 걷기'], ['마우스', '둘러보기 (화면을 누르면 잡힌다, 휠로 가까이)'], [K('E'), '말 걸기·열기·싣기'], [K('T'), '곁의 다른 일'], ['왼쪽 단추 ' + K('Space'), '일하기 (캐기·베기·켜기·메질)'], [K('1') + K('2'), '채굴 중 곡괭이·정'], [K('F') + ' ' + K('G'), '여행빵 · 썰매 밧줄'], [K('Tab') + ' ' + K('M') + ' ' + K('I'), '일지 · 지도 · 가방'], [K('Esc'), '나가기 · 쉬어 가기']];
     return `<dl class="keys">${L.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
   }
-  const pausePanel = (s) => win({ icon: 'lamp', title: '쉬어 가기', sub: `${s.day}일째 · ${S.clockText(s)}`, body: `<div class="rest">${[['', '계속하기', 'data-close'], ['log', '일지', 'data-tab="log"'], ['map', '약도', 'data-tab="map"'], ['opt', '설정', 'data-tab="opt"'], ['', '첫 화면으로', 'id="optTitle"']].map(([, n, a]) => `<button ${a}>${n}</button>`).join('')}</div>` });
+  const pausePanel = (s) => win({ icon: 'lamp', title: '쉬어 가기', sub: `${s.day}일째 · ${S.clockText(s)}`, body: `<div class="rest">${[['', '계속하기', 'data-close'], ['log', '일지', 'data-tab="log"'], ['map', '지도', 'data-tab="map"'], ['opt', '설정', 'data-tab="opt"'], ['', '첫 화면으로', 'id="optTitle"']].map(([, n, a]) => `<button ${a}>${n}</button>`).join('')}</div>` });
   const optPanel = () => win({ icon: 'anvil', title: '설정', body: optRows() });
 
   const DRAW = { shop: shopPanel, menu: menuPanel, smith: smithPanel, home: homePanel, bed: bedPanel, mason: masonPanel, mine: minePanel, forge: forgePanel, kiln: kilnPanel, cook: cookPanel, dish: dishPanel, bench: benchPanel, loom: loomPanel, vat: vatPanel, plot: plotPanel, board: boardPanel, pause: pausePanel, opt: optPanel };
@@ -364,7 +364,7 @@ export function createPanels(A) {
     all('[data-cl]', (b) => { const k = b.dataset.cl, a = +b.dataset.a; if (!CL.canDo(s, k, a).ok) return render(); close(); A.cloth(k, a); });
     on('clGo', () => { close(); A.clothResume(); }); on('clDrop', () => { if (Date.now() - dropArmed > 4000) { dropArmed = Date.now(); render(); return; } dropArmed = 0; CL.dropCloth(s); sfx.thud(); save(); render(); });
     all('[data-warp]', (b) => { const r = CL.setWarp(s, +b.dataset.warp); if (r.ok) { sfx.cloth(); sfx.treadle && sfx.treadle(); toast('날실을 걸고 풀을 먹였다 · 내일 짠다', 2600); save(); } render(); });
-    all('[data-sellcl]', (b) => { const [k, i] = b.dataset.sellcl.split(':'), r = CL.sellCloth(s, k, +i); if (r.ok) { sfx.coin(); toast(`${{ tae: '태모시 한 타래', yarn: '실 한 굿', bolt: '베 한 감', wear: '옷 한 벌' }[k]} 💰${r.gain}`); save(); } render(); });
+    all('[data-sellcl]', (b) => { const [k, i] = b.dataset.sellcl.split(':'), r = CL.sellCloth(s, k, +i); if (r.ok) { sfx.coin(); toast(`${{ tae: '속껍질 한 묶음', yarn: '실 한 타래', bolt: '천 한 필', wear: '옷 한 벌' }[k]} 💰${r.gain}`); save(); } render(); });
     all('[data-wear]', (b) => { const r = CL.wearIt(s, +b.dataset.wear); if (r.ok) { sfx.cloth(); toast(r.on ? `${CL.wearName(r.w)} · 입었다` : '벗어 두었다'); save(); if (r.on && s.where === 'village') { close(); A.dressUp(); return; } } render(); });
     all('[data-smelt]', (b) => {
       const r = S.startSmelt(s, b.dataset.smelt);
@@ -373,7 +373,7 @@ export function createPanels(A) {
     });
     all('[data-forge]', (b) => {
       const r = S.startForge(s, b.dataset.forge);
-      if (!r.ok) { toast({ metal: '쇠가 모자라다. 먼저 쇠부리로 녹이자', money: '화덕 빌릴 돈이 없다', busy: '하던 일부터 끝내자', have: '이미 있다', weak: `숙련도 ${r.need} 이상이라야 다룬다`, smith: `대장일 숙련 ${r.need} 이상이라야 한다`, char: `숯 ${r.need}kg이 든다` }[r.why] || '못 한다', 2600); return render(); }
+      if (!r.ok) { toast({ metal: '쇠가 모자라다. 먼저 제련로 녹이자', money: '화덕 빌릴 돈이 없다', busy: '하던 일부터 끝내자', have: '이미 있다', weak: `숙련도 ${r.need} 이상이라야 다룬다`, smith: `대장일 숙련 ${r.need} 이상이라야 한다`, char: `숯 ${r.need}kg이 든다` }[r.why] || '못 한다', 2600); return render(); }
       sfx.iron(); close(); toast('쇠를 화덕에 얹었다', 1800); save();
     });
     on('buyIron', () => { const r = S.buyIron(s); if (r.ok) { sfx.coin(); save(); } render(); });
@@ -389,7 +389,7 @@ export function createPanels(A) {
     all('[data-supply]', (b) => { const U = SUPPLY[b.dataset.supply], r = S.buySupply(s, b.dataset.supply); r.ok ? (sfx.coin(), toast(`${U.name} ${U.pack}을(를) 집터로 날라 준다`)) : toast(r.reason); render(); });
     on('buyPlot', () => { const r = S.buyPlot(s); if (r.ok) { sfx.coin(); sfx.gem(); toast('집터를 샀다. 말뚝 자리부터 다지자', 3600); save(); } else toast(r.reason); render(); });
     on('deliver', () => { const r = S.deliverToPlot(s); if (r.ok) { sfx.thud(); toast(r.kind === 'logs' ? '통나무를 집터에 부렸다' : `돌 ${r.w}kg을 집터에 부렸다`); save(); } else toast(r.why === 'far' ? '썰매를 집터 곁까지 끌고 오자' : '집터가 없다'); render(); });
-    on('storeAll', () => { const r = S.storeAll(s); r.ok ? (sfx.pour(), toast(`원석 ${r.n}덩이를 광에 넣었다`)) : toast('넣을 원석이 없다'); save(); render(); });
+    on('storeAll', () => { const r = S.storeAll(s); r.ok ? (sfx.pour(), toast(`원석 ${r.n}덩이를 창고에 넣었다`)) : toast('넣을 원석이 없다'); save(); render(); });
     all('[data-take]', (b) => { const r = S.takeStore(s, Number(b.dataset.take)); if (!r.ok) toast(r.reason || '꺼낼 수 없다'); render(); });
     on('sleep', () => { close(); A.sleep(); });
     all('[data-floor]', (b) => { close(); A.toFloor(Number(b.dataset.floor)); });

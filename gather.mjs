@@ -10,7 +10,7 @@ export const herbById = (s, id) => (s.herbs || []).find((h) => h.id === id) || n
 export const handOf = (s) => skillOf(s, 'herb').hand * (0.6 + 0.4 * hungerK(s));
 export const hoeOf = (s) => HERB.hoeK[clamp(+s.tools.hoe || 0, 0, 4)];
 
-/** 손수 벼린 연장(호미·낫) 가운데 가장 나은 것을 내 연장으로 쓴다 (쥐던 것보다 나을 때만) → { ok, q 품질 0~3 } */
+/** 손수 벼린 연장(괭이·낫) 가운데 가장 나은 것을 내 연장으로 쓴다 (쥐던 것보다 나을 때만) → { ok, q 품질 0~3 } */
 const OWN = ['hoe', 'sickle'];
 export function bestOf(s, k) { if (!s.goods[k]) return -1; const Q = (s.qual && s.qual[k]) || []; for (let q = 3; q > 0; q--) if (Q[q] > 0) return q; return 0; }
 export const canUse = (s, k) => OWN.includes(k) && bestOf(s, k) + 1 > (+s.tools[k] || 0);
@@ -63,7 +63,7 @@ export function grip(s, i, u = 0.6) {
   if (s.stamina < 2) return { ok: false, why: 'tired' }; G.grip = { i, u: r2(u), f: 0, need }; return { ok: true, need };
 }
 export function letGo(s) { if (s.gather) s.gather.grip = null; }
-/** 호미질: 포기 안 (x, z)m를 힘 pw로 찍어 당긴다 */
+/** 괭이질: 포기 안 (x, z)m를 힘 pw로 찍어 당긴다 */
 export function hoeAt(s, x, z, pw) {
   const h = now(s), G = s.gather; if (!h || !G.there || !HB.isRoot(h)) return { ok: false }; if (G.cool > 0) return { ok: false, why: 'cool' };
   const c = HERB.cost.hoe, n = c[0] + (c[1] - c[0]) * pw; if (s.stamina < n) return { ok: false, why: 'tired' }; spend(s, n); G.cool = HERB.hoeCool; G.f = 0;
@@ -88,7 +88,7 @@ export const holdOf = (s) => { const h = now(s); return h && h.pit ? HB.rootHold
 /** 일어선다 → 딴 것들 */
 export function endGather(s) { const G = s.gather, h = now(s); if (!G) return []; s.gather = null; if (h) { if (h.pit) h.pit.d = h.pit.d.map((v) => Math.round(v * 1e4) / 1e4); HB.leave(h); if (HB.isRoot(h) && !h.got.length && h.pit && !h.pit.n) delete h.pit; } return G.got; }
 
-// ---- 다래끼 ----
+// ---- 약초 바구니 ----
 export const basketG = (s) => s.basket.reduce((a, e) => a + e.g, 0);
 export function addHerb(s, k, g, q, d = s.day) {
   const room = HERB.cap - basketG(s), w = Math.max(0, Math.min(g, room)); if (w <= 0) return { full: true };

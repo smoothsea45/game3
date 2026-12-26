@@ -8,12 +8,12 @@ import { ic } from './ui.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, near = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-dt * r)), V3 = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 export const JOB = {
-  reap: { name: '모시 베기', icon: 'sickle', first: '누르고 있으면 줄기를 그러쥔다 · 한 손에 찰 만큼 쥐고 놓는다' },
-  strip: { name: '모시 훑기', icon: 'mosi', first: '누르고 있으면 가닥을 당긴다 · 거무스름한 마디 앞에서는 놓아 늦춘다' },
-  split: { name: '째기·삼기', icon: 'yarn', first: '누르면 틈이 오른쪽으로, 놓으면 왼쪽으로 흐른다 · 가운데를 지킨다' },
-  weave: { name: '베 짜기', icon: 'loom', first: '누르면 발을 당기고, 놓으면 되돌린다 · 북이 다 건너간 다음에 바꾼다' },
+  reap: { name: '은쐐기풀 베기', icon: 'sickle', first: '누르고 있으면 줄기를 그러쥔다 · 한 손에 찰 만큼 쥐고 놓는다' },
+  strip: { name: '은쐐기 훑기', icon: 'mosi', first: '누르고 있으면 가닥을 당긴다 · 거무스름한 마디 앞에서는 놓아 늦춘다' },
+  split: { name: '가르기·잇기', icon: 'yarn', first: '누르면 틈이 오른쪽으로, 놓으면 왼쪽으로 흐른다 · 가운데를 지킨다' },
+  weave: { name: '천 짜기', icon: 'loom', first: '누르면 발판을 밟고, 놓으면 되돌린다 · 북이 다 건너간 다음에 바꾼다' },
   sew: { name: '바느질', icon: 'needle', first: '누르면 바늘이 밑으로, 놓으면 위로 · 점 하나에 한 번씩' },
-  dye: { name: '쪽물 들이기', icon: 'indigo', first: '누르는 동안 담근다 · 건져서 다 푸르러지면 다시 담근다' },
+  dye: { name: '하늘잎 물들이기', icon: 'indigo', first: '누르는 동안 담근다 · 건져서 다 푸르러지면 다시 담근다' },
 };
 const SEAM = ['옆선', '소매', '깃'];
 // 화면 잡기 (앉은이 틀, m): p 보는 자리, az 앞에서 왼쪽으로 돌아선 각, pitch 내려다보는 각, w·h 다 보여야 할 반폭·반높이
@@ -30,14 +30,14 @@ export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatT
   const here = (C) => C.there || (C.k === 'reap' && C.wt < 0 && V.from >= 0), seat = (C) => { if (C.st) Y().sit(C.k, C.k === 'reap' && here(C) && V.from >= 0 ? { i: V.from } : C.st); };
   const reset = () => { Object.assign(V, { hold: false, zoom: 1, T: {}, noteT: 0, rest: 0, curls: 0, h: 0, r: 1, x: -0.26, z: -0.03, seat: 0, sl: 0, pull: 0.06, tog: 9, beat: 9, snd: 0, g: 0, u: 0, end: 0, from: -1, az: -1.7, cut: null, ghost: null }); };
 
-  const WHY = { sickle: '낫이 있어야 벤다', young: '아직 어리다. 며칠 더 자라야 한다', tired: '기력이 없다. 쉬었다 하자', sled: '썰매부터 놓자', stalk: `모싯대가 모자란다 (${CLOTH.bunch}대)`, full: '더 둘 데가 없다. 쓰거나 팔고 오자', skill: '아직 그만큼 가늘게 째지 못한다', tae: '걷어 온 태모시가 없다', loom: '베틀이 없다', warp: '날실부터 걸어야 한다', wait: '풀 먹인 날실이 마르는 중이다. 내일 짠다', yarn: '같은 굵기의 실이 한 굿 더 있어야 한다', vat: '쪽독이 없다', bolt: '베가 없다', learn: '아직 옷 짓는 법을 모른다', busy: '평상에 하던 일이 남았다' };
+  const WHY = { sickle: '낫이 있어야 벤다', young: '아직 어리다. 며칠 더 자라야 한다', tired: '기력이 없다. 쉬었다 하자', sled: '썰매부터 놓자', stalk: `줄기가 모자란다 (${CLOTH.bunch}대)`, full: '더 둘 데가 없다. 쓰거나 팔고 오자', skill: '아직 그만큼 가늘게 가르지 못한다', tae: '걷어 온 속껍질이 없다', loom: '베틀이 없다', warp: '날실부터 걸어야 한다', wait: '풀 먹인 날실이 마르는 중이다. 내일 짠다', yarn: '같은 굵기의 실이 한 타래 더 있어야 한다', vat: '염색통이 없다', bolt: '천이 없다', learn: '아직 옷 짓는 법을 모른다', busy: '작업대에 하던 일이 남았다' };
   function start(k, arg = 0) { const s = get(), r = CL.startCloth(s, k, arg); if (!r.ok) { sfx.no(); toast(WHY[r.why] || '지금은 할 수 없다', 2400); return false; } reset(); V.arg = arg; sfx.cloth(); save(); return true; }
   function resume() { if (!CL.resumeCloth(get())) return false; reset(); sfx.cloth(); return true; }
   const off = () => { scene.rig.shot && scene.rig.shot.cook && (scene.rig.shot = null); V.hold = false; el.ckDish.hidden = true; save(); onEnd && onEnd(); };
   function quit() { const C = job(); if (!C || !active()) return; if (C.res) { take('keep'); return; } const k = C.k, ev = CL.leaveCloth(get()), d = ev.find((e) => e.type === 'done'); if (d && k === 'reap') reaped(d); else if (d && k === 'dye') toast(`${CL.boltName(d.res)} · 헹궈 두었다`, 2200); if (d && d.skillUp) skillUp(); off(); }
-  function drop() { const C = job(); if (!C || !active() || C.res) return; CL.dropCloth(get()); sfx.thud(); toast(C.bolt ? '베를 도로 개어 두었다' : '하던 일감을 버렸다'); off(); }
-  const reaped = (e) => { if (e.res && e.res.n) { sfx.rustle(1); toast(`모싯대 ${e.res.n}대를 베었다`, 2400); } };
-  const skillUp = () => setTimeout(() => toast(`길쌈 ${get().skills.weave.lv}레벨`, 2000), 1200);
+  function drop() { const C = job(); if (!C || !active() || C.res) return; CL.dropCloth(get()); sfx.thud(); toast(C.bolt ? '천을 도로 개어 두었다' : '하던 일감을 버렸다'); off(); }
+  const reaped = (e) => { if (e.res && e.res.n) { sfx.rustle(1); toast(`은쐐기풀 ${e.res.n}대를 베었다`, 2400); } };
+  const skillUp = () => setTimeout(() => toast(`직조 ${get().skills.weave.lv}레벨`, 2000), 1200);
   /** 다 된 것을 거둔다: keep 두기 · again 이어서 · wear 입기 */
   function take(how) {
     const s = get(), C = job(); if (!C || !C.res) return; const k = C.k, arg = V.arg, r = CL.takeCloth(s); el.ckDish.hidden = true; if (how === 'again') { if (CL.canDo(s, k, arg).ok) { off(); start(k, arg); return; } } if (how === 'wear') { CL.wearIt(s, r.id); sfx.cloth(); toast(`${CL.wearName(r)} · 입었다`, 2400); off(); dressUp(); return; } sfx.cloth(); off();
@@ -164,9 +164,9 @@ export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatT
   }
   function card(e) {
     const s = get(), r = e.res, k = e.k, kb = (c) => (touch() ? '' : `<kbd>${c}</kbd>`), more = CL.canDo({ ...s, cloth: { ...s.cloth, on: null } }, k, V.arg).ok, two = (a, b) => `<div><button data-h="${a[0]}" class="main">${kb('Space')}${a[1]}</button>${b ? `<button data-h="${b[0]}">${kb('F')}${b[1]}</button>` : ''}</div>`; let h = '', p = '', fx = '', bt = '';
-    if (k === 'strip') { h = '태모시 한 타래'; p = r.v > 0.93 ? '티 하나 없이 훑었다' : r.v > 0.7 ? '겉껍질이 군데군데 남았다' : '겉껍질이 많이 남아 거칠다'; fx = '물에 적셔 볕에 널면 희어진다'; }
-    else if (k === 'split') { h = `${SAE[r.sae].yarn} 한 굿`; p = r.v > 0.88 ? '머리카락처럼 고르다' : r.v > 0.6 ? '굵기가 조금 들쭉날쭉하다' : '굵은 데와 가는 데가 섞였다'; fx = '한 굿은 날실로 걸고, 한 굿은 씨실로 쓴다'; }
-    else if (k === 'weave') { h = `${CLOTH_Q[r.q]} ${CL.boltName(r)}`; p = r.v > 0.85 ? '올이 고르고 짱짱하다' : r.v > 0.65 ? '성긴 줄이 몇 군데 있다' : '바디를 늦게 친 자리가 성기다'; fx = r.mom ? '어머니가 짜던 베를 마저 짰다' : '옷 한 벌 감이다'; }
+    if (k === 'strip') { h = '속껍질 한 묶음'; p = r.v > 0.93 ? '티 하나 없이 훑었다' : r.v > 0.7 ? '겉껍질이 군데군데 남았다' : '겉껍질이 많이 남아 거칠다'; fx = '물에 적셔 볕에 널면 희어진다'; }
+    else if (k === 'split') { h = `${SAE[r.sae].yarn} 한 타래`; p = r.v > 0.88 ? '머리카락처럼 고르다' : r.v > 0.6 ? '굵기가 조금 들쭉날쭉하다' : '굵은 데와 가는 데가 섞였다'; fx = '한 타래는 날실로 걸고, 한 타래는 씨실로 쓴다'; }
+    else if (k === 'weave') { h = `${CLOTH_Q[r.q]} ${CL.boltName(r)}`; p = r.v > 0.85 ? '올이 고르고 짱짱하다' : r.v > 0.65 ? '성긴 줄이 몇 군데 있다' : '바디를 늦게 친 자리가 성기다'; fx = r.mom ? '어머니가 짜던 천을 마저 짰다' : '옷 한 벌 감이다'; }
     else if (k === 'dye') { h = CL.boltName(r); p = r.u > 0.2 ? '얼룩이 졌다' : '얼룩 없이 들었다'; fx = r.c < 0.8 ? '더 담글수록 짙어진다' : '더는 짙어지지 않는다'; }
     else if (k === 'sew') { h = `${CLOTH_Q[r.q]} ${CL.wearName(r)}`; p = r.v > 0.85 ? '땀이 고르고 솔기가 곱다' : r.v > 0.6 ? '땀이 조금 들쭉날쭉하다' : '땀이 성글어 엉성하다'; fx = `바람이 든다 · 한낮 바깥일 기력 -${Math.round(CL.coolOf(r) * 100)}%`; }
     bt = k === 'sew' ? two(['wear', '입기'], ['keep', '개어 두기']) : k === 'weave' || k === 'dye' ? two(['keep', '개어 두기']) : more ? two(['again', '한 번 더'], ['keep', '그만하기']) : two(['keep', '거두기']); el.ckDish.innerHTML = `<h3>${h}${r.first ? '<i>처음</i>' : ''}</h3><p>${p}</p><p class="fx">${fx}</p>${bt}`; el.ckDish.hidden = false;

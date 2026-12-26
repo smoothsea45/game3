@@ -65,4 +65,4 @@ export function consume(h, st) {
     } else h.mats[k] = Math.round((h.mats[k] - v) * 10) / 10;
   }
 }
-export const MAT_NAME = { stone: '돌(kg)', post: '기둥감 통나무(지름 20cm 이상)', beam: '보감 통나무(지름 24cm 이상)', pole: '서까래감 통나무', thatch: '볏짚 단', clay: '진흙 짐' };
+export const MAT_NAME = { stone: '돌(kg)', post: '기둥감 통나무(지름 20cm 이상)', beam: '보감 통나무(지름 24cm 이상)', pole: '서까래감 통나무', thatch: '밀짚 단', clay: '진흙 짐' };

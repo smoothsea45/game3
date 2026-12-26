@@ -31,7 +31,7 @@ export function createShell({ $, scene }) {
   // ---- 첫 화면 ----
   let reel = 0, rt = 0, cutT = 0; const pos = new THREE.Vector3(), look = new THREE.Vector3(), shot = { pos, look, fov: 42, k: 99, cut: true };
   X.open = (items, foot) => {
-    X.title = true; document.body.classList.add('titling'); el.className = 'title'; el.hidden = false; el.onpointerdown = null; skip = null; el.innerHTML = `<div class="logo"><h1>의식주</h1><p>구름골 이야기</p></div><nav>${items.map((q, i) => `<button data-i="${i}" ${q.off ? 'disabled' : ''}><b>${q.name}</b>${q.sub ? `<small>${q.sub}</small>` : ''}</button>`).join('')}</nav><footer>${foot}</footer>`;
+    X.title = true; document.body.classList.add('titling'); el.className = 'title'; el.hidden = false; el.onpointerdown = null; skip = null; el.innerHTML = `<div class="logo"><h1>의식주</h1><p>루멘데일 이야기</p></div><nav>${items.map((q, i) => `<button data-i="${i}" ${q.off ? 'disabled' : ''}><b>${q.name}</b>${q.sub ? `<small>${q.sub}</small>` : ''}</button>`).join('')}</nav><footer>${foot}</footer>`;
     const bs = [...el.querySelectorAll('nav button')]; bs.forEach((b) => { b.onclick = () => items[+b.dataset.i].run(); b.onpointerenter = () => { sel = +b.dataset.i; mark(); }; }); sel = 0; list = bs; mark(); rt = 0; reel = 0;
   };
   let list = [], sel = 0; const mark = () => list.forEach((b, i) => b.classList.toggle('on', i === sel)); X.move = (k) => { if (!X.title) return; do { sel = (sel + k + list.length) % list.length; } while (list[sel].disabled); mark(); }; X.enter = () => { if (X.title && list[sel]) list[sel].click(); };

@@ -16,6 +16,7 @@ T.forEach((t, i) => { const p = new PP.Person(t); p.root.position.x = (i - (name
 function place(yaw) { const d = num('d', 2.4), y = num('y', .56), a = yaw * Math.PI / 180, pt = num('pitch', 6) * Math.PI / 180; cam.position.set(Math.sin(a) * Math.cos(pt) * d + num('cx', 0), y + Math.sin(pt) * d, Math.cos(a) * Math.cos(pt) * d); cam.lookAt(num('cx', 0), y, 0); }
 place(num('yaw', 20)); let time = 0; const o = { speed: num('speed', 0), gait: q.get('gait') || 'walk', drag: num('drag', 0) };
 if (q.has('clip')) for (const p of folk) p.play(q.get('clip'), { fade: .001, hold: true }); if (q.has('lay')) for (const p of folk) p.layer(q.get('lay'), 1); if (q.has('smile')) for (const p of folk) p.faceT.smile = num('smile', 1); if (q.has('talk')) for (const p of folk) p.talkT = 99; if (q.has('shut')) for (const p of folk) p.shut = 1;
+if (q.has('moods')) q.get('moods').split(';').forEach((m, i) => { if (folk[i] && m) for (const e of m.split(',')) { const [k, v] = e.split(':'); if (k === 'talk') folk[i].talkT = 99; else if (k === 'shut') folk[i].shut = 1; else folk[i].faceT[k] = +v; } });      // ?moods=joy:1,smile:.5;frown:1 (사람 차례대로)
 window.step = (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) { for (const p of folk) p.update(dt, o); time += dt; } r.render(sc, cam); }; window.place = place; window.folk = folk; window.cam = cam; window.PP = PP; window.o = o; window.THREE = THREE; window.sc = sc;
 step(Math.round(num('t', 1) * 60)); document.title = 'ready'; if (q.has('run')) (function f() { step(1); requestAnimationFrame(f); })();
 </script>

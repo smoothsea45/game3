@@ -7,7 +7,7 @@ import { HERBS, HERB } from './data.mjs';
 import { ic } from './ui.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, U = G.U;
-const VERB = { snap: '꺾기', leaf: '따기', twist: '비틀기', dig: '호미질' };
+const VERB = { snap: '꺾기', leaf: '따기', twist: '비틀기', dig: '괭이질' };
 const FULL = 0.72, HIT = 0.10, DRAG = 0.21, SWING = 0.51;      // 힘이 다 차는 초 · 날이 박히는 때 · 흙을 끌어오는 초 · 한 번 휘두르는 초
 // 화면 잡기: pitch 내려다보는 각, w·h 다 보여야 할 반폭·반높이(칸), y 보는 높이, in 몸 쪽으로 당겨 보기, off 옆으로 비킨 각
 const VIEW = { gosari: { pitch: 0.34, w: 0.23, h: 0.29, y: 0.20, in: 0.07, off: 0.70 }, chwi: { pitch: 0.62, w: 0.21, h: 0.215, y: 0.085, in: 0.06, off: 0.62 }, pyogo: { pitch: 0.56, w: 0.36, h: 0.25, y: 0.15, in: 0.05, off: 0.42 }, deodeok: { pitch: 0.88, w: 0.235, h: 0.200, y: -0.01, in: 0.035, off: 0.50 }, doraji: { pitch: 0.88, w: 0.235, h: 0.200, y: -0.01, in: 0.035, off: 0.50 } };
@@ -23,7 +23,7 @@ export function createGather({ get, scene, sfx, toast, teach, untip, save, onLev
   const p1 = new Vector3(), p2 = new Vector3(), p3 = new Vector3(), look = new Vector3();
 
   function start(id) {
-    const s = get(), r = G.startGather(s, id); if (!r.ok) { const why = { sled: '썰매부터 놓자', nohoe: '맨손으로는 못 캔다. 호미가 있어야 한다', tired: '기력이 없다. 쉬었다 하자', full: '다래끼가 가득 찼다' }[r.why]; if (why) { sfx.no(); toast(why, 2400); } return false; }
+    const s = get(), r = G.startGather(s, id); if (!r.ok) { const why = { sled: '썰매부터 놓자', nohoe: '맨손으로는 못 캔다. 약초괭이가 있어야 한다', tired: '기력이 없다. 쉬었다 하자', full: '약초 바구니가 가득 찼다' }[r.why]; if (why) { sfx.no(); toast(why, 2400); } return false; }
     Object.assign(V, { hold: false, pw: 0, q: null, st: null, pull: false, r: 0, x: 0, z: 0, hot: null, zoom: 1, end: 0, out: null, eye: null, noteT: 0, moved: 9, t: 0 }); sfx.cloth();
     // 두 옆 가운데 덜 가리는 쪽에서 본다
     const h = r.herb; let best = -1; for (const sd of [1, -1]) { V.side = sd; const q = shot(h, s.gather), f = scene.los(q.look, q.pos); if (f > best + 0.03) { best = f; V.best = sd; } } V.side = V.best; centre(); return true;
@@ -77,7 +77,7 @@ export function createGather({ get, scene, sfx, toast, teach, untip, save, onLev
     const hx = (g.at.x - h.x) / U, hz = (g.at.z - h.z) / U, dl = Math.hypot(hx - x, hz - z) || 1, ux = (hx - x) / dl, uz = (hz - z) / dl, L = HERB.len * (0.75 + 0.25 * pw) * 0.82; V.st = { t: 0, k: 0, r0: Math.max(0.35, V.r), pw, x, z, ux, uz, a: H().soilPoint(h, x, z).clone(), b: H().soilPoint(h, x + ux * L, z + uz * L).clone(), res: r, hit: false, toss: false }; V.r = 0;
     if (r.skillUp) skillUp(); if (h.pit && h.pit.n > 1) untip();
   }
-  const skillUp = () => setTimeout(() => toast(`채집 ${get().skills.herb.lv}레벨`, 2000), 700);
+  const skillUp = () => setTimeout(() => toast(`약초 ${get().skills.herb.lv}레벨`, 2000), 700);
 
   // ---- 매 프레임 ----
   function tick(dt, ix = 0, iy = 0) {
@@ -104,7 +104,7 @@ export function createGather({ get, scene, sfx, toast, teach, untip, save, onLev
   }
   function got(h, e) {
     untip(); H().off(h, e.i, e.u, get().gather.at); if (h.k === 'gosari') sfx.snap(e.q > 0.9 ? 1.1 : 0.8); else if (h.k === 'chwi') sfx.pluck(); else sfx.twist(); buzz(10, 0.3); H().gripPoint(h, e.i, e.u, p2); floatText(`${e.g}g`, p2.x, p2.z, e.q > 0.85 ? '#f4f0d0' : '#d8c8a0', false, p2.y + 0.10); if (e.skillUp) skillUp();
-    if (h.k === 'gosari' && e.q < 0.75) say('질긴 밑동이 섞였다 · 조금 더 위를 쥐자', 2); else if (h.k === 'gosari' && e.u > 0.74) say('너무 끝만 꺾었다', 1.6); else if (e.bud) say('속잎까지 땄다 · 여기는 한참 안 난다', 2.4); else if (h.k === 'chwi' && e.q < 0.75) say('억센 잎이다', 1.4); else if (h.k === 'pyogo' && e.q < 0.6) say('갓이 다 피어 버렸다', 1.6); V.hot = null; if (e.full) { say('다래끼가 가득 찼다', 2); V.end = 1.2; return; } if (HB.left(h) <= 0) V.end = 0.9;
+    if (h.k === 'gosari' && e.q < 0.75) say('질긴 밑동이 섞였다 · 조금 더 위를 쥐자', 2); else if (h.k === 'gosari' && e.u > 0.74) say('너무 끝만 꺾었다', 1.6); else if (e.bud) say('속잎까지 땄다 · 여기는 한참 안 난다', 2.4); else if (h.k === 'chwi' && e.q < 0.75) say('억센 잎이다', 1.4); else if (h.k === 'pyogo' && e.q < 0.6) say('갓이 다 피어 버렸다', 1.6); V.hot = null; if (e.full) { say('약초 바구니가 가득 찼다', 2); V.end = 1.2; return; } if (HB.left(h) <= 0) V.end = 0.9;
   }
   function lifted(h, e) {
     V.pull = false; V.good = e.type === 'out'; H().pulled(h, get().gather.at, e.at, e.type === 'out'); V.out = 1; V.end = 2.3; if (e.type === 'out') { sfx.uproot(); buzz(60, 0.7); } else { sfx.snap(0.62); sfx.uproot(0.5); buzz(30, 0.5); }

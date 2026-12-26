@@ -22,7 +22,7 @@ function digOut(pit, R, care, k = 1) {
   return n;
 }
 
-test('산나물 자리: 같은 씨앗은 같은 자리, 다섯 가지가 다 나고, 서서 딸 자리가 늘 있다', () => {
+test('약초 자리: 같은 씨앗은 같은 자리, 다섯 가지가 다 나고, 서서 딸 자리가 늘 있다', () => {
   for (let seed = 1; seed <= 24; seed++) {
     const s = fresh(seed), again = fresh(seed); assert.deepEqual(s.herbs, again.herbs);
     for (const k of Object.keys(HERBS)) assert.ok(s.herbs.some((h) => h.k === k), `${seed} ${k}`);
@@ -34,7 +34,7 @@ test('산나물 자리: 같은 씨앗은 같은 자리, 다섯 가지가 다 나
   }
 });
 
-test('고사리: 연한 데는 똑 꺾이고, 질긴 밑동은 오래 버티고 맛도 덜하다', () => {
+test('용꼬리순: 연한 데는 똑 꺾이고, 질긴 밑동은 오래 버티고 맛도 덜하다', () => {
   const s = fresh(), h = kneel(s, plant(s, 'gosari')), P = HB.piecesOf(h);
   const soft = take(s, 0, P[0].tough + 0.06), tough = take(s, 1, P[1].tough * 0.3), tip = take(s, 2, 0.95);
   assert.ok(soft.t < 0.8, `연한 데 ${soft.t}`); assert.ok(tough.t > soft.t * 1.8, `질긴 데 ${tough.t}`);
@@ -44,7 +44,7 @@ test('고사리: 연한 데는 똑 꺾이고, 질긴 밑동은 오래 버티고 
   assert.ok(!G.grip(s, 0, 0.6).ok, '이미 꺾은 것'); assert.ok(G.herbG(s, 'gosari') > 0);
 });
 
-test('취나물: 속잎을 남기면 빨리, 다 뜯으면 늦게 난다', () => {
+test('실버리프: 속잎을 남기면 빨리, 다 뜯으면 늦게 난다', () => {
   const s = fresh(), a = kneel(s, plant(s, 'chwi')), P = HB.piecesOf(a); for (let i = 1; i < P.length; i++) take(s, i, 0.6); G.endGather(s); const slow0 = a.wait;
   const b = kneel(s, plant(s, 'chwi')); take(s, 1, 0.6); take(s, 2, 0.6); G.endGather(s); assert.equal(b.wait, HERBS.chwi.wait[0]); assert.ok(slow0 >= b.wait);
   const c = kneel(s, plant(s, 'chwi')), r = take(s, 0, 0.6); assert.ok(r.e.bud); G.endGather(s); assert.equal(c.wait, HERBS.chwi.wait[1]);
@@ -53,7 +53,7 @@ test('취나물: 속잎을 남기면 빨리, 다 뜯으면 늦게 난다', () =>
   const old = P.findIndex((p) => p.old > 0.85), young = P.findIndex((p, i) => i && p.old < 0.3), t = { ...a, wait: 0, got: [] }; assert.ok(HB.pickPiece(t, young).q > HB.pickPiece(t, old).q);
 });
 
-test('표고: 비 온 뒤에 돋고, 날마다 피다가 스러진다', () => {
+test('등불버섯: 비 온 뒤에 돋고, 날마다 피다가 스러진다', () => {
   const h = { id: 1, k: 'pyogo', x: 0, z: 0, ry: 0, seed: 77, gen: 0, got: [], wait: 1, age: 0 }; HB.nightOver(h, false); assert.ok(!HB.ready(h)); HB.nightOver(h, true); assert.ok(HB.ready(h));
   const mean = () => { const P = HB.piecesOf(h); return P.reduce((a, p) => a + p.open, 0) / P.length; }, d1 = mean(); HB.nightOver(h, false); const d2 = mean(); assert.ok(d2 > d1 + 0.15);
   for (let i = 0; i < HERB.rainFor; i++) HB.nightOver(h, false); assert.ok(!HB.ready(h), '며칠 지나면 스러진다');
@@ -61,10 +61,10 @@ test('표고: 비 온 뒤에 돋고, 날마다 피다가 스러진다', () => {
   const q = (open) => { const t = { ...h, wait: 0, got: [], age: 1 }, P = HB.piecesOf(t), was = P[0].open; P[0].open = open; const r = HB.pickPiece(t, 0).q; P[0].open = was; return r; }; assert.ok(q(0.65) > q(0.2) && q(0.65) > q(1.1));
 });
 
-test('호미질: 살살 파면 온전히, 마구 파면 상하고, 안 파고 당기면 끊긴다', () => {
+test('괭이질: 살살 파면 온전히, 마구 파면 상하고, 안 파고 당기면 끊긴다', () => {
   const run = (care, k) => { let whole = 0, q = 0, n = 0; for (let i = 0; i < 20; i++) { const h = { id: 1, k: i % 2 ? 'deodeok' : 'doraji', seed: i * 771 + 5, gen: 0, got: [], wait: 0 }, R = HB.rootOf(h), pit = HB.newPit(); n += digOut(pit, R, care, k); const p = HB.pull(pit, R, 1), y = HB.rootYield(h, pit, p.at); whole += y.whole ? 1 : 0; q += y.q; assert.ok(y.g > 0); } return { whole: whole / 20, q: q / 20, n: n / 20 }; };
   const good = run(true, 1), better = run(true, 1.28), rough = run(false, 1);
-  assert.ok(good.whole >= 0.85, `온전 ${good.whole}`); assert.ok(good.n < 32, `번수 ${good.n}`); assert.ok(better.n < good.n * 0.9, `좋은 호미 ${better.n} / ${good.n}`); assert.ok(rough.whole < good.whole - 0.3 && rough.q < good.q, `마구 ${rough.whole} ${rough.q}`);
+  assert.ok(good.whole >= 0.85, `온전 ${good.whole}`); assert.ok(good.n < 32, `번수 ${good.n}`); assert.ok(better.n < good.n * 0.9, `좋은 괭이 ${better.n} / ${good.n}`); assert.ok(rough.whole < good.whole - 0.3 && rough.q < good.q, `마구 ${rough.whole} ${rough.q}`);
   const h = { id: 1, k: 'deodeok', seed: 9, gen: 0, got: [], wait: 0 }, R = HB.rootOf(h), pit = HB.newPit(); assert.equal(HB.pull(pit, R, 0.8), null, '힘을 다 써야 끊긴다'); const p = HB.pull(pit, R, 1); assert.ok(!p.whole); assert.ok(HB.rootYield(h, pit, p.at).g < R.g * 0.75);
 });
 
@@ -74,7 +74,7 @@ test('구덩이: 흙은 무너져 비탈이 되고, 드러난 뿌리 곁에서�
   assert.ok(HB.hoeRisk(pit, R, 0, 0.02, 1, hero) > 0.4); assert.ok(HB.hoeRisk(pit, R, 0, 0.02, 0.25, hero) === 0, '살살 긁으면 괜찮다'); assert.ok(pit.d.every(Number.isFinite));
 });
 
-test('뿌리 캐기: 호미가 있어야 하고, 하다 만 자리는 그대로 남는다', () => {
+test('뿌리 캐기: 괭이가 있어야 하고, 하다 만 자리는 그대로 남는다', () => {
   const s = fresh(), h = plant(s, 'deodeok'); s.player.x = h.x + 0.6; s.player.z = h.z; assert.equal(G.startGather(s, h.id).why, 'nohoe'); s.tools.hoe = 1; kneel(s, h);
   const st0 = s.stamina; assert.ok(G.hoeAt(s, 0.02, 0.02, 0.4).ok); assert.equal(G.hoeAt(s, 0.02, 0.02, 0.4).why, 'cool'); assert.ok(s.stamina < st0); G.gatherTick(s, 0.5); G.endGather(s); assert.ok(h.pit && h.pit.n === 1 && HB.ready(h), '판 자리가 남는다');
   kneel(s, h); const R = HB.rootOf(h); digOut(h.pit, R, true); let out = null; for (let i = 0; i < 90 && !out; i++) out = G.gatherTick(s, 1 / 30, true).find((e) => e.type === 'out' || e.type === 'snap'); assert.equal(out.type, 'out'); assert.equal(G.herbG(s, 'deodeok'), out.g); G.endGather(s); assert.equal(h.wait, HERBS.deodeok.wait[1]); HB.nightOver(h, false); assert.ok(!h.pit, '밤새 메워진다');
@@ -88,18 +88,18 @@ test('다래끼: 무게가 차면 멈추고, 날마다 시들고, 오래된 것�
   s.day += 30; G.basketNight(s); assert.equal(s.basket.length, 0);
 });
 
-test('벼린 호미: 쥔 것보다 나을 때만 바꿔 쥔다', () => {
+test('벼린 괭이: 쥔 것보다 나을 때만 바꿔 쥔다', () => {
   const s = fresh(); assert.equal(G.useTool(s, 'hoe').why, 'none'); s.goods = { hoe: 2 }; s.qual = { hoe: [0, 1, 1, 0] }; s.tools.hoe = 1; const r = G.useTool(s, 'hoe'); assert.ok(r.ok); assert.equal(r.q, 2); assert.equal(s.tools.hoe, 3); assert.equal(s.goods.hoe, 1); assert.deepEqual(s.qual.hoe, [0, 1, 0, 0]); assert.equal(G.useTool(s, 'hoe').why, 'same');
-  assert.ok(G.hoeOf(s) > HERB.hoeK[1]); s.tools.hoe = true; assert.equal(G.hoeOf(s), HERB.hoeK[1], '상점에서 산 호미');
+  assert.ok(G.hoeOf(s) > HERB.hoeK[1]); s.tools.hoe = true; assert.equal(G.hoeOf(s), HERB.hoeK[1], '상점에서 산 괭이');
 });
 
-test('고은의 부탁: 고사리 한 줌 → 호미 → 뿌리 하나', () => {
+test('아이다의 부탁: 용꼬리순 한 줌 → 약초괭이 → 뿌리 하나', () => {
   const s = fresh(), say = (id) => { const t = ST.startTalk(s, id); let n = t.node; while (n) { for (const l of n.say) assert.equal(typeof ST.lineOf(s, l), 'string'); const r = ST.endNode(s, n, n.opt ? 0 : -1); n = r.next ? ST.nodeOf(r.next) : null; } return t.key; };
   assert.equal(say('f2'), 'herb1'); assert.equal(s.story.side.herb, 1); assert.equal(say('f2'), 'chat'); G.addHerb(s, 'gosari', 70, 0.95); assert.equal(say('f2'), 'herb2'); assert.equal(+s.tools.hoe, 1); assert.equal(G.herbG(s, 'gosari'), 70, '보여 줄 뿐 빼앗지 않는다');
   assert.equal(say('f2'), 'chat'); G.addHerb(s, 'doraji', 60, 0.9); assert.equal(say('f2'), 'herb3'); assert.equal(s.story.side.herb, 3); assert.ok(ST.journal(s).sides.some((q) => q.key === 'herb' && q.done));
 });
 
-test('옛 저장(17판)에 산나물이 생기고, 새 저장은 그대로 돌아온다', () => {
+test('옛 저장(17판)에 약초가 생기고, 새 저장은 그대로 돌아온다', () => {
   const s = fresh(); const h = kneel(s, plant(s, 'gosari')); take(s, 0, 0.7); G.endGather(s); const back = S.deserialize(S.serialize(s)); assert.deepEqual(back.basket, s.basket); assert.deepEqual(back.herbs.find((q) => q.id === h.id).got, h.got);
   const o = JSON.parse(S.serialize(fresh())); o.v = 17; for (const k of ['herbs', 'basket', 'gather', 'kitchen']) delete o[k]; delete o.tools.hoe; delete o.skills.herb; delete o.skills.cook; const n = S.deserialize(JSON.stringify(o)); assert.equal(n.v, S.SAVE_V); assert.ok(n.herbs.length > 10); assert.deepEqual(n.basket, []); assert.equal(n.tools.hoe, 0); assert.equal(n.skills.herb.lv, 1);
 });

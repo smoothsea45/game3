@@ -6,7 +6,7 @@ export const ITEMS = {
   stone:    { name: '잡석',     value: 1,    color: 0x8a8580 },   // 옛 저장 호환용: 지금은 덩이마다 순도(나머지가 잡석)로 친다
   copper:   { name: '구리',     value: 60,   color: 0xd9824a },
   iron:     { name: '철',       value: 140,   color: 0xa9b4c2 },
-  crystal:  { name: '석영',     value: 220,  color: 0xdfe8ee },   // 옛 저장 호환: 열쇠는 crystal
+  crystal:  { name: '루멘석',   value: 220,  color: 0xdfe8ee },   // 옛 저장 호환: 열쇠는 crystal
   gold:     { name: '금',       value: 520,  color: 0xf2c230 },
   emerald:  { name: '에메랄드', value: 1200,  color: 0x2fb36a },
   ruby:     { name: '루비',     value: 1400,  color: 0xe0304a },
@@ -74,7 +74,7 @@ export const PICKS = [
 ];
 
 export const BAGS = [
-  { name: '베 자루',     size: 30 },
+  { name: '아마 자루',     size: 30 },
   { name: '천 배낭',     size: 60,  cost: { money: 500 } },
   { name: '큰 천 배낭',  size: 100, cost: { money: 2000 } },
   { name: '가죽 배낭',   size: 160, cost: { money: 7000 } },
@@ -84,19 +84,19 @@ export const STAMINA_MAX = 1000;    // 1레벨 기준 (levelBonus 참고)
 // 하루 살림: 방세·등잔 기름은 자고 일어날 때마다 낸다. 못 낸 만큼 빚이 된다
 // (옛 광부도 초·연장 값을 제 돈으로 대고 늘 빚에 쪼들렸다). 값은 고정 — 숙련될수록 같은 기력으로 더 벌어 남는다
 export const LIVING = { rent: 80, oil: 30 };
-// 배: 일할수록(기력을 쓸수록) 꺼지고 밤새 조금 더 꺼진다. 집밥은 집에서, 주먹밥은 상점에서 사서 들고 다니며 먹는다
+// 배: 일할수록(기력을 쓸수록) 꺼지고 밤새 조금 더 꺼진다. 끼니는 집에서, 여행빵은 상점에서 사서 들고 다니며 먹는다
 // 배가 고프면 연장 힘이 빠지고 자도 기력이 덜 찬다
 export const FOOD = {
-  home: { name: '집밥', price: 60, full: 50 },
-  rice: { name: '주먹밥', price: 18, full: 15 },
-  stew: { name: '국밥', price: 40, full: 60 },              // 해미네 솥 (낮~저녁)
-  own:  { name: '내 집 부엌 밥', price: 35, full: 50 },   // 내 집에서 지어 먹으면 싸다
+  home: { name: '집에서 한 끼', price: 60, full: 50 },
+  rice: { name: '여행빵', price: 18, full: 15 },
+  stew: { name: '스튜', price: 40, full: 60 },              // 헤이젤의 솥 (낮~저녁)
+  own:  { name: '내 부엌에서 한 끼', price: 35, full: 50 },   // 내 집에서 지어 먹으면 싸다
 };
 export const HUNGER = {
   start: 80, perStamina: 0.05, night: 15,
   weak: 30, weakMin: 0.6,      // 배가 이 아래면 연장 힘이 줄어 0에서 weakMin배
   restFull: 40, restMin: 0.5,  // 잘 때 배가 이 아래면 기력이 덜 찬다 (0이면 restMin만큼)
-  carry: 6,                    // 주먹밥은 이만큼까지 들고 다닌다
+  carry: 6,                    // 여행빵은 이만큼까지 들고 다닌다
 };
 export const DEBT_RATE = 0.05;   // 빚 하루 이자
 export const START_MONEY = 200;
@@ -180,7 +180,7 @@ export const FOREST = {
   hinge: 0.14,       // 남은 단면이 이 비율 아래면 넘어간다
   fallT: 2.4,        // 넘어가기 시작해서 땅에 닿기까지(초)
   hit: 300,          // 넘어가는 나무에 맞으면 잃는 기력
-  logLen: 2.4,       // 토막 길이(m): 한 칸 기둥감 (확실하지 않음: 조선 민가 기둥 2.1~2.7m)
+  logLen: 2.4,       // 토막 길이(m): 한 칸 기둥감 (확실하지 않음: 시골집 기둥 2.1~2.7m)
   poleDia: 0.2,      // 이보다 가는 토막은 서까래감
   sawK: 50,          // 톱질 횟수 = 지름(m) × sawK × 단단함 ÷ 톱 솜씨
   bole: 0.82,        // 나무 높이 중 토막을 낼 수 있는 줄기 비율
@@ -197,21 +197,21 @@ export const AXES = [
 export const TOOLS = {
   saw:  { name: '톱',   cost: { money: 180 } },
   adze: { name: '자귀', cost: { money: 150 } },   // 통나무를 깎아 기둥을 다듬는 연장
-  hoe:  { name: '호미', cost: { money: 90 } },    // 뿌리를 캐는 연장 (벼려 만들면 더 잘 든다)
+  hoe:  { name: '약초괭이', cost: { money: 90 } },    // 뿌리를 캐는 연장 (벼려 만들면 더 잘 든다)
 };
 // 생활 숙련(마비노기·킹덤컴처럼 하는 만큼 오른다): 벌목·목수
-export const SKILLS = { fell: '벌목', carp: '목수', smith: '대장일', herb: '채집', cook: '요리', weave: '길쌈' };
+export const SKILLS = { fell: '벌목', carp: '목수', smith: '대장일', herb: '약초', cook: '요리', weave: '직조' };
 export const skillNeed = (lv) => 8 + lv * lv * 5;
 export const skillBonus = (lv) => ({
   power: Math.min(1.6, 0.6 + (lv - 1) * 0.07),   // 도끼·자귀가 먹히는 힘
   saw: Math.min(1.8, 0.8 + (lv - 1) * 0.08),     // 톱질 한 번에 켜는 양
   zone: Math.min(0.34, 0.16 + (lv - 1) * 0.015), // 박자를 맞출 너그러움(초)
   work: Math.min(1.8, 0.8 + (lv - 1) * 0.08),    // 집 짓는 일 한 번의 양
-  hand: Math.min(1.7, 0.9 + (lv - 1) * 0.07),    // 나물 뜯고 호미질하는 손놀림
+  hand: Math.min(1.7, 0.9 + (lv - 1) * 0.07),    // 약초 뜯고 괭이질하는 손놀림
 });
 
 // ---- 집 짓기 (마을 동남쪽 집터) ----
-// 초가 두 칸 집: 정면 2칸(한 칸 2.1m) × 측면 1칸. 주춧돌 위에 기둥 6개, 보·도리, 서까래, 볏짚 이엉, 흙벽
+// 오두막 두 칸: 정면 2칸(한 칸 2.1m) × 측면 1칸. 주춧돌 위에 기둥 6개, 보·도리, 서까래, 밀짚 지붕, 흙벽(나무 뼈대에 외를 엮어 흙을 바르는 중세 유럽 시골집과 같다)
 // (현실: 민가는 터 닦기 → 기단·주춧돌 → 치목 → 기둥 세우기·보 얹기(상량) → 서까래·지붕 → 벽 순. 이웃이 품앗이로 몇 주.
 //  혼자 짓는 것·재료 양은 게임 편의)
 // how: rhythm = 박자 맞춰 누르기, swing = 누르고 있다 알맞은 힘에서 놓기, heave = 누르고 버티기(너무 오래 버티면 미끄러짐)
@@ -220,34 +220,35 @@ export const HOUSE = {
   price: 1500,
   x: 19.6, z: 14.6, w: 4.2, d: 2.8,   // 마을 동남쪽 빈 땅, 남향(문이 +z)
   stages: [
-    { key: 'level', name: '터 다지기',        how: 'rhythm', work: 5,  need: {},                       verb: '달구질' },
-    { key: 'base',  name: '기단·주춧돌 놓기', how: 'heave',  work: 4,  need: { stone: 900 },           verb: '돌 들어 놓기' },
+    { key: 'level', name: '터 다지기',        how: 'rhythm', work: 5,  need: {},                       verb: '땅 다지기' },
+    { key: 'base',  name: '주춧돌 놓기', how: 'heave',  work: 4,  need: { stone: 900 },           verb: '돌 들어 놓기' },
     { key: 'hew',   name: '기둥 다듬기',      how: 'swing',  work: 5,  need: { post: 6 }, tool: 'adze', verb: '자귀질' },
     { key: 'frame', name: '기둥·보 세우기',   how: 'heave',  work: 5,  need: { beam: 3 },              verb: '들어 세우기' },
-    { key: 'roof',  name: '서까래·이엉 얹기', how: 'rhythm', work: 5,  need: { pole: 8, thatch: 40 },  verb: '이엉 잇기' },
+    { key: 'roof',  name: '서까래·짚 지붕 얹기', how: 'rhythm', work: 5,  need: { pole: 8, thatch: 40 },  verb: '짚 얹기' },
     { key: 'wall',  name: '흙벽 바르기',      how: 'rhythm', work: 5,  need: { clay: 30 },             verb: '흙 바르기' },
   ],
   cost: { rhythm: 1.6, swing: 3.5, heave: 5 },   // 일 한 번(양 1)에 드는 기력
   post: 0.2, beam: 0.24,                          // 기둥감·보감 통나무 지름(m) 이상
 };
-// 상점에서 집터로 날라다 주는 재료 (나중엔 직접: 볏짚 = 농사, 흙 = 흙 구덩이)
+// 상점에서 집터로 날라다 주는 재료 (나중엔 직접: 밀짚 = 농사, 흙 = 흙 구덩이)
 export const SUPPLY = {
-  thatch: { name: '볏짚 단', price: 6, pack: 10 },
+  thatch: { name: '밀짚 단', price: 6, pack: 10 },
   clay:   { name: '진흙 한 짐', price: 5, pack: 10 },
 };
 
-// ---- 산나물·버섯·뿌리 (채집) ----
-// how: snap = 줄기를 쥐고 당겨 꺾기, leaf = 잎자루 따기, twist = 비틀어 떼기, dig = 호미로 둘레 흙을 걷고 뿌리 뽑기
-// g = 낱개 하나 무게(g, 큰 것 기준), value = 상점·밥집에 파는 값(100g), wait = 다시 나기까지(일) [조금 남겼을 때, 다 땄을 때]
+// ---- 약초·버섯·뿌리 (채집) ----
+// how: snap = 줄기를 쥐고 당겨 꺾기, leaf = 잎자루 따기, twist = 비틀어 떼기, dig = 약초괭이로 둘레 흙을 걷고 뿌리 뽑기
+// g = 낱개 하나 무게(g, 큰 것 기준), value = 상점·여관에 파는 값(100g), wait = 다시 나기까지(일) [조금 남겼을 때, 다 땄을 때]
+// 이 세계의 약초는 현실의 풀을 본떴다: 용꼬리순 = 고사리(유럽·북미의 타조고비처럼 말린 순을 삶아 먹는다), 실버리프 = 참취, 등불버섯 = 표고, 만드라고라 = 더덕, 람피온 = 람피온초롱꽃(뿌리를 먹는 실제 유럽 채소. 도라지와 같은 초롱꽃과)
 // 현실: 고사리는 순이 펴지기 전 연한 데서 꺾고, 참취는 가운데 새순과 잎 몇 장을 남겨야 또 난다. 표고는 죽은 참나무에 나며
 //   밑동을 비틀어 뗀다(오리건주립대·코넬대 재배 안내). 뿌리는 둘레 흙부터 살살 걷어야 상하지 않는다.
 //   철이 저마다 다르고(고사리·참취 봄, 표고 봄·가을, 더덕·도라지 가을) 뿌리가 자라는 데 몇 해가 걸리지만 게임에서는 늘, 며칠 만에 난다 (게임 편의)
 export const HERBS = {
-  gosari:  { name: '고사리',   how: 'snap',  verb: '꺾기',   g: 15,  value: 22, wait: [2, 4], where: '숲의 볕 드는 빈터', desc: '날로는 못 먹는다. 삶아서 하룻밤 우려야 한다' },
-  chwi:    { name: '취나물',   how: 'leaf',  verb: '따기',   g: 7,   value: 26, wait: [2, 4], where: '큰 나무 그늘', desc: '쌉쌀하고 향이 짙다. 밥에도 국에도 넣는다' },
-  pyogo:   { name: '표고버섯', how: 'twist', verb: '비틀어 따기', g: 30, value: 34, wait: [1, 1], where: '쓰러진 참나무 · 비 온 뒤', desc: '갓이 덜 핀 것이 좋다. 국물 맛이 깊어진다' },
-  deodeok: { name: '더덕',     how: 'dig',   verb: '캐기',   g: 120, value: 60, wait: [5, 5], where: '숲 덤불 · 덩굴을 따라', desc: '곁에만 가도 향이 난다. 두들겨 펴서 굽는다' },
-  doraji:  { name: '도라지',   how: 'dig',   verb: '캐기',   g: 80,  value: 45, wait: [5, 5], where: '볕 드는 풀밭 · 보랏빛 꽃', desc: '쓴맛은 소금에 문질러 뺀다' },
+  gosari:  { name: '용꼬리순', how: 'snap',  verb: '꺾기',   g: 15,  value: 22, wait: [2, 4], where: '숲의 볕 드는 빈터', desc: '용이 꼬리를 만 모양. 날로는 못 먹고, 삶아서 하룻밤 우린다' },
+  chwi:    { name: '실버리프', how: 'leaf',  verb: '따기',   g: 7,   value: 26, wait: [2, 4], where: '큰 나무 그늘', desc: '잎 뒤가 은빛이다. 쌉쌀하고 향이 짙어 어디에나 어울린다' },
+  pyogo:   { name: '등불버섯', how: 'twist', verb: '비틀어 따기', g: 30, value: 34, wait: [1, 1], where: '쓰러진 참나무 · 비 온 뒤', desc: '갓이 은은히 빛난다. 덜 핀 것이 좋고, 국물이 깊어진다' },
+  deodeok: { name: '만드라고라', how: 'dig',   verb: '캐기',   g: 120, value: 60, wait: [5, 5], where: '숲 덤불 · 큰 나무 둘레', desc: '뽑으면 비명을 지른다. 두들겨 펴서 구우면 순하다' },
+  doraji:  { name: '람피온',   how: 'dig',   verb: '캐기',   g: 80,  value: 45, wait: [5, 5], where: '볕 드는 풀밭 · 보랏빛 꽃', desc: '종을 닮은 꽃의 뿌리. 쓴맛은 소금에 문질러 뺀다' },
 };
 // 채집 수치. 포기 안의 치수는 미터
 export const HERB = {
@@ -255,17 +256,17 @@ export const HERB = {
   stand: 0.54, standDig: 0.68, // 포기에서 무릎 꿇는 자리까지(m): 손으로 딸 때·호미로 팔 때
   cost: { snap: 1.2, leaf: 0.7, twist: 1.5, hoe: [1.6, 4.4], pull: 3 },   // 기력
   grid: 46, span: 0.69,       // 흙 구덩이: 한 변 칸 수·길이(m)
-  scoop: [0.030, 0.095], len: 0.19, half: 0.066,   // 호미가 파고드는 깊이(힘 0 ~ 1)·당기는 길이·날 반폭
+  scoop: [0.030, 0.095], len: 0.19, half: 0.066,   // 괭이가 파고드는 깊이(힘 0 ~ 1)·당기는 길이·날 반폭
   slope: 1.75,                // 흙이 무너지지 않는 비탈(기울기, 60° 남짓)
-  hoeCool: 0.42,              // 호미를 다시 치켜들기까지(초)
+  hoeCool: 0.42,              // 괭이를 다시 치켜들기까지(초)
   loose: 0.42,                // 뿌리를 문 흙이 이만큼 아래면 통째로 빠진다
   rainFor: 3,                 // 비 온 뒤 버섯이 돋아 스러지기까지(일)
-  hoeK: [0, 0.9, 1.0, 1.12, 1.28],                // 호미 품질(거친·쓸 만한·잘 벼린·명품)만큼 흙이 잘 먹힌다
-  cap: 3000,                  // 다래끼에 드는 무게(g)
+  hoeK: [0, 0.9, 1.0, 1.12, 1.28],                // 괭이 품질(거친·쓸 만한·잘 벼린·명품)만큼 흙이 잘 먹힌다
+  cap: 3000,                  // 약초 바구니에 드는 무게(g)
   wilt: { gosari: 0.16, chwi: 0.2, pyogo: 0.12, deodeok: 0.04, doraji: 0.04 },   // 하루에 시드는 정도
 };
 
-// ---- 부엌·요리 ---- (우리 집 서쪽 마당의 한데솥: 돌 셋을 괴고 무쇠솥을 걸었다)
+// ---- 부엌·요리 ---- (우리 집 서쪽 마당: 돌 셋을 괴고 무쇠솥을 걸었다)
 // 자리: 솥 가운데(칸)와 앉은이가 보는 쪽 ry(0 = 남쪽). 나머지 치수는 미터, x = 앉은이 왼쪽, z = 앞 (솥 가운데에서)
 export const KITCHEN = {
   at: [{ x: 2.1, z: 9.3, ry: 0 }], reach: 1.15,
@@ -274,30 +275,31 @@ export const KITCHEN = {
 };
 // 찬장에 두고 쓰는 것 (상점에서 산다)
 export const PANTRY = {
-  rice: { name: '쌀', unit: '홉', cost: 14 },
-  jang: { name: '된장', unit: '종지', cost: 8 },
+  rice: { name: '보리', unit: '컵', cost: 14 },
+  jang: { name: '양젖 치즈', unit: '덩이', cost: 8 },
   salt: { name: '소금', unit: '줌', cost: 4 },
-  oil:  { name: '들기름', unit: '종지', cost: 12 },
+  oil:  { name: '호두기름', unit: '병', cost: 12 },
+  honey: { name: '꿀', unit: '숟갈', cost: 9 },
 };
-// 음식: herb = 드는 산나물(g), use = 찬장에서 드는 것, steps = 차례로 하는 일(cook.mjs), full = 배, fx = 그날 하루의 기운
-// 현실: 맑은 국은 은근한 불에 우리고(팔팔 끓이면 탁하다), 솥밥은 센불 → 넘치기 전에 불을 빼고 → 잦히고 → 뜸, 더덕은 두들겨 펴서 기름장 발라 약한 숯불에,
-//   도라지는 소금에 주물러 쓴물을 빼고, 고사리는 삶아 하룻밤 우린다. 시간만 몇십 초로 줄였다 (게임 편의)
+// 음식: herb = 드는 약초(g), use = 찬장에서 드는 것, steps = 차례로 하는 일(cook.mjs), full = 배, fx = 그날 하루의 기운
+// 현실: 맑은 수프는 은근한 불에 우리고(팔팔 끓이면 탁하다), 치즈는 뜨거운 물에 풀되 팔팔 끓이면 엉긴다, 통보리는 센불 → 넘치기 전에 불을 빼고 → 졸이고 → 뜸, 억센 뿌리는 두들겨 펴서 기름과 꿀을 발라 약한 숯불에,
+//   쓴 뿌리는 소금에 주물러 쓴물을 빼고, 고사리순은 삶아 하룻밤 우린다. 시간만 몇십 초로 줄였다 (게임 편의)
 export const DISHES = {
-  guk:    { name: '표고맑은국',   herb: { pyogo: 110 },   use: { salt: 1 },         steps: ['cut', 'soup'],    full: 35, fx: 'light',  desc: '은근한 불에 맑게 우린다' },
-  toen:   { name: '산나물된장국', herb: { chwi: 50 },     use: { jang: 1 },         steps: ['cut', 'toen'],    full: 40, fx: 'slow',   desc: '된장을 풀고, 나물은 잠깐만' },
-  bap:    { name: '취나물밥',     herb: { chwi: 40 },     use: { rice: 2, oil: 1 }, steps: ['bap'],            full: 65, fx: 'arm',    desc: '센불에 올려 잦히고 뜸을 들인다' },
-  gui:    { name: '더덕구이',     herb: { deodeok: 90 },  use: { oil: 1, jang: 1 }, steps: ['pound', 'grill'], full: 45, fx: 'vigor',  desc: '두들겨 펴서 숯불에 굽는다' },
-  dora:   { name: '도라지나물',   herb: { doraji: 70 },   use: { salt: 1, oil: 1 }, steps: ['rub', 'fry'],     full: 30, fx: 'breath', desc: '소금에 주물러 쓴물을 뺀다' },
-  blanch: { name: '고사리 삶기',  herb: { gosari: 80 },   use: {},                  steps: ['blanch'],         pre: true, got: '삶은 고사리', desc: '삶아서 하룻밤 물에 우린다' },
-  gosa:   { name: '고사리나물',   soak: true,             use: { salt: 1, oil: 1 }, steps: ['fry'],            full: 40, fx: 'sleep',  desc: '우린 고사리를 들기름에 볶는다' },
-  // 음식이 아니라 솥 일: 오래 비워 둔 무쇠솥은 녹을 벗기고, 달군 채 들기름을 얇게 먹여 길을 들인다 (현실: 말리고 바르고 태우기를 여러 번 되풀이한다. 한 번은 게임 편의)
-  season: { name: '솥 길들이기',  herb: {},               use: { oil: 1 },          steps: ['scrub', 'season'], tame: true,            desc: '녹을 벗기고, 달궈서 들기름을 먹인다' },
+  guk:    { name: '등불버섯 수프', herb: { pyogo: 110 },   use: { salt: 1 },         steps: ['cut', 'soup'],    full: 35, fx: 'light',  desc: '은근한 불에 맑게 우린다' },
+  toen:   { name: '허브 치즈 수프', herb: { chwi: 50 },     use: { jang: 1 },         steps: ['cut', 'toen'],    full: 40, fx: 'slow',   desc: '치즈를 녹이고, 잎은 잠깐만' },
+  bap:    { name: '실버리프 보리 필라프', herb: { chwi: 40 },     use: { rice: 2, oil: 1 }, steps: ['bap'],            full: 65, fx: 'arm',    desc: '센불에 올려 졸이고 뜸을 들인다' },
+  gui:    { name: '꿀 바른 만드라고라', herb: { deodeok: 90 },  use: { oil: 1, honey: 1 }, steps: ['pound', 'grill'], full: 45, fx: 'vigor',  desc: '두들겨 펴서 숯불에 굽는다' },
+  dora:   { name: '람피온 볶음', herb: { doraji: 70 },   use: { salt: 1, oil: 1 }, steps: ['rub', 'fry'],     full: 30, fx: 'breath', desc: '소금에 주물러 쓴물을 뺀다' },
+  blanch: { name: '용꼬리순 삶기', herb: { gosari: 80 },   use: {},                  steps: ['blanch'],         pre: true, got: '삶은 용꼬리순', desc: '삶아서 하룻밤 물에 우린다' },
+  gosa:   { name: '용꼬리순 볶음', soak: true,             use: { salt: 1, oil: 1 }, steps: ['fry'],            full: 40, fx: 'sleep',  desc: '우린 용꼬리순을 호두기름에 볶는다' },
+  // 음식이 아니라 솥 일: 오래 비워 둔 무쇠솥은 녹을 벗기고, 달군 채 호두기름을 얇게 먹여 길을 들인다 (현실: 말리고 바르고 태우기를 여러 번 되풀이한다. 한 번은 게임 편의. 호두기름은 아마씨·들기름처럼 굳는 기름이라 길들이기에 맞다)
+  season: { name: '솥 길들이기',  herb: {},               use: { oil: 1 },          steps: ['scrub', 'season'], tame: true,            desc: '녹을 벗기고, 달궈서 호두기름을 먹인다' },
 };
 // 먹은 날 하루의 기운: v = 솜씨 0~3마다
 export const MEAL_FX = {
   light:  { name: '속이 편하다', v: [0.06, 0.10, 0.14, 0.18], text: '기력이 $% 덜 든다' },
   slow:   { name: '든든하다',    v: [0.20, 0.30, 0.40, 0.50], text: '배가 $% 천천히 꺼진다' },
-  arm:    { name: '밥심',        v: [0.05, 0.08, 0.11, 0.15], text: '연장 힘 +$%' },
+  arm:    { name: '팔심',        v: [0.05, 0.08, 0.11, 0.15], text: '연장 힘 +$%' },
   vigor:  { name: '기운이 돈다', v: [0.08, 0.13, 0.18, 0.24], text: '먹는 대로 기력 +$%' },
   breath: { name: '숨이 트인다', v: [0.10, 0.16, 0.22, 0.30], text: '갱에서 기력이 $% 덜 든다' },
   sleep:  { name: '깊은 잠',     v: [0.05, 0.08, 0.11, 0.15], text: '자고 나면 기력이 $% 더 찬다' },
@@ -313,51 +315,52 @@ export const COOK = {
   cut: { pyogo: { n: 4, L: [0.062, 0.076], w: 0.0125, v: 0.026 }, chwi: { n: 2, L: [0.20, 0.22], w: 0.040, v: 0.080 } },
 };
 
-// ---- 길쌈·옷 ---- (우리 집 서쪽 마당: 집 뒤 모시밭 → 남쪽 헛간의 베틀과 평상)
-// 현실의 차례(한산모시짜기): 베기 → 껍질을 벗겨 훑기(태모시) → 물에 적셔 볕에 바래기(네댓 번) → 째기 → 삼기 → 날기·매기 → 짜기. 물들이기는 쪽물에 담갔다 바람을 쐬면 푸르러진다
-//   게임 편의: 시간 단축, 날기·매기(날실을 가지런히 풀 먹여 감는 일)는 하룻밤으로 줄임, 모시가 며칠 만에 자람(현실은 한 해 세 번), 한 감 = 옷 한 벌
+// ---- 직조·옷 ---- (우리 집 서쪽 마당: 집 뒤 은쐐기밭 → 남쪽 헛간의 베틀과 작업대)
+// 은쐐기풀 = 모시(쐐기풀과)를 본뜬 이 세계의 풀. 유럽에서도 쐐기풀로 천을 짰다(확실함: 중세~1차 대전 때 쐐기풀 천). 하늘잎 = 쪽·대청 같은 파란 물감 풀
+// 현실의 차례(모시짜기): 베기 → 껍질을 벗겨 훑기 → 물에 적셔 볕에 바래기(네댓 번) → 째기 → 삼기(잇기) → 날기·매기 → 짜기. 물들이기는 파란 풀물에 담갔다 바람을 쐬면 푸르러진다
+//   게임 편의: 시간 단축, 날기·매기(날실을 가지런히 풀 먹여 감는 일)는 하룻밤으로 줄임, 풀이 며칠 만에 자람(현실은 한 해 세 번), 한 감 = 옷 한 벌
 // 자리: 칸. ry 0 = 앉은이가 남쪽을 본다. 나머지 치수는 미터
 export const YARD = {
   loom: { x: 2.02, z: 12.05, ry: 0, seat: 0.33 },         // 바디 자리. 앉는 곳은 그 북쪽 seat(m): 엉덩이는 0.27m 더 뒤에 온다
-  bench: { x: 2.05, z: 14.05, ry: 0, seat: 0.42 },        // 평상 가운데. 남쪽 가장자리에 걸터앉는다
-  rack: { x: 1.16, z: 14.1, ry: Math.PI / 2, len: 2.3 },  // 널대
-  vat: { x: 3.22, z: 13.78, ry: 0, seat: 0.62 },          // 쪽독
-  shed: { x: 2.02, z: 12.1, hw: 0.86, hd: 1.02, posts: [[1.2, 11.12], [2.86, 11.12], [1.2, 13.04], [2.86, 13.04]] },   // 까대기: 베틀 위의 지붕
+  bench: { x: 2.05, z: 14.05, ry: 0, seat: 0.42 },        // 작업대 가운데. 남쪽 가장자리에 걸터앉는다
+  rack: { x: 1.16, z: 14.1, ry: Math.PI / 2, len: 2.3 },  // 건조대
+  vat: { x: 3.22, z: 13.78, ry: 0, seat: 0.62 },          // 염색통
+  shed: { x: 2.02, z: 12.1, hw: 0.86, hd: 1.02, posts: [[1.2, 11.12], [2.86, 11.12], [1.2, 13.04], [2.86, 13.04]] },   // 헛간: 베틀 위의 지붕
   reach: 1.05,
-  // 모시 포기 (집 북서쪽 밭)
+  // 은쐐기풀 포기 (집 북서쪽 밭)
   patch: [[1.55, 5.55], [2.15, 5.45], [2.75, 5.6], [3.3, 5.5], [1.5, 6.3], [2.1, 6.2], [2.72, 6.35], [3.3, 6.25], [1.55, 7.05], [2.2, 6.95], [2.8, 7.1]],
 };
-// 실의 굵기: 새 = 한 폭(30cm 남짓)에 든 날실 80올이 한 새. 열 새가 넘으면 세모시라 부른다. tol 가르기 어려운 정도, need 길쌈 숙련
+// 실의 굵기: n = 한 폭(30cm 남짓)에 든 날실을 80올씩 센 수(모시의 '새'). 열이 넘으면 요정천이라 부른다. tol 가르기 어려운 정도, need 직조 숙련
 export const SAE = [
-  { n: 7,  name: '막모시', yarn: '막실',   tol: 1,    need: 1, k: 1 },
-  { n: 9,  name: '중모시', yarn: '고운 실', tol: 1.28, need: 3, k: 1.35 },
-  { n: 11, name: '세모시', yarn: '세실',   tol: 1.62, need: 7, k: 1.9 },
+  { n: 7,  name: '은쐐기천', wear: '은쐐기 튜닉', yarn: '굵은 실', tol: 1,    need: 1, k: 1 },
+  { n: 9,  name: '잔올 은쐐기천', wear: '잔올 은쐐기 튜닉', yarn: '가는 실', tol: 1.28, need: 3, k: 1.35 },
+  { n: 11, name: '요정천', wear: '요정천 튜닉', yarn: '요정실', tol: 1.62, need: 7, k: 1.9 },
 ];
 export const CLOTH = {
   stalks: 7, ripe: 5, young: 3,      // 한 포기 줄기 수, 다 익는 날, 벨 수는 있는 날
   hand: 4, bunch: 20,                // 처음 한 손에 베는 줄기 수, 한 번 훑는 데 드는 대
   ribs: 5, slivers: 4,               // 한 번에 훑는 가닥, 한 타래에서 째는 가닥
   rows: 34,                          // 한 감 = 북이 건너가는 횟수
-  mom: 26,                           // 어머니의 베에 남은 줄
+  mom: 26,                           // 어머니의 천에 남은 줄
   seams: 3, stitch: 14,              // 바느질: 솔기 수, 솔기 하나의 땀(위아래 합쳐)
   grade: [0.50, 0.72, 0.88],         // 솜씨 1·2·3이 되는 몫
   tae: 6, yarn: 8, bolt: 6,          // 쌓아 두는 수
   sun: { wet: 0.30, dry: 0.15, dull: 0.05 },   // 하룻밤 널어 희어지는 몫 (맑은 날 물 축임·맑은 날·궂은 날)
   value: { tae: 26, yarn: 60, bolt: 230, wear: 420 },   // 파는 값의 바탕
   cost: { reap: 3.2, strip: 1.4, split: 1.0, weave: 1.5, sew: 0.7, dye: 1.2 },   // 기력 (베기 한 번·초당·북 한 번·땀 하나)
-  cool: [0.05, 0.08, 0.11, 0.14],    // 모시옷: 한낮 바깥일 기력이 덜 든다 (솜씨마다)
+  cool: [0.05, 0.08, 0.11, 0.14],    // 은쐐기 옷: 한낮 바깥일 기력이 덜 든다 (솜씨마다)
 };
 export const CLOTH_Q = ['거친', '고른', '고운', '빼어난'];
-export const WEAR = { jeoksam: { name: '모시 적삼', desc: '바람이 드나든다' } };
-// 쪽물: 담갔다 꺼내 바람을 쐬기를 거듭할수록 짙어진다. at = 이 깊이부터 이 이름
-export const DYE = [[0, '소색'], [0.10, '옥색'], [0.30, '하늘빛'], [0.50, '쪽빛'], [0.68, '남빛'], [0.82, '감색']];
+export const WEAR = { jeoksam: { name: '은쐐기 튜닉', desc: '바람이 드나든다' } };
+// 하늘잎 물: 담갔다 꺼내 바람을 쐬기를 거듭할수록 짙어진다. at = 이 깊이부터 이 이름
+export const DYE = [[0, '흰빛'], [0.10, '새벽빛'], [0.30, '하늘빛'], [0.50, '호수빛'], [0.68, '바닷빛'], [0.82, '밤하늘빛']];
 
 // ---- 숯가마 (남문 밖 숲 어귀) ----
 // 통나무를 썰매째 부려 가마에 쌓고 불을 지피면 하룻밤 뒤 숯이 된다
 // (현실: 숯가마는 굽고 식히는 데 며칠 걸리고 숯은 넣은 나무 무게의 15~25% — 확실하지 않음, 가마·나무마다 다름. 하룻밤은 게임 편의)
 export const KILN = { x: 8.6, z: 21.8, cap: 900, yield: 0.2 };
 
-// ---- 대장간 마당: 쇠부리 가마(제련로)·화덕·모루 ----
+// ---- 대장간 마당: 제련로·화덕·모루 ----
 // 위치는 대장간 앞마당. 실제 대장간처럼 화덕 바로 옆에 모루가 있어 제자리에서 몸만 돌려 일한다
 export const SMITHY = {
   furnace: { x: 21.4, z: 9.6 },
@@ -368,13 +371,13 @@ export const SMITHY = {
   fee: 20,   // 대장간 가마·화덕 빌리는 값(한 번) — 나중에 내 대장간을 지으면 없앤다
 };
 // 쇳물 아닌 쇠: 제련해 얻는 금속 덩이 (광석 덩이의 광물 kg × frac)
-// frac 현실 근거: 황동석 구리 약 35%, 적철석 철 약 70%(쇠부리 손실로 60%쯤 남김 — 확실하지 않음), 자연금 은 섞여 90%쯤
+// frac 현실 근거: 황동석 구리 약 35%, 적철석 철 약 70%(제련 손실로 60%쯤 남김 — 확실하지 않음), 자연금 은 섞여 90%쯤
 export const METALS = {
   copper: { name: '구리 덩이', ore: 'copper', frac: 0.35, char: 1.2, band: [0.54, 0.84], color: 0xd9824a },
   iron:   { name: '쇠덩이',   ore: 'iron',   frac: 0.6,  char: 1.6, band: [0.64, 0.94],  color: 0x8a8e94 },
   gold:   { name: '금덩이',   ore: 'gold',   frac: 0.9,  char: 0.8, band: [0.5, 0.8],  color: 0xf2c230 },
 };
-// 쇠부리: 불 지피기 → 풀무질(누르는 동안 바람) → 숯·광석 더 넣기 → 풀무질 → 쇠똥 빼기 → 풀무질 → 쇳덩이 꺼내기
+// 제련: 불 지피기 → 풀무질(누르는 동안 바람) → 숯·광석 더 넣기 → 풀무질 → 쇠똥 빼기 → 풀무질 → 쇳덩이 꺼내기
 // (현실의 괴련로 순서 그대로. 실제로는 몇 시간 걸리고 숯·광석을 여러 번 켜켜이 넣는다 — 시간만 게임 편의. char = 광석 kg당 숯 kg, 확실하지 않음)
 export const SMELT = {
   cap: 30,                       // 한 번에 넣는 광석(kg)
@@ -421,9 +424,9 @@ export const QUALITY = [
 // smith = 필요한 대장일 숙련. gives = 내 연장이 된다, sell = 상점에 파는 값
 export const RECIPES = {
   nails:  { name: '못 한 줌',    metal: { iron: 0.3 },   hits: 6, parts: 3,  sell: 130 },
-  hoe:    { name: '호미',        metal: { iron: 0.4 },   hits: 10, parts: 4, sell: 170 },
+  hoe:    { name: '약초괭이',    metal: { iron: 0.4 },   hits: 10, parts: 4, sell: 170 },
   sickle: { name: '낫',          metal: { iron: 0.5 },   hits: 14, parts: 5, sell: 210 },
-  bowl:   { name: '구리 대접',   metal: { copper: 0.8 }, hits: 12, parts: 4, sell: 250 },
+  bowl:   { name: '구리 그릇',   metal: { copper: 0.8 }, hits: 12, parts: 4, sell: 250 },
   cpick:  { name: '벼린 곡괭이', metal: { iron: 0.8 },   hits: 14, parts: 5, gives: { pick: 2 } },
   ipick:  { name: '철 곡괭이',   metal: { iron: 3.6 },   hits: 20, parts: 5, gives: { pick: 3 } },
   iaxe:   { name: '쇠도끼',      metal: { iron: 1.8 },   hits: 18, parts: 5, gives: { axe: 2 } },

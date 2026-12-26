@@ -16,7 +16,7 @@ export function createDigplay(A) {
   const WHY = {
     weak: (r) => `곡괭이가 약하다. ${ITEMS[ORES[r.node.type].item].name}에는 ${PICKS[ORES[r.node.type].tier - 1].name} 이상이 필요하다`,
     tired: () => '기력이 없다. 집에서 자고 오자',
-    full: () => '가방이 꽉 찼다. 누리에게 팔고 오자',
+    full: () => '가방이 꽉 찼다. 핀에게 팔고 오자',
     nochisel: () => '광석은 곡괭이로 캔다. 정은 보석 결정에 쓴다',
     skill: (r) => `숙련도 ${r.need} 이상이라야 이 돌을 뜰 줄 안다`,
     sled: () => '썰매에 이미 돌이 있다. 석재 마당에 팔고 오자',

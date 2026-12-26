@@ -17,10 +17,10 @@ export function paintOutput(pass, v = 1) {
 }
 /** 모든 만화풍 재질이 같이 쓰는 빛 계산. s = 밝은 쪽 1, 그늘 0 (경계가 또렷하다) */
 const CORE = `
-  uniform vec3 uRim, uRimD; uniform vec4 uTL; vec3 tGN = vec3(0., 0., 1.); float tK = .3, tLim = 0., tAO = 0., tSoft = .07, tSkin = 0., tMetal = 0., tHide = 0., tRim = 1., tBand = 0., tFlat = 0., tMap = 1., tOpen = 1.; vec3 tShade = vec3(1.);`;
+  uniform vec3 uRim, uRimD; uniform vec4 uTL; vec3 tGN = vec3(0., 0., 1.); float tK = .3, tLim = 0., tAO = 0., tSoft = .07, tSkin = 0., tMetal = 0., tHide = 0., tRim = 1., tBand = 0., tFlat = 0., tMap = 1., tOpen = 1., tLit = 1.; vec3 tShade = vec3(1.);`;
 const DIRECT = `
   void RE_Direct_Toon(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
-    vec3 L = directLight.direction, C = directLight.color * tK, dif = material.diffuseColor; if (tLim > .5) C /= 1. + max(C.r, max(C.g, C.b)) * .55;      /* 손에 든 횃불·곁의 모닥불에 하얗게 타지 않게 */ /* 천은 그늘 경계를 큰 모양이 정한다: 법선 그림의 잔주름 몫을 tMap만큼만 (얼룩 같은 그늘 점이 흩어지지 않게) */ float d = dot(normalize(mix(tGN, geometryNormal, tMap)), L) + tAO, s = mix(smoothstep(-.02, tSoft, d) * smoothstep(-.22, .02, dot(tGN, L)), 1., tFlat)      /* 등진 면에서 법선 그림의 돌기만 밝아지지 않게 */, nv = clamp(dot(geometryNormal, geometryViewDir), 0., 1.);
+    vec3 L = directLight.direction, C = directLight.color * tK, dif = material.diffuseColor; if (tLim > .5) C /= 1. + max(C.r, max(C.g, C.b)) * .55;      /* 손에 든 횃불·곁의 모닥불에 하얗게 타지 않게 */ /* 천은 그늘 경계를 큰 모양이 정한다: 법선 그림의 잔주름 몫을 tMap만큼만 (얼룩 같은 그늘 점이 흩어지지 않게) */ float d = dot(normalize(mix(tGN, geometryNormal, tMap)), L) + tAO, s = mix(smoothstep(-.02, tSoft, d) * smoothstep(-.22, .02, dot(tGN, L)), 1., tFlat) * (tLim > .5 ? .5 + .5 * tLit : tLit)      /* 등진 면에서 법선 그림의 돌기만 밝아지지 않게 */, nv = clamp(dot(geometryNormal, geometryViewDir), 0., 1.);
     reflectedLight.directDiffuse += C * dif * (s + s * (1. - s) * 2.2 * tSkin * vec3(.34, .04, 0.));                                                            // 살은 그늘 경계가 붉다
     reflectedLight.directDiffuse += C * tRim * tOpen * smoothstep(.62, .76, 1. - nv) * smoothstep(-.20, .40, d) * (dif * .60 + .035);                                  // 가장자리에 걸린 빛
     float h = clamp(dot(geometryNormal, normalize(L + geometryViewDir)), 0., 1.);
@@ -102,5 +102,46 @@ export function toonEye(iris, rim) {
         float a = length((h - vec2(-.34, .36) * uIR) / vec2(1., 1.15)) - .30 * uIR.x; c = mix(c, vec3(1.15), eA(a, fwidth(a) * 1.5 + .15));
         a = length(h - vec2(.36, -.42) * uIR) - .13 * uIR.x; return mix(c, mix(vec3(1.), uLow, .35), .85 * eA(a, fwidth(a) * 1.5 + .15)); }`)
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vInk > .5 ? vColor * vColor : eyePaint(); tFlat = 1.; tRim = 0.; tShade = vec3(1.04, .97, .96);'),
+  });
+}
+
+/** 얼굴(tools/people/heads.py): 살갗 그림의 알파는 앞머리·턱이 드리운 그늘. 빛은 코·볼 그물이 아니라 매끈한 달걀꼴 법선으로 갈라 얼룩 없이 한 번에 진다. face = [가운데 x, y, z, 크기], 정점의 fw = (달걀꼴 몫, 납작하게 칠할 몫 = 흰자·입속) */
+export function toonFace(f, face, rim) {
+  return dress(new THREE.MeshStandardMaterial({ map: f, roughness: 1, metalness: 0, side: THREE.DoubleSide }), 'toonvr', rim, .30, {
+    uni: { uFace: { value: new THREE.Vector4(...face) } },
+    vs: (s) => s.replace('#include <common>', '#include <common>\nattribute float nk; attribute vec3 fw; uniform vec4 uFace; varying vec3 vFw;').replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+      vFw = vec3(fw.rg, nk); { vec3 q = (position - uFace.xyz) / uFace.w / vec3(.0088, .0190, .0108); objectNormal = normalize(mix(objectNormal, q / max(length(q), 1e-5), fw.r) + vec3(0., 0., 1e-5)); }`),
+    fs: (s) => s.replace('#include <common>', '#include <common>\nvarying vec3 vFw;').replace('#include <map_fragment>', '#include <map_fragment>\n      tLit = clamp((diffuseColor.a - .5) * 2., 0., 1.); diffuseColor.a = 1.; tFlat = clamp(vFw.y, 0., 1.); tSkin = 1. - tFlat; tOpen = 1. - .94 * clamp(vFw.z, 0., 1.); tSoft = .10; tRim = .45; tShade = mix(vec3(1.16, .93, .88), vec3(1.02, .97, 1.), tFlat);'),
+  });
+}
+/** 눈동자·눈꺼풀 선·속눈썹·눈썹: 한 그림(e)에서 떼어 얼굴 위에 차례로 겹친다. 정점의 fw.r = 눈동자(시선 G(mm)만큼 옮긴다) */
+export function toonIris(e, rim, G = { value: new THREE.Vector2() }, over = 0) {
+  const m = new THREE.MeshStandardMaterial({ map: e, roughness: 1, metalness: 0, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); m.userData.gaze = G;
+  // over: 앞머리에 가려도 눈·눈썹이 옅게 비친다 (화면 쪽으로 6cm 당겨 한 번 더 그린다. 얼굴이 옆을 보면 거둔다)
+  return dress(m, 'tooniris' + (over ? 'over' : ''), rim, .30, {
+    uni: { uG: G }, vs: (s) => { const q = s.replace('#include <common>', '#include <common>\nattribute vec3 fw; uniform vec2 uG;' + (over ? ' varying float vOv;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xy += uG * .001 * fw.r;'); return over ? q.replace('#include <project_vertex>', `#include <project_vertex>
+      { vec3 f = vec3(0., 0., 1.);
+      #ifdef USE_SKINNING
+        f = (skinMatrix * vec4(f, 0.)).xyz;
+      #endif
+      f = normalMatrix * f; vOv = ${over.toFixed(2)} * smoothstep(.72, .92, dot(f, -mvPosition.xyz) / max(length(f) * length(mvPosition.xyz), 1e-5)) * (1. - clamp(fw.r, 0., 1.)); vec4 g = projectionMatrix * vec4(mvPosition.xyz * (1. - .038 / max(-mvPosition.z, .1)), 1.); gl_Position.z = g.z / max(g.w, 1e-4) * gl_Position.w; }`) : q; },
+    fs: (s) => s.replace('#include <map_fragment>', `#include <map_fragment>\n      ${over ? 'diffuseColor.a *= vOv;' : ''} if (diffuseColor.a < .004) discard; tFlat = 1.; tRim = 0.; tShade = vec3(1.04, .97, .98);`).replace('#include <common>', '#include <common>' + (over ? '\nvarying float vOv;' : '')),
+  });
+}
+/** 머리털 다발: 정점 빛깔(뿌리→끝) × 결 그림(lock.webp) + 머리통을 두르는 윤기 띠. 그늘은 머리통의 둥근 법선을 섞어 크게 한 번 갈린다 */
+export function toonLock(map, crown, rim) {
+  return dress(new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide }), 'toonlock', rim, .10, {
+    uni: { uCrown: { value: new THREE.Vector3(...crown) } },
+    vs: (s) => s.replace('#include <common>', '#include <common>\nuniform vec3 uCrown; varying vec4 vHn; varying vec2 vHu;').replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
+      { vec3 q = position - uCrown; float l = length(q); vHu = uv;
+      #ifdef USE_SKINNING
+        q = (skinMatrix * vec4(q, 0.)).xyz;
+      #endif
+      vHn = vec4(normalMatrix * q, 1. - smoothstep(.17, .27, l)); }`),
+    fs: (s) => s.replace('#include <common>', '#include <common>\nvarying vec4 vHn; varying vec2 vHu; float hSt = 0., hIt = 0.;')
+      .replace('#include <map_fragment>', 'hSt = texture2D(map, vMapUv).g * 1.25;').replace('#include <color_fragment>', `diffuseColor.rgb = vColor * vColor * mix(.70, 1.12, smoothstep(.55, 1.05, hSt)); hIt = step(.955, vHu.x); if (!gl_FrontFacing) { diffuseColor.rgb *= mix(.62, .72, hIt); tAO = -2.; }      /* hIt = 머리털이 아닌 것(모자·안경·고리): 세로 자리가 갈래(천·가죽·쇠) */
+        if (hIt > .5) { tMetal = step(.62, vHu.y); tHide = step(.32, vHu.y) * (1. - tMetal); if (tMetal > .5) { float g = dot(normalize(vNormal), ${up}); diffuseColor.rgb *= mix(.55, 1.15, smoothstep(-.10, .10, g)) * mix(1., .74, smoothstep(.55, .62, g)); } }`)
+      .replace('#include <normal_fragment_maps>', `vec3 hS = vHn.xyz / max(length(vHn.xyz), 1e-5), hL = normal; float hw = clamp(vHn.w, 0., 1.) * (1. - hIt); normal = normalize(mix(normal, hS, .60 * hw) + 1e-5); tRim = .9; tSoft = .06; tShade = mix(vec3(.96, .88, 1.06), vec3(.97, .94, 1.04), hIt);
+        { float b = dot(normalize(mix(hS, hL, .22) + 1e-5), vec3(0., .6223, .7828)), z = abs(b - .925) - .085 * (hSt - .93); tBand = (1. - smoothstep(.014, .024, z)) * hw * 1.25; }`),
   });
 }

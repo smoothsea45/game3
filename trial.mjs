@@ -1,11 +1,11 @@
-// trial.mjs — 맛보기(?try): 앞 이야기 없이 채집·요리·길쌈·벼리기를 바로 해 보는 상태 (순수). 진짜 저장은 건드리지 않는다
+// trial.mjs — 맛보기(?try): 앞 이야기 없이 채집·요리·직조·벼리기를 바로 해 보는 상태 (순수). 진짜 저장은 건드리지 않는다
 import { PANTRY, CLOTH } from './data.mjs';
 import * as S from './sim.mjs';
 import { beginStory, STEPS, FEATS } from './story.mjs';
 import { addHerb } from './gather.mjs';
 import { fillAsks } from './asks.mjs';
 
-export const TRY_TIP = '맛보기 · 집 서쪽 마당에 솥과 베틀이 있고, 그 북쪽이 모시밭이다. 산나물은 남문 밖 숲에 난다. 진짜 저장은 그대로다';
+export const TRY_TIP = '맛보기 · 집 서쪽 마당에 솥과 베틀이 있고, 그 북쪽이 은쐐기밭이다. 약초는 남문 밖 숲에 난다. 진짜 저장은 그대로다';
 export function trialState(seed = 7) {
   const s = beginStory(S.createState(seed)), c = s.cloth, d = s.day = 4, up = (k, lv) => { s.skills[k] = { lv, xp: 0 }; };
   Object.assign(s, { clock: 9.2, money: 1500, level: 6, deepest: 6, charcoal: 30, full: 80, stamina: S.maxStamina ? S.maxStamina(s) : s.stamina }); Object.assign(s.metal, { iron: 6, copper: 3 }); Object.assign(s.player, { x: 4.5, z: 11.9, face: -1.95 });

@@ -2,19 +2,19 @@
 import { CLOCK } from './data.mjs';
 
 export const FOLK = {
-  maro:   { name: '마로', role: '촌장', voice: 'old' },
-  beom:   { name: '범', role: '은퇴 광부', voice: 'old' },
-  nuri:   { name: '누리', role: '상인', voice: 'mid' },
-  haemi:  { name: '해미', role: '밥집', voice: 'woman' },
-  dodam:  { name: '도담', role: '대장장이', voice: 'woman' },
-  hansol: { name: '한솔', role: '나무꾼', voice: 'mid' },
-  dolmi:  { name: '돌미', role: '석공', voice: 'low' },
-  bori:   { name: '보리', role: '아이', voice: 'kid' },
-  garam:  { name: '가람', role: '상단 서기', voice: 'mid' },
-  f2:     { name: '고은', role: '약초 할멈', voice: 'woman' },
-  m1:     { name: '두레', role: '농부', voice: 'mid' },
-  f1:     { name: '샘', role: '빨래하는 이', voice: 'woman' },
-  m2:     { name: '아람', role: '문지기', voice: 'low' },
+  maro:   { name: '오스윈', role: '촌장', voice: 'old' },
+  beom:   { name: '브람', role: '은퇴한 광부', voice: 'old' },
+  nuri:   { name: '핀', role: '상인', voice: 'mid' },
+  haemi:  { name: '헤이젤', role: '여관 주인', voice: 'woman' },
+  dodam:  { name: '브리타', role: '대장장이', voice: 'woman' },
+  hansol: { name: '비요른', role: '나무꾼', voice: 'mid' },
+  dolmi:  { name: '돌프', role: '석공', voice: 'low' },
+  bori:   { name: '피프', role: '말썽꾸러기', voice: 'kid' },
+  garam:  { name: '세리안', role: '길드 서기', voice: 'mid' },
+  f2:     { name: '아이다', role: '약초 마녀', voice: 'woman' },
+  m1:     { name: '테오', role: '농부', voice: 'mid' },
+  f1:     { name: '네리아', role: '물의 요정', voice: 'woman' },
+  m2:     { name: '콘라드', role: '문지기', voice: 'low' },
 };
 
 // ---- 길목 ---- (돌길·흙길 위의 점과 이어진 곳)
@@ -69,7 +69,7 @@ export const DAY = {
   m2:     [[6.0, 'guard'], [14.0, 'guardE'], [20.0, 'guard'], [23.5, 'out']],
   garam:  [[9.0, 'ledger'], [17.5, 'out']],
 };
-// 보리: 마당 이곳저곳을 뛰어다닌다
+// 피프: 마당 이곳저곳을 뛰어다닌다
 {
   const B = [[10.7, 12.4, 2.2], [13.7, 11.0, -1.0], [9.4, 10.6, 1.2], [6.5, 11.9, 0.4], [11.4, 16.2, 3.0], [13.4, 13.8, -2.0], [14.9, 11.9, 2.4], [10.2, 7.3, 0.6], [12.6, 12.9, -2.6]];
   B.forEach(([x, z, f], i) => { SPOT['b' + i] = [x, z, f, 'play']; }); SPOT.bEat = [9.11, 14.66, -2.33, 'sit'];

@@ -166,9 +166,9 @@ def hide(color=(.40, .25, .15), stitch=(.80, .66, .44), seed=0, soft=.7, light=.
     if stitch: st = m.math('MULTIPLY', m.ramp(m.math('ABSOLUTE', m.math('SUBTRACT', m.attr('edge'), edge)), .0014, .0007), m.ramp(m.math('SINE', m.math('MULTIPLY', m.attr('arc'), 2 * math.pi / .012)), -.25, .05)); c = m.mix(c, dk, m.math('MULTIPLY', H, .6)); c = m.mix(c, B.lin3(stitch), st)
     m.nrm = m.bump(m.math('MULTIPLY', H, -1.0), .0012); m.alb = c; m.rou = .6; m.kind = .33; return m.finish()
 
-def gauze(seed=0, hem=.017, close=None, fold=1.0, edge=.0042, armpit=None):
-    """모시: 흰 바탕에 그늘만 칠한다(빛깔은 게임에서 물든 만큼 곱한다 → Part.dye). 홑겹이라 시접이 겹친 줄이 비치고, 굵은 올이 가로로 드문드문 지난다. close = (x, z): 앞자락 여밈선"""
-    m = B.Mat('모시'); c0, dk, lt = (.84, .84, .83), (.47, .49, .60), (1.0, 1.0, 1.0); q = m.n('ShaderNodeSeparateXYZ'); m.l(m.pos.outputs['Position'], q.inputs[0]); X, Y, Z = q.outputs[0], q.outputs[1], q.outputs[2]
+def gauze(seed=0, hem=.017, close=None, fold=1.0, edge=.0042, armpit=None, band=None):
+    """쐐기풀 옷감: 흰 바탕에 그늘만 칠한다(빛깔은 게임에서 물든 만큼 곱한다 → Part.dye). 홑겹이라 시접이 겹친 줄이 비치고, 굵은 올이 가로로 드문드문 지난다. close = (x, z): 앞자락 여밈선, band = (폭, 빛깔, 무늬 간격): 가장자리에 수놓은 띠"""
+    m = B.Mat('옷감'); c0, dk, lt = (.84, .84, .83), (.47, .49, .60), (1.0, 1.0, 1.0); q = m.n('ShaderNodeSeparateXYZ'); m.l(m.pos.outputs['Position'], q.inputs[0]); X, Y, Z = q.outputs[0], q.outputs[1], q.outputs[2]
     c = m.mix(c0, lt, m.math('MULTIPLY', m.ramp(m.noise(4.2, 1, .4, seed + 4), .50, .64), .35)); mp = m.n('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (3, 3, 170); m.l(m.tc.outputs['Object'], mp.inputs[0]); nz = m.n('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1; nz.inputs['Detail'].default_value = 1; m.l(mp.outputs[0], nz.inputs['Vector']); c = m.mix(c, dk, m.math('MULTIPLY', m.ramp(nz.outputs[0], .55, .66), .13))
     fo = m.attr('fold'); c = m.mix(c, dk, m.math('MULTIPLY', m.ramp(fo, .18, .62), .72 * fold)); c = m.mix(c, lt, m.math('MULTIPLY', m.ramp(fo, -.25, -.95), .60 * fold)); c = m.mix(c, lt, m.math('MULTIPLY', m.ramp(m.pos.outputs['Pointiness'], .515, .575), .45)); e = m.attr('edge'); near = lambda x, at, w=.0014: m.ramp(m.math('ABSOLUTE', m.math('SUBTRACT', x, at)), w, w * .45)
     pit = m.math('SQRT', m.math('ADD', m.math('POWER', m.math('SUBTRACT', m.math('ABSOLUTE', X), armpit[0]), 2.0), m.math('POWER', m.math('SUBTRACT', Z, armpit[1]), 2.0))) if armpit else None      # 겨드랑이는 솔기가 몰려 지저분하다
@@ -177,6 +177,8 @@ def gauze(seed=0, hem=.017, close=None, fold=1.0, edge=.0042, armpit=None):
     L = [m.math('MULTIPLY', m.math('MULTIPLY', near(m.attr('seam'), edge), m.ramp(pit, .075, .115)), m.math('SUBTRACT', 1.0, up)) if armpit else near(m.attr('seam'), edge)] + ([near(e, hem)] if hem else [])
     if close: L.append(m.math('MULTIPLY', near(X, close[0], .0018), m.math('MULTIPLY', m.math('LESS_THAN', Y, 0.0), m.math('LESS_THAN', Z, close[1]))))
     if hem: c = m.mix(c, lt, m.math('MULTIPLY', m.ramp(e, hem, hem - .001), .45))      # 접어 박은 단은 두 겹이라 더 희다
+    if band:      # 수놓은 띠: 두 줄 사이에 마름모와 점
+        w, bc, pt = band; q = m.math('ABSOLUTE', m.math('SUBTRACT', e, w * .62)); u = m.math('ABSOLUTE', m.math('SUBTRACT', m.math('FRACT', m.math('DIVIDE', m.attr('arc'), pt)), .5)); d = m.math('ADD', m.math('MULTIPLY', u, 2.0), m.math('DIVIDE', q, w * .30)); k = m.math('MULTIPLY', m.ramp(d, .92, .80), m.math('SUBTRACT', 1.0, m.ramp(d, .52, .42))); k = m.math('MAXIMUM', k, m.ramp(d, .24, .16)); ln = m.ramp(m.math('ABSOLUTE', m.math('SUBTRACT', q, w * .40)), .0018, .0009); c = m.mix(c, bc, m.math('MULTIPLY', m.math('MAXIMUM', k, ln), .92))
     H = L[0]
     for l in L: c = m.mix(c, dk, m.math('MULTIPLY', l, .62))
     for l in L[1:]: H = m.math('MAXIMUM', H, l)
@@ -572,12 +574,21 @@ def scribe(s, R):
     garment(s, 'tunic', lo, hi, dye((.165, .175, .265), (.36, .12, .13), .026, gold, pat=.028, grad=(hem, hem + .55), seed=1, light=.6), panels(m), skirt=1.0); trousers(s, dye((.15, .15, .20), seed=2), hem, up=.08, loose=.005); shoes(s, hide((.20, .15, .15), stitch=None, seed=3), .15, 0); brass = shine((.84, .67, .34)); P, O = bigbelt(s, O_, lo['belt'], hide((.27, .13, .11), stitch=None, seed=5), width=.034, thick=.006, brass=brass, plate=(.040, .038)); bag(s, P, O, 31, hide((.42, .24, .15), seed=7), brass, (.17, .055, .13), .055)
     baldric(s, O_, hide((.27, .13, .11), stitch=None, seed=5), brass, side=-1, width=.022, thick=.005, end=lo['belt'] - .03); mantle(s, O_, dye((.27, .29, .38), gold, .012, (.98, .90, .66), seed=8, light=.6), .115, gap=.012, flare=.026, amp=.010, open_=(.13, .30), stand=.030, back=.05, cols=32, rows=8)
 
+def laced(s, objs, V, mat, brass, n=4, out=.010, top=.88):
+    """앞트임(V)을 가죽끈으로 엮는다: 양 섶의 쇠고리를 지그재그로 오가고 위에서 묶어 늘어뜨린다"""
+    import kits; X, A, C = V; at = lambda S_, t, e=0: (X.x + (S_.x - X.x) * t + e * (1 if S_.x > X.x else -1), X.z + (S_.z - X.z) * t); T = [treeof(o) for o in objs]; q = [.10 + (top - .10) * k / (n - 1) for k in range(n)]
+    for k in range(n - 1):
+        for S0, S1, h in ((A, C, 0), (C, A, 1)): a, b = at(S0, q[k], out), at(S1, q[k + 1], out); kits.layon(s, objs, [('f', *a), ('f', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), ('f', *b)], mat, .0072, .0042, 'gor', 12, 1, dens=.8, lift=.0022 + .0016 * h, smooth_=6)
+    for S0 in (A, C):
+        g = 1 if S0.x > X.x else -1; a = at(S0, q[-1], out); kits.layon(s, objs, [('f', *a), ('f', a[0] + g * .010, a[1] - .030), ('f', a[0] + g * .004, a[1] - .075), ('f', a[0] + g * .012, a[1] - .105)], mat, .0068, .0040, 'gor', 14, 1, dens=.8, lift=.0040, smooth_=6)
+        for t in q: h = kits.spot(s, T, 'f', *at(S0, t, out)); o = torus('toggle', h + Vector((0, -.0022, 0)), .0072, .0024, (math.pi / 2, 0, 0), 12, 5); s.add('toggle', o, subdivided(o, 1), brass, dens=1, uv='smart', rigid={'spine_03': 1})
 def ramie(s, R):
-    """주인공이 지어 입은 모시 적삼: 넉넉한 홑 웃옷에 엇갈린 깃과 흰 동정, 짧은 고름, 걷어 올린 소매, 벽돌빛 허리띠. 옷감의 빛깔은 게임에서 물든 만큼 입힌다(dye)"""
-    m = s.m; j = m.j; col = proxy(m, .005); nz = j['neck'].z; V_ = Vector((-.004, 0, nz - .080)), Vector((.066, 0, nz + .030)), Vector((-.066, 0, nz + .030)); lo, hi = top(s, col, .125, loose=.022, arms=.032, sleeve=.34, slack=.09, flare=.010, rows=4); press(s, lo, hi, .62); hem = lo['hem']; bare(s, arms=1.0, chest=.13, vee=V_); [vcut(o, *V_, j['neck'].y + .004) for o in (lo, hi)]
-    cloth_ = gauze(1, close=(-.058, nz - .165), armpit=(j['l-shoulder'].x + .02, j['l-shoulder'].z - .11)); garment(s, 'tunic', lo, hi, cloth_, panels(m), skirt=1.0); s.parts[-1].dye = 1; a, b = cuff(m, lo, .026, .0075, .010, 1 if s.draft else 2); garment(s, 'cuff', a, b, gauze(2, hem=.006), lambda c, n: 0 if n.z < 0 else 1, dens=1.0); s.parts[-1].dye = 1
-    K = crossed(s, lo, hi, gauze(3, hem=.0055), dye((.97, .96, .93), seed=5, soft=.2, light=.2), *V_); bow(s, K, [hi, lo], gauze(4, hem=.004)); s.parts[-1].dye = .74      # 고름은 여러 겹 접어 조금 옅게 보인다 → 짙게 물들여도 매듭이 읽힌다
-    trousers(s, dye((.47, .40, .33), seed=2, grad=(.2, .7)), hem, up=.33, loose=.012, puff=.030); s.pad = .012; shoes(s, hide((.44, .27, .16), seed=3, grad=(.0, .22))); P, O = bigbelt(s, [hi, lo], lo['belt'], dye(BRICK, OCHRE, .006, (.98, .88, .62), lines=False, inset=.005, seed=6), width=.056, thick=.010); bag(s, P, O, 6, hide((.50, .31, .18), seed=7), shine(), (.096, .046, .098), .040)
+    """주인공이 지어 입은 은쐐기풀 튜닉: 앞트임을 가죽끈으로 엮고 단에 수를 놓은 넉넉한 웃옷, 걷어 올린 소매, 붉은 허리천 위에 가죽띠. 옷감의 빛깔은 게임에서 물든 만큼 입힌다(dye)"""
+    import kits; m = s.m; j = m.j; col = proxy(m, .005); nz = j['neck'].z; V_ = Vector((0, 0, nz - .120)), Vector((.050, 0, nz + .030)), Vector((-.050, 0, nz + .030)); lo, hi = top(s, col, .215, loose=.022, arms=.032, sleeve=.34, slack=.09, flare=.012, rows=4, bell=dict(nf=9, amp=.016, gap=.015, flare=.054, seed=3, rows=(5, 30))); press(s, lo, hi, .62); hem = lo['hem']; bare(s, arms=1.0, chest=.17, vee=V_); [vcut(o, *V_, j['neck'].y + .004) for o in (lo, hi)]
+    stitch = (.026, (.52, .40, .34), .030); cloth_ = gauze(1, hem=0, armpit=(j['l-shoulder'].x + .02, j['l-shoulder'].z - .11), band=stitch); garment(s, 'tunic', lo, hi, cloth_, panels(m), skirt=1.0); s.parts[-1].dye = 1; a, b = cuff(m, lo, .030, .0080, .010, 1 if s.draft else 2); garment(s, 'cuff', a, b, gauze(2, hem=.006), lambda c, n: 0 if n.z < 0 else 1, dens=1.0); s.parts[-1].dye = 1
+    O_ = [hi, lo]; dark, brass = hide((.32, .20, .13), seed=5, edge=.005), shine(); trousers(s, dye((.45, .38, .32), seed=2, grad=(.2, .7)), hem, up=.33, loose=.012, puff=.022); s.pad = .012; shoes(s, hide((.44, .27, .16), seed=3, grad=(.0, .22)))
+    red = dye((.66, .20, .16), OCHRE, .007, (.98, .88, .62), lines=False, inset=.004, seed=6); bigbelt(s, O_, lo['belt'], red, width=.082, thick=.009, tail=False); sash = s.parts[-1]; K = kits.spot(s, [treeof(sash.hi)], 'f', .070, lo['belt'] - .010); kits.ends(s, K, O_, red, ((.016, .22), (-.004, .28)), .050, 0.0, 'ends', 1.0); P, O = bigbelt(s, [sash.hi, *O_], lo['belt'], dark, width=.036, thick=.008, brass=brass, plate=(.046, .046)); bag(s, P, O, 9, hide((.50, .31, .18), seed=7), brass, (.096, .046, .098), .040)
+    laced(s, O_, V_, hide((.36, .22, .14), seed=8, edge=.02), brass)
 
 CAST = {
     'hero': dict(kit=wander, size=2048, body=dict(male=1, age=.44, asian=.55, weight=.46, muscle=.60, height=.56)),

@@ -13,7 +13,7 @@ export function createHero({ scene, T, lamp }) {
   let A = null, px = null, pz = null, step = 0, wear = {}, idle = 0, use = 0, lampAt = new THREE.Vector3();
   // 옷: 지은 옷을 입으면 그 옷을 입은 모형으로 갈아 끼운다. 처음 입을 때 불러오고, 셰이더가 다 되면(H.fresh → scene heat) 바꾼다
   const LOOK = { jeoksam: 'hero_mosi' }, bodies = {}; let look = 'hero', asked = '', next = null, dyed = '', pre = false;
-  const rest = (t) => { for (const k in t.geos) t.geos[k].G.dispose(); for (const k of ['c', 'n', 'm']) t[k].dispose(); };      // 벗어 둔 모형은 그래픽 메모리에서 내린다 (다시 입으면 저절로 올라간다)
+  const rest = (t) => { for (const k in t.geos) t.geos[k].G.dispose(); for (const q of t.tex) q && q.dispose(); };      // 벗어 둔 모형은 그래픽 메모리에서 내린다 (다시 입으면 저절로 올라간다)
   const mount = (name, t) => {
     const old = A; A = H.actor = bodies[name] ||= new Actor(t, gear); if (old && old !== A) { old.root.removeFromParent(); rest(old.t); } root.add(A.root); A.relaxed = 1; look = name; wear = A.worn || {}; if (A.skirt) A.skirt.reset(); if (A.worn) return; A.worn = wear;
     // 허리 등(왼쪽)·손에 든 등

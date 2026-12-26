@@ -138,7 +138,7 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, floatText
         scene.dust(sp0.x, sp0.z, 0x8a7a5c, 5); scene.dust(sp0.x, sp0.z, 0xc8a06a, 6, 'chip');
         sfx.thud();
         toast(`${TREES[r.log.sp].name} 토막 ${r.log.dia * 100 | 0}cm · ${r.log.kg}kg${r.log.split ? ' (밑동이 쪼개져 값이 적다)' : ''}${r.done ? ' — 다 켰다' : ''}`, 2400);
-        teach('log', '토막은 썰매에 싣는다 · 끌고 가 숯가마·집터·돌미의 마당에 부린다', 8000);
+        teach('log', '토막은 썰매에 싣는다 · 끌고 가 숯가마·집터·돌프의 마당에 부린다', 8000);
         beat = null;
         save();
       }

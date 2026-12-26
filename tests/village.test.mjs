@@ -4,7 +4,7 @@ import * as S from '../sim.mjs';
 import { VILLAGE } from '../world.mjs';
 
 test('마을 집·우물·밭 안으로는 못 들어간다', () => {
-  const s = S.createState(3); s.cloth.have = s.cloth.vat = 1;      // 베틀과 쪽독은 얻어야 놓인다
+  const s = S.createState(3); s.cloth.have = s.cloth.vat = 1;      // 베틀과 염색통은 얻어야 놓인다
   for (const o of VILLAGE.props) {
     assert.ok(S.blocked(s, o.x, o.z), o.kind);
     if (o.hw) assert.ok(S.blocked(s, o.x + o.hw - 0.05, o.z + o.hd - 0.05), `${o.kind} 모서리`);

@@ -60,18 +60,18 @@ test('잡담: 모두가 아침·저녁·비 오는 날 할 말이 있다', () =>
   for (const id of N.present(s)) for (const h of [8, 15, 20]) for (const rain of [0, 0.6]) for (let i = 0; i < 6; i++) { s.clock = h; const t = ST.startTalk(s, id, { rain }); assert.equal(t.key, 'chat'); assert.ok(t.node.say.every((l) => typeof l === 'string' && l.length > 1), id); }
 });
 
-test('덤 이야기: 목각 말·석영·맷돌', () => {
-  const s = fresh(); s.story.step = 5; const r = talk(s, 'bori', () => 0); assert.equal(r.key, 'horse1'); assert.equal(s.story.side.horse, 1); s.floor = 1; assert.equal(ST.chestFind(s), null); s.floor = 3; assert.equal(ST.chestFind(s), '목각 말');
+test('덤 이야기: 나무 그리핀·루멘석·맷돌', () => {
+  const s = fresh(); s.story.step = 5; const r = talk(s, 'bori', () => 0); assert.equal(r.key, 'horse1'); assert.equal(s.story.side.horse, 1); s.floor = 1; assert.equal(ST.chestFind(s), null); s.floor = 3; assert.equal(ST.chestFind(s), '나무 그리핀');
   talk(s, 'bori'); assert.equal(s.story.side.horse, 3); assert.ok(S.oreKg(s, 'emerald') > 0);
   s.story.side.mill = 1; s.story.step = 20; const p = N.SPOT.pot; s.sled = { x: p[0] + 2, z: p[1], kind: 'stone', stone: 'granite', w: 100, value: 10 }; assert.equal(talk(s, 'haemi').key, 'mill2'); assert.equal(s.sled, null); assert.equal(ST.stewPrice(s), 20);
 });
 
-test('덤 이야기: 어머니의 베틀 — 짜다 만 베를 잇고, 옷을 짓고, 쪽독을 돌려받는다', () => {
+test('덤 이야기: 어머니의 베틀 — 짜다 만 천을 잇고, 옷을 짓고, 염색통을 돌려받는다', () => {
   const s = fresh(); s.story.step = 8; s.story.ch = 2; s.clock = 9; assert.ok(N.present(s).includes('f1')); const goal = () => ST.SIDES.loom.goal(s);
-  assert.equal(talk(s, 'f1', () => 0).key, 'loom1'); assert.equal(s.story.side.loom, 1); assert.ok(s.tools.sickle >= 1 && s.cloth.have); const L = s.cloth.loom; assert.equal(L.rows.length, L.mom); assert.ok(L.N > L.mom && CL.loomReady(s)); assert.match(goal(), /모시를 벤다/);
-  s.cloth.cut = { n: 25, q: 1, d: s.day }; assert.match(goal(), /훑는다/); s.cloth.cut = null; s.cloth.tae.push({ q: 0.9, w: 0.3 }); assert.match(goal(), /실 한 굿/); s.cloth.tae = []; s.cloth.yarn.push({ sae: 0, q: 0.8, w: 0.5 }); assert.match(goal(), /마저 짠다/);
+  assert.equal(talk(s, 'f1', () => 0).key, 'loom1'); assert.equal(s.story.side.loom, 1); assert.ok(s.tools.sickle >= 1 && s.cloth.have); const L = s.cloth.loom; assert.equal(L.rows.length, L.mom); assert.ok(L.N > L.mom && CL.loomReady(s)); assert.match(goal(), /은쐐기풀을 벤다/);
+  s.cloth.cut = { n: 25, q: 1, d: s.day }; assert.match(goal(), /훑는다/); s.cloth.cut = null; s.cloth.tae.push({ q: 0.9, w: 0.3 }); assert.match(goal(), /실 한 타래/); s.cloth.tae = []; s.cloth.yarn.push({ sae: 0, q: 0.8, w: 0.5 }); assert.match(goal(), /마저 짠다/);
   assert.ok(CL.canDo(s, 'weave').ok, '어머니의 베에는 막실도 씨실이 된다'); assert.equal(talk(s, 'f1').key, 'chat'); L.weft = s.cloth.yarn.pop(); while (L.rows.length < L.N - 1) L.rows.push(0.9);
-  s.stamina = 500; assert.ok(CL.startCloth(s, 'weave').ok); for (let t = 0; t < 20 && !CL.working(s).res; t += 1 / 30) { if (CL.working(s).there && !CL.working(s).st.go) CL.clothPress(s); CL.clothTick(s, 1 / 30); } CL.takeCloth(s); assert.ok(s.cloth.bolt[0].mom); assert.equal(CL.sellCloth(s, 'bolt', 0).ok, false, '어머니의 베는 팔지 않는다');
+  s.stamina = 500; assert.ok(CL.startCloth(s, 'weave').ok); for (let t = 0; t < 20 && !CL.working(s).res; t += 1 / 30) { if (CL.working(s).there && !CL.working(s).st.go) CL.clothPress(s); CL.clothTick(s, 1 / 30); } CL.takeCloth(s); assert.ok(s.cloth.bolt[0].mom); assert.equal(CL.sellCloth(s, 'bolt', 0).ok, false, '어머니의 천은 팔지 않는다');
   assert.match(goal(), /보여 준다/); assert.equal(talk(s, 'f1').key, 'loom2'); assert.equal(s.cloth.sew, 1); assert.equal(s.story.side.loom, 2); assert.match(goal(), /짓는다/); s.cloth.wear.push({ id: 9, k: 'jeoksam', sae: 1, q: 1, w: 0.7, c: 0, u: 0, mom: 26 });
   assert.equal(talk(s, 'f1').key, 'loom3'); assert.ok(s.cloth.vat && s.story.side.loom === 3); assert.equal(talk(s, 'f1').key, 'chat');
 });

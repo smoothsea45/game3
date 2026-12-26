@@ -1,7 +1,7 @@
-// 의식주 — 길쌈·옷 규칙 (순수). 모시 베기 → 훑기 → 바래기 → 째고 삼기 → 짜기 → (쪽물) → 바느질 → 입기
+// 의식주 — 직조·옷 규칙 (순수). 은쐐기풀 베기 → 훑기 → 바래기 → 가르고 잇기 → 짜기 → (하늘잎 물) → 바느질 → 입기
 // 하던 일 C = s.cloth.on = { k: 일, st: 그 일의 상태, there, away, wait, sc: 솜씨들, res: 다 된 것 }. 누름 하나로 한다: 누르기(press)·놓기(release), 둘째 단추(alt)
 //   reap 누르는 동안 줄기를 그러쥐고 놓으면 낫을 당긴다 · strip 누르는 동안 가닥을 당기고 마디 앞에서 늦춘다 · split 누르고 놓아 갈라지는 자리를 가운데로 → 무릎에 비벼 잇기
-//   weave 누르면 발을 당겨 날실이 벌어지고 놓으면 되돌아간다: 그때마다 북이 건너간다 · sew 누르면 바늘이 내려가고 놓으면 올라온다 · dye 누르는 동안 쪽물에 담근다
+//   weave 누르면 발판을 밟아 날실이 벌어지고 놓으면 되돌아간다: 그때마다 북이 건너간다 · sew 누르면 바늘이 내려가고 놓으면 올라온다 · dye 누르는 동안 물감 통에 담근다
 import { YARD, SAE, CLOTH, DYE, WEAR, CLOTH_Q } from './data.mjs';
 import { rng, hash } from './world.mjs';
 import { skillOf, gainSkill, stepTo, spend } from './sim.mjs';
@@ -21,10 +21,10 @@ const AT = { strip: 'bench', split: 'bench', sew: 'bench', weave: 'loom', dye: '
 export function seatOf(k, st) {
   if (k === 'reap') return reapAt(st.i); const K = YARD[AT[k]], back = AT[k] === 'bench' ? K.seat : -K.seat; return { ...placeOf(K, 0, back), face: K.ry };
 }
-/** 모시 포기 앞에 서는 자리: 남쪽에서 북쪽을 본다 (포기가 카메라와 몸 사이에 끼지 않게 조금 비켜) */
+/** 은쐐기풀 앞에 서는 자리: 남쪽에서 북쪽을 본다 (포기가 카메라와 몸 사이에 끼지 않게 조금 비켜) */
 export const reapAt = (i) => { const [x, z] = YARD.patch[i]; return { x: x + 0.10, z: z + 0.44, face: Math.PI }; };
 
-// ---- 모시밭 ----
+// ---- 은쐐기밭 ----
 /** 익은 정도 0(아직 어리다)~1. 밑동이 갈색으로 여문다 */
 export const ripeOf = (c) => (c.age < CLOTH.young ? 0 : clamp(0.4 + 0.6 * (c.age - CLOTH.young) / (CLOTH.ripe - CLOTH.young), 0, 1));
 export const growOf = (c) => clamp(0.12 + 0.88 * c.age / CLOTH.ripe, 0.12, 1);
@@ -37,10 +37,10 @@ function nextClump(s, from) { let best = -1, bd = 1e9; const p = from >= 0 ? YAR
 export const dryOf = (s) => (s.cloth.cut ? clamp((s.day - s.cloth.cut.d) * 0.2, 0, 0.6) : 0);
 export const hung = (s) => s.cloth.tae.filter((t) => t.hang);
 export const dyeName = (c) => DYE.reduce((n, [at, name]) => (c >= at ? name : n), DYE[0][1]);
-/** 바탕빛 이름: 물 안 든 모시는 바랜 만큼 누런 → 흰 */
-export const toneName = (b) => (b.c >= 0.10 ? dyeName(b.c) : b.w >= 0.75 ? '흰' : b.w >= 0.45 ? '소색' : '누런');
+/** 바탕빛 이름: 물 안 든 천은 바랜 만큼 누런 → 흰 */
+export const toneName = (b) => (b.c >= 0.10 ? dyeName(b.c) : b.w >= 0.75 ? '흰' : b.w >= 0.45 ? '우윳빛' : '누런');
 export const boltName = (b) => `${toneName(b)} ${SAE[b.sae].name}`;
-export const wearName = (w) => `${toneName(w)} ${w.sae ? `${SAE[w.sae].name} 적삼` : WEAR[w.k].name}`;
+export const wearName = (w) => `${toneName(w)} ${SAE[w.sae || 0].wear}`;
 export const wornOf = (s) => (s.cloth && s.cloth.worn ? s.cloth.wear.find((w) => w.id === s.cloth.worn) || null : null);
 const dyeK = (b) => (b.c >= 0.10 ? 1.18 + 0.30 * b.c - 0.5 * (b.u || 0) : 0.8 + 0.3 * b.w);
 export const taeValue = (t) => Math.round(CLOTH.value.tae * (0.6 + 0.5 * t.q + 0.5 * t.w));
@@ -58,7 +58,7 @@ export function wetTae(s) { const L = hung(s).filter((t) => !t.wet); for (const 
 export function takeTae(s) { const L = hung(s); for (const t of L) { t.hang = 0; t.wet = 0; } return { ok: L.length > 0, n: L.length }; }
 
 // ---- 날실 걸기 ----
-/** 베틀에 걸 실(같은 새 두 굿)이 있나 → 고를 수 있는 새들 */
+/** 베틀에 걸 실(같은 굵기 두 타래)이 있나 → 고를 수 있는 굵기들 */
 export const warpable = (s) => SAE.map((_, i) => i).filter((i) => s.cloth.yarn.filter((y) => y.sae === i).length >= 1);
 export function setWarp(s, sae) {
   const c = s.cloth; if (!c.have) return { ok: false, why: 'loom' }; if (c.loom) return { ok: false, why: 'busy' }; const i = c.yarn.findIndex((y) => y.sae === sae); if (i < 0) return { ok: false, why: 'yarn' };
@@ -82,7 +82,7 @@ function weftOf(s, sae) { const L = s.cloth.yarn.filter((y) => y.sae === sae || 
 
 export const working = (s) => (s.cloth && s.cloth.on) || null;
 export const atCloth = (s) => { const C = working(s); return !!(C && !C.away); };
-/** 일을 벌인다. arg = 째기: 새 번호, 물들이기·바느질: 베 번호 */
+/** 일을 벌인다. arg = 가르기: 굵기 번호, 물들이기·바느질: 천 번호 */
 export function startCloth(s, k, arg = 0) {
   const ok = canDo(s, k, arg); if (!ok.ok) return ok; const c = s.cloth, C = { k, st: null, there: false, away: false, wait: 0.35, wt: 0, t: 0, sc: [], seed: hash(s.seed, s.day, c.next++), res: null };
   if (k === 'strip') { const q = c.cut.q * (1 - 0.5 * dryOf(s)); C.iq = r3(q); C.dry = dryOf(s); if ((c.cut.n -= CLOTH.bunch) <= 0) c.cut = null; }
@@ -124,7 +124,7 @@ export const STEP = {
     },
     press(s, C, st) { st.on = 1; }, release(s, C, st) { st.on = 0; },
   },
-  // 째기·삼기: 태모시를 이로 물어 가르면 틈이 이쪽저쪽으로 흐른다. 누르면 왼쪽, 놓으면 오른쪽으로 흘러 가운데를 지킨다. 다 갈라지면 무릎에 대고 비벼 앞 실에 잇는다
+  // 가르기·잇기: 속껍질을 이로 물어 가르면 틈이 이쪽저쪽으로 흐른다. 누르면 왼쪽, 놓으면 오른쪽으로 흘러 가운데를 지킨다. 다 갈라지면 무릎에 대고 비벼 앞 실에 잇는다
   split: {
     verb: (s, C, st) => ({ t: st.ph === 'roll' ? '비벼 잇기' : '가르기', hold: true }),
     make: (s, C, r) => ({ k: 'split', on: 0, j: 0, x: 0, r: 0.5, u: 0, ph: 'split', roll: 0, tear: 0, e: [], q: [], p: [r() * 6.28, r() * 6.28, r() * 6.28], P: [] }),
@@ -142,7 +142,7 @@ export const STEP = {
   },
   // 짜기: 누르면 발을 당겨 잉아가 들리고 날실이 벌어진다 → 북이 건너간다 → 놓으면 바디를 치고 날실이 되돌아가며 다시 벌어진다 → 북이 되건너온다
   weave: {
-    verb: () => ({ t: '발 당기기', hold: true }), make: (s) => ({ k: 'weave', on: 0, side: 0, t: 9, go: 0, run: 0, F: shuttleT(s, 0), snag: 0 }),
+    verb: () => ({ t: '발판 밟기', hold: true }), make: (s) => ({ k: 'weave', on: 0, side: 0, t: 9, go: 0, run: 0, F: shuttleT(s, 0), snag: 0 }),
     tick(s, C, st, dt, ev) { if (!st.go) return; const a = st.t; st.t += dt; const e = 0.24 + st.F; if (a < 0.24 && st.t >= 0.24) ev.push({ type: 'throw', side: st.side }); if (a < e && st.t >= e) { ev.push({ type: 'catch', side: st.side }); if (s.cloth.loom.rows.length + 1 >= s.cloth.loom.N) { st.last = 1; } } if (st.last && st.t > e + 0.35) { beat(s, C, st, ev); st.go = 0; st.end = 1; C.wait = 1.0; } },
     press(s, C, st, ev) { st.on = 1; toggle(s, C, st, ev); }, release(s, C, st, ev) { if (!st.on) return; st.on = 0; toggle(s, C, st, ev); },
     leave() {},
@@ -155,7 +155,7 @@ export const STEP = {
     },
     press(s, C, st, ev) { if (st.on) { st.au = 0; return; } if (st.x - st.last >= 0.2) stitch(s, C, st, ev, 1); }, release(s, C, st, ev) { if (!st.on || st.au) return; if (st.x - st.last < 0.2) st.x = Math.min(CLOTH.stitch, st.last + 0.2); stitch(s, C, st, ev, 0); },
   },
-  // 쪽물: 누르는 동안 담가 주무르고, 놓으면 건져 바람을 쐰다. 누런 풀빛이던 천이 푸르러진 다음에 다시 담가야 얼룩지지 않는다
+  // 하늘잎 물: 누르는 동안 담가 주무르고, 놓으면 건져 바람을 쐰다. 누런 풀빛이던 천이 푸르러진 다음에 다시 담가야 얼룩지지 않는다
   dye: {
     verb: () => ({ t: '담그기', hold: true }), alt: (s, C, st) => (st.dips && !st.on ? '헹구기' : ''), make: (s, C) => ({ k: 'dye', on: 0, y: 0, m: 0, ox: 1, c: C.bolt.c || 0, c0: C.bolt.c || 0, u: C.bolt.u || 0, dips: 0 }),
     tick(s, C, st, dt, ev) {
@@ -197,7 +197,7 @@ function finish(s, C, ev) {
 }
 
 // ---- 흐르기 ----
-/** 앉을 자리로: 베틀·평상은 막힌 자리라, 가까이 오면 몸을 들여놓듯 곧장 들어간다 */
+/** 앉을 자리로: 베틀·작업대는 막힌 자리라, 가까이 오면 몸을 들여놓듯 곧장 들어간다 */
 function seatTo(s, at, dt) { const p = s.player, dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz), v = dt * 2.4; if (d > 1.4) return stepTo(s, at, dt); if (d <= v) { p.x = at.x; p.z = at.z; return true; } p.x += dx / d * v; p.z += dz / d * v; return false; }
 export function clothTick(s, dt) {
   const C = working(s), ev = []; if (!C || C.away) return ev; C.t += dt; const at = seatOf(C.k, C.st);
@@ -224,10 +224,10 @@ export function clothSay(s) {
 
 // ---- 입기 ----
 export const coolOf = (w) => r3(CLOTH.cool[w.q] + 0.015 * w.sae);
-/** 입거나 벗는다. 모시옷 덕에 한낮 바깥일에 기력이 덜 든다 (s.cool: sim의 spend가 읽는다) */
+/** 입거나 벗는다. 은쐐기 옷 덕에 한낮 바깥일에 기력이 덜 든다 (s.cool: sim의 spend가 읽는다) */
 export function wearIt(s, id) { const w = s.cloth.wear.find((e) => e.id === id); if (!w) return { ok: false }; s.cloth.worn = s.cloth.worn === id ? 0 : id; s.cool = s.cloth.worn ? coolOf(w) : 0; return { ok: true, on: !!s.cloth.worn, w }; }
 
-/** 하룻밤: 모시가 자라고, 널어 둔 태모시가 볕에 바랜다. sun = 그날 맑았나 */
+/** 하룻밤: 은쐐기풀이 자라고, 널어 둔 속껍질이 볕에 바랜다. sun = 그날 맑았나 */
 export function clothNight(s, sun) {
   const c = s.cloth; if (!c) return; for (const p of c.stand) { p.age++; if (p.n ? p.n < CLOTH.stalks : p.age >= CLOTH.young) p.n = p.n ? p.n + 1 : CLOTH.stalks; } for (const t of hung(s)) { t.w = r3(Math.min(1, t.w + (sun ? (t.wet ? CLOTH.sun.wet : CLOTH.sun.dry) : CLOTH.sun.dull))); t.wet = 0; }
 }

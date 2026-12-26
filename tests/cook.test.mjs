@@ -9,7 +9,7 @@ import { rng, VILLAGE } from '../world.mjs';
 
 const dt = 1 / 30, HERB5 = ['gosari', 'chwi', 'pyogo', 'deodeok', 'doraji'], jit = (r, a) => (r() - 0.5) * 2 * a;
 /** 솥이 길들고 재료가 넉넉한 부엌에 앉기 전 */
-function kitchen(lv = 1, seed = 7) { const s = ST.beginStory(S.createState(seed)); s.where = 'village'; s.stamina = 900; s.full = 50; s.player.x = 2.1; s.player.z = 9.0; for (const k of HERB5) G.addHerb(s, k, 400, 0.9); s.kitchen.pot = 1; s.kitchen.hold = { rice: 10, jang: 10, salt: 10, oil: 10 }; s.skills.cook.lv = lv; return s; }
+function kitchen(lv = 1, seed = 7) { const s = ST.beginStory(S.createState(seed)); s.where = 'village'; s.stamina = 900; s.full = 50; s.player.x = 2.1; s.player.z = 9.0; for (const k of HERB5) G.addHerb(s, k, 400, 0.9); s.kitchen.pot = 1; s.kitchen.hold = { rice: 10, jang: 10, salt: 10, oil: 10, honey: 10 }; s.skills.cook.lv = lv; return s; }
 /** 앉아서 일할 때까지 흘린다 */
 function sit(s, key) { const r = K.startCook(s, key, 0); assert.ok(r.ok, `${key} ${r.why}`); for (let i = 0; i < 120 && !(s.kitchen.on.there && s.kitchen.on.wait <= 0); i++) K.cookTick(s, dt); assert.ok(s.kitchen.on.there); return s.kitchen.on; }
 /** 이만큼(초) 흘린다. I = 겨눈 자리 */
@@ -36,10 +36,10 @@ function play(s, key, how, r) {
   return { t, C, res: C.res };
 }
 
-test('녹슨 솥: 길들이기 전에는 음식을 못 짓고, 녹을 벗기고 들기름을 먹이면 쓸 수 있다', () => {
+test('녹슨 솥: 길들이기 전에는 음식을 못 짓고, 녹을 벗기고 기름을 먹이면 쓸 수 있다', () => {
   const s = kitchen(); s.kitchen.pot = 0; assert.equal(K.canCook(s, 'guk').why, 'rust'); assert.ok(K.knows(s, 'season')); const C = sit(s, 'season'); assert.equal(s.kitchen.hold.oil, 9); assert.equal(C.F.L.length, 0, '불은 나중에 지핀다');
   assert.equal(K.cookVerb(s).main.t, '문지르기'); assert.equal(K.cookVerb(s).fire, false); K.cookPress(s); const ev = run(s, 8, (st) => st.k === 'scrub'); assert.ok(ev.some((e) => e.type === 'letters'), '녹 밑에서 글자가 드러난다');
-  run(s, 1); assert.equal(K.cookVerb(s).main.t, '장작 넣기'); K.cookPress(s); K.cookPress(s); assert.equal(C.F.L.length, 2); run(s, 8, (st) => st.pt < 0.6); assert.equal(K.cookVerb(s).main.t, '들기름 먹이기'); K.cookPress(s); let done = null; for (let i = 0; i < 600 && !done; i++) done = K.cookTick(s, dt).find((e) => e.type === 'tamed'); assert.ok(done);
+  run(s, 1); assert.equal(K.cookVerb(s).main.t, '장작 넣기'); K.cookPress(s); K.cookPress(s); assert.equal(C.F.L.length, 2); run(s, 8, (st) => st.pt < 0.6); assert.equal(K.cookVerb(s).main.t, '기름 먹이기'); K.cookPress(s); let done = null; for (let i = 0; i < 600 && !done; i++) done = K.cookTick(s, dt).find((e) => e.type === 'tamed'); assert.ok(done);
   assert.equal(s.kitchen.pot, 1); assert.equal(s.kitchen.on, null); assert.equal(K.canCook(s, 'season').why, 'done'); assert.ok(K.canCook(s, 'guk').ok); assert.equal(s.stats.meals || 0, 0, '솥 일은 밥상에 안 센다');
 });
 
@@ -72,7 +72,7 @@ test('솥밥: 물이 잦은 뒤에도 불을 두면 바닥이 탄다. 빼면 누
   const a = cook(true), b = cook(false); assert.ok(a < 0.6, `${a}`); assert.ok(b > a + 0.3, `${a} ${b}`);
 });
 
-test('더덕 두들기기: 한 데만 세게 치면 찢어지고, 그래도 끝까지 펴진다', () => {
+test('뿌리 두들기기: 한 데만 세게 치면 찢어지고, 그래도 끝까지 펴진다', () => {
   const s = kitchen(), C = sit(s, 'gui'); let torn = 0, n = 0; while (C.st.k === 'pound' && n < 400) { K.cookPress(s, { x: 0 }); run(s, 0.55); const e = K.cookRelease(s, { x: 0 }); n += e.filter((q) => q.type === 'pound').length; torn += e.filter((q) => q.torn).length; run(s, 0.2); } assert.equal(C.st.k, 'grill'); assert.ok(torn > 0); assert.ok(n < 120, `${n}번`); assert.ok(C.sc[0].v < 0.8);
 });
 
@@ -91,25 +91,25 @@ test('자리 뜨기: 나갔다 와도 해 놓은 만큼 남고, 버리면 없던
 
 test('먹기: 배가 차고 하루 기운이 돈다. 새 밥을 먹으면 갈아든다', () => {
   const s = kitchen(); s.full = 40; const r = K.eatDish(s, 'guk', 3); assert.ok(r.ok); assert.equal(Math.round(s.full), 40 + K.fullOf('guk', 3)); assert.equal(s.buff.fx, 'light'); const spent = (q) => { const a = q.stamina; S.spend(q, 100); return a - q.stamina; }; const plain = kitchen(); assert.ok(spent(s) < spent(plain) * 0.85);
-  K.eatDish(s, 'dora', 2); assert.equal(s.buff.fx, 'breath'); const a = spent(s); s.where = 'mine'; assert.ok(spent(s) < a * 0.85, '도라지는 갱에서만 듣는다'); s.where = 'village';
+  K.eatDish(s, 'dora', 2); assert.equal(s.buff.fx, 'breath'); const a = spent(s); s.where = 'mine'; assert.ok(spent(s) < a * 0.85, '람피온은 갱에서만 듣는다'); s.where = 'village';
   s.full = 80; const h0 = S.hungerK(s); K.eatDish(s, 'bap', 2); assert.ok(S.hungerK(s) > h0); s.full = 90; const f = s.full; K.eatDish(s, 'toen', 3); const g = s.full; S.spend(s, 200); const p2 = kitchen(); p2.full = g; S.spend(p2, 200); assert.ok(g - s.full < (g - p2.full) * 0.7, '배가 더디 꺼진다'); void f;
   s.stamina = 100; const m = S.maxStamina(s); K.eatDish(s, 'gui', 3); assert.equal(s.stamina, Math.round(100 + m * MEAL_FX.vigor.v[3])); assert.equal(s.buff, null); K.eatDish(s, 'gosa', 3); s.full = 100; S.rest(s); assert.ok(s.stamina > S.maxStamina(s)); assert.equal(s.buff, null, '하룻밤이면 가신다');
 });
 
-test('싸 두기: 세 그릇까지, 이틀이면 쉰다. 해미가 사 준다', () => {
+test('싸 두기: 세 그릇까지, 이틀이면 쉰다. 헤이젤이 사 준다', () => {
   const s = kitchen(), one = (k, how) => { const R = play(s, k, 'good', rng(9)); assert.ok(R.res); return K.takeDish(s, how); }; for (let i = 0; i < 3; i++) assert.ok(one('dora', 'pack').pack); assert.equal(one('dora', 'pack').why, 'full'); assert.ok(K.cooking(s), '못 싸면 그대로 있다'); assert.ok(K.takeDish(s, 'eat').ok); assert.equal(K.cooking(s), null); assert.equal(K.packed(s).length, 3);
   const m = s.money, r = K.sellPacked(s, 0); assert.ok(r.gain > 0); assert.equal(s.money, m + r.gain); assert.ok(K.dishValue('bap', 3) > K.dishValue('bap', 0) * 2); assert.ok(K.eatPacked(s, 0).ok); s.day++; K.kitchenNight(s); assert.equal(K.packed(s).length, 1); s.day++; K.kitchenNight(s); assert.equal(K.packed(s).length, 0);
 });
 
-test('고사리: 삶아서 하룻밤 우려야 나물이 된다', () => {
+test('용꼬리순: 삶아서 하룻밤 우려야 먹는다', () => {
   const s = kitchen(); assert.equal(K.needOf(s, 'gosa')[0].ok, false); play(s, 'blanch', 'good', rng(2)); const r = K.takeDish(s, 'eat'); assert.ok(r.soak); assert.equal(K.canCook(s, 'blanch').why, 'soak'); assert.ok(!K.soaked(s)); assert.equal(K.canCook(s, 'gosa').why, 'need'); s.day++; assert.ok(K.soaked(s)); assert.ok(K.canCook(s, 'gosa').ok); assert.ok(K.knows(s, 'gosa')); K.startCook(s, 'gosa', 0); assert.equal(s.kitchen.soak, null);
 });
 
-test('요리책: 캐 본 나물로 할 수 있는 것만 적힌다', () => {
+test('요리책: 캐 본 약초로 할 수 있는 것만 적힌다', () => {
   const s = ST.beginStory(S.createState(3)); s.kitchen.pot = 1; assert.equal(K.MENU.filter((k) => K.knows(s, k)).length, 0); s.stats.herbK = { chwi: 1 }; assert.deepEqual(K.MENU.filter((k) => K.knows(s, k)), ['toen', 'bap']);
 });
 
-test('해미의 부탁: 들기름을 얻어 솥을 길들이고, 첫 그릇을 싸 가면 끝난다', () => {
+test('헤이젤의 부탁: 호두기름을 얻어 솥을 길들이고, 첫 그릇을 싸 가면 끝난다', () => {
   const s = kitchen(); s.kitchen.pot = 0; s.kitchen.hold = {}; const t = ST.startTalk(s, 'haemi'); assert.equal(t.key, 'cook1'); const a = ST.endNode(s, t.node, 0); assert.equal(a.next, 'cook1b'); const b = ST.endNode(s, ST.nodeOf('cook1b')); assert.equal(s.story.side.cook, 1); assert.ok(s.kitchen.hold.oil >= 2 && s.kitchen.hold.rice >= 2 && s.kitchen.hold.salt >= 1); assert.ok(b.notes.length >= 4); assert.match(ST.journal(s).sides.find((q) => q.key === 'cook').goal, /길들인다/);
   play(s, 'season', 'good', rng(1)); assert.equal(s.kitchen.pot, 1); assert.match(ST.journal(s).sides.find((q) => q.key === 'cook').goal, /싸 간다/); play(s, 'guk', 'good', rng(1)); K.takeDish(s, 'pack'); const u = ST.startTalk(s, 'haemi'); assert.equal(u.key, 'cook2'); for (const l of u.node.say) assert.ok(ST.lineOf(s, l).length > 0); const e = ST.endNode(s, u.node); assert.ok(/건넸다/.test(e.notes[0]), e.notes[0]); assert.equal(K.packed(s).length, 0); assert.equal(s.story.side.cook, 3);
   s.kitchen.pack.push({ k: 'dora', q: 1, d: s.day }); const c = ST.startTalk(s, 'haemi'); assert.ok(ST.optsOf(s, c.node).some((o) => o[2] === 'panel:dish'), '남은 음식을 살 수 있다');

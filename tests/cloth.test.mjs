@@ -7,7 +7,7 @@ import { CLOTH, SAE, YARD, DYE } from '../data.mjs';
 import { rng, VILLAGE } from '../world.mjs';
 
 const dt = 1 / 60;
-/** 낫·베틀·쪽독이 있고 바느질을 배운 마을 */
+/** 낫·베틀·염색통이 있고 바느질을 배운 마을 */
 function yard(lv = 1, seed = 7) { const s = ST.beginStory(S.createState(seed)); s.where = 'village'; s.stamina = 5000; s.full = 80; s.clock = 10; s.skills.weave.lv = lv; s.tools.sickle = 1; Object.assign(s.cloth, { have: 1, vat: 1, sew: 1 }); s.player.x = 2.1; s.player.z = 7.7; return s; }
 const cut = (s, n = 60, q = 0.9) => { s.cloth.cut = { n, q, d: s.day }; }, tae = (s, q = 0.9, w = 0.6) => { s.cloth.tae.push({ q, w, hang: 0, wet: 0 }); }, yarn = (s, sae = 0, q = 0.9, w = 0.7) => { s.cloth.yarn.push({ sae, q, w }); }, bolt = (s, o = {}) => { s.cloth.bolt.push({ id: 90 + s.cloth.bolt.length, sae: 0, q: 1, v: 0.6, w: 0.8, c: 0, u: 0, mom: 0, r: [], ...o }); };
 /** 끝까지 해 본다. bot(s, C, st) → 누르고 있나(참) · 'alt' */
@@ -24,7 +24,7 @@ const GOOD = {
 };
 const LAZY = (r) => { let on = true, t = 0, n = 0.5; return (s, W, st) => { t += dt; if (t > n) { on = !on; t = 0; n = 0.2 + r() * 1.3; } return st.k === 'dye' && st.dips >= 3 ? 'alt' : on; }; };
 
-test('베기: 한 손에 잡히는 만큼 쥐고 당기면 곱게 베이고, 많이 쥐면 짓이겨진다. 어린 모시는 못 벤다', () => {
+test('베기: 한 손에 잡히는 만큼 쥐고 당기면 곱게 베이고, 많이 쥐면 짓이겨진다. 어린 풀은 못 벤다', () => {
   const s = yard(), n0 = C.standing(s), a = play(s, 'reap', 0, GOOD.reap); assert.equal(a.res.n, n0); assert.equal(s.cloth.cut.n, n0); assert.ok(a.res.v > 0.95, `곱게 ${a.res.v}`); assert.ok(a.t < 60, `${a.t}초`); assert.equal(C.standing(s), 0); assert.equal(C.canDo(s, 'reap').why, 'young');
   const g = yard(), b = play(g, 'reap', 0, (q, W, st) => !(st.on && st.g >= 6.9)); assert.ok(b.res.v < a.res.v - 0.1, '한꺼번에 많이 쥐면 상한다'); g.tools.sickle = 0; assert.equal(C.canDo(g, 'reap').why, 'sickle');
   for (let i = 0; i < CLOTH.young; i++) { assert.equal(C.standing(s), 0); C.clothNight(s, true); } assert.ok(C.standing(s) > 0, '며칠 지나면 다시 벨 만큼 자란다'); assert.ok(C.ripeOf(s.cloth.stand[0]) < 0.6); for (let i = 0; i < 4; i++) C.clothNight(s, true); assert.equal(C.ripeOf(s.cloth.stand[0]), 1);
@@ -36,7 +36,7 @@ test('베다가 자리를 떠도 벤 만큼은 남는다', () => {
   const got = C.working(s).st.n; assert.ok(got >= 8); C.leaveCloth(s); assert.equal(s.cloth.on, null); assert.equal(s.cloth.cut.n, got); assert.equal(C.standing(s), YARD.patch.length * CLOTH.stalks - got);
 });
 
-test('훑기: 마디에서 늦추면 겉껍질이 한 줄로 벗겨지고, 내리 당기면 자국이 남는다. 마른 모시는 더디다', () => {
+test('훑기: 마디에서 늦추면 겉껍질이 한 줄로 벗겨지고, 내리 당기면 자국이 남는다. 마른 줄기는 더디다', () => {
   const s = yard(); cut(s); const a = play(s, 'strip', 0, GOOD.strip), b = play(s, 'strip', 0, () => true); assert.equal(s.cloth.tae.length, 2); assert.ok(a.res.q > 0.85 && a.res.curl > 0.95, JSON.stringify(a.res)); assert.ok(b.res.q < 0.3 && b.n('skip') === 20); assert.ok(a.t < 30 && b.t < 30); assert.ok(a.res.w > b.res.w, '깨끗이 훑을수록 희다'); assert.equal(s.cloth.cut.n, 20);
   const d = yard(); cut(d); d.day += 3; const c = play(d, 'strip', 0, GOOD.strip); assert.ok(c.res.q < a.res.q - 0.1, '묵히면 겉껍질이 말라붙는다'); assert.equal(C.canDo(yard(), 'strip').why, 'stalk');
 });
@@ -62,13 +62,13 @@ test('짜다 만 베는 베틀에 그대로 남는다', () => {
   const n = s.cloth.loom.rows.length; assert.ok(n > 5 && n < CLOTH.rows); C.leaveCloth(s); assert.equal(s.cloth.on, null); assert.equal(s.cloth.loom.rows.length, n); const o = S.deserialize(S.serialize(s)); assert.equal(o.cloth.loom.rows.length, n); play(o, 'weave', 0, GOOD.weave); assert.equal(o.cloth.bolt[0].r.length, CLOTH.rows);
 });
 
-test('쪽물: 거듭 담글수록 짙어지고, 푸르러지기 전에 다시 담그면 얼룩진다', () => {
-  const dips = (n) => { const s = yard(); bolt(s); const r = play(s, 'dye', 0, (q, W, st) => (st.dips >= n && st.ox >= 1 && st.y <= 0 ? 'alt' : st.on ? st.m < 1.4 : st.ox >= 1 && st.y <= 0)); return { ...r, b: s.cloth.bolt[0] }; }; const a = dips(1), b = dips(3), c = dips(6); assert.ok(a.b.c < b.b.c && b.b.c < c.b.c); assert.deepEqual([a, b, c].map((r) => C.dyeName(r.b.c)), ['옥색', '쪽빛', '감색']); assert.equal(c.b.u, 0); assert.ok(b.t < 30, `${b.t}`); assert.ok(C.boltValue(b.b) > C.boltValue(a.b));
+test('하늘잎 물: 거듭 담글수록 짙어지고, 푸르러지기 전에 다시 담그면 얼룩진다', () => {
+  const dips = (n) => { const s = yard(); bolt(s); const r = play(s, 'dye', 0, (q, W, st) => (st.dips >= n && st.ox >= 1 && st.y <= 0 ? 'alt' : st.on ? st.m < 1.4 : st.ox >= 1 && st.y <= 0)); return { ...r, b: s.cloth.bolt[0] }; }; const a = dips(1), b = dips(3), c = dips(6); assert.ok(a.b.c < b.b.c && b.b.c < c.b.c); assert.deepEqual([a, b, c].map((r) => C.dyeName(r.b.c)), ['새벽빛', '호수빛', '밤하늘빛']); assert.equal(c.b.u, 0); assert.ok(b.t < 30, `${b.t}`); assert.ok(C.boltValue(b.b) > C.boltValue(a.b));
   const s = yard(); bolt(s); play(s, 'dye', 0, (q, W, st) => (st.dips >= 4 && !st.on ? 'alt' : st.on ? st.m < 1 : st.y <= 0)); assert.ok(s.cloth.bolt[0].u > 0.3, `얼룩 ${s.cloth.bolt[0].u}`); assert.equal(DYE[0][0], 0);
 });
 
-test('바느질: 땀이 고르면 솜씨가 오르고, 베의 솜씨도 옷에 남는다', () => {
-  const s = yard(5); bolt(s, { q: 3, v: 0.95, sae: 1, c: 0.55 }); const a = play(s, 'sew', 0, GOOD.sew); assert.equal(s.cloth.bolt.length, 0); const w = s.cloth.wear[0]; assert.equal(w.q, 3); assert.equal(C.wearName(w), '쪽빛 중모시 적삼'); assert.ok(a.t < 32, `${a.t}`); assert.equal(a.n('seam'), CLOTH.seams); assert.ok(a.res.first);
+test('바느질: 땀이 고르면 솜씨가 오르고, 천의 솜씨도 옷에 남는다', () => {
+  const s = yard(5); bolt(s, { q: 3, v: 0.95, sae: 1, c: 0.55 }); const a = play(s, 'sew', 0, GOOD.sew); assert.equal(s.cloth.bolt.length, 0); const w = s.cloth.wear[0]; assert.equal(w.q, 3); assert.equal(C.wearName(w), '호수빛 잔올 은쐐기 튜닉'); assert.ok(a.t < 32, `${a.t}`); assert.equal(a.n('seam'), CLOTH.seams); assert.ok(a.res.first);
   const g = yard(5); bolt(g, { q: 3, v: 0.95 }); const b = play(g, 'sew', 0, () => false); assert.ok(g.cloth.wear[0].q <= 1, '손을 놓고 있으면 엉성한 옷'); assert.ok(b.t < 40); const h = yard(5); bolt(h, { q: 3, v: 0.95 }); play(h, 'sew', 0, () => true); assert.ok(h.cloth.wear[0].q <= 1);
   const n = yard(); n.cloth.sew = 0; bolt(n); assert.equal(C.canDo(n, 'sew').why, 'learn');
 });
@@ -86,7 +86,7 @@ test('서툰 손도 어떤 일이든 90초 안에 끝난다', () => {
   for (let i = 0; i < 6; i++) { const r = rng(40 + i), s = yard(1 + i * 2); for (const k of ['reap', 'strip', 'split', 'weave', 'dye', 'sew']) { cut(s); if (k === 'split') tae(s); if (k === 'weave') { yarn(s); yarn(s); C.setWarp(s, 0); s.day++; } if (k === 'dye' || k === 'sew') bolt(s); const q = play(s, k, 0, LAZY(r), 90); assert.ok(q.t < 90, `${k} ${q.t}`); s.cloth.tae = []; s.cloth.yarn = []; s.cloth.bolt = []; } }
 });
 
-test('마당 자리: 일하는 자리가 막혀 있지 않고, 저마다 가까이 서면 잡힌다. 베틀과 쪽독은 얻어야 생긴다', () => {
+test('마당 자리: 일하는 자리가 막혀 있지 않고, 저마다 가까이 서면 잡힌다. 베틀과 염색통은 얻어야 생긴다', () => {
   const s = yard(), at = (k, st = {}) => { const a = C.seatOf(k, st); s.player.x = a.x; s.player.z = a.z; return S.nearStation(s, a.face); }; for (const i of YARD.patch.keys()) { const a = C.seatOf('reap', { i }); assert.ok(!S.blocked(s, a.x, a.z), `포기 ${i}`); assert.equal(at('reap', { i }).type, 'patch', `포기 ${i}`); }
   assert.equal(at('weave').type, 'loom'); assert.equal(at('strip').type, 'bench'); assert.equal(at('dye').type, 'vat'); s.cloth.have = 0; s.cloth.vat = 0; const l = at('weave'); assert.ok(!l || l.type !== 'loom'); assert.ok(!S.blocked(s, YARD.loom.x, YARD.loom.z), '베틀이 없으면 빈 헛간'); assert.notEqual((at('dye') || {}).type, 'vat');
 });
