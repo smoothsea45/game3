@@ -62,7 +62,7 @@ export function createCook({ get, scene, sfx, toast, teach, untip, save, floatTe
   function down() { const c = C(); if (!active()) return false; if (c.res) { if (V.rest <= 0) take('eat'); return true; } if (V.hold) return true; V.hold = true; run(CK.cookPress(get(), I())); return true; }
   function up() { if (!V.hold) return; V.hold = false; if (active()) run(CK.cookRelease(get(), I())); }
   function alt() { const c = C(); if (!active()) return; if (c.res) { if (V.rest <= 0) take('pack'); return; } run(CK.cookAlt(get(), I())); }
-  function log() { if (!active() || !verb().fire) return; const r = CK.addLog(get()); if (!r.ok) { if (r.why === 'full') say('아궁이가 꽉 찼다', 1.2); return; } feed(r.s, 1); }
+  function log() { if (!active() || !verb().fire) return; const r = CK.addLog(get()); if (!r.ok) { if (r.why === 'full') say('장작 자리가 꽉 찼다', 1.2); return; } feed(r.s, 1); }
   function pull() { if (!active() || !verb().fire) return; const r = CK.pullLog(get()); if (r.ok) feed(r.s, -1); }
   function feed(s, k) { V.fire = { s, k }; go('fire', 0.55); if (k > 0) { sfx.log(); buzz(10, 0.2); } else { sfx.unlog(); buzz(8, 0.2); } const p = H().spot('log', s, 0, p1); scene.burst(p.x, p.y + 0.02, p.z, 0xff9a40, 3, 0.10, 'crumb'); }
   const verb = () => CK.cookVerb(get());

@@ -15,7 +15,7 @@ const SZ = { gosari: 1.42, chwi: 1.55, cap: 1.50 };      // 그림에서만 키�
 
 // ---- 붓: 정점마다 빛깔과 바람 몫을 적으며 모양을 쌓는다 ----
 class Paint {
-  constructor() { this.P = []; this.C = []; this.W = []; this.I = []; }
+  constructor() { this.P = []; this.C = []; this.W = []; this.I = []; this.J = []; }      // J = 한 바퀴 돌아 만난 이음매의 점 짝 (법선을 고른다)
   v(x, y, z, c, w = 0) { this.P.push(x, y, z); this.C.push(c[0], c[1], c[2]); this.W.push(w); return this.P.length / 3 - 1; }
   /** 굵기가 변하는 대: pts = [{ p, r, c, w }] */
   tube(pts, n = 6, tip = true) {
@@ -49,9 +49,10 @@ class Paint {
   lathe(o, axis, prof, n = 16, w = 0, flip = false) {
     const a = V(1, 0, 0), base = this.P.length / 3; if (Math.abs(axis.x) > 0.8) a.set(0, 0, 1); a.addScaledVector(axis, -a.dot(axis)).normalize(); const c = V().crossVectors(axis, a);
     prof.forEach(([r, y, k, wob], j) => { for (let i = 0; i <= n; i++) { const h = (i / n) * Math.PI * 2, q = r * (wob ? wob(h) : 1), x = Math.cos(h) * q, z = Math.sin(h) * q, kc = typeof k === 'function' ? k(h, j, i) : k; this.v(o.x + axis.x * y + a.x * x + c.x * z, o.y + axis.y * y + a.y * x + c.y * z, o.z + axis.z * y + a.z * x + c.z * z, kc, w); } });
+    for (let j = 0; j < prof.length; j++) this.J.push(base + j * (n + 1), base + j * (n + 1) + n);
     for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < n; i++) { const p = base + j * (n + 1) + i; flip ? this.I.push(p, p + n + 1, p + 1, p + 1, p + n + 1, p + n + 2) : this.I.push(p, p + 1, p + n + 1, p + 1, p + n + 2, p + n + 1); } return this;
   }
-  geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.C, 3)); g.setAttribute('aW', new THREE.Float32BufferAttribute(this.W, 1)); g.setIndex(this.I); g.computeVertexNormals(); return g; }
+  geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.C, 3)); g.setAttribute('aW', new THREE.Float32BufferAttribute(this.W, 1)); g.setIndex(this.I); g.computeVertexNormals(); const N = g.attributes.normal, m = V(), o = V(); for (let i = 0; i < this.J.length; i += 2) { const p = this.J[i], q = this.J[i + 1]; m.fromBufferAttribute(N, p).add(o.fromBufferAttribute(N, q)); if (m.lengthSq() < 1e-8) continue; m.normalize(); N.setXYZ(p, m.x, m.y, m.z); N.setXYZ(q, m.x, m.y, m.z); } return g; }
 }
 
 // 빛깔이 1을 넘으면 넘은 만큼 스스로 빛난다 (village.js herbMat: 밤에 더 밝다)

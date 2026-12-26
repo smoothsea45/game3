@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
 import * as N from '../npc.mjs';
-import { CLOCK } from '../data.mjs';
+import { CLOCK, HOUSE } from '../data.mjs';
 import { VILLAGE } from '../world.mjs';
 
 test('사람들은 하루 종일 어딘가에 있고, 걸을 때 순간이동하지 않는다', () => {
@@ -14,7 +14,7 @@ test('사람들은 하루 종일 어딘가에 있고, 걸을 때 순간이동하
 
 test('길과 일자리는 건물·담을 뚫지 않는다', () => {
   const s = S.createState(3); s.story = { ch: 5, garam: true, place: {} };
-  const bad = (x, z) => { const B = [...VILLAGE.stations.filter((o) => o.hw), ...VILLAGE.props.filter((o) => o.kind === 'house')]; return B.some((o) => Math.abs(x - o.x) < o.hw - 0.05 && Math.abs(z - o.z) < o.hd - 0.05); };
+  const bad = (x, z) => { const B = [...VILLAGE.stations.filter((o) => o.hw), ...VILLAGE.props.filter((o) => o.kind === 'house'), { x: HOUSE.x, z: HOUSE.z, hw: HOUSE.w / 2 + 0.2, hd: HOUSE.d / 2 + 0.2 }];      /* 주인공이 집을 지을 터도 비워 둔다 */ return B.some((o) => Math.abs(x - o.x) < o.hw - 0.05 && Math.abs(z - o.z) < o.hd - 0.05); };
   for (const id of Object.keys(N.DAY)) for (let h = CLOCK.wake; h < CLOCK.late; h += 0.02) { s.clock = h; const q = N.whereIs(s, id); if (q.in || ['trade', 'hammer'].includes(q.act)) continue; if (id === 'nuri' || id === 'dodam') continue; assert.ok(!bad(q.x, q.z), `${id} ${h.toFixed(2)}시 (${q.x.toFixed(1)}, ${q.z.toFixed(1)}) ${q.act}`); }
 });
 

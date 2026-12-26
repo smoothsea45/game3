@@ -107,7 +107,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   rim.position.set(3, 4, 1.5);
   scene.add(hemi, lamp, head, head.target, rim);
   const lampGlow = glowSprite(0xffa050, 0.45, 0.6);
-  let onImpact = null;
+  let onImpact = null, hostK = 1;
   scene.add(lampGlow);
 
   const root = new THREE.Group();
@@ -755,6 +755,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     rockMesh.castShadow = rockMesh.receiveShadow = true;
     root.add(rockMesh);
     // 광맥·모암·무른 광물을 셰이더에 넘긴다 (채석장은 둘레 벼랑까지 같은 돌)
+    { const q = new THREE.Color(HOSTS[face.host].color), l = q.r * 0.2126 + q.g * 0.7152 + q.b * 0.0722; hostK = Math.min(1.12, Math.max(0.60, Math.pow(0.30 / l, 0.75))); }      // 눈이 밝기에 맞추듯: 흰 대리암은 등불을 줄여 하얗게 타지 않게
     rockMatC.userData.face.uHostEdge.value = face.q ? 0 : 1;
     setFace(rockMatC.userData.face, face, o, HOSTS, Wd, ORES[oreType] ? oreTex(oreType) : null);
     void item;
@@ -994,8 +995,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     chisel.position.copy(chiselAt);
     hamPivot.rotation.y = phi;
     // 등불 흔들림
-    lamp.position.set((aspect < 1 ? -1.0 : -1.52) + Math.sin(time * 7) * 0.01, floorY + 1.86, aspect < 1 ? 1.7 : 1.25);   // 세로 화면은 횃불이 화면 밖이라 빛을 안쪽으로 당긴다
-    lamp.intensity = (aspect < 1 ? 15 : 11) * (0.86 + Math.sin(time * 11) * 0.06 + Math.sin(time * 6.3) * 0.06);
+    lamp.position.set((aspect < 1 ? -1.0 : -1.52) + Math.sin(time * 7) * 0.01, floorY + 1.86, aspect < 1 ? 1.7 : 1.5);   // 세로 화면은 횃불이 화면 밖이라 빛을 안쪽으로 당긴다
+    lamp.intensity = (aspect < 1 ? 15 : 11.5) * hostK * (0.86 + Math.sin(time * 11) * 0.06 + Math.sin(time * 6.3) * 0.06);
     if (day) { lamp.position.set(-3.0, 4.2, 4.0); lamp.intensity = 66; }
     lampGlow.position.copy(lamp.position);
     const dist = camera.userData.dist || 5;
@@ -1031,7 +1032,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     head.target.position.set(aim ? X(aim.x) : 0, aim ? Y(aim.y) : 0, 0.2);
     // 카메라가 멀어도(세로 화면·축소) 벽 밝기는 같게: 멀어진 만큼 등불을 세게
     head.intensity = 6.2 * Math.min(3.5, Math.pow(Math.max(1, (dist / zoom + 0.1) / 3.9), 1.4)) / Math.pow(Math.max(1, zoom), 0.85);
-    if (day) head.intensity *= 0.18;
+    head.intensity *= day ? 0.18 : 0.35 + 0.65 * hostK;
     scene.environment = getEnv(day);
     const ex0 = renderer.toneMappingExposure; renderer.toneMappingExposure = day ? look.day : look.mine; composer.render(dt); renderer.toneMappingExposure = ex0;
   }

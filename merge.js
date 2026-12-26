@@ -17,6 +17,8 @@ export function bake(group, cell = 14, clear = false, but = null) {
     for (const c of o.children) walk(c);
   };
   walk(group);
+  // 삼각형 몇 안 되는 덩어리는 구역을 나눠 봐야 그리기 횟수만 는다: 같은 재질끼리 한데 모은다
+  const few = new Map(); for (const [k, L] of buckets) { let n = 0; for (const o of L) n += (o.geometry.index || o.geometry.attributes.position).count / 3; if (n < 500) { const q = k.split(':').slice(0, -2).join(':'); if (few.has(q)) { few.get(q).push(...L); buckets.delete(k); } else few.set(q, L); } }
   for (const list of buckets.values()) {
     let nv = 0, ni = 0; const mix = list.some((o) => o.material !== list[0].material), mat = mix ? list[0].material.userData.twin() : list[0].material;
     for (const o of list) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }

@@ -53,7 +53,7 @@ export function createPanels(A) {
     for (const [k, v] of Object.entries(s.goods)) if (v) out.push({ key: `G${k}`, good: k, icon: recipeIcon(k), n: v, tier: 1 + Math.max(0, ((s.qual && s.qual[k]) || []).reduce((a, n, q) => (n ? q : a), 0)), name: RECIPES[k].name, act: G.canUse(s, k) ? `<button data-usetool="${k}" class="big prim">내가 쓰기</button>` : '', desc: ((s.qual && s.qual[k]) || []).map((n, q) => (n ? `${QUALITY[q].name} ${n}` : '')).filter(Boolean).reverse().join(' · ') || '손수 벼린 것', value: S.goodsValue(s, k) });
     return out;
   }
-  /** 모싯대·태모시·실·베·옷 */
+  /** 은쐐기 줄기·속껍질·실·천·옷 */
   function clothItems(s, sell = false) {
     const c = s.cloth, out = []; if (!c) return out; const put = (k, i, o) => out.push({ key: `C${k}${i}`, cl: `${k}:${i}`, n: 1, unit: '', value: CL.clothValue(k, c[k][i]), ...o });
     if (!sell && c.cut) out.push({ key: 'Ccut', icon: 'ramie', n: c.cut.n, unit: '대', tier: 0, name: '은쐐기 줄기', desc: CL.dryOf(s) > 0 ? '말라 간다. 얼른 훑자' : '작업대에서 훑으면 속껍질이 나온다' });
@@ -199,7 +199,7 @@ export function createPanels(A) {
       hint('불은 장작으로 다스린다. 소리와 김, 빛깔을 보고 장작을 넣고 뺀다. 싱싱한 약초를 고르게 다듬고 알맞게 익힐수록 맛깔나고 기운도 세다. 기운은 하루 한 가지, 자고 나면 사라진다. 싸 둔 음식은 이튿날까지 먹는다.') });
   }
   const dishPanel = (s) => win({ icon: 'meal', title: '헤이젤에게 음식 팔기', purse: purse(s), body: CK.packed(s).length ? `<div class="cards">${packCards(s, (e, i) => `<button class="prim" data-selldish="${i}">팔기 💰${CK.dishValue(e.k, e.q)}</button>`)}</div>` : none('pot', '싸 온 음식이 없다') });
-  // ---- 길쌈 마당 ---- 모싯대 → 태모시 → 실 → 베 → 옷
+  // ---- 직조 마당 ---- 줄기 → 속껍질 → 실 → 천 → 옷
   const chain = (s, on) => { const c = s.cloth, L = [['ramie', '은쐐기 줄기', c.cut ? c.cut.n : 0], ['tae', '은쐐기 속껍질', c.tae.length], ['yarn', '실', c.yarn.length], ['bolt0', '천', c.bolt.length], ['wear0', '옷', c.wear.length]]; return `<ol class="chain">${L.map(([i, n, k], j) => `<li class="${on === j ? 'from' : on + 1 === j ? 'to' : ''}">${ic(i)}<b>${k}</b><small>${n}</small></li>`).join('')}</ol>`; };
   const JOBN = { strip: '은쐐기 훑기', split: '가르기·잇기', sew: '바느질', weave: '천 짜기', dye: '하늘잎 물들이기' };
   const doing = (s) => { const C = CL.working(s); return C ? `<div class="cards">${card({ icon: { strip: 'mosi', split: 'yarn', sew: 'needle' }[C.k] || 'loom', name: `하던 일 <em>${JOBN[C.k]}</em>`, btn: '<button class="prim" id="clGo">이어 하기</button>', chips: `<button class="link" id="clDrop">${Date.now() - dropArmed < 4000 ? '한 번 더 누르면 버린다' : '버리기'}</button>` })}</div>` : ''; };
@@ -207,8 +207,8 @@ export function createPanels(A) {
   function benchPanel(s) {
     const c = s.cloth, lv = s.skills.weave.lv, cut = c.cut ? c.cut.n : 0, dry = CL.dryOf(s), hg = CL.hung(s).length, nt = c.tae.length - hg;
     return win({ icon: 'mosi', title: '작업대', sub: `직조 ${lv}`, body: chain(s, -9) + doing(s) + `<div class="cards">${
-      card({ icon: 'tae', name: '은쐐기 훑기', meta: '겉껍질을 벗겨 속껍질만', chips: req(cut >= CLOTH.bunch, `모싯대 ${cut}/${CLOTH.bunch}`) + (cut && dry > 0 ? req(false, dry > 0.3 ? '바싹 말랐다' : '말라 간다') : ''), btn: go(s, 'strip', 0, '훑기') })}${
-      SAE.map((E, i) => (i && lv < SAE[i - 1].need ? '' : card({ icon: 'yarn', name: `째기·삼기 <em>${E.yarn}</em>`, meta: `${E.name} 짤 실`, cls: lv < E.need ? 'own' : '', chips: lv < E.need ? req(false, `직조 ${E.need}`) : req(nt > 0, `태모시 ${nt}/1`) + (!nt && hg ? req(false, '건조대에서 걷어 오자') : ''), btn: go(s, 'split', i, '가르기') }))).join('')}</div><h3>옷 짓기</h3>${
+      card({ icon: 'tae', name: '은쐐기 훑기', meta: '겉껍질을 벗겨 속껍질만', chips: req(cut >= CLOTH.bunch, `은쐐기 줄기 ${cut}/${CLOTH.bunch}`) + (cut && dry > 0 ? req(false, dry > 0.3 ? '바싹 말랐다' : '말라 간다') : ''), btn: go(s, 'strip', 0, '훑기') })}${
+      SAE.map((E, i) => (i && lv < SAE[i - 1].need ? '' : card({ icon: 'yarn', name: `째기·삼기 <em>${E.yarn}</em>`, meta: `${E.name} 짤 실`, cls: lv < E.need ? 'own' : '', chips: lv < E.need ? req(false, `직조 ${E.need}`) : req(nt > 0, `은쐐기 속껍질 ${nt}/1`) + (!nt && hg ? req(false, '건조대에서 걷어 오자') : ''), btn: go(s, 'split', i, '가르기') }))).join('')}</div><h3>옷 짓기</h3>${
       c.bolt.length ? `<div class="cards">${c.bolt.map((b, i) => card({ icon: toneIcon('bolt', b), name: `${CLOTH_Q[b.q]} ${CL.boltName(b)}`, meta: `${WEAR.jeoksam.name} 한 벌 감`, chips: c.sew ? '' : req(false, '바느질을 아직 모른다'), btn: go(s, 'sew', i, '짓기') })).join('')}</div>` : '<p>천을 짜 오면 옷을 짓는다.</p>'}` +
       hint('줄기는 벤 날 훑어야 껍질이 잘 벗겨진다. 속껍질은 물에 적셔 볕에 널수록 희어진다. 희고 고른 실이라야 고운 천이 된다. 직조가 늘면 더 가늘게 가른다.') });
   }
@@ -243,7 +243,7 @@ export function createPanels(A) {
       }).join('')}</div>` + hint('상점보다 값을 더 쳐 주고 솜씨도 는다. 해 본 일이 늘면 부탁도 늘고, 아침마다 새로 붙는다. 부탁한 사람에게 직접 건네도 된다.'), foot: `<button class="big plain" id="reroll">새 의뢰 💰${S.REROLL_COST}</button>` });
   }
 
-  // ---- 꾸러미: 일지·상태·가방·숙련·약도·설정 ----
+  // ---- 내 정보: 일지·상태·가방·숙련·약도·설정 ----
   const TABS = [['log', '일지'], ['stat', '상태'], ['bag', '가방'], ['skill', '숙련'], ['map', '지도'], ['opt', '설정']];
   function menuPanel(s) {
     const T = `<nav class="tabs">${TABS.map(([k, n]) => `<button data-tab="${k}" class="${menuTab === k ? 'on' : ''}">${n}</button>`).join('')}</nav>`;
@@ -306,7 +306,7 @@ export function createPanels(A) {
   const K = (...k) => k.map((x) => `<kbd>${x}</kbd>`).join('');
   function keysHtml() {
     const L = A.touch() ? [['왼쪽 막대', '걷기 · 끝까지 밀면 달리기'], ['화면 끌기', '둘러보기 · 두 손가락으로 가까이'], ['연장 버튼', '일하기 (캐기·베기·켜기·메질)'], ['떠오르는 글', '말 걸기·열기·싣기'], ['채굴', '막대로 겨누고 곡괭이를 누르고 있다가 뗀다']]
-      : A.padOn() ? [['왼쪽 막대', '걷기 (누르면 달리기)'], ['오른쪽 막대', '둘러보기'], ['A', '말 걸기·열기·싣기'], ['X · RT', '일하기'], ['Y', '꾸러미'], ['LB · RB', '여행빵 · 썰매'], ['B', '나가기']]
+      : A.padOn() ? [['왼쪽 막대', '걷기 (누르면 달리기)'], ['오른쪽 막대', '둘러보기'], ['A', '말 걸기·열기·싣기'], ['X · RT', '일하기'], ['Y', '내 정보'], ['LB · RB', '여행빵 · 썰매'], ['B', '나가기']]
         : [[K('W', 'A', 'S', 'D'), '걷기'], [K('Shift') + ' ' + K('Ctrl'), '달리기 · 살살 걷기'], ['마우스', '둘러보기 (화면을 누르면 잡힌다, 휠로 가까이)'], [K('E'), '말 걸기·열기·싣기'], [K('T'), '곁의 다른 일'], ['왼쪽 단추 ' + K('Space'), '일하기 (캐기·베기·켜기·메질)'], [K('1') + K('2'), '채굴 중 곡괭이·정'], [K('F') + ' ' + K('G'), '여행빵 · 썰매 밧줄'], [K('Tab') + ' ' + K('M') + ' ' + K('I'), '일지 · 지도 · 가방'], [K('Esc'), '나가기 · 쉬어 가기']];
     return `<dl class="keys">${L.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
   }

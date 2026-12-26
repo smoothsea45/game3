@@ -22,7 +22,7 @@ export const NET = {
   mine: [12, 4.7], nw: [9.7, 6.7], ne: [14.4, 6.7], w1: [9.9, 9.6], e1: [14.1, 9.8], pz: [12, 11.5], rw: [7.4, 11.0], hm: [5.05, 10.5],
   mw: [4.9, 13.4], ms: [5.6, 14.9], fr: [9.6, 12.3], so: [12.4, 15.6], gs: [12.5, 19.4], fo: [12.0, 23.0], kl: [9.8, 22.9],
   e2: [17.0, 11.3], sm: [18.5, 10.7], e3: [21.6, 11.6], ge: [23.6, 11.5], q1: [30, 11], q2: [38.6, 11], ql: [39.6, 6.6], qm: [39.6, 15.4],
-  h1a: [7.6, 6.2], h1: [4.6, 5.0], h2a: [16.4, 5.9], h2: [19.0, 5.1], bd: [14.6, 15.7], pl: [17.4, 15.4], fd: [27.9, 8.2], wl: [14.6, 12.2],
+  h1a: [7.6, 6.2], h1: [4.6, 5.0], h2a: [16.4, 5.9], h2: [19.0, 5.1], bd: [14.6, 15.7], pl: [16.9, 16.9], fd: [27.9, 8.2], wl: [14.6, 12.2],
 };
 export const LINK = 'mine-nw mine-ne nw-w1 ne-e1 w1-pz e1-pz w1-rw rw-hm hm-mw mw-ms rw-fr fr-pz fr-so pz-so so-gs gs-fo fo-kl e1-e2 pz-wl wl-e2 e2-sm e2-e3 sm-e3 e3-ge ge-q1 q1-q2 q2-ql q2-qm nw-h1a h1a-h1 ne-h2a h2a-h2 so-bd bd-pl q1-fd wl-bd'.split(' ').map((x) => x.split('-'));
 const NB = {}; for (const k of Object.keys(NET)) NB[k] = []; for (const [a, b] of LINK) { NB[a].push(b); NB[b].push(a); }
@@ -50,7 +50,7 @@ export const SPOT = {
   pot: [7.95, 12.85, 0.7, 'stir'], board: [14.35, 15.35, N, 'read'], well: [15.05, 13.45, 2.6, 'water'], plaza: [12.9, 12.2, -2.4, 'arms'], plaza2: [12.22, 11.55, 0.8, 'arms'],
   shop: [12.0, 8.62, S0, 'trade'], smith: [19.12, 7.97, S0, 'hammer'], smithIdle: [18.0, 9.62, S0, 'arms'],
   mineSeat: [14.05, 5.0, -1.15, 'sitlow'], chop: [15.75, 17.75, -0.6, 'split'], wood: [10.2, 25.0, 0.6, 'axe'], kiln: [9.55, 22.35, -1.9, 'arms'],
-  stoneQ: [38.9, 9.1, 0.9, 'chisel'], stoneM: [4.95, 16.25, 0.25, 'chisel'], hoe: [27.2, 5.15, 0.5, 'hoe'], hoe2: [29.0, 4.7, -1.2, 'hoe'], wash: [7.9, 3.0, 2.4, 'hang'], herb: [21.2, 13.4, 2.2, 'kneel'], herb2: [8.7, 16.7, -2.5, 'kneel'], guard: [14.05, 18.35, S0, 'guard'], guardE: [22.6, 13.05, E, 'guard'], ledger: [13.35, 13.0, -0.9, 'ledger'],
+  stoneQ: [38.9, 9.1, 0.9, 'chisel'], stoneM: [4.95, 16.25, 0.25, 'chisel'], hoe: [27.2, 5.15, 0.5, 'hoe'], hoe2: [29.0, 4.7, -1.2, 'hoe'], wash: [7.9, 3.0, 2.4, 'hang'], herb: [22.05, 17.5, 0.85, 'kneel'], herb2: [8.7, 16.7, -2.5, 'kneel'], guard: [14.05, 18.35, S0, 'guard'], guardE: [22.6, 13.05, E, 'guard'], ledger: [13.35, 13.0, -0.9, 'ledger'],
   mineL: [10.4, 5.6, 2.7, 'stand'], mineR: [13.5, 5.8, -2.6, 'stand'], lamp: [12.9, 4.35, -2.2, 'stand'],
   end1: [10.1, 6.1, 2.6, 'stand'], end2: [10.9, 6.6, 2.85, 'stand'], end3: [11.7, 6.95, 3.05, 'stand'], end4: [12.75, 6.9, -3.0, 'stand'], end5: [13.6, 6.5, -2.75, 'stand'], end6: [9.75, 5.2, 2.0, 'stand'], end7: [14.4, 5.9, -2.4, 'stand'], end8: [10.45, 5.3, 2.35, 'stand'], end9: [13.7, 5.35, -2.3, 'stand'], end10: [11.3, 6.0, 2.95, 'stand'],
 };

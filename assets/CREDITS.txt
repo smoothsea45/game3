@@ -3,7 +3,6 @@ Everything here is CC0 1.0 (public domain) unless a line says otherwise.
 == Poly Haven (https://polyhaven.com), CC0 1.0 ==
 
 Textures (assets/tex): brown_leather, denim_fabric, rusty_metal_02 (small props and tools), rock_face_03 (icon baking only)
-Models (assets/models): wooden_crate_01, wine_barrel_01, wooden_lantern_01, stone_fire_pit, wooden_bucket_01
 HDRI: kloppenheim_06_puresky (1k)
 
 == Painted and sculpted here, no outside pictures ==

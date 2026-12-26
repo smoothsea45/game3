@@ -78,7 +78,7 @@ export function toonFace(f, face, rim) {
 }
 /** 눈동자·눈꺼풀 선·속눈썹·눈썹: 한 그림(e)에서 떼어 얼굴 위에 차례로 겹친다. 정점의 fw.r = 눈동자(시선 G(mm)만큼 옮긴다) */
 export function toonIris(e, rim, G = { value: new THREE.Vector2() }, over = 0) {
-  const m = new THREE.MeshStandardMaterial({ map: e, roughness: 1, metalness: 0, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); m.userData.gaze = G;
+  const m = new THREE.MeshStandardMaterial({ forceSinglePass: true, map: e, roughness: 1, metalness: 0, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); m.userData.gaze = G;
   // over: 앞머리에 가려도 눈·눈썹이 옅게 비친다 (화면 쪽으로 6cm 당겨 한 번 더 그린다. 얼굴이 옆을 보면 거둔다)
   return dress(m, 'tooniris' + (over ? 'over' : ''), rim, .30, {
     uni: { uG: G }, vs: (s) => { const q = s.replace('#include <common>', '#include <common>\nattribute vec3 fw; uniform vec2 uG;' + (over ? ' varying float vOv;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xy += uG * .001 * fw.r;'); return over ? q.replace('#include <project_vertex>', `#include <project_vertex>

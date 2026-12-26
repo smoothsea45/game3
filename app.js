@@ -4,7 +4,6 @@ import { Vector3 } from 'three';
 import * as S from './sim.mjs';
 import * as ST from './story.mjs';
 import * as N from './npc.mjs';
-import { wallDir } from './world.mjs';
 import { ITEMS, ORES, STONES, SLED, HOUSE, HERBS } from './data.mjs';
 import { ic, rich, esc, gl } from './ui.js';
 import { createPad } from './pad.js';
@@ -463,9 +462,9 @@ function padTick(dt) {
 // ---- 반복 ----
 // 무너진 갱의 등을 들여다본다: 등과 주인공 사이, 비스듬히 낮은 자리
 function relicShot(s, st) {
-  const d = wallDir(s.map, st) || [0, -1], a = Math.atan2(-d[0], -d[1]), c = Math.cos(a), n = Math.sin(a), L = new Vector3(st.x + 0.08 * c + 0.27 * n, 0.17, st.z - 0.08 * n + 0.27 * c), at = Math.atan2(s.player.x - L.x, s.player.z - L.z); let best = null;
-  for (const k of [0.75, -0.75, 1.15, -1.15]) { const p = new Vector3(L.x + Math.sin(at + k) * 0.74, 0.40, L.z + Math.cos(at + k) * 0.74), f = scene.los(L, p); if (!best || f > best.f + 0.02) best = { f, p }; }
-  scene.rig.key = L; scene.rig.keySide = 1; scene.rig.shot = { pos: best.p, look: new Vector3(L.x, 0.15, L.z), fov: 38, k: 99, cut: true };
+  const L = scene.relicAt(), at = Math.atan2(s.player.x - L.x, s.player.z - L.z); let best = null;
+  for (const k of [0.75, -0.75, 1.15, -1.15]) { const p = new Vector3(L.x + Math.sin(at + k) * 0.74, L.y + 0.24, L.z + Math.cos(at + k) * 0.74), f = scene.los(L, p); if (!best || f > best.f + 0.02) best = { f, p }; }
+  scene.rig.key = L; scene.rig.keySide = 1; scene.rig.shot = { pos: best.p, look: new Vector3(L.x, L.y - 0.02, L.z), fov: 34, k: 99, cut: true };
 }
 const lookV = new Vector3();
 // 주인공이 눈길을 줄 곳: 곁의 사람, 없으면 가까운 할 일
