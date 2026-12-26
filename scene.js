@@ -7,7 +7,7 @@ import { at } from './files.js';
 import { createHero } from './hero.js';
 import { createFolk } from './folk.js';
 import { buildCave } from './cave.js';
-import { tickPeople, rimLight } from './people.js';
+import { rimLight } from './people.js';
 import { toonLight, paintOutput } from './toonlook.js';
 import { createSky } from './sky.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -1739,7 +1739,6 @@ export function createScene(canvas) {
     hero.show(!ui.title && view.near > 0.62);
     if (hero.actor) hero.actor.bone('head').getWorldPosition(heroHead).y += 0.03;
     folk.talk = ui.talk || null; folk.update(dt, s, { camera, hero: heroHead, wind: 0.4, stand: standAt });
-    tickPeople(dt);
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
     clearU.value = view.key && view.shot ? camera.position.distanceTo(view.key) - 0.16 : view.shot && view.shot.gat && view.shot.focus ? Math.max(0, camera.position.distanceTo(view.shot.focus) - 0.34) * Math.min(1, view.sk * 1.4) : 0;
     nearU.value = view.shot ? 0 : 1;   // 정해진 장면에서는 코앞의 것도 또렷이

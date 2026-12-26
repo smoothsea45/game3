@@ -73,6 +73,16 @@ def braid(h, pts, w, c='hair', turns=9, tie=None, tail=.05, b=None):
     if tie: h.ring(e + d * .004, d, w * .52, w * .22, c=tie, flat=1.8)
     for i in range(4): a = i / 4 * 2 * math.pi; o = (math.cos(a) * X[-1] + math.sin(a) * U[-1]) * w * .35; h.lock([e + o * .6, e + d * tail * .4 + o * 1.4, e + d * tail + o * .5], w * .42, th=.6, n=6, m=5, c=c, root=.6)
 
+def point(a=.75):
+    """줄을 성기게 한 다발은 끝이 뭉툭하게 잘려 보인다: 줄마다 가운데로 모아 뾰족하게"""
+    def f(P, v): r = np.unique(np.round(v * 80), return_inverse=True)[1].reshape(-1); n = np.bincount(r); c = np.stack([np.bincount(r, P[:, i]) / n for i in range(3)], 1)[r]; return P + (c - P) * (sm(a, 1, v) * .94)[:, None]
+    return f
+
+def tail(h, pts, w=.015, m=9, wide=.028, th=.5, n=13, seed=3, c='hair'):
+    """묶은 자리에서 흘러내리는 꽁지: 넓은 다발 몇이 부채처럼 겹친다"""
+    p = np.asarray(pts, float); r = np.random.default_rng(seed); s = sm(0, .5, np.linspace(0, 1, len(p)))
+    for i in range(m): a = (i / (m - 1) * 2 - 1) + r.normal(0, .08); b = (-1 if i % 2 else 1) * r.uniform(.4, 1); q = p.copy(); q[-1] = p[-2] + (p[-1] - p[-2]) * r.uniform(.55, 1.15) * (1 - .35 * abs(a)); h.lock(list(q + np.stack([a * wide * (.22 + .78 * s), 0 * s, b * wide * .30 * (.4 + .6 * s)], 1)), w * r.uniform(.85, 1.1), th=th, n=n, m=6, c=c, up=(a * .5, .1, -1), root=.5)
+
 # ───────── 머리 모양
 rng = lambda *a: (lambda P, q: any(x <= q['i'] <= y for x, y in a))
 def h_hero(h, R):
@@ -82,13 +92,13 @@ def h_hero(h, R):
     h.ring((0, .024, -.114), (0, -.50, -.86), .0135, .0052); [h.lock([(s * .004, .022, -.130), (s * .016, .008, -.146), (s * .024, -.030, -.166), (s * .032, -.066, -.172)], .0042, th=.45, n=7, m=5, c='cord', tip=.5) for s in (-1, 1)]
 def h_maro(h, R):
     """촌장 오스윈: 뒤로 빗어 어깨까지 내린 흰머리, 금 고리로 묶은 긴 수염, 이마의 금테"""
-    under(h); h.take('HairSample_Male', keep=rng((40, 66))); h.swept((0, .060, -.112), m=22, w=.0205, lift=.015, dense=1.35, rng=(0, .80), after=[(0, -.005, -.140), (0, -.085, -.148), (0, -.155, -.132)], jit=.009); h.fringe(m=34, rng=(0, .60))
+    under(h); h.take('HairSample_Male', keep=rng((40, 66))); h.swept((0, .060, -.112), m=22, w=.0205, lift=.015, dense=1.35, rng=(0, .80), jit=.007); tail(h, [(0, .060, -.112), (0, .036, -.144), (0, -.030, -.158), (0, -.105, -.150), (0, -.170, -.128)], w=.0175, m=9, wide=.036); h.ring((0, .052, -.124), (0, -.45, -.89), .0190, .0055, c='gold', kind='metal', flat=1.5); h.fringe(m=34, rng=(0, .60))
     for s in (-1, 1): [h.lock([h.skull((s * .62, .50, .52 - .12 * i), .012), h.skull((s * .92, .10, .36 - .22 * i), .016), (s * (.098 + .004 * i), .030, .034 - .022 * i), (s * (.095 + .005 * i), -.040, .040 - .024 * i), (s * .082, -.105 - .012 * i, .050 - .02 * i)], .0125, th=.45, n=12, root=.4) for i in range(3)]
     h.beard(L=.215, n=11, rows=3, w=.0155, tuck=.72, fwd=.010, up=.012); h.stache(L=.078, drop=.034, w=.0110); h.brows(w=.0068, L=.046, drop=.007); h.ring((0, -.190, .094), (0, 1, -.05), .0200, .0050, c='gold', kind='metal', flat=1.6)
     h.circlet(y=.136, a=1.22, lift=.0045); h.ball(h.skull([0, .43, 1.], .0065), (.0062, .0078, .0045), 'gem', 'metal', n=8, m=6)
 def h_beom(h, R):
     """드워프 브람: 쇠빛 머리를 뒤로 묶고, 구리 고리를 끼운 두 갈래 땋은 수염, 이마의 광부 안경"""
-    under(h); h.take('HairSample_Male', keep=rng((40, 66))); h.swept((0, .090, -.122), m=20, w=.020, lift=.014, dense=1.3, rng=(0, .85), after=[(0, .070, -.160), (0, .015, -.176), (0, -.035, -.165)], jit=.006); h.fringe(m=30, rng=(0, .60)); h.beard(L=.105, n=13, rows=3, w=.0170, tuck=.35, out=.014, up=.022, wide=1.02); h.stache(L=.072, drop=.026, w=.0135, out=.009); h.brows(w=.0085, L=.045, lift=.006, drop=.002)
+    under(h); h.take('HairSample_Male', keep=rng((40, 66))); h.swept((0, .090, -.122), m=20, w=.020, lift=.014, dense=1.3, rng=(0, .85), jit=.005); tail(h, [(0, .090, -.122), (0, .078, -.154), (0, .026, -.176), (0, -.038, -.168)], w=.0150, m=8, wide=.026, n=11); h.ring((0, .086, -.134), (0, -.30, -.95), .0175, .0060, c='strap', flat=1.5); h.fringe(m=30, rng=(0, .60)); h.beard(L=.105, n=13, rows=3, w=.0170, tuck=.35, out=.014, up=.022, wide=1.02); h.stache(L=.072, drop=.026, w=.0135, out=.009); h.brows(w=.0085, L=.045, lift=.006, drop=.002)
     for s in (-1, 1): braid(h, [(s * .026, -.085, .108), (s * .036, -.130, .118), (s * .040, -.185, .112)], .0150, c='beard', turns=4, tie='copper', tail=.030); h.ring((s * .0385, -.158, .116), (0, 1, 0), .0150, .0042, c='copper', kind='metal', flat=1.8)
     goggles(h)
 def h_nuri(h, R):
@@ -100,10 +110,10 @@ def h_nuri(h, R):
 def h_haemi(h, R):
     """여관 주인 헤이젤: 가르마를 탄 앞머리, 느슨하게 틀어 올린 머리, 풀빛 머릿수건"""
     under(h, 'f'); h.swept((0, .100, -.118), m=22, w=.020, lift=.012, jit=.005, rng=(.10, 1)); bun(h, (0, .100, -.150), .043); h.curtain(part=(.020, .196, .050), n=7, y1=(.028, -.012), w=.0165); h.kerchief(f0=.92, f1=2.60, wide=1.30, lift=.030)
-    for s in (-1, 1): h.lock([(s * .076, .060, .036), (s * .094, .020, .044), (s * .090, -.030, .046), (s * .084, -.062, .038)], .0085, th=.5, n=9, m=5, tip=.04); h.lock([(s * .010, .058, -.128), (s * .026, .030, -.142), (s * .034, -.012, -.140)], .013, th=.25, n=7, m=5, c='scarf', tip=.4)
+    for s in (-1, 1): h.lock([(s * .066, .118, .042), (s * .084, .070, .046), (s * .094, .018, .046), (s * .090, -.030, .046), (s * .084, -.064, .038)], .0085, th=.5, n=11, m=5, tip=.04, b=1.15); h.lock([(s * .010, .058, -.128), (s * .026, .030, -.142), (s * .034, -.012, -.140)], .013, th=.25, n=7, m=5, c='scarf', tip=.4)
 def h_dodam(h, R):
     """대장장이 브리타: 높이 묶은 불꽃 같은 붉은 머리, 청록 머리띠"""
-    under(h, 'f'); h.swept((0, .190, -.088), m=24, w=.020, lift=.014, jit=.005); h.take('HairSample_Female', keep=rng((6, 8), (10, 13), (14, 17))); r = np.random.default_rng(5)
+    under(h, 'f'); h.swept((0, .190, -.088), m=8, w=.020, lift=.005, jit=.003, rng=(.12, .40), rows=1, sink=.004); h.swept((0, .190, -.088), m=20, w=.020, lift=.014, jit=.005, rng=(.42, 1), sink=.003); h.take('HairSample_Female', keep=rng((6, 8), (10, 13), (14, 17))); r = np.random.default_rng(5)
     for i in range(15): a, b, e = r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(.75, 1.12); h.lock([(a * .012, .195 + b * .010, -.092), (a * .034, .235 + b * .012, -.135), (a * .062, .190 + b * .022, -.200 - .015 * b), (a * .072, .085 * (2 - e) + b * .02, -.222), (a * .050 + .01, -.030 * e, -.205 - .02 * b), (a * .040, -.090 * e, -.180)], .0185, th=.5, n=13, m=6)
     h.ring((0, .196, -.098), (0, .75, -.66), .0190, .0070, c='band', flat=1.5); h.kerchief(c='band', lift=.031, f0=1.06, f1=1.34, wide=1.36)
 def h_hansol(h, R):
@@ -113,21 +123,21 @@ def h_hansol(h, R):
     h.take('Sakurada_Fumiriya', keep=rng((0, 58), (75, 82)), thin=2, move=mane); under(h); h.beard(L=.062, n=15, rows=4, w=.0150, tuck=.10, out=.014, up=.038, wide=1.05, th=.7); h.stache(L=.050, drop=.024, w=.0120, out=.008); h.brows(w=.0085, L=.046, lift=.005, drop=.004); beast(h, 'bear')
 def h_dolmi(h, R):
     """드워프 석공 돌프: 뒤로 넘긴 짙은 머리, 가슴을 덮는 네모난 수염, 가죽 이마띠"""
-    under(h); h.take('HairSample_Male', keep=rng((40, 66))); h.swept((0, .150, -.112), m=18, w=.021, lift=.016, rng=(0, .55), jit=.007, after=[(0, .125, -.150), (0, .070, -.165)]); h.fringe(m=30, rng=(0, .60)); h.beard(L=.140, n=15, rows=4, w=.0185, tuck=-.12, out=.015, up=.030, wide=1.0, th=.65); h.stache(L=.066, drop=.034, w=.0150, out=.011, n=3); h.brows(w=.0095, L=.044, lift=.007, drop=-.002); h.turn([(.1005, .000), (.1040, .008), (.1040, .018), (.1005, .026)], 'strap', 'hide', at=(0, .119, -.004), tilt=(-.10, 0), sq=(1, 1.10), n=30); h.ring((0, -.120, .112), (0, 1, 0), .0320, .0050, c='iron', kind='metal', flat=2.2, sq=.55)
+    under(h); h.take('HairSample_Male', keep=rng((40, 66))); h.swept((0, .150, -.112), m=18, w=.021, lift=.016, rng=(0, .50), jit=.007, sink=.004); bun(h, (0, .150, -.132), .036); h.fringe(m=28, rng=(0, .48)); h.beard(L=.140, n=15, rows=4, w=.0185, tuck=-.12, out=.015, up=.030, wide=1.0, th=.65); h.stache(L=.066, drop=.034, w=.0150, out=.011, n=3); h.brows(w=.0095, L=.044, lift=.007, drop=-.002); h.turn([(.1005, .000), (.1040, .008), (.1040, .018), (.1005, .026)], 'strap', 'hide', at=(0, .119, -.004), tilt=(-.10, 0), sq=(1, 1.10), n=30); h.ring((0, -.120, .112), (0, 1, 0), .0320, .0050, c='iron', kind='metal', flat=2.2, sq=.55)
 def h_bori(h, R):
     """고양이 귀 아이 피프: 보송보송한 단발, 끝이 흰 귀와 꼬리"""
     h.take('AvatarSample_F', keep=rng((0, 51), (53, 63))); under(h, 'f'); beast(h, 'cat')
     y = R.get('tail', .60); h.tube([(0, y, -.085), (.03, y - .03, -.17), (.09, y + .04, -.25), (.13, y + .17, -.26), (.10, y + .28, -.22)], [.017, .014], 'hair', 'hair', n=18, m=8)['bone'] = 'pelvis'; h.ball((.10, y + .285, -.22), (.0165, .030, .0165), 'inner', 'hair')['bone'] = 'pelvis'
 def h_garam(h, R):
     """엘프 서기 세리안: 가운데서 갈라 허리까지 내린 백금빛 머리, 가는 금테 안경"""
-    h.take('Sendagaya_Shino', keep=rng((19, 42))); under(h, 'f'); h.take('AvatarSample_G', keep=rng((11, 14)), thin=2); h.take('AvatarSample_D_Darkness', keep=rng((25, 25), (27, 28), (31, 33), (37, 39), (44, 44)), thin=5); h.take('AvatarSample_F', keep=rng((27, 29), (33, 34), (36, 45), (53, 58))); specs(h)
+    h.take('Sendagaya_Shino', keep=rng((19, 42))); under(h, 'f'); h.take('AvatarSample_G', keep=rng((11, 13))); h.take('AvatarSample_G', keep=rng((14, 14)), move=lambda P, v: P + np.stack([-.007 * sm(.25, .7, v), 0 * v, -.004 * sm(.25, .7, v)], 1)); h.take('AvatarSample_D_Darkness', keep=rng((25, 25), (27, 28), (31, 33), (37, 39), (44, 44)), thin=5, move=point()); h.take('AvatarSample_F', keep=rng((27, 29), (33, 34), (36, 45), (53, 58))); specs(h)
 def h_f2(h, R):
     """숲 마녀 아이다: 어깨로 내린 은빛 땋은 머리, 약초를 꽂은 뾰족 모자"""
     under(h, 'f'); h.swept((.050, .000, -.085), m=22, w=.020, lift=.012, jit=.005, rng=(.14, 1)); h.curtain(part=(-.012, .188, .056), n=6, y1=(.020, -.020), w=.0160); at, ax = (0, .146, -.006), (.06, 1, -.10); h.tuckin(at, ax, .120); braid(h, [(.052, .000, -.085), (.092, -.045, -.050), (.104, -.095, .020), (.092, -.155, .078), (.080, -.225, .098)], .0215, turns=8, tie='band', tail=.05); witch(h, at=at)
     for i, (x, z) in enumerate(((.100, .078), (.110, .060), (.092, .092))): h.lock([(x, .160, z), (x + .012, .185, z + .010), (x + .022 + .008 * i, .215 - .01 * i, z + .004)], .0075, th=.25, n=7, m=5, c='herb', up=(.6, 0, .8), root=.3); h.ball((x + .010, .174 + .004 * i, z + .016), .0070, 'berry', n=8, m=6)
 def h_m1(h, R):
     """농부 테오: 볕에 그을린 갈색 머리, 밀짚모자"""
-    h.take('HairSample_Male', keep=lambda P, q: not 23 <= q['i'] <= 38, move=lambda P, v: P + np.stack([.004 * np.sin(P[:, 1] * 160) * v, 0 * v, .004 * np.cos(P[:, 1] * 150) * v], 1)); at, ax = (0, .152, -.006), (.03, 1, -.14); h.tuckin(at, ax, .120); straw(h, at=at, tilt=(-.14, .03))
+    h.take('HairSample_Male', keep=lambda P, q: not 23 <= q['i'] <= 38, move=lambda P, v: P + np.stack([.004 * np.sin(P[:, 1] * 160) * v, 0 * v, .004 * np.cos(P[:, 1] * 150) * v], 1)); at, ax = (0, .152, -.006), (.03, 1, -.14); h.tuckin(at, ax, .120, brim=.092); straw(h, at=at, tilt=(-.14, .03))
 def h_f1(h, R):
     """물의 요정 네리아: 물결치며 내려가는 청록 머리, 지느러미 귀, 진주 핀"""
     wave = lambda P, v: P + np.stack([.010 * np.sin(P[:, 1] * 46 + P[:, 2] * 20) * sm(.3, .9, v), 0 * v, .008 * np.cos(P[:, 1] * 40 + P[:, 0] * 30) * sm(.3, .9, v)], 1)
@@ -159,7 +169,7 @@ CAST = {
         L=dict(skin='#fbdac0', hair='#d98a34', root='#a85c1c', tip='#fff0d6', blush=.46, freckle=.30, dyes=dict(under='#a45a1e', inner=('#fff1dc', '#f3c8a2', '#fffaf0')), brow=dict(w=(.0030, .0034, .0009)), iris=dict(top='#0f4a3c', mid='#22976c', low='#a9f2a8', ring='#062a22', slit=True, pupil=.42))),
     'garam': dict(sex='m', k=1.03, ys=1.694, F=dict(eye=(1.02, .82), iris=.94, tilt=.10, jaw=-.05, chin=(.004, -.06, .001), nose=(.002, -.10, 0, 0), w=-.02, ear=(1.06, 'elf')), hair=h_garam,
         L=dict(skin='#fbe2d2', hair='#d9d2c0', root='#a59c94', tip='#f4efe2', blush=.08, lashk=.25, lash='#2a2430', dyes=dict(gold='#d9ac4e', under='#a89f98'), browc='#a89c8c', brow=dict(y=(.0815, .0895, .0850), w=(.0034, .0040, .0009)), iris=dict(top='#26305e', mid='#4a66a8', low='#a8d0f2', ring='#121834'))),
-    'f2': dict(sex='f', k=1.05, ys=1.236, F=dict(eye=(.86, .70), iris=.84, tilt=-.08, jaw=.05, chin=(.001, .05, .003), nose=(.006, .26, -.001, .0022), cheek=.004, ear=(1.06, None)), hair=h_f2,
+    'f2': dict(sex='f', k=1.05, ys=1.216, F=dict(eye=(.86, .70), iris=.84, tilt=-.08, jaw=.05, chin=(.001, .05, .003), nose=(.006, .26, -.001, .0022), cheek=.004, ear=(1.06, None)), hair=h_f2,
         L=dict(skin='#f0c9b0', hair='#cfcdd8', root='#9e9bab', tip='#f0eef4', age=.95, blush=.40, lashes=.5, lip=('#b8605c', .30), dyes=dict(hat='#5b3f78', band='#c79a3f', herb='#6a9a4a', berry='#c23a3a', under='#a5a2b0'), browc='#b4b1bd', iris=dict(top='#3c2450', mid='#76509a', low='#d2b0ec', ring='#1c1028'))),
     'm1': dict(sex='m', k=1.06, ys=1.612, F=dict(eye=(1.0, 1.0), iris=1.0, tilt=-.04, jaw=.05, chin=(0, .06, 0), nose=(.002, .22, 0, .0018), cheek=.002, w=.015), hair=h_m1,
         L=dict(skin='#dba27a', hair='#4a3022', root='#2c1b12', tip='#78523a', blush=.36, freckle=.60, dyes=dict(straw='#e3bd68', band='#a8432f', under='#2c1b12'), brow=dict(w=(.0050, .0056, .0014)), iris=dict(top='#2a1c0c', mid='#6a4a22', low='#d2a058', ring='#160d06'))),

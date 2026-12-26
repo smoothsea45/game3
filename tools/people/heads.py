@@ -1,7 +1,7 @@
 """만화풍 머리: VROID=<원본 자리> python tools/people/heads.py [이름…]  → assets/people/<이름>.bin 의 머리를 갈아 끼우고 <이름>_f.webp(살갗) · <이름>_e.webp(눈·눈썹)를 굽는다
   밑바탕은 VRoid의 CC0 머리(vroid.py). 얼굴형을 사람마다 빚고(shape) → 옛 목 그루터기에 이어 붙이고(graft) → 살갗·눈동자·눈썹을 그리고 → 머리털 다발을 골라 얹는다.
   몸·옷은 build.py가 만든 그대로. 이미 갈아 끼운 파일에 다시 돌려도 된다(목 그루터기를 stub으로 남겨 둔다)."""
-import bpy, json, math, os, shutil, struct, sys, time      # bpy를 먼저 불러야 mathutils가 있다
+import bpy, json, math, os, struct, sys, time      # bpy를 먼저 불러야 mathutils가 있다
 import numpy as np
 from PIL import Image
 from mathutils import Vector
@@ -131,6 +131,7 @@ def graft(H, G, sh, b, F, k, ys):
     nv = [V]; nS = [S]; o = len(V)
     for j in range(1, K + 1):
         t = j / K; q = t * t * (3 - 2 * t); X = top + (end - top) * q; X[:, 1] = top[:, 1] + (ys - top[:, 1]) * t; nv.append(X); nS.append(S[ring] * (1 - q) + We * q); rows.append(np.arange(o, o + n)); o += n
+    X = np.stack([c[0] + np.sin(ang) * (rr - .0018), np.full(n, ys - .007), c[1] + np.cos(ang) * (rr - .0018)], 1); nv.append(X); nS.append(We); rows.append(np.arange(o, o + n)); o += n; K += 1      # 옛 목 살갗 바로 밑으로 한 줄 더: 이은 데가 벌어져 뒤가 비치지 않게
     quad = []
     for j in range(K):
         for i in range(n): p, q = rows[j][i], rows[j][(i + 1) % n]; s_, t_ = rows[j + 1][i], rows[j + 1][(i + 1) % n]; quad += [[p, s_, q], [q, s_, t_]]
@@ -278,15 +279,15 @@ class Hair:
         if not hasattr(h, 'st'): f, q = h.sh['face'], h.sh['scalp']; h.st = tree(np.concatenate([f['P'], q['P']]), np.concatenate([f['T'], q['T'] + len(f['P'])]))
         c = np.array([0, .09, -.005]); d = nrm(np.asarray(d, float)); z = h.st.ray_cast(Vector(c + d * .3), Vector(-d), .3); return (np.array(z[0]) if z[0] is not None else c + d * .1) + d * lift
     LINE = [(.0, .152, .078), (.024, .150, .076), (.046, .142, .068), (.064, .126, .054), (.076, .104, .036), (.083, .078, .020), (.086, .055, -.018), (.078, .030, -.040), (.062, .012, -.056), (.040, .000, -.064), (.018, -.006, -.066)]
-    def swept(h, to, m=22, w=.019, lift=.012, after=(), c='hair', th=.40, jit=.004, rng=(0, 1), rows=2, dense=1.0, b=None):
-        """이마·옆·뒷덜미에서 to(묶은 자리)로 빗어 모은 머리. after = 묶은 뒤로 흐르는 점들. rng = 머리 선의 어느 만큼(0 이마 ~ 1 뒷덜미). dense > 1 = 가운데를 촘촘히"""
+    def swept(h, to, m=22, w=.019, lift=.012, after=(), c='hair', th=.40, jit=.004, rng=(0, 1), rows=2, dense=1.0, b=None, sink=None):
+        """이마·옆·뒷덜미에서 to(묶은 자리)로 빗어 모은 머리. after = 묶은 뒤로 흐르는 점들. rng = 머리 선의 어느 만큼(0 이마 ~ 1 뒷덜미). dense > 1 = 가운데를 촘촘히. sink = 뿌리를 살 밑으로 묻는 깊이(뭉툭한 첫머리가 앞머리를 뚫지 않게)"""
         L = np.array(h.LINE); to = np.asarray(to, float); cen = np.array([0, .09, -.005]); r = h.r
         def arc(a, b, t): om = math.acos(np.clip(a @ b, -1, 1)); return (math.sin((1 - t) * om) * a + math.sin(t * om) * b) / max(math.sin(om), 1e-4)
         for j in range(rows):
             for i in range(m):
                 u = (i + .5 * (j % 2)) / (m - 1) * 2 - 1; u = np.sign(u) * abs(u) ** dense; a = abs(u) * (rng[1] - rng[0]) + rng[0]; f = np.clip(a, 0, 1) * (len(L) - 1); e = min(int(f), len(L) - 2); q = L[e] + (L[e + 1] - L[e]) * (f - e); q = q * [np.sign(u) if u else 1, 1, 1]; d0, d1 = nrm(q - cen), nrm(to - cen); mid = arc(d0, d1, .5); pts = []
                 over = d0 @ d1 < -.55 and mid[1] < .45; way = nrm(np.array([np.sign(q[0] or 1) * .62, .62, -.10]))      # 곧장 가면 얼굴을 지나는 다발은 머리 옆으로 돌아간다
-                for s_ in np.linspace(0, .86, 6): d = arc(d0, d1, s_) if not over else arc(d0, way, s_ / .45) if s_ < .45 else arc(way, d1, (s_ - .45) / .55); pts.append(h.skull(d, lift * (.25 + 1.0 * math.sin(math.pi * (.12 + .80 * s_))) * (1 - .35 * j) + r.normal(0, jit * .25)))
+                for s_ in np.linspace(0, .86, 6): d = arc(d0, d1, s_) if not over else arc(d0, way, s_ / .45) if s_ < .45 else arc(way, d1, (s_ - .45) / .55); pts.append(h.skull(d, lift * (.25 + 1.0 * math.sin(math.pi * (.12 + .80 * s_))) * (1 - .35 * j) + r.normal(0, jit * .25) if sink is None or s_ > 0 else -sink))
                 h.lock(pts + [to + r.normal(0, jit, 3)] + [np.asarray(x, float) + r.normal(0, jit * 1.6, 3) for x in after], w * r.uniform(.85, 1.15), th=th, n=13, m=6, c=c, root=.5, tip=.10 if after else .45, power=1.1, b=b)
     def fringe(h, m=26, w=.0070, L=.030, lift=.006, rng=(0, .62), c='hair', back=(0, .5, -1)):
         """이마 선의 잔머리: 뒤로 빗은 머리의 첫머리가 뭉툭하지 않게 살에서 가늘게 돋는다"""
@@ -321,12 +322,13 @@ class Hair:
         """숱 많은 눈썹 다발 (노인·드워프)"""
         for s_ in (-1, 1):
             for i in range(n): t = i / max(1, n - 1); X = [.010 + .006 * t, .010 + L * .45, .010 + L * (1 - .1 * t)]; Y = [y - .002 * t, y + .006 - .003 * t, y - drop - .004 * t]; Z = height(h.sh['face']['P'], h.sh['face']['T']) if not hasattr(h, 'fz') else h.fz; h.fz = Z; P = np.stack([np.array(X) * s_, np.array(Y), Z(np.stack([np.array(X) * s_, np.array(Y), 0 * np.array(X)], 1)) + lift * np.array([.6, 1, 1.2 + .5 * t])], 1); h.lock(P, w * (1 - .15 * t), th=.55, n=8, m=5, c=c, up=[s_ * .25, .25, 1], tip=.05, root=.6, power=.9)
-    def tuckin(h, at, ax, R, k=.90, sel=None):
-        """모자 속으로 들어간 머리털을 누른다: at = 모자 테두리 가운데, ax = 모자가 향한 쪽, R = 테두리 안 반지름"""
+    def tuckin(h, at, ax, R, k=.90, sel=None, brim=0):
+        """모자 속으로 들어간 머리털을 누른다: at = 모자 테두리 가운데, ax = 모자가 향한 쪽, R = 테두리 안 반지름, brim = 챙 너비(챙을 뚫고 올라온 머리털을 챙 밑으로)"""
         at, ax = np.asarray(at, float), nrm(np.asarray(ax, float))
         for q in h.S:
             if q.get('item') or (sel and not sel(q)): continue
             d = q['P'] - at; y = d @ ax; r = d - y[:, None] * ax; l = np.linalg.norm(r, axis=1); g = sm(-.012, .010, y); m = np.minimum(1, R * (1 - .55 * np.clip(y / .12, 0, 1) ** 2) * k / np.maximum(l, 1e-6)); y2 = np.where(y > 0, np.minimum(y, .085 * np.sqrt(np.clip(1 - (np.minimum(l, R) / R) ** 2, .0, 1)) + .02), y); q['P'] = at + (y * (1 - g) + y2 * g)[:, None] * ax + r * (1 - g + g * m)[:, None]
+            if brim: d = q['P'] - at; y = d @ ax; r = d - y[:, None] * ax; t = np.clip((np.linalg.norm(r, axis=1) - R) / brim, 0, 1); y1 = np.minimum(y, -.014 - .024 * t); q['P'] = np.where(((t > 0) & (y > -.05))[:, None], at + y1[:, None] * ax + r, q['P'])
     def ring(h, c0, ax, R, r, n=16, m=7, flat=1.0, c='cord', kind='cloth', sq=1.0):
         """고리: 가운데 c0, 구멍이 향한 쪽 ax, 큰 반지름 R, 굵기 r (flat = 구멍 방향으로 늘임, sq = 세로로 늘임)"""
         ax = nrm(np.asarray(ax, float)); u = nrm(np.cross(ax, [1, .1, 0] if abs(ax[0]) < .8 else [0, 0, 1])); v = np.cross(ax, u); a, b = np.meshgrid(np.arange(n + 1) / n * 2 * np.pi, np.arange(m + 1) / m * 2 * np.pi, indexing='ij'); d = np.cos(a)[..., None] * u * sq + np.sin(a)[..., None] * v; C = np.asarray(c0, float) + d * R; P = C + d * (r * np.cos(b))[..., None] + ax * (r * flat * np.sin(b))[..., None]; return h.grid(P, c, kind, out=C)
@@ -400,20 +402,28 @@ def unhat(H, G):
             if len(uv): on = (cKDTree(uv).query(g['uv'][T].mean(1))[0] < .010) & (w[T].min(1) > .9)
         T = T[~on]; u = np.unique(T); r = np.full(len(g['P']), -1); r[u] = np.arange(len(u)); G[k] = {q: (v[u] if q != 'T' else r[T]) for q, v in g.items()}
 
-def recolor(name, H, M, S):
-    """손·팔 같은 몸의 살도 새 살빛으로"""
-    if H.get('skin') == [round(float(x), 4) for x in S]: return
-    c = np.asarray(Image.open(f'{SRC}/{name}_c.webp').convert('RGB'), float) / 255; m = np.asarray(Image.open(f'{SRC}/{name}_m.webp').convert('RGB').resize(c.shape[1::-1], Image.BILINEAR), float) / 255; on = np.zeros(c.shape[:2], bool); g = M['body']; on = raster(np.stack([g['uv'][:, 0], 1 - g['uv'][:, 1]], 1), g['T'], (0, 0, c.shape[1], c.shape[0]), g['P'][:, :1])[0]; sk = on & (m[..., 2] < .13); 
+def seal(name, g):
+    """옷 그림에서 조각과 조각 사이를 저마다 가장 가까운 조각의 빛깔로 메운다. 구울 때는 큰 칸으로 어림해 메워서, 옆 조각 빛깔이 이음매에 가는 줄로 비쳤다"""
+    uv = np.stack([g['uv'][:, 0], 1 - g['uv'][:, 1]], 1); o = {}; from scipy.ndimage import label
+    n = len(g['P']); from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components; e = np.concatenate([g['T'][:, [0, 1]], g['T'][:, [1, 2]]]); isl = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)), directed=False)[1]; got = {}
+    for k in 'cnm':
+        a = np.asarray(Image.open(f'{SRC}/{name}_{k}.webp').convert('RGB')); h, w = a.shape[:2]
+        if (h, w) not in got:
+            on, v = raster(uv, g['T'], (0, 0, w, h), isl[:, None].astype(np.float32)); I = np.where(on, np.round(v[..., 0]), -1); q = np.pad(I, 1, constant_values=-1); c = on & (q[:-2, 1:-1] == I) & (q[2:, 1:-1] == I) & (q[1:-1, :-2] == I) & (q[1:-1, 2:] == I); lb, m = label(on); keep = np.zeros(m + 1, bool); keep[np.unique(lb[c])] = True; got[h, w] = distance_transform_edt(~(c | (on & ~keep[lb])), return_indices=True)
+        d, i = got[h, w]; o[k] = np.where((d < 20)[..., None], a[i[0], i[1]], a)
+    return o
+def recolor(name, H, M, S, o):
+    """손·팔 같은 몸의 살도 새 살빛으로 (o = 옷 그림 셋)"""
+    c, m = o['c'] / 255., np.asarray(Image.fromarray(o['m']).resize(o['c'].shape[1::-1], Image.BILINEAR), float) / 255; g = M['body']; on = raster(np.stack([g['uv'][:, 0], 1 - g['uv'][:, 1]], 1), g['T'], (0, 0, c.shape[1], c.shape[0]), g['P'][:, :1])[0]; sk = on & (m[..., 2] < .13)
     if sk.sum() > 200:
-        L = lin(c); old = np.median(L[sk], 0); a = gaussian_filter((m[..., 2] < .13).astype(float), 1.0)[..., None]; new = S * np.clip(L / old, .30, 1.6) ** .85; L = L + (new - L) * np.clip(a * 1.5 - .25, 0, 1); c = srgb(np.clip(L, 0, 1)); Image.fromarray((c * 255 + .5).astype('u1')).save(f'{OUT}/{name}_c.webp', quality=86, method=6); print('   살빛', srgb(old).round(2), '→', srgb(S).round(2), int(sk.sum()))
+        L = lin(c); old = np.median(L[sk], 0); a = gaussian_filter((m[..., 2] < .13).astype(float), 1.0)[..., None]; new = S * np.clip(L / old, .30, 1.6) ** .85; L = L + (new - L) * np.clip(a * 1.5 - .25, 0, 1); o['c'] = (srgb(np.clip(L, 0, 1)) * 255 + .5).astype('u1'); print('   살빛', srgb(old).round(2), '→', srgb(S).round(2), int(sk.sum()))
     H['skin'] = [round(float(x), 4) for x in S]
 
 # ───────── 한 사람
 BASES = {}
 def make(name, R, fast=False):
     """R: sex · k(크기) · F(얼굴형) · L(빛깔·그림) · hair(h, R): 머리털 다발 고르기"""
-    if os.path.realpath(SRC) != os.path.realpath(OUT):      # 몸의 그림 셋은 늘 같은 몸에서 온 것끼리 (옛 그림이 섞이면 옷에 얼룩이 진다)
-        for e in ('_c', '_m', '_n'): shutil.copyfile(f'{SRC}/{name}{e}.webp', f'{OUT}/{name}{e}.webp')
+    if os.path.realpath(SRC) == os.path.realpath(OUT): sys.exit('SRC(옛 몸)와 OUT(나올 곳)은 달라야 한다: 이미 얹은 머리 위에 또 얹게 된다')
     t0 = time.time(); lap = lambda q: print(f'{name} {q}', round(time.time() - t0, 1), flush=True); src = f'{SRC}/{name}.bin'; H, blob = layers.read(src); G = take(H, blob); b = BASES.get(R['sex']) or BASES.setdefault(R['sex'], vroid.Base(R['sex'])); F, L, k = R.get('F', {}), R['L'], R.get('k', 1.06); sh = shape(b, F); fresh = 'stub' not in G
     if fresh: unhat(H, G)
     sc = np.array(R.get('body', (1, 1, 1)), float) / np.array(H.get('sc', (1, 1, 1)), float)
@@ -448,7 +458,7 @@ def make(name, R, fast=False):
         if x['n'] in ('eye_l', 'eye_r'): c = (sh['iris']['P'][sh['iris']['P'][:, 0] * (1 if x['n'][-1] == 'l' else -1) > 0].mean(0)) * k + at; x['at'] = [round(float(e), 5) for e in c]
     hair = dict(P=ho['P'], N=ho['N'], uv=ho['uv'], T=ho['T'], J=ho['J'], W=ho['W'], col=ho['col'], dye=np.round(ho['sway'] * 255)); M = {'body': G['body'], 'head': head, 'eyes': eyes, 'hair': hair, 'far': G['far'], 'headfar': decimate(head, .30), 'hairfar': decimate(hair, .22), 'stub': G['stub']}
     if extra: extra(M, at, k, bi, H, L)
-    recolor(name, H, G, p.S); H.pop('eye', 0); H.pop('hair', 0); H.update(style='vr', crown=(at + k * np.array([0, .085, -.004])).round(4).tolist(), face=(at + k * np.array([0, .058, -.002])).round(4).tolist() + [round(k, 4)], tops=round(float(ho['P'][:, 1].max()), 4)); pour(name, H, M); Image.fromarray(p.image(), 'RGBA').save(f'{OUT}/{name}_f.webp', quality=88, method=6, exact=True); Image.fromarray(eyepaint(b, sh, F, L), 'RGBA').save(f'{OUT}/{name}_e.webp', quality=90, method=6, exact=True, alpha_quality=95)
+    art = seal(name, G['body']); recolor(name, H, G, p.S, art); [Image.fromarray(art[e]).save(f'{OUT}/{name}_{e}.webp', quality=q_, method=6) for e, q_ in (('c', 86), ('n', 84), ('m', 78))]; H.pop('eye', 0); H.pop('hair', 0); H.update(style='vr', crown=(at + k * np.array([0, .085, -.004])).round(4).tolist(), face=(at + k * np.array([0, .058, -.002])).round(4).tolist() + [round(k, 4)], tops=round(float(ho['P'][:, 1].max()), 4)); pour(name, H, M); Image.fromarray(p.image(), 'RGBA').save(f'{OUT}/{name}_f.webp', quality=88, method=6, exact=True); Image.fromarray(eyepaint(b, sh, F, L), 'RGBA').save(f'{OUT}/{name}_e.webp', quality=90, method=6, exact=True, alpha_quality=95)
     lap(' '.join(f'{e}:{len(m["T"])}' for e, m in M.items()) + f' · {os.path.getsize(f"{OUT}/{name}.bin") // 1024}KB f{os.path.getsize(f"{OUT}/{name}_f.webp") // 1024}KB e{os.path.getsize(f"{OUT}/{name}_e.webp") // 1024}KB'); return p
 
 def locktex():

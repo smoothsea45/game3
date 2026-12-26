@@ -2,22 +2,21 @@ Everything here is CC0 1.0 (public domain) unless a line says otherwise.
 
 == Poly Haven (https://polyhaven.com), CC0 1.0 ==
 
-Textures (assets/tex): rock_face_03, rocky_trail, forrest_ground_01, brown_mud_leaves_01,
-  weathered_brown_planks, pine_bark, brown_leather, denim_fabric, rusty_metal_02,
-  jolcham_oak_bark_01, rough_wood, thatch_roof_angled, clay_plaster, stacked_stone_wall,
-  leafy_grass, cobblestone_floor_04, roof_slates_02, roof_07 (512px; colour and normal of rough_wood, stacked_stone_wall,
-  roof_slates_02, roof_07, weathered_brown_planks, pine_bark 1k; jolcham_oak_bark_01 512x1024). The two barks are
-  evened out with tools/bark_tex.py
-Painted textures (assets/tex/p_*.webp: ground, stone, wood, bark, thatch, leaves, clouds): made here from nothing but code
-  (tools/paint_tex.py), no photographs. The scans above are still used for tools, ores, metal and some of the small props.
-Foliage cards (assets/tex/fol_*.webp): cut out and composed from the alpha textures of fir_tree_01, pine_tree_01,
-  tree_small_02, fern_02, grass_medium_01, celandine_01 (fol_oak.webp: modelled and rendered here, tools/leaf_tex.py)
-Models (assets/models): wooden_crate_01, wine_barrel_01, wooden_lantern_01, stone_fire_pit,
-  wooden_bucket_01, rock_moss_set_01
+Textures (assets/tex): brown_leather, denim_fabric, rusty_metal_02 (small props and tools), rock_face_03 (icon baking only)
+Models (assets/models): wooden_crate_01, wine_barrel_01, wooden_lantern_01, stone_fire_pit, wooden_bucket_01
 HDRI: kloppenheim_06_puresky (1k)
 
+== Painted and sculpted here, no outside pictures ==
+assets/tex/p_*.webp (ground, stone, wood, bark, log ends, scales, thatch, leaves, ivy, clouds): tools/paint_tex.py
+assets/tex/ore_*.webp: tools/ore_tex.py
+assets/geo/*.bin (sleeping giant, floating isles, dragon): tools/sculpt.py
+assets/ui/items.webp, items2.webp: the game's own models photographed with tools/icons.html, tools/icons2.html
+
 == People (assets/people) ==
-Body: MakeHuman base mesh and morph targets, CC0 1.0 (as packaged in "anny" 0.6.2, data/mpfb2). Heads, clothes, hair, skin and textures: made here (tools/people).
+Heads and hair: started from the sample models of VRoid Studio (pixiv Inc., VRoid Project), CC0 1.0,
+  https://opengameart.org/content/vroid-studio-cc0-models — reshaped into our own faces, recoloured, repainted eyes, brows and skin,
+  hair cut and rebuilt strand by strand, ears, horns, scars, hats and beards added (tools/people/heads.py, cast.py, vroid.py).
+Body: MakeHuman base mesh and morph targets, CC0 1.0 (as packaged in "anny" 0.6.2, data/mpfb2). Clothes, skin and textures: made here (tools/people).
 Motion (moves.*): Universal Animation Library 1 and 2 by Quaternius (https://quaternius.com), CC0 1.0, converted with tools/people/moves.py.
 
 == Sounds (assets/snd, built with tools/sound/build.py), CC0 1.0 ==
@@ -70,5 +69,3 @@ Song Myung, Gowun Batang, Pretendard (subset and renamed).
 == Code (vendor) ==
 three.js r160, MIT license — see vendor/three-LICENSE.txt
 fflate 0.8.2, MIT license (c) 2023 Arjun Barrett — vendor/addons/libs/fflate.module.js (only loaded by browsers without DecompressionStream)
-
-직접 만든 것(외부 그림 없음): assets/tex/ore_*.webp (tools/ore_tex.py), assets/ui/items.webp (tools/icons.html — 게임 모델 렌더)

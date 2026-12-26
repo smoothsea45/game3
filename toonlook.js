@@ -67,45 +67,6 @@ export function toonBody(c, n, m, rim, { lift = .035, legs = null, legU = null, 
   });
 }
 
-/** 덩어리 머리: 둥근 머리통의 법선을 섞어 그늘이 크게 한 번 갈리고, 이마 위로 띠 모양 윤기가 지난다 */
-export function toonHair(crown, rim) {
-  return dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide }), 'toonhair', rim, .10, {
-    uni: { uCrown: { value: new THREE.Vector3(...crown) } },
-    vs: (s) => s.replace('#include <common>', '#include <common>\nuniform vec3 uCrown; varying vec4 vHn; varying vec2 vHu;').replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
-      { vec3 q = position - uCrown; float l = length(q); vHu = uv;
-      #ifdef USE_SKINNING
-        q = (skinMatrix * vec4(q, 0.)).xyz;
-      #endif
-      vHn = vec4(normalMatrix * q, 1. - smoothstep(.17, .25, l)); }`),
-    fs: (s) => s.replace('#include <common>', '#include <common>\nvarying vec4 vHn; varying vec2 vHu;')
-      .replace('#include <color_fragment>', `float eg = abs(vHu.x - .5) * 2.; diffuseColor.rgb = vColor * vColor * (1. - .24 * smoothstep(.62, 1., eg)) * (1. - .10 * smoothstep(.55, .90, .5 + .5 * sin(vHu.x * 25.) * sin(vHu.x * 11. + 3.))); if (!gl_FrontFacing) { diffuseColor.rgb *= .62; tAO = -2.; }`)
-      .replace('#include <normal_fragment_maps>', `vec3 hS = vHn.xyz / max(length(vHn.xyz), 1e-5), hL = normal; normal = normalize(mix(normal, hS, .55 * vHn.w) + 1e-5); tRim = .9; tSoft = .06; tShade = vec3(.96, .88, 1.06);
-        { float b = dot(normalize(mix(hS, hL, .25) + 1e-5), vec3(0., .6223, .7828)); tBand = (1. - smoothstep(.010, .028, abs(b - .93 + .06 * eg * eg) - .012 * (1. - eg))) * vHn.w; }`),
-  });
-}
-
-/** 눈: 판 위에 흰자·홍채·눈동자·빛점을 그린다. 같은 그물에 든 속눈썹·눈썹은 정점 빛깔 그대로. G = 시선(mm) */
-export function toonEye(iris, rim) {
-  const G = { value: new THREE.Vector2() }, c3 = (a) => ({ value: new THREE.Vector3(...a) }), v2 = (a) => ({ value: new THREE.Vector2(...a) });
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); m.userData.gaze = G;
-  return dress(m, 'tooneye', rim, .30, {
-    uni: { uG: G, uIR: v2(iris.r), uIC: v2(iris.c), uTop: c3(iris.top), uLow: c3(iris.low), uRing: c3(iris.ring) },
-    vs: (s) => s.replace('#include <common>', '#include <common>\nvarying vec4 vEy; varying float vInk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEy = vec4((uv - .5) * 50., color.r * 25., position.x < 0. ? -1. : 1.); vInk = uv.x < .005 ? 1. : 0.;'),
-    fs: (s) => s.replace('#include <common>', `#include <common>
-      varying vec4 vEy; varying float vInk; uniform vec2 uG, uIR, uIC; uniform vec3 uTop, uLow, uRing;
-      float eA(float d, float w) { return clamp(.5 - d / max(w, 1e-4), 0., 1.); }
-      vec3 eyePaint() {
-        vec2 q = vEy.xy - vec2(uG.x * vEy.w, uG.y) - uIC; float lid = smoothstep(.5, 6.5, vEy.z), r = length(q / uIR), v = q.y / uIR.y, w = fwidth(r) * 1.5 + .03;
-        vec3 sc = mix(vec3(.50, .45, .52), vec3(.93, .92, .91), lid); sc = mix(sc, vec3(.80, .62, .58), .35 * smoothstep(12., 17., abs(vEy.x)));
-        vec3 ic = mix(uLow, uTop, smoothstep(-.80, .45, v)); ic *= 1. + .10 * (.5 + .5 * sin(atan(q.y, q.x + 1e-4) * 22.)) * smoothstep(.45, .70, r); ic += uLow * .55 * (1. - smoothstep(-.85, -.25, v)) * (1. - smoothstep(.75, .95, r)); ic = mix(ic, uRing, smoothstep(.76, .95, r));
-        float p = length(q / (uIR * vec2(.43, .47))); ic = mix(ic, uRing * .35, eA(p - 1., fwidth(p) * 1.5 + .12)); ic *= mix(.42, 1., lid);
-        vec3 c = mix(sc, ic, eA(r - 1., w)); vec2 h = vec2(q.x * vEy.w, q.y);
-        float a = length((h - vec2(-.34, .36) * uIR) / vec2(1., 1.15)) - .30 * uIR.x; c = mix(c, vec3(1.15), eA(a, fwidth(a) * 1.5 + .15));
-        a = length(h - vec2(.36, -.42) * uIR) - .13 * uIR.x; return mix(c, mix(vec3(1.), uLow, .35), .85 * eA(a, fwidth(a) * 1.5 + .15)); }`)
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = vInk > .5 ? vColor * vColor : eyePaint(); tFlat = 1.; tRim = 0.; tShade = vec3(1.04, .97, .96);'),
-  });
-}
-
 /** 얼굴(tools/people/heads.py): 살갗 그림의 알파는 앞머리·턱이 드리운 그늘. 빛은 코·볼 그물이 아니라 매끈한 달걀꼴 법선으로 갈라 얼룩 없이 한 번에 진다. face = [가운데 x, y, z, 크기], 정점의 fw = (달걀꼴 몫, 납작하게 칠할 몫 = 흰자·입속) */
 export function toonFace(f, face, rim) {
   return dress(new THREE.MeshStandardMaterial({ map: f, roughness: 1, metalness: 0, side: THREE.DoubleSide }), 'toonvr', rim, .30, {

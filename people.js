@@ -1,7 +1,7 @@
-// people.js — 사람 (그리기만): 모델(assets/people/*.bin) 읽기 · 피부/천 재질 · 동작 섞기 · 손 IK · 옷자락 · 표정 · 시선
+// people.js — 사람 (그리기만): 모델(assets/people/*.bin) 읽기(재질은 toonlook.js) · 동작 섞기 · 손 IK · 옷자락 · 표정 · 시선
 // 자세는 모두 '공통 자세' 기준 지역 회전이라(tools/people/moves.py) 누구에게나 같은 동작을 쓴다. 단위: 모델은 미터, 장면은 SCALE배.
 import * as THREE from 'three';
-import { toonBody, toonHair, toonEye, toonFace, toonIris, toonLock } from './toonlook.js';
+import { toonBody, toonFace, toonIris, toonLock } from './toonlook.js';
 import { at } from './files.js';
 
 export const SCALE = 0.62;                     // 장면 1칸 ≈ 1.6m → 사람 키 1.75m = 1.08칸
@@ -91,28 +91,9 @@ function maskOf(name) {
 }
 
 // ───────── 모델
-const shared = { uTime: { value: 0 }, uWeave: { value: null }, uPore: { value: null }, uSkin: { value: 1 }, uRim: { value: new THREE.Vector3() }, uRimD: { value: new THREE.Vector3(0, 0, -1) } };
+const shared = { uRim: { value: new THREE.Vector3() }, uRimD: { value: new THREE.Vector3(0, 0, -1) } };
 /** 대화 장면의 뒷빛: c = 빛깔×세기 (0이면 끔), d = 빛이 오는 쪽(카메라 좌표) */
 export const rimLight = { c: shared.uRim.value, d: shared.uRimD.value };
-/** 천 짜임 결(법선) 그림: 가까이서 실이 보이게 (모든 천이 같이 쓴다) */
-function weaveTex() {
-  if (shared.uWeave.value) return shared.uWeave.value;
-  const S = 128, h = new Float32Array(S * S), c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), im = g.createImageData(S, S), n = 16;
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const u = x / S * n, v = y / S * n, i = Math.floor(u), j = Math.floor(v), over = (i + j) % 2, a = Math.abs(Math.sin((u % 1) * Math.PI)), b = Math.abs(Math.sin((v % 1) * Math.PI)), j1 = 0.85 + 0.15 * Math.sin(i * 12.9 + j * 78.2); h[y * S + x] = (over ? a * (0.6 + 0.4 * b) : b * (0.6 + 0.4 * a)) * j1; }
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const at = (a, b) => h[((b + S) % S) * S + (a + S) % S], dx = at(x + 1, y) - at(x - 1, y), dy = at(x, y + 1) - at(x, y - 1), o = (y * S + x) * 4; im.data[o] = 128 - dx * 105; im.data[o + 1] = 128 + dy * 105; im.data[o + 2] = h[y * S + x] * 255; im.data[o + 3] = 255; }
-  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return shared.uWeave.value = t;
-}
-/** 살결 그림: 법선 RG · 모공 B (얼굴을 가까이 볼 때 밀랍처럼 매끈하지 않게) */
-function poreTex() {
-  if (shared.uPore.value) return shared.uPore.value;
-  const S = 256, h = new Float32Array(S * S), c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), im = g.createImageData(S, S), n = 26, px = [], R = (i) => { const x = Math.sin(i * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
-  for (let i = 0; i < n * n; i++) px.push([(i % n + .15 + .7 * R(i)) / n, (Math.floor(i / n) + .15 + .7 * R(i + 9001)) / n, .55 + .9 * R(i + 77)]);
-  // 모공 사이 가느다란 살금 = 가장 가까운 두 점까지 거리의 차
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const u = x / S, v = y / S, ci = Math.floor(u * n), cj = Math.floor(v * n); let a = 9, b = 9, w = 1; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const q = px[((cj + dj + n) % n) * n + (ci + di + n) % n]; let dx = Math.abs(q[0] - u), dy = Math.abs(q[1] - v); dx = Math.min(dx, 1 - dx); dy = Math.min(dy, 1 - dy); const d = Math.hypot(dx * 1.25, dy) * n; if (d < a) { b = a; a = d; w = q[2]; } else if (d < b) b = d; }
-    h[y * S + x] = Math.min(1, (b - a) * 2.6) * .55 + .45 * Math.min(1, Math.max(0, a / (.30 * w))) ; }
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const at = (a, b) => h[((b + S) % S) * S + (a + S) % S], dx = at(x + 1, y) - at(x - 1, y), dy = at(x, y + 1) - at(x, y - 1), o = (y * S + x) * 4; im.data[o] = 128 - dx * 150; im.data[o + 1] = 128 + dy * 150; im.data[o + 2] = h[y * S + x] * 255; im.data[o + 3] = 255; }
-  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return shared.uPore.value = t;
-}
 // 자락(sk 뼈가 붙은 정점)은 다리 통(캡슐 넷) 밖으로 밀려난다: 깊은 주름 골도 허벅지에 뚫리지 않고 다리 위에 눌려 걸친다
 // (곧게 선 다리는 골반께를 밀지 않는다: 허리띠 밑이 풍선처럼 부푼다. 앉거나 무릎을 들 때만 넓적다리 뿌리까지 민다)
 // (종아리는 바로 곁의 점만 민다: 무릎을 꿇으면 접힌 종아리가 엉덩이께 자락을 무릎 앞까지 끌고 간다)
@@ -126,45 +107,6 @@ const legPush = (vs) => vs.replace('#include <common>', '#include <common>\nunif
           for (int i = 0; i < 4; i++) { vec3 A = uLeg[i * 2].xyz, D = uLeg[i * 2 + 1].xyz - A; float L = length(D); if (L < 1e-4) continue; D /= L; float tr = dot(transformed - A, D) / L, t = clamp(tr, 0., 1.), sh = i == 1 || i == 3 ? smoothstep(0., .22, tr) : 1.; vec3 w = transformed - A - D * (t * L), N = h0 - dot(h0, D) / max(.08, 1. - D.y) * (D - vec3(0., 1., 0.)); N -= D * dot(N, D); N = normalize(N + 1e-5);
             float R = mix(uLeg[i * 2].w, uLeg[i * 2 + 1].w, t) * (i == 1 || i == 3 ? 1. : 1. - .24 * smoothstep(.55, .90, -D.y) * N.x * N.x) + keep, al = dot(w, N), lt = length(w - N * al); if (i == 1 || i == 3) sh *= smoothstep(-1.35, -.85, al / R); else sh *= mix(1., smoothstep(.02, .42, tr), smoothstep(.55, .90, -D.y)); float top = lt < R * .8 ? sqrt(R * R - lt * lt) : R * .6 - (lt - R * .8) * 1.333; transformed += N * max(0., top - al) * soft * sh * (1.0 - smoothstep(1.9, 2.6, lt / R)); } } }
       #endif`);
-/** 갈래 그림(B): 피부 0 · 가죽 .33 · 천 .66 · 쇠 1 에 따라 다르게 빛난다 */
-function skinCloth(m, upm) {
-  weaveTex(); poreTex(); const legU = m.userData.leg = { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }; m.onBeforeCompile = s => {
-    s.uniforms.uWeave = shared.uWeave; s.uniforms.uPore = shared.uPore; s.uniforms.uRim = shared.uRim; s.uniforms.uRimD = shared.uRimD; s.uniforms.uWk = { value: 1 / (upm * .0085) }; s.uniforms.uLeg = legU;
-    s.vertexShader = legPush(s.vertexShader);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D uWeave, uPore; uniform float uWk; uniform vec3 uRim, uRimD; float gKind = .66; float gSkin = 0., gCloth = 0., gEye = 0.;`)
-      .replace('#include <roughnessmap_fragment>', `vec4 texelK = texture2D(roughnessMap, vRoughnessMapUv); float roughnessFactor = roughness * texelK.g; gKind = texelK.b; gSkin = 1. - smoothstep(.10, .24, gKind); gEye = gSkin * (1. - smoothstep(.11, .20, texelK.g)); gSkin *= 1. - gEye; gCloth = smoothstep(.46, .60, gKind) * (1. - smoothstep(.74, .86, gKind));`)
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = smoothstep(.84, .95, gKind);')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        #ifdef USE_NORMALMAP_TANGENTSPACE
-        { vec3 wv = texture2D(uWeave, vNormalMapUv * uWk).xyz; float wf = gCloth * .55; normal = normalize(normal + tbn * vec3((wv.xy - .5) * wf, 0.)); diffuseColor.rgb *= mix(1., .80 + .30 * wv.z, gCloth * .8);
-          vec3 pv = texture2D(uPore, vNormalMapUv * uWk * .30).xyz; normal = normalize(normal + tbn * vec3((pv.xy - .5) * gSkin * .55, 0.)); diffuseColor.rgb *= mix(1., .90 + .13 * pv.z, gSkin); roughnessFactor = mix(roughnessFactor, roughnessFactor * (1.14 - .24 * pv.z), gSkin); }
-        #endif`)
-      // 눈: 눈꺼풀 그늘은 옅게, 까만자위 위에는 늘 빛 한 점이 맺힌다 (둘레 밝기만큼) → 살아 있는 눈
-      .replace('#include <aomap_fragment>', '#ifdef USE_AOMAP\n float aoKeep = texture2D(aoMap, vAoMapUv).r; reflectedLight.indirectDiffuse *= mix(1., mix(1., 1. / max(aoKeep, .2), .62), gEye);\n #endif\n#include <aomap_fragment>')
-      .replace('#include <opaque_fragment>', `{ vec3 vv = normalize(vViewPosition), rr = reflect(-vv, normal); vec3 am = vec3(.25);
-        #if NUM_HEMI_LIGHTS > 0
-          am = hemisphereLights[0].skyColor * .30 + hemisphereLights[0].groundColor * .10;
-        #endif
-        float c1 = smoothstep(.950, .982, dot(rr, normalize(vec3(-.42, .52, .74)))), c2 = smoothstep(.90, .99, dot(rr, normalize(vec3(.55, -.25, .80)))) * .16; outgoingLight += gEye * (c1 + c2) * (am + .04);
-        float nv = max(0., dot(normal, vv)), rf = pow(max(0., 1. - nv), 2.4) * smoothstep(.0, .13, nv) * 1.1 * smoothstep(-.15, .65, dot(normal, uRimD)); outgoingLight += uRim * rf * (.30 + 1.1 * diffuseColor.rgb) * (1. - gEye); }
-        #include <opaque_fragment>`)
-      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
-        // 살: 빛이 번져 그늘 경계가 붉게 풀린다 / 천: 보풀에 빛이 걸린다
-        void RE_Direct_Folk(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
-          PhysicalMaterial mt = material; mt.specularF90 = mix(1., .12, smoothstep(.35, .8, material.roughness));      // 거친 천·가죽은 스치는 각에서 하얗게 빛나지 않는다
-          RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, mt, reflectedLight);
-          float d = dot(geometryNormal, directLight.direction);
-          vec3 wrap = clamp((vec3(d) + vec3(.42, .17, .11)) / (1. + vec3(.42, .17, .11)), 0., 1.) - vec3(clamp(d, 0., 1.));
-          reflectedLight.directDiffuse += gSkin * max(wrap, 0.) * directLight.color * BRDF_Lambert(material.diffuseColor) * vec3(1., .62, .5);
-          float nv = clamp(dot(geometryNormal, geometryViewDir), 0., 1.), fz = pow(1. - nv, 3.5) * smoothstep(0., .22, nv);
-          reflectedLight.directDiffuse += gCloth * fz * .55 * clamp(d * .7 + .3, 0., 1.) * directLight.color * BRDF_Lambert(material.diffuseColor + .02);
-        }
-        #undef RE_Direct
-        #define RE_Direct RE_Direct_Folk`);
-  };
-  m.customProgramCacheKey = () => 'folk'; return m;
-}
 const SK0 = 55;               // 자락 뼈가 시작하는 번호 (몸 53 + 눈 2)
 const mobile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 function tex(url, srgb, max) {
@@ -172,7 +114,7 @@ function tex(url, srgb, max) {
     const t = new THREE.Texture(im); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; t.needsUpdate = true; return t;
   });
 }
-const templates = new Map(); let hairTex = null, hairP = null;
+const templates = new Map();
 /** 사람 모델 한 벌 (여럿이 나눠 쓴다) */
 export function loadPerson(name, { max = mobile ? 1024 : 2048, aux = max } = {}) {
   if (!templates.has(name)) templates.set(name, Promise.all([grab(`${name}.bin`), ...['c', 'n', 'm'].map(k => tex(new URL(`${name}_${k}.webp`, BASE), k === 'c', k === 'c' ? max : aux)), ...['f', 'e'].map(k => tex(new URL(`${name}_${k}.webp`, BASE), true, 0).catch(() => null)), loadLock(), loadMoves()]).then(([buf, c, n, m, f, e, lock]) => {
@@ -184,19 +126,12 @@ export function loadPerson(name, { max = mobile ? 1024 : 2048, aux = max } = {})
       G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(sub(Int8Array, g.nor, g.n * 3), x => x / 127), 3)); const uv = Float32Array.from(sub(Uint16Array, g.uv, g.n * 2), x => x / 65535);
       G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setAttribute('skinIndex', new THREE.BufferAttribute(sub(Uint8Array, g.j, g.n * 4), 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(sub(Uint8Array, g.w, g.n * 4), 4, true)); G.setIndex(new THREE.BufferAttribute(g.wide ? sub(Uint32Array, g.idx, g.tri * 3) : sub(Uint16Array, g.idx, g.tri * 3), 1));
       if (g.morph) { G.morphAttributes.position = g.morph.map(mo => { const d = Float32Array.from(sub(Int8Array, mo.at, g.n * 3), x => x / 127 * mo.k), a = new THREE.BufferAttribute(d, 3); a.name = mo.n; return a; }); G.morphTargetsRelative = true; }
-      if (g.col != null) G.setAttribute(H.style === 'vr' && !g.name.startsWith('hair') ? 'fw' : 'color', new THREE.BufferAttribute(sub(Uint8Array, g.col, g.n * 3), 3, true));
-      if (g.name.startsWith('head') && H.style !== 'real') { const hb = H.bones.findIndex(b => b.n === 'head'), J = G.attributes.skinIndex.array, W = G.attributes.skinWeight.array, K = new Uint8Array(g.n); for (let i = 0; i < g.n; i++) { let h = 0; for (let e = i * 4; e < i * 4 + 4; e++) if (J[e] === hb) h += W[e] / 255; K[i] = 255 * clamp((1 - h) / .22, 0, 1); } G.setAttribute('nk', new THREE.BufferAttribute(K, 1, true)); }      // 목(머리뼈만 따르지 않는 살): 뒤에서 드는 테두리 빛이 턱 밑에 허옇게 걸리지 않게
+      if (g.col != null) G.setAttribute(g.name.startsWith('hair') ? 'color' : 'fw', new THREE.BufferAttribute(sub(Uint8Array, g.col, g.n * 3), 3, true));
+      if (g.name.startsWith('head')) { const hb = H.bones.findIndex(b => b.n === 'head'), J = G.attributes.skinIndex.array, W = G.attributes.skinWeight.array, K = new Uint8Array(g.n); for (let i = 0; i < g.n; i++) { let h = 0; for (let e = i * 4; e < i * 4 + 4; e++) if (J[e] === hb) h += W[e] / 255; K[i] = 255 * clamp((1 - h) / .22, 0, 1); } G.setAttribute('nk', new THREE.BufferAttribute(K, 1, true)); }      // 목(머리뼈만 따르지 않는 살): 뒤에서 드는 테두리 빛이 턱 밑에 허옇게 걸리지 않게
       if (g.lay != null) G.setAttribute('lay', new THREE.BufferAttribute(sub(Uint8Array, g.lay, g.n), 1, true)); if (g.dye != null) G.setAttribute('dye', new THREE.BufferAttribute(sub(Uint8Array, g.dye, g.n), 1, true));
-      if (g.name === 'hair' && !H.style) { const C = G.attributes.color.array; for (let i = 0; i < C.length; i += 3) { const l = (C[i] + C[i + 1] + C[i + 2]) / 765, k = 1 + 1.5 * Math.exp(-l / .035); for (let e = 0; e < 3; e++) C[i + e] = Math.min(255, C[i + e] * k + (e ? 0 : 1)); }      // 검은 머리도 빛 아래에서는 짙은 갈색으로 보인다
-        // 머리채 면마다 따로 둥글어 국수처럼 보이지 않게, 법선을 머리 바깥쪽으로 고루 섞는다
-        const c = H.bones.find(b => b.n === 'head').at, k = H.h / 1.75, N = G.attributes.normal.array; for (let i = 0; i < g.n; i++) { const x = P[i * 3] - c[0], y0 = P[i * 3 + 1] - c[1] - .070 * k, y = y0 < 0 ? y0 * .15 : y0, z = P[i * 3 + 2] - c[2] - .012 * k, l = 1.15 / (Math.hypot(x, y, z) || 1); const nx = N[i * 3] * .7 + x * l, ny = N[i * 3 + 1] * .7 + y * l, nz = N[i * 3 + 2] * .7 + z * l, m = 1 / (Math.hypot(nx, ny, nz) || 1); N[i * 3] = nx * m; N[i * 3 + 1] = ny * m; N[i * 3 + 2] = nz * m; }
-      }
       G.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, H.h * .5, 0), H.h * .85); G.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -.2, -1), new THREE.Vector3(1, H.h + .3, 1)); geos[g.name] = { G, morph: g.morph && g.morph.map(x => x.n) };
     }
-    if (H.style === 'vr') { const legU = { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, dye = H.meshes.some((g) => g.name === 'body' && g.dye != null) ? { value: new THREE.Vector4(1, 1, 1, 0) } : null, body = toonBody(c, n, m, shared, { legs: legPush, legU, dye }), hair = toonLock(lock, H.crown, shared), head = toonFace(f, H.face, shared), eyes = toonIris(e, shared); return { name, H, geos, mat: body, tex: [c, n, m, f, e], dye, mats: { body, far: body, head, headfar: head, hair, hairfar: hair, eyes }, over: toonIris(e, shared, eyes.userData.gaze, .42) }; }
-    if (H.style === 'toon') { const legU = { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, dye = H.meshes.some((g) => g.dye != null) ? { value: new THREE.Vector4(1, 1, 1, 0) } : null, body = toonBody(c, n, m, shared, { legs: legPush, legU, dye }), hair = toonHair(H.crown, shared); return { name, H, geos, mat: body, tex: [c, n, m], dye, mats: { body, far: body, head: toonBody(c, n, m, shared, { lift: .30 }), hair, hairfar: hair, eyes: toonEye(H.eye, shared) } }; }
-    const mat = skinCloth(new THREE.MeshStandardMaterial({ map: c, normalMap: n, roughnessMap: m, metalnessMap: m, aoMap: m, metalness: 1, roughness: 1, side: THREE.DoubleSide, envMapIntensity: 1 }), H.upm || .35); mat.normalScale.set(1, 1);
-    return { name, H, geos, mat, tex: [c, n, m] };
+    const legU = { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, dye = H.meshes.some((g) => g.name === 'body' && g.dye != null) ? { value: new THREE.Vector4(1, 1, 1, 0) } : null, body = toonBody(c, n, m, shared, { legs: legPush, legU, dye }), hair = toonLock(lock, H.crown, shared), head = toonFace(f, H.face, shared), eyes = toonIris(e, shared); return { name, H, geos, mat: body, tex: [c, n, m, f, e], dye, mats: { body, far: body, head, headfar: head, hair, hairfar: hair, eyes }, over: toonIris(e, shared, eyes.userData.gaze, .42) };
   }));
   return templates.get(name);
 }
@@ -216,7 +151,7 @@ export class Person {
     });
     this.skel = new THREE.Skeleton(this.bones, inv); this.mesh = {};
     for (const [k, g] of Object.entries(t.geos)) {
-      const m = new THREE.SkinnedMesh(g.G, t.mats ? t.mats[k] : k === 'hair' ? hairMat() : t.mat); m.name = k; m.bind(this.skel, new THREE.Matrix4()); m.castShadow = shadow && k !== 'eyes'; m.receiveShadow = true; m.frustumCulled = true; m.boundingSphere = g.G.boundingSphere; m.boundingBox = g.G.boundingBox; this.fit.add(m); this.mesh[k] = m;
+      const m = new THREE.SkinnedMesh(g.G, t.mats[k]); m.name = k; m.userData.noAO = k.startsWith('hair') || k === 'eyes';      /* 머리털·눈에는 구석 그늘을 안 준다: 가는 다발 가장자리에 까만 점선이 생긴다. 얼굴까지 빼면 목 뒤 옷의 그늘이 목에 줄로 비친다 */ m.bind(this.skel, new THREE.Matrix4()); m.castShadow = shadow && k !== 'eyes'; m.receiveShadow = true; m.frustumCulled = true; m.boundingSphere = g.G.boundingSphere; m.boundingBox = g.G.boundingBox; this.fit.add(m); this.mesh[k] = m;
       if (H.skirt && (k === 'body' || k === 'far')) m.onBeforeRender = () => { const u = t.mat.userData.leg.value; for (let i = 0; i < 8; i++) u[i].copy(this.legs[i]); t.mat.uniformsNeedUpdate = true; };
       if (k === 'eyes') m.onBeforeRender = () => { t.mats.eyes.userData.gaze.value.set(this.gz[0], this.gz[1]); t.mats.eyes.uniformsNeedUpdate = true; if (t.over) t.over.uniformsNeedUpdate = true; };
       if (g.morph) { if (k === 'head') this.morph = Object.fromEntries(g.morph.map((n, i) => [n, i])); m.morphTargetInfluences = this.infl ||= g.morph.map(() => 0); }
@@ -418,37 +353,7 @@ function makeSkirt(p) {
 }
 const restQ = (H, i) => { const r = H.bones[i].R; return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().set(r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, 0, 0, 0, 1)); };
 
-// ───────── 머리채: 가닥 그림(R 밝기 · G 가닥 옆 기울기 · B 윤기 자리 · A 끝) + 가닥 방향으로 길게 늘어지는 윤기(Kajiya-Kay)
-let hairM = null;
-function hairMat() {
-  if (hairM) return hairM; const m = hairM = new THREE.MeshStandardMaterial({ map: hairTexture(), vertexColors: true, roughness: .92, metalness: 0, alphaTest: .36, side: THREE.DoubleSide, envMapIntensity: .5 }); m.alphaToCoverage = true;
-  m.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvec3 hairT = vec3(0., 1., 0.); vec4 hairX = vec4(.7, .5, .5, 1.);')
-      .replace('#include <map_fragment>', 'hairX = texture2D(map, vMapUv); diffuseColor.a *= hairX.a; diffuseColor.rgb *= .16 + 1.25 * hairX.r;')
-      // 가닥 끝을 여러 점 표본으로 부드럽게 (alpha to coverage)
-      .replace('#include <alphatest_fragment>', 'diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 1e-3) + .5, 0., 1.) * smoothstep(-.03, .15, 1. - vMapUv.y + (hairX.b - .5) * .12); if (diffuseColor.a < .04) discard;')
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor = vec4(outgoingLight, diffuseColor.a > .98 ? 1.0 + 1.0 / gl_FragCoord.w : diffuseColor.a);')
-      .replace('#include <normal_fragment_maps>', `normal *= faceDirection;      // 머리채는 어느 면에서 보든 머리 바깥쪽 법선을 쓴다 (면의 앞뒤로 뒤집지 않는다)
-      { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vMapUv), s1 = dFdy(vMapUv); vec3 a = cross(q1, normal), b = cross(normal, q0); vec3 tu = a * s0.x + b * s1.x, tv = a * s0.y + b * s1.y; float k = inversesqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-20)); hairT = normalize(tv * k + 1e-5); vec3 sd = normalize(tu * k + 1e-5); normal = normalize(normal + sd * (hairX.g - .5) * 1.1); }`)
-      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
-        void RE_Direct_Hair(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
-          vec3 L = directLight.direction; float d = dot(geometryNormal, L), w = clamp((d + .30) / 1.30, 0., 1.);
-          reflectedLight.directDiffuse += w * directLight.color * BRDF_Lambert(material.diffuseColor);
-          vec3 H = normalize(L + geometryViewDir), T1 = normalize(hairT + geometryNormal * (-.10 + .26 * hairX.b)), T2 = normalize(hairT + geometryNormal * (.12 + .30 * hairX.b)); float a = dot(T1, H), b = dot(T2, H), nl = clamp(d * .8 + .2, 0., 1.);
-          reflectedLight.directSpecular += directLight.color * nl * hairX.r * (vec3(.045) * pow(sqrt(max(0., 1. - a * a)), 70.) + (material.diffuseColor * .42 + .004) * pow(sqrt(max(0., 1. - b * b)), 14.));
-        }
-        #undef RE_Direct
-        #define RE_Direct RE_Direct_Hair`);
-  };
-  m.customProgramCacheKey = () => 'folkhair4'; return m;
-}
-export function hairTexture() { return hairTex; }
+// ───────── 머리털
 let lockP = null;
 /** 머리털 결 그림 (모두가 나눠 쓴다) */
 function loadLock() { return lockP ||= tex(new URL('lock.webp', BASE), false, 0).then((t) => { t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t; }); }
-function loadHair() {
-  return hairP ||= fetch(at(new URL('hair.webp', BASE))).then(r => r.blob()).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(im => {
-    const t = new THREE.Texture(im); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.needsUpdate = true; hairTex = t; return t;
-  });
-}
-export function tickPeople(dt) { shared.uTime.value += dt; }

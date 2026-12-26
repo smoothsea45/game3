@@ -45,9 +45,9 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
 
   // ---- 카메라 ----
   // 얼굴에서 카메라까지 막는 것이 없는 거리 (한 장면에 한 번만 잰다)
-  // 얼굴 가운데뿐 아니라 양 볼·가슴도 재서 가는 기둥이 얼굴에 걸치는 자리를 피한다
+  // 얼굴 가운데뿐 아니라 양 볼·턱 밑도 재서 가는 기둥이 얼굴에 걸치는 자리를 피한다 (가슴까지 재면 키 작은 상인이 판매대에 걸려 카메라가 코앞에 붙는다)
   const q0 = new THREE.Vector3(), side0 = new THREE.Vector3();
-  const free = (A, pos) => { const L = A.distanceTo(pos); side0.copy(pos).sub(A).cross(UP).normalize(); let m = 9; for (const [u, v] of [[0, 0], [0.085, 0], [-0.085, 0], [0, -0.22]]) { q0.copy(A).addScaledVector(side0, u); q0.y += v; const h = scene.los(q0, pos); if (h < L) m = Math.min(m, Math.max(0.40, h - 0.10)); } return m; };
+  const free = (A, pos) => { const L = A.distanceTo(pos); side0.copy(pos).sub(A).cross(UP).normalize(); let m = 9; for (const [u, v] of [[0, 0], [0.085, 0], [-0.085, 0], [0, -0.10]]) { q0.copy(A).addScaledVector(side0, u); q0.y += v; const h = scene.los(q0, pos); if (h < L) m = Math.min(m, Math.max(0.40, h - 0.10)); } return m; };
   const clip = (A, pos, m) => { d.copy(pos).sub(A); const L = d.length(); if (m < L) pos.copy(A).addScaledVector(d, m / L); };
   // 겨눌 얼굴: 실제 머리 자리를 천천히 따라간다 (젓기·앉기처럼 몸을 기울인 사람도 한가운데, 흔들림은 안 탄다)
   const NF = new THREE.Vector3(); let nfWho = null;
@@ -65,7 +65,7 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   function camera(dt) {
     if (!heads(dt)) return; drift += dt; const k = shotKey, A = k === 'own' ? P : N, wide = k === 'over' || k === 'opt', fresh = k !== shown || !scene.rig.shot; if (fresh) { shot.cut = !!scene.rig.shot && still > 0.4; shown = k; drift = 0; }
     if (wide) { over(p0, l0); shot.fov = 33 - Math.min(2, drift * 0.35); } else { close(p0, l0, Math.max(0.60, 0.76 - drift * 0.012)); shot.fov = 30; }
-    if (fresh || (drift < 1.2 && Math.floor(drift * 3) !== Math.floor((drift - dt) * 3))) lim = free(A, p0); clip(A, p0, lim);
+    if (fresh || (drift < 1.2 && Math.floor(drift * 3) !== Math.floor((drift - dt) * 3))) lim = free(A, p0); const want = A.distanceTo(p0); clip(A, p0, lim); if (lim < want) shot.fov = 2 * Math.atan(Math.tan(shot.fov * Math.PI / 360) * Math.min(1.45, want / lim)) * 180 / Math.PI;      /* 막혀서 다가선 만큼 넓게 본다 */
     const w = innerWidth / innerHeight, D = p0.distanceTo(l0); if (w < 1) { shot.fov *= 1.32; l0.y -= D * 0.045; } else l0.y -= 0.015;
     if (k === 'opt') { if (innerHeight <= 520 && w > 1) { d.copy(l0).sub(p0).normalize(); r.crossVectors(d, UP).normalize(); l0.addScaledVector(r, D * 0.13); } else l0.y -= D * (w < 1 ? 0.14 : 0.07); }
     const e = shot.cut || !scene.rig.shot || drift === 0 ? 1 : 1 - Math.exp(-dt * 5); shot.pos.lerp(p0, e); shot.look.lerp(l0, e); shot.k = 2.4; shot.focus = shot.pos.distanceTo(A); scene.rig.shot = shot; scene.rig.key = A; scene.rig.keySide = side;
@@ -79,7 +79,9 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
     const talking = !own && n < text.length; scene.folk.speak(K.who, talking, mood(text)); camera(dt);
   };
   K.step = () => {};
-  const mood = (x) => (/[!]/.test(x) ? { smile: 0.4, brow: 0.35 } : /\?/.test(x) ? { smile: 0.15, brow: 0.55 } : /…/.test(x) ? { smile: 0, frown: 0.25, brow: -0.1 } : { smile: 0.2 });
+  // 말끝으로 읽는 기분 + 사람마다의 천성(WARM: 늘 웃는 상 ↔ 무뚝뚝한 상)
+  const WARM = { haemi: 0.20, nuri: 0.18, bori: 0.22, m1: 0.16, f1: 0.14, hansol: 0.10, f2: 0.06, dodam: 0.04, maro: 0.04, m2: -0.08, dolmi: -0.10, beom: -0.12, garam: -0.14 };
+  const mood = (x) => { const w = WARM[K.who] || 0; return /…/.test(x) ? { smile: 0, frown: 0.25, brow: -0.1 } : /[!]/.test(x) ? { smile: 0.48 + w, brow: 0.32 } : /\?/.test(x) ? { smile: 0.26 + w, brow: 0.42 } : { smile: 0.32 + w, brow: 0.05 }; };
   el.talk.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; e.preventDefault(); K.next(); });
   return K;
 }
