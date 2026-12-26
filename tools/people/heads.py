@@ -280,6 +280,9 @@ class Hair:
         """머리통 겉의 점: 가운데(0, .09, -.005)에서 d 쪽"""
         if not hasattr(h, 'st'): f, q = h.sh['face'], h.sh['scalp']; h.st = tree(np.concatenate([f['P'], q['P']]), np.concatenate([f['T'], q['T'] + len(f['P'])]))
         c = np.array([0, .09, -.005]); d = nrm(np.asarray(d, float)); z = h.st.ray_cast(Vector(c + d * .3), Vector(-d), .3); return (np.array(z[0]) if z[0] is not None else c + d * .1) + d * lift
+    def top(h, d, lift=0., r=.007):
+        """지금까지 얹은 머리털의 가장 바깥 점: 가운데에서 d 쪽 (핀·꽃처럼 머리 위에 꽂는 것의 자리)"""
+        c = np.array([0, .09, -.005]); d = nrm(np.asarray(d, float)); P = np.concatenate([q['P'] for q in h.S if not q.get('item')]) - c; t = P @ d; m = (t > 0) & (np.linalg.norm(P - t[:, None] * d, axis=1) < r); return c + d * ((t[m].max() if m.any() else .11) + lift)
     LINE = [(.0, .152, .078), (.024, .150, .076), (.046, .142, .068), (.064, .126, .054), (.076, .104, .036), (.083, .078, .020), (.086, .055, -.018), (.078, .030, -.040), (.062, .012, -.056), (.040, .000, -.064), (.018, -.006, -.066)]
     def swept(h, to, m=22, w=.019, lift=.012, after=(), c='hair', th=.40, jit=.004, rng=(0, 1), rows=2, dense=1.0, b=None, sink=None):
         """이마·옆·뒷덜미에서 to(묶은 자리)로 빗어 모은 머리. after = 묶은 뒤로 흐르는 점들. rng = 머리 선의 어느 만큼(0 이마 ~ 1 뒷덜미). dense > 1 = 가운데를 촘촘히. sink = 뿌리를 살 밑으로 묻는 깊이(뭉툭한 첫머리가 앞머리를 뚫지 않게)"""
