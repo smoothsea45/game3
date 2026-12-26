@@ -1,12 +1,12 @@
 /* 의식주 — 화면 꾸밈. 놀이 화면은 글자와 가는 선만, 창은 먹으로 쓴 양피지 한 장 */
-@font-face { font-family: Song; src: url(assets/fonts/song.woff2?h=fdb351ac) format("woff2"); font-display: swap; }
-@font-face { font-family: Song; src: url(assets/fonts/song-l.woff2?h=92bdcb7e) format("woff2"); font-display: swap; unicode-range: U+20-7E, U+B7, U+2013-2026; }
-@font-face { font-family: Batang; src: url(assets/fonts/batang.woff2?h=738712b1) format("woff2"); font-display: swap; }
-@font-face { font-family: Batang; src: url(assets/fonts/batang-l.woff2?h=1fa8421e) format("woff2"); font-display: swap; unicode-range: U+20-7E, U+B7, U+2013-2026; }
-@font-face { font-family: Batang; font-weight: 700; src: url(assets/fonts/batang-b.woff2?h=8385422f) format("woff2"); font-display: swap; }
-@font-face { font-family: Batang; font-weight: 700; src: url(assets/fonts/batang-b-l.woff2?h=24886b7c) format("woff2"); font-display: swap; unicode-range: U+20-7E, U+B7, U+2013-2026; }
-@font-face { font-family: UiSans; src: url(assets/fonts/ui.woff2?h=13e79d3f) format("woff2"); font-display: swap; }
-@font-face { font-family: UiSans; font-weight: 700; src: url(assets/fonts/ui-b.woff2?h=38a41f1c) format("woff2"); font-display: swap; }
+@font-face { font-family: Song; src: url(assets/fonts/song.woff2?h=3908fdff) format("woff2"); font-display: swap; }
+@font-face { font-family: Song; src: url(assets/fonts/song-l.woff2?h=30abbfb5) format("woff2"); font-display: swap; unicode-range: U+20-7E, U+B7, U+2013-2026; }
+@font-face { font-family: Batang; src: url(assets/fonts/batang.woff2?h=baac9420) format("woff2"); font-display: swap; }
+@font-face { font-family: Batang; src: url(assets/fonts/batang-l.woff2?h=a6d5d7ac) format("woff2"); font-display: swap; unicode-range: U+20-7E, U+B7, U+2013-2026; }
+@font-face { font-family: Batang; font-weight: 700; src: url(assets/fonts/batang-b.woff2?h=0fdaf3aa) format("woff2"); font-display: swap; }
+@font-face { font-family: Batang; font-weight: 700; src: url(assets/fonts/batang-b-l.woff2?h=d5900196) format("woff2"); font-display: swap; unicode-range: U+20-7E, U+B7, U+2013-2026; }
+@font-face { font-family: UiSans; src: url(assets/fonts/ui.woff2?h=c2bf6752) format("woff2"); font-display: swap; }
+@font-face { font-family: UiSans; font-weight: 700; src: url(assets/fonts/ui-b.woff2?h=e8ed1eb3) format("woff2"); font-display: swap; }
 * { box-sizing: border-box; }
 :root {
   --ivory: #f3ead5; --ash: #c3b799; --gold: #e3b968; --gold2: #ffdf9c; --ember: #ffa257; --bad: #ff8d6e; --ok: #b6d98c;

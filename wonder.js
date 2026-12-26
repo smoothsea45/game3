@@ -98,7 +98,7 @@ export function createWonder({ mesh, W, kit, track, nearFade, MOBILE }) {
     const m = track(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime }, vertexShader: 'attribute vec3 aC; attribute float aS; varying vec3 vC; uniform float uTime; void main() { float t = uTime * (0.10 + 0.08 * aS) + aS * 40.0; vec3 p = position + vec3(sin(t * 1.3) * 0.42, sin(t * 1.9 + aS * 9.0) * 0.26, cos(t) * 0.42); vec4 q = modelViewMatrix * vec4(p, 1.0); float k = 0.45 + 0.55 * sin(uTime * (0.7 + aS) + aS * 60.0); vC = aC * (0.25 + 0.75 * k * k) * smoothstep(0.5, 1.6, -q.z) * (1.0 - smoothstep(9.0, 15.0, -q.z)); gl_Position = projectionMatrix * q; gl_PointSize = clamp((9.0 + 9.0 * aS) * projectionMatrix[1][1] / max(0.4, -q.z), 1.5, 22.0); }', fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, k = max(0.0, 1.0 - r); gl_FragColor = vec4(vC * (k * k * 0.9 + (1.0 - smoothstep(0.10, 0.34, r)) * 1.3), 1.0); }' }));
     const q = new THREE.Points(g, m); q.userData.live = true; q.userData.noAO = true; q.frustumCulled = false; return q;
   }
-  // ---- 드워프 돌문: 모를 죽인 네모 기둥 둘과 들보. 금테를 두르고 룬을 새겼다. 폭 w(기둥 가운데 사이), 키 h ----
+  // ---- 갱의 돌문: 모를 죽인 네모 기둥 둘과 들보. 금테를 두르고 룬을 새겼다. 폭 w(기둥 가운데 사이), 키 h ----
   function gate(w = 1.0, h = 1.55, seed = 1) {
     const G = new THREE.Group(), rock = nearFade(W('rockv', 0x605c64, 0.5, { vertexColors: true }, 0.9)), r = rng(seed * 47 + 11), Q = new brush.Paint(), white = [1, 1, 1], dim = [0.66, 0.64, 0.68];
     const ring = (x, y, z, a, b, ch, k) => [[-a + ch, -b], [a - ch, -b], [a, -b + ch], [a, b - ch], [a - ch, b], [-a + ch, b], [-a, b - ch], [-a, -b + ch]].map(([u, v]) => Q.v(x + u, y, z + v, [k, k * 0.985, k * 0.97], 0));

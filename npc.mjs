@@ -13,7 +13,7 @@ export const FOLK = {
   garam:  { name: '세리안', role: '길드 서기', voice: 'mid' },
   f2:     { name: '아이다', role: '약초 마녀', voice: 'woman' },
   m1:     { name: '테오', role: '농부', voice: 'mid' },
-  f1:     { name: '네리아', role: '물의 요정', voice: 'woman' },
+  f1:     { name: '네리아', role: '빨래하는 이', voice: 'woman' },
   m2:     { name: '콘라드', role: '문지기', voice: 'low' },
 };
 

@@ -1289,7 +1289,7 @@ export function createScene(canvas) {
       for (const [x, z, L, ry] of [[0, -0.72, 1.75, 0], [0, 0.72, 1.75, 0], [-0.72, 0, 1.75, 1], [0.72, 0, 1.75, 1]]) { const q = mesh(new THREE.CylinderGeometry(0.075, 0.085, L, 10), tim, x, ry ? 0.115 : 0.05, z); q.rotation.set(ry ? Math.PI / 2 : 0, 0, ry ? 0 : Math.PI / 2); g.add(q); }
       const r = rng(9);
       for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 + r() * 0.2, p = mesh(lumpy(0.07 + r() * 0.07, 2, 400 + i, 0.25), stone(0x8a847a)); p.position.set(Math.cos(a) * (0.98 + r() * 0.12), 0.02, Math.sin(a) * (0.98 + r() * 0.12)); p.scale.y = 0.6; p.rotation.y = r() * 6; g.add(p); }
-      // 갱을 가로질러 선 드워프 돌문과 등불: 멀리서도 내려가는 곳이 보인다
+      // 갱을 가로질러 선 돌문과 등불: 멀리서도 내려가는 곳이 보인다
       const gt = wonder.gate(2.06, 1.62, s.floor + 3), l = hangingLantern(); g.add(gt); l.scale.setScalar(0.72); l.position.set(0, 1.12, 0); g.add(l, mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.12, 4), ironM(), 0, 1.42, 0));
       return g;
     } else if (st.type === 'relic') {
