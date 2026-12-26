@@ -2,6 +2,7 @@
 // 좌표: 마을 칸 좌표(x 동쪽, z 남쪽). 줄기 둘레 칸 i의 방향 = (cos, sin)(i·2π/N) — 나무에서 그 칸 쪽으로
 import { TREES, FOREST, KILN } from './data.mjs';
 import { rng, hash } from './world.mjs';
+import { NET, LINK, SPOT, near } from './npc.mjs';
 
 const N = FOREST.sectors;
 const r3 = (x) => Math.round(x * 1000) / 1000;
@@ -24,13 +25,17 @@ export function makeTree(id, x, z, seed) {
 }
 // 숯가마 둘레는 비운다 (가마·썰매 댈 자리)
 export const nearKiln = (x, z) => Math.hypot(x - KILN.x, z - KILN.z) < 3.2;
+// 마을 사람이 숲에서 걷고 서는 자리(npc.mjs)와 비요른이 다듬는 누운 통나무 둘레도 비운다
+const along = (x, z, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz))); return Math.hypot(x - ax - vx * t, z - az - vz * t); };
+const TRAIL = [...LINK.map(([a, b]) => [NET[a], NET[b]]), ...Object.values(SPOT).map((p) => [NET[near(p)], p])].filter(([a, b]) => Math.max(a[1], b[1]) > 20);
+export const nearWork = (x, z) => Math.hypot(x - 10.4, z - 25.3) < 1.6 || TRAIL.some(([a, b]) => along(x, z, a[0], a[1], b[0], b[1]) < 0.7);
 export function genForest(seed, count = 30) {
   const r = rng(hash(seed, 0xf0e57));
   const A = FOREST_AREA, out = [];
   for (let tries = 0; out.length < count && tries < 3000; tries++) {
     const x = A.x0 + r() * (A.x1 - A.x0), z = A.z0 + r() * (A.z1 - A.z0);
     if (Math.abs(x - 12) < 1.5 && z < 27) continue;   // 남문에서 들어오는 길
-    if (nearKiln(x, z)) continue;                       // 숯가마 자리
+    if (nearKiln(x, z) || nearWork(x, z)) continue;     // 숯가마 자리, 나무꾼 자리
     if (out.some((t) => Math.hypot(t.x - x, t.z - z) < 2.3)) continue;
     out.push(makeTree(out.length + 1, x, z, hash(seed, 0x7ee, out.length)));
   }

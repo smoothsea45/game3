@@ -865,7 +865,7 @@ export function createScene(canvas) {
       g.add(leg);
     }
     g.add(mesh(new THREE.CylinderGeometry(0.3, 0.16, 0.22, 14, 1, true), W('metal', 0x5a5450, 1.2, { metalness: 0.75, side: THREE.DoubleSide }), 0, 0.85, 0));
-    g.add(mesh(new THREE.CircleGeometry(0.27, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff5a10).multiplyScalar(2), toneMapped: false }), 0, 0.9, 0, false).rotateX(-Math.PI / 2));
+    g.add(mesh(new THREE.CircleGeometry(0.245, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff5a10).multiplyScalar(2), toneMapped: false }), 0, 0.9, 0, false).rotateX(-Math.PI / 2));
     const f = makeFire(1.4);
     f.position.y = 0.92;
     g.add(f);
@@ -936,7 +936,7 @@ export function createScene(canvas) {
       // 돌길: 광산 앞 → 상점을 양쪽으로 돌아 → 남문, 마을을 가로지르는 길, 상점 앞 마당
       const c = Math.max(soft(seg(nx, nz, 12, 3.5, 12, 6), 1.0), soft(seg(nx, nz, 12, 6, 9.9, 7.6), 0.55), soft(seg(nx, nz, 9.9, 7.6, 10.2, 10.6), 0.55), soft(seg(nx, nz, 12, 6, 14.2, 7.6), 0.55), soft(seg(nx, nz, 14.2, 7.6, 13.8, 10.6), 0.55),
         soft(seg(nx, nz, 12, 11, 12, 20), 0.95), soft(seg(nx, nz, 5.2, 11, 23.6, 11), 0.8), soft(Math.hypot((nx - 12) / 1.25, nz - 11.6), 2.1), soft(seg(nx, nz, 5.05, 9.4, 5.05, 11), 0.4), soft(seg(nx, nz, 18.5, 9.3, 18.5, 11), 0.8), soft(Math.hypot(nx - 15.5, nz - 12.7), 0.95, 0.4));
-      const m = Math.max(soft(Math.hypot(nx - 8.5, nz - 13.5), 1.7), soft(seg(nx, nz, 12, 20, 12, 28), 0.8, 1), soft(seg(nx, nz, 23.5, 11, 41, 11), 0.9, 1), soft(Math.max(0, 34.5 - nx), 0, 2.5), soft(seg(nx, nz, 4.5, 12, 4.5, 17), 1.0, 1), soft(Math.hypot(nx - 18.6, nz - 9.9), 2.3), soft(Math.hypot(nx - 8.6, nz - 21.8), 1.5), soft(Math.hypot(nx - 12, nz - 2.6), 2.2), soft(Math.hypot((nx - 2.1) / 1.25, nz - 9.25), 0.62, 0.55), soft(seg(nx, nz, 2.4, 10.0, 4.6, 11.4), 0.22, 0.55), soft(boxd(nx, nz, 2.02, 12.1, 0.62, 0.86), 0.1, 0.55), soft(Math.hypot((nx - 2.2) / 1.25, nz - 14.35), 0.55, 0.6), soft(seg(nx, nz, 2.9, 14.2, 4.6, 14.0), 0.2, 0.5), 0.92 * soft(boxd(nx, nz, 2.4, 6.3, 1.0, 0.92), 0.05, 0.45), inBox(prop('field'), x, z, 0.1) ? 0.9 : 0, Math.max(0, noise2(x * 0.25, z * 0.25, 5) - 0.76) * 2.6);
+      const m = Math.max(soft(Math.hypot(nx - 8.5, nz - 13.5), 1.7), soft(seg(nx, nz, 12, 20, 12, 28), 0.8, 1), soft(seg(nx, nz, 23.5, 11, 41, 11), 0.9, 1), soft(Math.max(0, 34.5 - nx), 0, 2.5), soft(seg(nx, nz, 4.5, 12, 4.5, 17), 1.0, 1), soft(Math.hypot(nx - 18.6, nz - 9.9), 2.3), soft(Math.hypot(nx - 8.6, nz - 21.8), 1.5), soft(Math.hypot(nx - 12, nz - 2.6), 2.2), soft(boxd(x, z, 12, 0.5, 1.0, 1.3), 0.2, 0.3), soft(Math.hypot((nx - 2.1) / 1.25, nz - 9.25), 0.62, 0.55), soft(seg(nx, nz, 2.4, 10.0, 4.6, 11.4), 0.22, 0.55), soft(boxd(nx, nz, 2.02, 12.1, 0.62, 0.86), 0.1, 0.55), soft(Math.hypot((nx - 2.2) / 1.25, nz - 14.35), 0.55, 0.6), soft(seg(nx, nz, 2.9, 14.2, 4.6, 14.0), 0.2, 0.5), 0.92 * soft(boxd(nx, nz, 2.4, 6.3, 1.0, 0.92), 0.05, 0.45), inBox(prop('field'), x, z, 0.1) ? 0.9 : 0, Math.max(0, noise2(x * 0.25, z * 0.25, 5) - 0.76) * 2.6);
       let a = 0;
       for (const o of shade) { const d = o.hw ? Math.hypot(Math.max(0, Math.abs(x - o.x) - o.hw), Math.max(0, Math.abs(z - o.z) - o.hd)) : Math.max(0, Math.hypot(x - o.x, z - o.z) - o.r * 0.8); if (d < 1.1) a = Math.max(a, (1 - d / 1.1) ** 2); }
       const fd = Math.min(Math.abs(x - 0.15), Math.abs(z - 0.15), Math.abs(x - VW + 0.15), Math.abs(z - VH + 0.85));

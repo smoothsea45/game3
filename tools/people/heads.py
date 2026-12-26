@@ -334,6 +334,40 @@ class Hair:
     def ring(h, c0, ax, R, r, n=16, m=7, flat=1.0, c='cord', kind='cloth', sq=1.0):
         """고리: 가운데 c0, 구멍이 향한 쪽 ax, 큰 반지름 R, 굵기 r (flat = 구멍 방향으로 늘임, sq = 세로로 늘임)"""
         ax = nrm(np.asarray(ax, float)); u = nrm(np.cross(ax, [1, .1, 0] if abs(ax[0]) < .8 else [0, 0, 1])); v = np.cross(ax, u); a, b = np.meshgrid(np.arange(n + 1) / n * 2 * np.pi, np.arange(m + 1) / m * 2 * np.pi, indexing='ij'); d = np.cos(a)[..., None] * u * sq + np.sin(a)[..., None] * v; C = np.asarray(c0, float) + d * R; P = C + d * (r * np.cos(b))[..., None] + ax * (r * flat * np.sin(b))[..., None]; return h.grid(P, c, kind, out=C)
+    def plush(h, G, a, col, step=1.75, L=1.0, c='fur', tol=.07, top=.030):
+        """옷에 두른 털: 몸 그물에 붙은 털 말이(그림 a에서 빛깔 col인 덩어리)를 떼고, 그 줄을 따라 수염과 같은 결의 도톰한 다발을 양옆으로 눕혀 심는다. 굵은 줄(top 위)은 등에도 한 줄 더"""
+        from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components; g = G['body']; T = g['T']; i = weld(g['P'], 1e-4); t = i[T]; m = i.max() + 1; e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]]]); l = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (m, m)), directed=False)[1][t[:, 0]]
+        uv = g['uv'][T].mean(1); H_, W_ = a.shape[:2]; px = a[np.clip(((1 - uv[:, 1]) * H_).astype(int), 0, H_ - 1), np.clip((uv[:, 0] * W_).astype(int), 0, W_ - 1)] / 255.; gone = np.zeros(len(T), bool); strips = []
+        for k in np.unique(l):
+            on = l == k
+            if on.sum() > 80 and np.linalg.norm(np.median(px[on], 0) - col) < tol: gone |= on; strips.append(np.unique(T[on]))
+        keep = np.unique(T[~gone]); body = cKDTree(g['P'][keep]); down = np.array([0, -1., 0]); count = 0
+        for v in strips:
+            P = g['P'][v]; near = cKDTree(P); c0 = P.mean(0); _, sv, ax = np.linalg.svd(P - c0, full_matrices=False); loop = sv[1] > .35 * sv[0]; ring = False
+            if loop:
+                q = np.arctan2((P - c0) @ ax[1], (P - c0) @ ax[0]); z = np.sort(q); gap = np.diff(np.r_[z, z[0] + 2 * np.pi]); j = gap.argmax(); io = np.argsort(q); ring = np.linalg.norm(P[io[j]] - P[io[(j + 1) % len(z)]]) < .055; q = (q - (0 if ring else z[(j + 1) % len(z)])) % (2 * np.pi); q /= q.max()
+            else: q = (P - c0) @ ax[0]; q = (q - q.min()) / np.ptp(q)
+            n = 40 if loop else 14; x = np.arange(n) / n if ring else np.linspace(.02, .98, n); d = np.abs(x[:, None] - q[None]); d = np.minimum(d, 1 - d) if ring else d; w = np.exp(-(d / (.9 / n)) ** 2); w /= w.sum(1, keepdims=True); C = w @ P; G_ = nrm(np.gradient(C, axis=0)); z = P[None] - C[:, None]; rad = float(np.sqrt(np.median((w * ((z ** 2).sum(-1) - (z * G_[:, None]).sum(-1) ** 2)).sum(1))))
+            wrap = lambda A, s_: np.stack([np.interp(s_ * n, np.arange(n + 1), np.r_[A[:, e_], A[0, e_]]) if ring else np.interp(s_ * (n - 1), np.arange(n), A[:, e_]) for e_ in range(A.shape[1])], 1)
+            for _ in range(3): C = (np.roll(C, 1, 0) + 2 * C + np.roll(C, -1, 0)) / 4 if ring else np.concatenate([C[:1], (C[:-2] + 2 * C[1:-1] + C[2:]) / 4, C[-1:]])
+            seg = np.linalg.norm(np.diff(np.concatenate([C, C[:1]]) if ring else C, axis=0), axis=1); tot = seg.sum(); s0 = np.r_[0, np.cumsum(seg)] / tot; K = max(3, round(tot / max(rad * step, .034))); fine = np.linspace(0, 1, K * 2 + 1); C = np.stack([np.interp(fine, s0, np.r_[C[:, e_], C[0, e_]] if ring else C[:, e_]) for e_ in range(3)], 1)
+            D = nrm(np.gradient(C, axis=0)); 
+            if ring: D[0] = D[-1] = nrm(C[1] - C[-2])
+            _, ix = body.query(C, 24); N = nrm(g['N'][keep][ix].mean(1)); O = nrm(C - c0) if loop else np.tile([[0, 0, 1.]], (len(C), 1)); N = nrm(N * np.where((N * O).sum(1, keepdims=True) > 0, 1, 0) + O * .8); N = nrm(N - D * (N * D).sum(1, keepdims=True))
+            for _ in range(4): N[1:-1] = nrm(N[:-2] + N[1:-1] * 2 + N[2:]); N = nrm(N - D * (N * D).sum(1, keepdims=True))
+            if ring: N[0] = N[-1] = nrm(N[0] + N[-1])
+            B = np.cross(D, N); f = h.r.uniform; J_, W2 = g['J'][v], g['W'][v]; en = np.ones(len(C)) if ring else np.clip(np.minimum(fine, 1 - fine) * tot / (rad * 1.3), .30, 1) ** .5; a_ = np.arange(9) / 8 * 2 * np.pi
+            tube = C[:, None] + (np.cos(a_)[None, :, None] * N[:, None] + np.sin(a_)[None, :, None] * B[:, None]) * (rad * .94 * en)[:, None, None]; q_ = h.grid(tube, c, 'hair', out=np.broadcast_to(C[:, None], tube.shape)); q_['uv'][:, 1] = .30; q_['uv'][:, 0] = np.abs(np.repeat(fine * tot / .05, 9) % 2 - 1);      # 결이 줄을 가로지르게
+            mine = [q_]; sp = max(rad * step, .034); cl = cKDTree(C)
+            for y in range(0, len(C) - (1 if ring else 0)):
+                for sd, row in [(1 if y % 2 else -1, 1)] + ([(-1 if y % 2 else 1, 0)] if rad > top else []):
+                    R_ = rad * en[y]; o, nn, bb, tt = C[y], N[y], B[y] * sd, D[y]; sl = (tt @ down) * 1.3
+                    for z in (-1, 1):      # 한 자리에 끝이 갈라진 두 가닥
+                        p0, p1 = (.40, 2.05) if row else (-.45, 1.20); p1 *= f(.84, 1.10); slip = tt * ((sl + f(-.25, .25)) * R_ * L + z * sp * f(.10, .26)); sag = down * R_ * f(.20, .60) * L; far_ = f(.08, .58) * L if row else f(.03, .16); pts = []
+                        for u in (0, .33, .68, 1): p_ = p0 + (p1 - p0) * u; pts.append(o + tt * z * sp * .24 + (nn * math.cos(p_) + bb * math.sin(p_)) * R_ * (.74 + .30 * min(1, u * 3) + far_ * u ** 2) + slip * u + sag * u ** 2)
+                        mine.append(h.lock(pts, sp * f(.34, .46) * (.7 + .3 * en[y]), th=.34, n=5, m=4, c=c, up=nrm(nn * .6 + bb * (.8 if row else .3)), root=.85, tip=.03, power=1.0, b=f(.95, 1.05))); mine[-1]['cut'] = (0, f(.10, .66)); count += 1
+            for q_ in mine: ix = near.query(q_['P'])[1]; q_['JW'] = (J_[ix], W2[ix]); q_['fur'] = True; ic = cl.query(q_['P'])[1]; z = q_['P'] - C[ic]; z -= D[ic] * (z * D[ic]).sum(1, keepdims=True); q_['N'] = nrm(nrm(z) * .85 + q_['N'] * .30)      # 법선은 둥근 말이의 것을 나눠 쓴다: 다발마다 제 법선을 쓰면 비늘처럼 보인다
+        T = T[~gone]; r_ = np.full(len(g['P']), -1); r_[keep] = np.arange(len(keep)); G['body'] = {q: (u[keep] if q != 'T' else r_[T]) for q, u in g.items()}; print('   두른 털', len(strips), '줄', count, '다발', int(gone.sum()), '면을 뗌')
     def out(h, at, k, L, bi, cloth=None):
         """한 덩어리로: 빛깔(뿌리→끝 물들임·다발마다 밝기·안쪽 그늘), 뼈 무게(긴 머리는 목·등을 따라간다), 흔들림"""
         P = np.concatenate([q['P'] for q in h.S]); N = np.concatenate([q['N'] for q in h.S]); uv = np.concatenate([q['uv'] for q in h.S]); o = np.cumsum([0] + [len(q['P']) for q in h.S]); T = np.concatenate([q['T'] + a for q, a in zip(h.S, o)]); sid = np.repeat(np.arange(len(h.S)), np.diff(o)); item = np.repeat([bool(q.get('item')) for q in h.S], np.diff(o)); t = uv[:, 1]; C = np.zeros((len(P), 3)); pal = {'hair': (L['hair'], L.get('root'), L.get('tip')), **{k: v if isinstance(v, tuple) else (v, None, None) for k, v in L.get('dyes', {}).items()}}
@@ -343,11 +377,15 @@ class Hair:
             x = tr.ray_cast(Vector(p) + Vector(u) * .0035, Vector(u), .06); occ[i] = 0 if x[0] is None else 1
         w = weld(P); nb = np.concatenate([w[T[:, [0, 1]]], w[T[:, [1, 2]]], w[T[:, [2, 0]]]]); nb = np.concatenate([nb, nb[:, ::-1]]); n = w.max() + 1; dg = np.maximum(np.bincount(nb[:, 0], minlength=n), 1); z = np.bincount(w, occ, n) / np.maximum(np.bincount(w, minlength=n), 1)
         for _ in range(4): z = .4 * z + .6 * np.bincount(nb[:, 0], z[nb[:, 1]], n) / dg
-        ao = z[w]; C *= (1 - .42 * ao)[:, None] * (1 - np.array([0, .06, .02])[None] * ao[:, None]); X = P * k + at; J = np.zeros((len(P), 4), int); J[:] = (bi['head'], bi['neck_01'], bi['spine_03'], 0); y = P[:, 1]; a, b2 = sm(-.045, -.115, y), sm(-.11, -.20, y); W = np.stack([1 - a, a * (1 - b2), a * b2, 0 * a], 1)
+        ao = z[w]; ao[np.repeat([bool(q.get('fur')) for q in h.S], np.diff(o))] *= .25; C *= (1 - .42 * ao)[:, None] * (1 - np.array([0, .06, .02])[None] * ao[:, None]); X = P * k + at; J = np.zeros((len(P), 4), int); J[:] = (bi['head'], bi['neck_01'], bi['spine_03'], 0); y = P[:, 1]; a, b2 = sm(-.045, -.115, y), sm(-.11, -.20, y); W = np.stack([1 - a, a * (1 - b2), a * b2, 0 * a], 1)
         for i, q in enumerate(h.S):
             if q.get('head'): W[o[i]:o[i + 1]] = [1, 0, 0, 0]
+            if 'JW' in q: J[o[i]:o[i + 1]], W[o[i]:o[i + 1]] = q['JW']; X[o[i]:o[i + 1]] = q['P']
             if q.get('bone'): J[o[i]:o[i + 1], 0] = bi[q['bone']]; W[o[i]:o[i + 1]] = [1, 0, 0, 0]; X[o[i]:o[i + 1]] = q['P']
-        return dict(P=X, N=N, uv=np.clip(np.stack([np.where(item, uv[:, 0], uv[:, 0] * .92 + .01), uv[:, 1]], 1), 0, 1), T=T, col=np.sqrt(np.clip(C, 0, 1)), J=J, W=W, sway=np.where(item, 0, np.clip(sm(.25, 1.0, t) * np.clip((.06 - y) / .20, 0, 1), 0, 1)), sid=sid, tree=tree(X, T))
+        v_ = uv[:, 1].copy(); u_ = uv[:, 0].copy()
+        for i, q in enumerate(h.S):      # 짧은 털 다발은 결 그림의 한 도막만 쓴다: 통째로 눌러 담으면 유리 조각처럼 보인다
+            if 'cut' in q: m = slice(o[i], o[i + 1]); u_[m] = q['cut'][0] + u_[m]; v_[m] = q['cut'][1] + v_[m] * .22
+        return dict(P=X, N=N, uv=np.clip(np.stack([np.where(item, u_, u_ * .92 + .01), v_], 1), 0, 1), T=T, col=np.sqrt(np.clip(C, 0, 1)), J=J, W=W, sway=np.where(item, 0, np.clip(sm(.25, 1.0, t) * np.clip((.06 - y) / .20, 0, 1), 0, 1)), sid=sid, tree=tree(X, T))
 def rows(q, k):
     """다발의 줄(v)을 k개마다 하나만 남긴다: 줄 사이를 이어 붙인다 (끝점과 뿌리는 그대로)"""
     v = np.round(q['uv'][:, 1], 4); L = np.unique(v); keep = set(L[::k].tolist()) | {L[0], L[-1], L[-2]} if len(L) > 6 else set(L.tolist()); near = np.array(sorted(keep)); t = near[np.abs(near[None] - v[:, None]).argmin(1)]; P, u = q['P'], q['uv']; m = np.arange(len(P)); ok = np.isin(v, near); idx = np.nonzero(ok)[0]; X = np.stack([u[:, 0], v * 8], 1); T_ = cKDTree(X[idx]); m[~ok] = idx[T_.query(np.stack([u[~ok, 0], t[~ok] * 8], 1))[1]]; T = m[q['T']]; T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]; a = P[T]; T = T[np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1) > 1e-9]; T = T[np.unique(np.sort(T, 1), axis=0, return_index=True)[1]]; g = np.unique(T); w = np.full(len(P), -1); w[g] = np.arange(len(g)); return dict(q, P=P[g], N=q['N'][g], uv=u[g], T=w[T])
@@ -435,7 +473,7 @@ def make(name, R, fast=False):
         h, f = G['head'], G['far']; m = raster(np.stack([h['uv'][:, 0], 1 - h['uv'][:, 1]], 1), h['T'], (0, 0, 1024, 1024), h['P'][:, :1])[0]; c = f['uv'][f['T']].mean(1); on = m[np.clip(((1 - c[:, 1]) * 1024).astype(int), 0, 1023), np.clip((c[:, 0] * 1024).astype(int), 0, 1023)]; T = f['T'][~on]; u = np.unique(T); w = np.full(len(f['P']), -1); w[u] = np.arange(len(u)); G['far'] = {q: (v[u] if q != 'T' else w[T]) for q, v in f.items()}
         lo = h['P'][:, 1].min(); top = {q['n']: q['at'][1] for q in H['bones']}['head'] + .02; kp = (h['P'][h['T']][..., 1] < top).all(1); T = h['T'][kp]; u = np.unique(T); w = np.full(len(h['P']), -1); w[u] = np.arange(len(u)); G['stub'] = dict(P=h['P'][u], N=h['N'][u], uv=h['uv'][u], T=w[T], J=h['J'][u], W=h['W'][u])
     q, at, stub, (ys, y1, zc) = graft(H, G, sh, b, F, k, R['ys']); bi = {x['n']: i for i, x in enumerate(H['bones'])}; lap('목 이음')
-    h = Hair(b, sum(map(ord, name)), sh); R['hair'](h, R); ho = h.out(at, k, L, bi); lap(f'머리털 {len(h.S)}다발 {len(ho["T"])}면')
+    h = Hair(b, sum(map(ord, name)), sh); R['hair'](h, R); R.get('fur') and h.plush(G, np.asarray(Image.open(f'{SRC}/{name}_c.webp').convert('RGB')), **R['fur']); ho = h.out(at, k, L, bi); lap(f'머리털 {len(h.S)}다발 {len(ho["T"])}면')
     p = Painter(b, sh, F, L); extra = R.get('extra'); hats = [] 
     p.face(hair=ho['tree'], at=at, k=k); p.rest(at, k, y1); lap('살갗')
     # 그림 자리
@@ -458,7 +496,9 @@ def make(name, R, fast=False):
     for x in H['bones']:
         if x['n'] == 'head': x['at'] = [0.0, round(float(at[1]), 5), round(float(at[2]), 5)]
         if x['n'] in ('eye_l', 'eye_r'): c = (sh['iris']['P'][sh['iris']['P'][:, 0] * (1 if x['n'][-1] == 'l' else -1) > 0].mean(0)) * k + at; x['at'] = [round(float(e), 5) for e in c]
-    hair = dict(P=ho['P'], N=ho['N'], uv=ho['uv'], T=ho['T'], J=ho['J'], W=ho['W'], col=ho['col'], dye=np.round(ho['sway'] * 255)); M = {'body': G['body'], 'head': head, 'eyes': eyes, 'hair': hair, 'far': G['far'], 'headfar': decimate(head, .30), 'hairfar': decimate(hair, .22), 'stub': G['stub']}
+    hair = dict(P=ho['P'], N=ho['N'], uv=ho['uv'], T=ho['T'], J=ho['J'], W=ho['W'], col=ho['col'], dye=np.round(ho['sway'] * 255)); fz = np.isin(ho['sid'], [i for i, x in enumerate(h.S) if x.get('fur')]); plain = hair      # 먼 모습에는 옷에 두른 털을 넣지 않는다 (먼 몸 그물에 옛 말이가 있다)
+    if fz.any(): u = np.nonzero(~fz)[0]; w = np.full(len(fz), -1); w[u] = np.arange(len(u)); t = w[hair['T']]; plain = {e: (x[u] if e != 'T' else t[(t >= 0).all(1)]) for e, x in hair.items()}
+    M = {'body': G['body'], 'head': head, 'eyes': eyes, 'hair': hair, 'far': G['far'], 'headfar': decimate(head, .30), 'hairfar': decimate(plain, .22), 'stub': G['stub']}
     if extra: extra(M, at, k, bi, H, L)
     art = seal(name, G['body']); recolor(name, H, G, p.S, art); [Image.fromarray(art[e]).save(f'{OUT}/{name}_{e}.webp', quality=q_, method=6) for e, q_ in (('c', 86), ('n', 84), ('m', 78))]; H.pop('eye', 0); H.pop('hair', 0); H.update(style='vr', crown=(at + k * np.array([0, .085, -.004])).round(4).tolist(), face=(at + k * np.array([0, .058, -.002])).round(4).tolist() + [round(k, 4)], tops=round(float(ho['P'][:, 1].max()), 4)); pour(name, H, M); Image.fromarray(p.image(), 'RGBA').save(f'{OUT}/{name}_f.webp', quality=88, method=6, exact=True); Image.fromarray(eyepaint(b, sh, F, L), 'RGBA').save(f'{OUT}/{name}_e.webp', quality=90, method=6, exact=True, alpha_quality=95)
     lap(' '.join(f'{e}:{len(m["T"])}' for e, m in M.items()) + f' · {os.path.getsize(f"{OUT}/{name}.bin") // 1024}KB f{os.path.getsize(f"{OUT}/{name}_f.webp") // 1024}KB e{os.path.getsize(f"{OUT}/{name}_e.webp") // 1024}KB'); return p

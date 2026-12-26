@@ -1831,6 +1831,8 @@ export function deserialize(text) {
     s.cloth = newCloth(); s.cool = 0; s.tools.sickle = 0; s.skills.weave = { lv: 1, xp: 0 }; HB.moveOld(s.herbs);
     s.v = 19;
   }
+  // 나무꾼 자리에 나 있던 나무는 치운다 (예전 숲에는 그 자리를 비우는 규칙이 없었다)
+  s.trees = s.trees.filter((t) => !((t.st === 'up' || t.st === 'stump') && FO.nearWork(t.x, t.z)));
   // 마을 지도는 저장하지 않은 최신 것으로 (채석장이 붙었다)
   if (s.where === 'village') {
     s.map = VILLAGE.map; s.stations = VILLAGE.stations.map((x) => ({ ...x }));

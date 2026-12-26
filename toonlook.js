@@ -99,7 +99,11 @@ export function toonLock(map, crown, rim) {
       #ifdef USE_SKINNING
         q = (skinMatrix * vec4(q, 0.)).xyz;
       #endif
-      vHn = vec4(normalMatrix * q, 1. - smoothstep(.17, .27, l)); }`),
+      vHn = vec4(normalMatrix * q, 1. - smoothstep(.17, .27, l)); }`)
+      .replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+        vDirectionalShadowCoord[0] += directionalShadowMatrix[0] * vec4(shadowWorldNormal * (.022 * (1. - vHn.w)), 0.);      /* 옷에 두른 털·긴 머리가 제 다발끼리 그림자를 얼룩덜룩 드리우지 않게 조금 바깥에서 잰다 */
+      #endif`),
     fs: (s) => s.replace('#include <common>', '#include <common>\nvarying vec4 vHn; varying vec2 vHu; float hSt = 0., hIt = 0.;')
       .replace('#include <map_fragment>', 'hSt = texture2D(map, vMapUv).g * 1.25;').replace('#include <color_fragment>', `diffuseColor.rgb = vColor * vColor * mix(.70, 1.12, smoothstep(.55, 1.05, hSt)); hIt = step(.955, vHu.x); if (!gl_FrontFacing) { diffuseColor.rgb *= mix(.62, .72, hIt); tAO = -2.; }      /* hIt = 머리털이 아닌 것(모자·안경·고리): 세로 자리가 갈래(천·가죽·쇠) */
         if (hIt > .5) { tMetal = step(.62, vHu.y); tHide = step(.32, vHu.y) * (1. - tMetal); if (tMetal > .5) { float g = dot(normalize(vNormal), ${up}); diffuseColor.rgb *= mix(.55, 1.15, smoothstep(-.10, .10, g)) * mix(1., .74, smoothstep(.55, .62, g)); } }`)

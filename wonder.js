@@ -128,8 +128,24 @@ export function createWonder({ mesh, W, kit, track, nearFade, MOBILE }) {
   const magic = (f) => { const g = new Glow(); f(g); const m = mesh(g.geo(), magicM()); m.userData.noAO = false; return m; };
 
   // ---- 잠든 거인 ---- 갱 입구가 입이다. 이마의 관은 금, 룬과 루멘석은 희미하게 빛난다
+  const HOOP = { x: 1.873, y: 1.18, z: -0.237, a: 2.35, gem: [-1.06, 0, 1.06] };      // 두 갈래 수염을 죄는 금고리의 자리 (빚은 그물의 밋밋한 고리 대신)
+  const hoopGeo = () => once('hoop', () => {      // 양 끝 테는 둥글고 가운데는 마름모 징이 줄지어 선다. 보석 자리는 징을 비운다
+    const R = [[-0.156, 0.45, 0.42], [-0.151, 0.542, 0.78], [-0.125, 0.563, 1.10], [-0.100, 0.541, 0.72], [-0.090, 0.528, 0.40], [0, 0.531, 0.86], [0.090, 0.528, 0.46], [0.100, 0.541, 0.92], [0.125, 0.563, 1.26], [0.151, 0.542, 1.10], [0.156, 0.45, 0.60]], n = 54, P = [], C = [];
+    const at = (i, k) => { const a = (i / n * 2 - 1) * HOOP.a, [y, r0, c0] = R[k], bare = HOOP.gem.some((q) => Math.abs(q - a) < 0.13), stud = k === 5 && i % 2 === 0 && !bare, q = r0 + (stud ? 0.036 : 0), w = Math.sin(a * 2.3 + 0.7), c = (stud ? 1.18 : c0) * (1 + 0.24 * clamp((w - 0.45) / 0.3) - 0.22 * clamp((-w - 0.35) / 0.4)); return [[Math.sin(a) * q, y, Math.cos(a) * q], [c, c * 0.97, c * 0.90]]; };
+    for (let i = 0; i < n; i++) for (let k = 0; k < R.length - 1; k++) { const A = at(i, k), B = at(i + 1, k), D = at(i, k + 1), E = at(i + 1, k + 1), flip = (i % 2 === 0) === (k === 4), T = flip ? [A, B, D, B, E, D] : [A, B, E, A, E, D]; for (const [p, c] of T) { P.push(...p); C.push(...c); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g;
+  });
+  const browGeo = () => once('brow', () => { const g = geoOf('crown').clone(), p = g.attributes.position, I = g.index.array, o = []; for (let i = 0; i < I.length; i += 3) if (p.getY(I[i]) > 3) o.push(I[i], I[i + 1], I[i + 2]); g.setIndex(o); return g; });
+  /** 고리에 박은 둥근 루멘석 */
+  function cabochon(g, x, y, z, a, r) {
+    const nx = Math.sin(a), nz = Math.cos(a), at = (t, d, h) => [x + nx * h + nz * Math.cos(t) * d, y + Math.sin(t) * d, z + nz * h - nx * Math.cos(t) * d], rows = [[1.0, -0.02, 0, 0.35], [0.96, 0.016, 1, 0.7], [0.62, 0.036, 1, 1.0]], n = 10; let last = null;
+    for (const [d, h, c, L] of rows) { g.L = L; const row = Array.from({ length: n }, (_, k) => { const e = k / n * TAU; return g.v(...at(e, d * r, h), mixc(LUM.cyan[c], LUM.cyan[2], 0.35 * clamp(Math.sin(e + 0.6)))); }); if (last) for (let k = 0; k < n; k++) { const m = (k + 1) % n; g.I.push(last[k], last[m], row[k], last[m], row[m], row[k]); } last = row; }
+    g.L = 1.1; const c = g.v(...at(0, 0, 0.043), LUM.cyan[2]); for (let k = 0; k < n; k++) g.I.push(last[k], last[(k + 1) % n], c); g.L = 0;
+  }
   function giant() {
-    const G = new THREE.Group(), geo = geoOf('giant'); if (!geo) return G; const H = geo.userData.at, rock = mesh(geo, W('rockv', 0xbcb1a0, 0.24, { moss: 2, vertexColors: true }, 0.9)); G.add(rock); G.add(mesh(geoOf('crown'), gildM()));
+    const G = new THREE.Group(), geo = geoOf('giant'); if (!geo) return G; const H = geo.userData.at, rock = mesh(geo, W('rockv', 0xbcb1a0, 0.24, { moss: 2, vertexColors: true }, 0.9)); G.add(rock); G.add(mesh(browGeo(), gildM()));
+    for (const s of [-1, 1]) G.add(mesh(hoopGeo(), gildM(), s * HOOP.x, HOOP.y, HOOP.z));
+    G.add(magic((g) => { for (const s of [-1, 1]) for (const a of HOOP.gem) cabochon(g, s * HOOP.x + Math.sin(a) * 0.532, HOOP.y, HOOP.z + Math.cos(a) * 0.532, a, 0.062); }));
     H.runes.forEach(([x, y, z, nx, ny, nz], i) => { const q = kit.runes(1, 0.30, (i * 5) % 16, 0x58e8f0, 1.3); q.position.set(x, y, z); q.lookAt(x + nx, y + ny, z + nz); G.add(q); });
     G.add(magic((g) => { const [x, y, z] = H.gem; g.at(x, y - 0.24, z - 0.02, 0.26, 1, 0.10, 0); prism(g, 0.52, 0.15, LUM.cyan, 4); g.at(x, y - 0.02, z - 0.02, 0.26, 1, Math.PI, 0); g.L = 0; }));
     return G;

@@ -4,6 +4,7 @@ import * as S from '../sim.mjs';
 import * as N from '../npc.mjs';
 import { CLOCK, HOUSE } from '../data.mjs';
 import { VILLAGE } from '../world.mjs';
+import { genForest } from '../forest.mjs';
 
 test('사람들은 하루 종일 어딘가에 있고, 걸을 때 순간이동하지 않는다', () => {
   const s = S.createState(3); s.story = { ch: 5, garam: true, place: {} };
@@ -16,6 +17,14 @@ test('길과 일자리는 건물·담을 뚫지 않는다', () => {
   const s = S.createState(3); s.story = { ch: 5, garam: true, place: {} };
   const bad = (x, z) => { const B = [...VILLAGE.stations.filter((o) => o.hw), ...VILLAGE.props.filter((o) => o.kind === 'house'), { x: HOUSE.x, z: HOUSE.z, hw: HOUSE.w / 2 + 0.2, hd: HOUSE.d / 2 + 0.2 }];      /* 주인공이 집을 지을 터도 비워 둔다 */ return B.some((o) => Math.abs(x - o.x) < o.hw - 0.05 && Math.abs(z - o.z) < o.hd - 0.05); };
   for (const id of Object.keys(N.DAY)) for (let h = CLOCK.wake; h < CLOCK.late; h += 0.02) { s.clock = h; const q = N.whereIs(s, id); if (q.in || ['trade', 'hammer'].includes(q.act)) continue; if (id === 'nuri' || id === 'dodam') continue; assert.ok(!bad(q.x, q.z), `${id} ${h.toFixed(2)}시 (${q.x.toFixed(1)}, ${q.z.toFixed(1)}) ${q.act}`); }
+});
+
+test('숲의 나무는 사람들의 일자리와 길을 막지 않는다', () => {
+  const s = S.createState(3); s.story = { ch: 5, garam: true, place: {} }; const P = [];
+  for (const id of Object.keys(N.DAY)) for (let h = CLOCK.wake; h < CLOCK.late; h += 0.05) { s.clock = h; const q = N.whereIs(s, id); if (!q.in && q.z > 20) P.push([q.x, q.z, id]); }
+  assert.ok(P.length > 20);
+  for (let seed = 1; seed <= 60; seed++) for (const t of genForest(seed)) for (const [x, z, id] of P) assert.ok(Math.hypot(t.x - x, t.z - z) > t.dia / 2 + 0.25, `${id} ${x.toFixed(1)},${z.toFixed(1)} 나무 ${t.id} 씨앗 ${seed}`);
+  const old = S.createState(5); old.trees[0] = { ...old.trees[0], x: 10.3, z: 24.9, st: 'up' }; const again = S.deserialize(S.serialize(old)); assert.ok(!again.trees.some((t) => Math.hypot(t.x - 10.3, t.z - 24.9) < 0.1));
 });
 
 test('일하거나 쉬는 두 사람이 한자리에 겹쳐 서지 않는다', () => {

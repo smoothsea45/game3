@@ -27,7 +27,7 @@ export const NET = {
 export const LINK = 'mine-nw mine-ne nw-w1 ne-e1 w1-pz e1-pz w1-rw rw-hm hm-mw mw-ms rw-fr fr-pz fr-so pz-so so-gs gs-fo fo-kl e1-e2 pz-wl wl-e2 e2-sm e2-e3 sm-e3 e3-ge ge-q1 q1-q2 q2-ql q2-qm nw-h1a h1a-h1 ne-h2a h2a-h2 so-bd bd-pl q1-fd wl-bd'.split(' ').map((x) => x.split('-'));
 const NB = {}; for (const k of Object.keys(NET)) NB[k] = []; for (const [a, b] of LINK) { NB[a].push(b); NB[b].push(a); }
 const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const near = (p) => Object.keys(NET).reduce((m, k) => (len(NET[k], p) < len(NET[m], p) ? k : m), 'pz');
+export const near = (p) => Object.keys(NET).reduce((m, k) => (len(NET[k], p) < len(NET[m], p) ? k : m), 'pz');
 const memo = new Map();
 /** 두 자리를 잇는 길: 점들 [[x, z], …] */
 export function route(a, b) {
