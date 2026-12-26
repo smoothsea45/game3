@@ -219,7 +219,8 @@ def irispaint(I, n=256):
     C = mix(C, low * 1.35 + .05, .85 * sm(.50, .62, r) * (1 - sm(.80, .92, r)) * sm(-.18, -.52, Y)); C = mix(C, ring, .55 * sm(.15, .75, Y))                                        # 아래에 고이는 빛 · 위 그늘
     C = mix(C, ring, sm(.80, .93, r + .05 * np.maximum(0, Y)))
     pp = I.get('pupil', .36); q = np.hypot(X / (pp * (.30 if I.get('slit') else 1)), (Y - .02) / (pp * (1.75 if I.get('slit') else 1.16))); C = mix(C, ring * .22, 1 - sm(.86, 1.10, q)); C = mix(C, mid, .28 * (1 - sm(.35, .8, q)) * sm(.0, -.35, Y))
-    d = np.hypot((X + .34) / .27, (Y - .40) / .23 + (X + .34) * .5); C = mix(C, (1, 1, 1), 1 - sm(.90, 1.08, d)); d = np.hypot((X - .38) / .125, (Y + .38) / .115); C = mix(C, (.98, .98, 1), .92 * (1 - sm(.85, 1.15, d))); d = np.hypot((X + .12) / .06, (Y - .70) / .05); C = mix(C, (1, 1, 1), .7 * (1 - sm(.8, 1.2, d)))
+    if I.get('calm'): d = np.hypot((X + .30) / .17, (Y - .36) / .15); C = mix(C, (1, 1, 1), .92 * (1 - sm(.80, 1.12, d)))      # 차분한 눈: 작은 빛 한 점
+    else: d = np.hypot((X + .34) / .27, (Y - .40) / .23 + (X + .34) * .5); C = mix(C, (1, 1, 1), 1 - sm(.90, 1.08, d)); d = np.hypot((X - .38) / .125, (Y + .38) / .115); C = mix(C, (.98, .98, 1), .92 * (1 - sm(.85, 1.15, d))); d = np.hypot((X + .12) / .06, (Y - .70) / .05); C = mix(C, (1, 1, 1), .7 * (1 - sm(.8, 1.2, d)))
     a = 1 - sm(.985, 1.015, r); o = np.concatenate([srgb(np.clip(C, 0, 1)), a[..., None]], 2); return o.reshape(n, z, n, z, 4).mean((1, 3))
 def eyepaint(b, sh, F, L):
     A = np.zeros((EH, EW, 4)); 

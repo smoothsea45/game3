@@ -83,10 +83,13 @@ def tail(h, pts, w=.015, m=9, wide=.028, th=.5, n=13, seed=3, c='hair'):
 # ───────── 머리 모양
 rng = lambda *a: (lambda P, q: any(x <= q['i'] <= y for x, y in a))
 def h_hero(h, R):
-    """바람에 흩날린 밤색 머리, 목덜미에 붉은 끈으로 묶은 짧은 꽁지"""
-    h.take('HairSample_Male'); r = np.random.default_rng(3)
-    for i in range(9): a = r.uniform(-1, 1); b = r.uniform(-1, 1); e = r.uniform(.78, 1.08); h.lock([(a * .012, .032 + b * .008, -.090), (a * .013, .020 + b * .007, -.124), (a * .020 + .004, -.018, -.158 - .010 * b), (a * .026 + .010, -.070 * e, -.176 - .012 * b), (a * .014 + .016, -.128 * e, -.170 - .010 * b)], .0125, th=.55, n=11, m=6)
-    h.ring((0, .024, -.114), (0, -.50, -.86), .0135, .0052); [h.lock([(s * .004, .022, -.130), (s * .016, .008, -.146), (s * .024, -.030, -.166), (s * .032, -.066, -.172)], .0042, th=.45, n=7, m=5, c='cord', tip=.5) for s in (-1, 1)]
+    """짧게 다듬은 밤색 머리: 옆가르마에서 이마를 드러내며 옆으로 넘긴 앞머리"""
+    side = {0: -24, 1: -50, 2: -34, 10: -12, 11: 20, 12: -15, 13: 40, 20: 10, 21: -10, 22: 14}      # 이마에 내리던 다발을 옆으로 돌리는 각도
+    def trim(P, v, a, k):
+        y = P[:, 1]; y = np.where(y < .125, .125 - (.125 - y) * k, y); y = np.where(y > .170, .170 + (y - .170) * .84, y); t = math.radians(a) * sm(.10, .85, v); c, s = np.cos(t), np.sin(t); x, z = P[:, 0], P[:, 2] + .005; g = 1 - .24 * np.abs(s); return np.stack([(x * c + z * s) * g, y, (z * c - x * s) * g - .005], 1)
+    for i in range(67):
+        if not 23 <= i <= 38: h.take('HairSample_Male', keep=lambda P, q, i=i: q['i'] == i, move=lambda P, v, i=i: trim(P, v, side.get(i, 0), .52 if i in side else .80 if i < 23 else 1))
+    h.take('HairSample_Male', keep=lambda P, q: 67 <= q['i'])
 def h_maro(h, R):
     """촌장 오스윈: 뒤로 빗어 어깨까지 내린 흰머리, 금 고리로 묶은 긴 수염, 이마의 금테"""
     under(h); h.take('HairSample_Male', keep=rng((40, 66))); h.swept((0, .060, -.112), m=22, w=.0205, lift=.015, dense=1.35, rng=(0, .80), jit=.007); tail(h, [(0, .060, -.112), (0, .036, -.144), (0, -.030, -.158), (0, -.105, -.150), (0, -.170, -.128)], w=.0175, m=9, wide=.036); h.ring((0, .052, -.124), (0, -.45, -.89), .0190, .0055, c='gold', kind='metal', flat=1.5); h.fringe(m=34, rng=(0, .60))
@@ -148,8 +151,8 @@ def h_m2(h, R):
     h.take('HairSample_Male', keep=lambda P, q: not 23 <= q['i'] <= 38); at, ax = (0, .136, -.002), (0, 1, -.05); h.tuckin(at, ax, .124); kettle(h, at=at); [h.tube([(s * .108, .118, .020), (s * .096, .040, .030), (s * .060, -.028, .052), (0, -.058, .076)], .0040, 'strap', 'hide', n=12, m=5) for s in (-1, 1)]
 
 CAST = {
-    'hero': dict(sex='m', k=1.06, ys=1.468, F=dict(eye=(1.04, 1.12), eyeat=(0, -.001), iris=1.06, jaw=-.02, tilt=.02), hair=h_hero,
-        L=dict(skin='#f8d6bd', hair='#7a4628', tip='#a4653a', dyes=dict(cord='#b03326'), iris=dict(top='#5a2c10', mid='#a8561c', low='#ffb648', ring='#2a1208'), brow=dict(w=(.0040, .0050, .0011)))),
+    'hero': dict(sex='m', k=1.06, ys=1.468, F=dict(eye=(.90, .80), eyeat=(0, .001), iris=.86, jaw=.075, chin=(.002, .16, .0065), nose=(.0065, .42, .0005, .0020), ridge=.004, tilt=-.01), hair=h_hero,
+        L=dict(skin='#f2ccae', hair='#604430', tip='#775740', line='#463225', lashes=.45, lip=('#c07a68', .22), iris=dict(top='#33261b', mid='#5f472f', low='#8a6c49', ring='#1f1610', calm=1), brow=dict(w=(.0050, .0060, .0016)))),
     'maro': dict(sex='m', k=1.05, ys=1.312, F=dict(eye=(.88, .74), eyeat=(0, .001), iris=.86, tilt=-.06, jaw=.03, nose=(.006, .30, 0, .002), ridge=.004, cheek=.002, ear=(1.12, None)), hair=h_maro,
         L=dict(skin='#f0cbb0', hair='#e9e6df', root='#b9b6b8', tip='#fffdf6', age=.95, blush=.20, lashes=.35, dyes=dict(beard=('#ebe8e1', '#c2bfc0', '#fffef8'), brow='#f1eee8', under=('#b8b5b6', '#a09da0', '#c8c5c6'), gold='#e2b04a', gem='#3fa77c'), iris=dict(top='#2c3e50', mid='#54788c', low='#a9d2da', ring='#182430'), browc='#d8d5d0')),
     'beom': dict(sex='m', k=1.13, ys=1.176, body=(1.10, .80, 1.12), F=dict(eye=(.84, .70), eyeat=(-.001, .001), iris=.84, tilt=.02, jaw=.12, chin=(-.004, .16, .002), nose=(.010, .62, -.001, .0045), ridge=.006, cheek=.005, jowl=.004, w=.05, ear=(1.18, None)), hair=h_beom,
