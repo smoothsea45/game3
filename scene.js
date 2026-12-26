@@ -3,6 +3,7 @@
 // 질감·모델·하늘: Poly Haven (CC0) — assets/CREDITS.txt
 import * as THREE from 'three';
 import { createRig } from './camera.js';
+import { at } from './files.js';
 import { createHero } from './hero.js';
 import { createFolk } from './folk.js';
 import { buildCave } from './cave.js';
@@ -410,7 +411,7 @@ export function createScene(canvas) {
   const T = {}, MD = {};
   let envVillage = null, envMine = null;
   let progress = 0, ready = false;
-  const manager = new THREE.LoadingManager();
+  const manager = new THREE.LoadingManager(); manager.setURLModifier(at);
   manager.onProgress = (url, done, total) => { progress = done / total; };
   const texLoader = new THREE.TextureLoader(manager);
   const tex = (url, srgb) => {

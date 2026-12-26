@@ -2,6 +2,7 @@
 // 자세는 모두 '공통 자세' 기준 지역 회전이라(tools/people/moves.py) 누구에게나 같은 동작을 쓴다. 단위: 모델은 미터, 장면은 SCALE배.
 import * as THREE from 'three';
 import { toonBody, toonHair, toonEye } from './toonlook.js';
+import { at } from './files.js';
 
 export const SCALE = 0.62;                     // 장면 1칸 ≈ 1.6m → 사람 키 1.75m = 1.08칸
 const BASE = new URL('./assets/people/', import.meta.url);
@@ -10,7 +11,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + 
 
 // ───────── 눌러 담은 파일 풀기 (tools/people/pack.py)
 const grab = async (name) => {
-  const r = await fetch(new URL(name, BASE)); if (!r.ok) throw new Error(name); const b = await r.arrayBuffer(), u = new Uint8Array(b); if (u[0] !== 0x1f || u[1] !== 0x8b) return b;
+  const r = await fetch(at(new URL(name, BASE))); if (!r.ok) throw new Error(name); const b = await r.arrayBuffer(), u = new Uint8Array(b); if (u[0] !== 0x1f || u[1] !== 0x8b) return b;
   let o; if (typeof DecompressionStream !== 'undefined') o = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   else { const { gunzipSync } = await import('./vendor/addons/libs/fflate.module.js'), q = gunzipSync(u); o = q.buffer.slice(q.byteOffset, q.byteOffset + q.byteLength); }
   o.folded = true; return o;      // folded: unpack으로 되돌려야 할 것 (안 누른 옛 파일은 그대로 읽는다)
@@ -30,7 +31,7 @@ function unpack(buf, H, at0) {
 // ───────── 동작 묶음
 let M = null, movesP = null;
 export function loadMoves() {
-  return movesP ||= Promise.all([fetch(new URL('moves.json', BASE)).then(r => r.json()), grab('moves.bin')]).then(([H, buf]) => {
+  return movesP ||= Promise.all([fetch(at(new URL('moves.json', BASE))).then(r => r.json()), grab('moves.bin')]).then(([H, buf]) => {
     const nb = H.bones.length, clips = {};
     for (const [k, c] of Object.entries(H.clips)) {
       const p = new Int16Array(buf, c.at, c.n * 3); let at = c.at + c.n * 6; const q = [];
@@ -167,7 +168,7 @@ function skinCloth(m, upm) {
 const SK0 = 55;               // 자락 뼈가 시작하는 번호 (몸 53 + 눈 2)
 const mobile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 function tex(url, srgb, max) {
-  return fetch(url).then(r => { if (!r.ok) throw new Error(url); return r.blob(); }).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(im => max && im.width > max ? createImageBitmap(im, { resizeWidth: max, resizeHeight: max, resizeQuality: 'high' }) : im).then(im => {
+  return fetch(at(url)).then(r => { if (!r.ok) throw new Error(url); return r.blob(); }).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(im => max && im.width > max ? createImageBitmap(im, { resizeWidth: max, resizeHeight: max, resizeQuality: 'high' }) : im).then(im => {
     const t = new THREE.Texture(im); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; t.needsUpdate = true; return t;
   });
 }
@@ -439,7 +440,7 @@ function hairMat() {
 }
 export function hairTexture() { return hairTex; }
 function loadHair() {
-  return hairP ||= fetch(new URL('hair.webp', BASE)).then(r => r.blob()).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(im => {
+  return hairP ||= fetch(at(new URL('hair.webp', BASE))).then(r => r.blob()).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(im => {
     const t = new THREE.Texture(im); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.needsUpdate = true; hairTex = t; return t;
   });
 }

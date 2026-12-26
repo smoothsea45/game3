@@ -39,7 +39,18 @@ let phase = 'load';   // load → title → play
 function save() { if (phase !== 'play' || TRY) return; saved = true; try { localStorage.setItem(SAVE_KEY, S.serialize(state)); } catch { /* 무시 */ } }
 setInterval(save, 5000);
 addEventListener('beforeunload', save);
-addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+addEventListener('visibilitychange', () => { if (document.hidden) save(); else newer(); });
+
+// ---- 새 버전 ---- 켜 둔 채(휴대폰 탭) 다시 열었을 때 새로 올라온 것을 알아챈다: 첫 화면이면 바로 다시 읽고, 놀던 중이면 알려만 준다
+const VER = +document.querySelector('meta[name=version]').content; let verAt = -1e9;
+async function newer() {
+  if (performance.now() - verAt < 3e5) return; verAt = performance.now();
+  try {
+    const t = await (await fetch(`index.html?${Date.now()}`, { cache: 'no-store' })).text(), v = +(t.match(/name="version" content="(\d+)"/) || [])[1]; if (!(v > VER)) return;
+    if ((phase === 'load' || phase === 'title') && sessionStorage.getItem('uisikju-ver') !== String(v)) { sessionStorage.setItem('uisikju-ver', v); location.reload(); } else toast('새 버전이 나왔다 · 새로 고치면 바뀐다');
+  } catch { /* 연결이 없으면 그냥 논다 */ }
+}
+newer();
 
 const scene = createScene($('view'));
 addEventListener('resize', () => scene.resize());

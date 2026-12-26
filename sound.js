@@ -1,5 +1,6 @@
 // sound.js — 소리: 녹음 묶음(assets/snd/fx.mp3 + fx.json)·둘레 소리(이음매 없는 고리)·음악(흘려 듣기)·장소의 울림
 // 녹음은 모두 CC0(출처 assets/CREDITS.txt), 굽는 법은 tools/sound/. 합성음은 쓰지 않는다 (굴의 울림만 잡음으로 만든 반향)
+import { at } from './files.js';
 const AC = window.AudioContext || window.webkitAudioContext, DIR = 'assets/snd/';
 const VOL = { sfx: 1, amb: 0.8, music: 0.7 }, TRIM = { sfx: 1, amb: 0.62, music: 1.05 }, B = {};
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), rnd = (a, b) => a + Math.random() * (b - a);
@@ -7,12 +8,12 @@ let ctx = null, fx = [], el = null, muted = false;
 const ear = { x: 0, z: 0, yaw: 0, wet: 0 };
 
 const decode = (a) => new Promise((ok, no) => { const p = ctx.decodeAudioData(a, ok, no); if (p && p.then) p.then(ok, no); });   // 옛 사파리는 콜백 방식만 된다
-const grab = (u) => fetch(DIR + u).then((r) => { if (!r.ok) throw new Error(u); return r.arrayBuffer(); });
+const grab = (u) => fetch(at(DIR + u)).then((r) => { if (!r.ok) throw new Error(u); return r.arrayBuffer(); });
 function gain(v, to) { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }
 
 let pre = null;
 /** 불러오는 동안 미리 받아 둔다 (풀기는 첫 손짓 뒤에) */
-export function preload() { if (AC && !pre) pre = Promise.all(['fx', 'fx2'].map((k) => Promise.all([fetch(`${DIR}${k}.json`).then((r) => r.json()), grab(`${k}.mp3`)]))).catch(() => (pre = null)); }
+export function preload() { if (AC && !pre) pre = Promise.all(['fx', 'fx2'].map((k) => Promise.all([fetch(at(`${DIR}${k}.json`)).then((r) => r.json()), grab(`${k}.mp3`)]))).catch(() => (pre = null)); }
 /** 첫 손짓에 부른다 (브라우저는 그 전에 소리를 못 내게 한다) */
 export function unlock() {
   if (!AC) return;
@@ -73,7 +74,7 @@ function music(dt) {
   if (M.fade) { B.track.gain.setTargetAtTime(0, ctx.currentTime, 0.7); M.fade += dt; if (M.fade > 3.2) { el.pause(); M.cur = ''; M.fade = 0; } return; }
   if (M.cur) { B.track.gain.setTargetAtTime(lv, ctx.currentTime, 1.4); return; }
   if (!L || VOL.music <= 0 || ctx.state !== 'running') return; if ((M.rest -= dt) > 0) return;
-  let n = L[Math.floor(Math.random() * L.length)]; if (L.length > 1 && n === M.lastT) n = L[(L.indexOf(n) + 1) % L.length]; M.cur = M.lastT = n; B.track.gain.setValueAtTime(0, ctx.currentTime); el.src = `${DIR}m_${n}.mp3`; el.play().catch(() => { M.cur = ''; M.rest = 4; });
+  let n = L[Math.floor(Math.random() * L.length)]; if (L.length > 1 && n === M.lastT) n = L[(L.indexOf(n) + 1) % L.length]; M.cur = M.lastT = n; B.track.gain.setValueAtTime(0, ctx.currentTime); el.src = at(`${DIR}m_${n}.mp3`); el.play().catch(() => { M.cur = ''; M.rest = 4; });
 }
 
 let night0 = 0;

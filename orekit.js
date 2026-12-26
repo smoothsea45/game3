@@ -3,13 +3,14 @@
 import * as THREE from 'three';
 import { ORES } from './data.mjs';
 import { rng } from './world.mjs';
+import { at } from './files.js';
 
 // ---- 광석 질감 (tools/ore_tex.py가 구운 것): 쓰는 광석만 그때 불러온다 ----
 const loader = new THREE.TextureLoader(), oreCache = new Map();
 export function oreTex(type, aniso = 4) {
   if (oreCache.has(type)) return oreCache.get(type);
   const get = (f, srgb) => {
-    const t = loader.load(`assets/tex/ore_${f}.webp`);
+    const t = loader.load(at(`assets/tex/ore_${f}.webp`));
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     return t;
