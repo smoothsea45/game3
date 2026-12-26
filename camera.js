@@ -7,6 +7,15 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), smooth = (t) => t * t 
 const EYE = 0.93;                         // 바라보는 높이: 주인공 어깨 위 (키 1.08칸)
 export const VIEW = { min: 1.5, max: 6.5, near: 2.9 };
 
+/** 날아가는 길 path = [[초, [자리], [바라보는 곳], 화각], …]: 열쇠 사이를 끊김 없이 잇고 양 끝에서는 멈춘다 */
+function glide(S, t) {
+  const K = S.path, n = K.length; let i = 0; while (i < n - 2 && t > K[i + 1][0]) i++;
+  const a = K[i], b = K[i + 1], T = b[0] - a[0], u = Math.min(1, Math.max(0, (t - a[0]) / T)), u2 = u * u, u3 = u2 * u;
+  const at = (g) => { const v = (j) => g(K[j]), s = (j) => (j <= 0 || j >= n - 1 ? 0 : (v(j + 1) - v(j - 1)) / (K[j + 1][0] - K[j - 1][0])); return (2 * u3 - 3 * u2 + 1) * v(i) + (u3 - 2 * u2 + u) * T * s(i) + (3 * u2 - 2 * u3) * v(i + 1) + (u3 - u2) * T * s(i + 1); };
+  for (const [k, c] of [['x', 0], ['y', 1], ['z', 2]]) { S.pos[k] = at((q) => q[1][c]); S.look[k] = at((q) => q[2][c]); }
+  S.fov = at((q) => q[3]);
+}
+
 export function createRig(camera, { solid = () => false, ground = () => 0 } = {}) {
   const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9, calm: false, beside: null, shy: true, swing: 0, whisk: 0, sf: 1, hx: 1e9, hz: 0 };
   const d = new THREE.Vector3(), r = new THREE.Vector3(), s = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), m = new THREE.Matrix4(), sp = new THREE.Vector3(), sl = new THREE.Vector3();
@@ -58,7 +67,8 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
     look.copy(s); R.near = p.distanceTo(q);
     R.shake = Math.max(0, R.shake - dt * 3); const k = R.calm ? 0 : R.shake * 0.035; if (k > 0) { p.x += (Math.random() - 0.5) * k; p.y += (Math.random() - 0.5) * k; look.y += (Math.random() - 0.5) * k * 0.6; }
     m.lookAt(p, look, up); qa.setFromRotationMatrix(m);
-    // 정해 둔 장면: { pos, look, fov } 로 부드럽게 옮아간다
+    // 정해 둔 장면: { pos, look, fov } 로 부드럽게 옮아간다. path가 있으면 그 길을 따라 난다
+    if (R.shot && R.shot.path) { R.shot.t = (R.shot.t || 0) + dt; glide(R.shot, R.shot.t); }
     R.sk = clamp(R.sk + (R.shot ? dt : -dt) * (R.shot ? R.shot.k || 1.6 : (R.s0 && R.s0.out) || 1.8), 0, 1); if (R.shot) { R.s0 = R.shot; }
     let fov = R.fovT + R.kick * 5 + (f ? -6 * fk : 0);
     if (R.sk > 0 && R.s0) { const w = R.s0.cut ? (R.shot ? 1 : 0) : smooth(R.sk); sp.copy(R.s0.pos); sl.copy(R.s0.look); m.lookAt(sp, sl, up); qb.setFromRotationMatrix(m); fov = lerp(fov, R.s0.fov || fov, w); if (w > 0.5) R.near = 9;

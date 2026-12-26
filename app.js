@@ -370,16 +370,22 @@ function talkEnd(ev, notes, more) {
 let chapterQ = 0;
 function story(e) { if (e.type === 'chapter') chapterQ = e.ch; else if (e.type === 'feat') featQ.push(e.feat); else if (e.type === 'step') { sfx.quest(); save(); } }
 function stand(x, z, face, yaw = face + Math.PI) { Object.assign(state.player, { x, z, face }); scene.hero.face(face); scene.rig.snap(x, z, yaw); }
+// 길을 따라 나는 카메라: ride(길)로 태우고, 끝까지 가면 landed(그 장면)가 풀린다 (느린 기기에서도 길 중간에 끊기지 않게 화면 시간으로 잰다)
+const ride = (path, o) => (scene.rig.shot = { pos: {}, look: {}, path, k: 99, cut: true, t: 0, ...o });
+const landed = async (q) => { for (let i = 0; i < 400 && q.t < q.path[q.path.length - 1][0]; i++) await wait(50); };
+const FEAST = [[0, [22.0, 1.62, 17.85], [19.0, 0.72, 17.0], 53], [7, [21.6, 1.5, 17.75], [18.9, 0.75, 17.0], 50]];                                     // 잔칫상 머리에서 상을 따라
+const FACES = [[0, [11.9, 1.3, 3.9], [10.0, 0.82, 5.6], 44], [3.2, [12.15, 1.3, 3.9], [11.9, 0.82, 6.6], 44], [6.6, [12.45, 1.3, 3.9], [13.9, 0.82, 5.9], 44]];      // 등불빛에 비친 얼굴들
 // 집들이
-async function party() { cine(true); await shell.fade(true, 900); stand(19.75, 18.2, Math.PI); shell.say('그날 저녁'); scene.rig.shot = { pos: { x: 21.35, y: 1.52, z: 18.7 }, look: { x: 19.45, y: 0.86, z: 16.4 }, fov: 50, k: 99, cut: true }; await wait(1300); await shell.fade(false, 1300); await wait(2300); cine(false); open({ who: 'haemi', key: 'party1' }); }
+async function party() { cine(true); await shell.fade(true, 900); stand(19.75, 18.2, Math.PI); shell.say('그날 저녁'); ride(FEAST); await wait(1300); scene.rig.shot.t = 0; await shell.fade(false, 1300); await wait(3200); cine(false); open({ who: 'haemi', key: 'party1' }); }
 // 무사등을 켠다: 모두 광산 앞에 모인다
 async function ending() {
   cine(true); const s = state; s.story.flags.lit = 0; await shell.fade(true, 1100); s.clock = Math.max(s.clock, 19.1); stand(12.35, 5.75, 2.75); await wait(700);
   scene.rig.shot = { pos: { x: 11.7, y: 1.25, z: 7.9 }, look: { x: 12.75, y: 1.35, z: 4.3 }, fov: 44, k: 99, cut: true }; hush = true; await shell.fade(false, 1600); await wait(1500);
-  s.story.flags.lit = 1; sfx.kindle(); scene.rig.shot = { pos: { x: 12.1, y: 1.3, z: 5.9 }, look: { x: 12.8, y: 1.62, z: 4.3 }, fov: 36, k: 99, cut: true }; await wait(4200); cine(false); open({ who: 'beom', key: 'end2' });
+  s.story.flags.lit = 1; sfx.kindle(); scene.rig.shot = { pos: { x: 12.1, y: 1.3, z: 5.9 }, look: { x: 12.8, y: 1.62, z: 4.3 }, fov: 36, k: 99, cut: true }; await wait(3600); await landed(ride(FACES)); cine(false); open({ who: 'beom', key: 'end2' });
 }
+const LEAVE = [[0, [12.2, 4.4, 20.4], [12, 2.7, 4], 50], [64, [12.6, 6.8, 27.4], [11.7, 3.7, 4], 52]];      // 맺음말: 마을에서 천천히 물러난다
 async function roll() {
-  cine(true); hush = true; sfx.finale(); await shell.fade(true, 1800); state.clock = 20.4; scene.rig.shot = { pos: { x: 15.5, y: 4.4, z: 22 }, look: { x: 12, y: 0.7, z: 6 }, fov: 42, k: 99, cut: true }; const end = shell.credits(CREDITS, 62); shell.fade(false, 2400); await end;
+  cine(true); hush = true; sfx.finale(); await shell.fade(true, 1800); state.clock = 20.4; ride(LEAVE); const end = shell.credits(CREDITS, 62); shell.fade(false, 2400); await end;
   await shell.fade(true, 900); hush = false; scene.rig.shot = null; const r = S.rest(state); stand(12.2, 7.4, Math.PI); state.story.place = {}; shell.say(`${r.day}일째 아침`); await wait(1700); await shell.fade(false, 1600); cine(false); save();
 }
 
@@ -407,11 +413,12 @@ async function begin(isNew) {
   if (isNew) await intro(); else { phase = 'play'; hud.refresh(); await settle(350); await shell.fade(false, 1100); }
   cine(false); hud.refresh();
 }
+const ARRIVE = [[0, [12.6, 6.1, 26.2], [11.7, 3.3, 4], 52], [4.6, [12.5, 5.3, 23.9], [11.75, 3.2, 4], 52], [7.4, [12.15, 3.3, 18.3], [12, 1.7, 8.5], 54]];
 async function intro() {
   state = fresh(saved ? undefined : state.seed); scene.refresh(); seen.clear();   // 처음 켠 사람은 첫 화면에 지어 둔 마을을 그대로 쓴다
   opt.seen = {}; saveOpt(); const read = shell.letter(ST.LETTER); await shell.fade(false, 700); await read; await shell.fade(true, 900); phase = 'play'; saved = true; save();
-  // 남문 뒤 높은 데서 마을을 내려다보다가 주인공 뒤로 내려앉는다
-  scene.rig.shot = { pos: { x: 13.7, y: 3.0, z: 25.4 }, look: { x: 11.9, y: 1.1, z: 8 }, fov: 47, k: 99, out: 0.42 }; await settle(900); shell.fade(false, 2400); await wait(1200); sfx.chapter(); shell.chapter(1, ST.CHAPTERS[1].name, ST.CHAPTERS[1].line); await wait(3600); scene.rig.shot = null; await wait(2500);
+  // 남문 지붕 너머로 잠든 거인과 마을을 보다가, 지붕을 넘어 주인공 뒤로 내려앉는다
+  const fly = ride(ARRIVE, { cut: false, out: 0.8 }); await settle(900); fly.t = 0; shell.fade(false, 2400); await wait(1200); sfx.chapter(); shell.chapter(1, ST.CHAPTERS[1].name, ST.CHAPTERS[1].line); await landed(fly); scene.rig.shot = null; await wait(1400);
   teach('move', touchOn ? '왼쪽 막대로 걷는다 · 끝까지 밀면 달린다 · 화면을 끌면 둘러본다' : padOn ? '왼쪽 막대로 걷는다 · 오른쪽 막대로 둘러본다' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기 · <kbd>Shift</kbd> 달리기 · 화면을 누르면 마우스로 둘러본다', 9);
 }
 async function newGame() { if (state.dig) dig.stop(); phase = 'cine'; cine(true); await shell.fade(true, 700); await intro(); cine(false); hud.refresh(); }
