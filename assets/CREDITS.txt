@@ -9,6 +9,7 @@ HDRI: kloppenheim_06_puresky (1k)
 assets/tex/p_*.webp (ground, stone, wood, bark, log ends, scales, thatch, leaves, ivy, clouds): tools/paint_tex.py
 assets/tex/ore_*.webp: tools/ore_tex.py
 assets/geo/*.bin (sleeping giant, floating isles, dragon): tools/sculpt.py
+assets/icon-192.png, icon-512.png: a picture of the hero taken in the game itself
 assets/ui/items.webp, items2.webp: the game's own models photographed with tools/icons.html, tools/icons2.html
 
 == People (assets/people) ==
