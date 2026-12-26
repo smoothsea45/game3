@@ -85,6 +85,11 @@ export const VILLAGE = (() => {
     props: [
       { kind: 'house', x: 4.1,  z: 3.1, hw: 1.9, hd: 1.4 },
       { kind: 'house', x: 19.9, z: 3.1, hw: 1.85, hd: 1.4 },
+      // 잠든 거인의 콧수염과 턱수염 (갱 입구 양옆)
+      { kind: 'giant', x: 9.72,  z: 1.55, hw: 0.72, hd: 1.0 }, { kind: 'giant', x: 14.28, z: 1.55, hw: 0.72, hd: 1.0 },
+      { kind: 'giant', x: 8.06,  z: 1.0, hw: 0.96, hd: 0.72 }, { kind: 'giant', x: 15.94, z: 1.0, hw: 0.96, hd: 0.72 },
+      // 숲가의 룬돌 (ry = 바라보는 쪽)
+      { kind: 'rune', x: 22.3, z: 23.2, r: 0.32, h: 1.55, seed: 1, ry: -1.35 }, { kind: 'rune', x: 22.4, z: 28.8, r: 0.30, h: 1.25, seed: 2, ry: -1.7 }, { kind: 'rune', x: 1.1, z: 25.2, r: 0.30, h: 1.40, seed: 3, ry: 1.4 }, { kind: 'rune', x: 1.2, z: 31.0, r: 0.32, h: 1.65, seed: 4, ry: 1.75 },
       { kind: 'well',  x: 15.5, z: 12.7, r: 0.44 },
       { kind: 'cart',  x: 8.3,  z: 5.0, r: 0.75 },
       { kind: 'lamp',  x: 13.1, z: 4.3, r: 0.12 },

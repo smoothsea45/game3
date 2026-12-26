@@ -51,8 +51,19 @@ export function createSky({ renderer, MOBILE, manager }) {
           vec3 q = d * 210.0, c = floor(q); float r = hs(c), tw = 0.7 + 0.3 * sin(uT * (2.0 + r * 5.0) + r * 60.0); float st = step(0.9935, r) * (1.0 - smoothstep(0.05, 0.62, length(fract(q) - 0.5))) * tw;
           float mw = (1.0 - smoothstep(0.0, 0.32, abs(dot(d, normalize(vec3(0.62, 0.30, -0.72)))))) * fbm(d.xz * 9.0 + d.y * 4.0);
           col += night * (1.0 - gray) * smoothstep(0.0, 0.25, y) * (vec3(0.85, 0.92, 1.1) * st * (0.35 + 1.6 * fract(r * 911.0)) + vec3(0.10, 0.12, 0.19) * mw * 0.55);
-          float m = dot(d, uMoon), mr = acos(clamp(m, -1.0, 1.0)); vec3 mt = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0))); vec2 mp = vec2(dot(d, mt), dot(d, cross(mt, uMoon))) / 0.030;
-          float face = (1.0 - smoothstep(0.0285, 0.0300, mr)); float sh = 0.72 + 0.28 * smoothstep(0.30, 0.62, fbm(mp * 1.7 + 4.0)); col = mix(col, vec3(1.25, 1.22, 1.12) * sh, face * (1.0 - gray * 0.92) * disc); col += night * vec3(0.30, 0.36, 0.50) * (pow(max(m, 0.0), 300.0) * 0.5 + pow(max(m, 0.0), 24.0) * 0.10) * (1.0 - gray * 0.7);
+          // 오로라: 아랫단이 또렷한 빛의 장막 셋이 북쪽 하늘에서 너울거린다
+          if (d.z < 0.35) { float az = d.x / max(0.25, length(d.xz)) * 1.4; vec3 au = vec3(0.0); for (int k = 0; k < 3; k++) { float f = float(k), b0 = 0.20 + f * 0.10 + 0.075 * sin(az * (2.3 - f * 0.4) + f * 2.1 + uT * 0.021) + 0.035 * sin(az * 6.1 - uT * 0.034 + f * 4.0), h0 = y - b0; float v = smoothstep(-0.012, 0.022, h0) * exp(-max(h0, 0.0) * (6.5 - f)), ry = 0.30 + 0.85 * n2(vec2(az * 34.0 + f * 9.0 + h0 * 3.0, uT * 0.22 + f * 7.0)); ry *= smoothstep(0.22, 0.72, n2(vec2(az * 3.1 + f * 5.3 + uT * 0.012, f * 3.7 + uT * 0.02))); au += v * ry * mix(vec3(0.06, 0.62, 0.42), vec3(0.36, 0.20, 0.78), smoothstep(0.02, 0.24, h0)); }
+            col += night * (1.0 - gray) * au * 0.85 * (1.0 - smoothstep(-0.25, 0.35, d.z)); }
+          // 남쪽 하늘의 달 (밤빛은 여기서 온다)
+          float m = dot(d, uMoon), mr = acos(clamp(m, -1.0, 1.0)); vec3 mt = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0))); vec2 mp = vec2(dot(d, mt), dot(d, cross(mt, uMoon))) / 0.042;
+          float face = 1.0 - smoothstep(0.0405, 0.0420, mr), sh = 0.72 + 0.28 * smoothstep(0.30, 0.62, fbm(mp * 1.7 + 4.0)); col = mix(col, vec3(1.25, 1.22, 1.12) * sh, face * (1.0 - gray * 0.92) * disc);
+          col += night * vec3(0.30, 0.36, 0.50) * (pow(max(m, 0.0), 200.0) * 0.45 + pow(max(m, 0.0), 24.0) * 0.10) * (1.0 - gray * 0.7);
+        }
+        {      // 북쪽 하늘의 큰 달과 작은 붉은 달: 낮에도 옅게 걸려 있다
+          const vec3 M1 = vec3(-0.3995, 0.4040, -0.8230), M2 = vec3(-0.2380, 0.4980, -0.8339); float c1 = dot(d, M1), vis = mix(0.30, 1.0, night) * (1.0 - gray) * disc;
+          if (c1 > 0.94) { vec3 t1 = normalize(cross(M1, vec3(0.0, 1.0, 0.0))), v1 = cross(t1, M1); vec2 q1 = vec2(dot(d, t1), dot(d, v1)) / 0.105; float r1 = length(q1), z1 = sqrt(max(0.0, 1.0 - min(1.0, r1 * r1))), l1 = smoothstep(-0.10, 0.55, q1.x * 0.62 + q1.y * 0.34 + z1 * 0.42), a1 = 1.0 - smoothstep(0.985, 1.0, r1); vec3 k1 = vec3(0.86, 0.90, 1.04) * (0.70 + 0.34 * smoothstep(0.32, 0.60, fbm(q1 * 1.9 + 7.0)) - 0.16 * smoothstep(0.55, 0.70, fbm(q1 * 4.2 + 2.0)));
+            col = mix(col, k1 * l1 * 0.92 + col * (1.0 - l1), a1 * vis); vec2 q2 = vec2(dot(d - M2, t1), dot(d - M2, v1)) / 0.026; float r2 = length(q2), l2 = smoothstep(-0.15, 0.5, q2.x * 0.62 + q2.y * 0.34 + sqrt(max(0.0, 1.0 - min(1.0, r2 * r2))) * 0.42); col = mix(col, vec3(1.0, 0.60, 0.46) * l2 + col * (1.0 - l2), (1.0 - smoothstep(0.94, 1.0, r2)) * vis); }
+          col += night * (1.0 - gray) * vec3(0.20, 0.26, 0.42) * pow(max(c1, 0.0), 40.0) * 0.16;
         }
         col += sunC * smoothstep(0.99962, 0.99985, s) * 9.0 * (1.0 - gray) * disc * step(0.0, y);
         if (y > 0.004) {      // 구름: 해 쪽 두께를 재어 밝은 쪽과 그늘을 가른다
