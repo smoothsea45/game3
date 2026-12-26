@@ -371,7 +371,7 @@ let chapterQ = 0;
 function story(e) { if (e.type === 'chapter') chapterQ = e.ch; else if (e.type === 'feat') featQ.push(e.feat); else if (e.type === 'step') { sfx.quest(); save(); } }
 function stand(x, z, face, yaw = face + Math.PI) { Object.assign(state.player, { x, z, face }); scene.hero.face(face); scene.rig.snap(x, z, yaw); }
 // 길을 따라 나는 카메라: ride(길)로 태우고, 끝까지 가면 landed(그 장면)가 풀린다 (느린 기기에서도 길 중간에 끊기지 않게 화면 시간으로 잰다)
-const ride = (path, o) => (scene.rig.shot = { pos: {}, look: {}, path, k: 99, cut: true, t: 0, ...o });
+const ride = (path, o) => (scene.rig.shot = { pos: {}, look: {}, path: path.map(([t, p, l, f]) => [t, p, l, f || scene.rig.fovT]), k: 99, cut: true, t: 0, ...o });
 const landed = async (q) => { for (let i = 0; i < 400 && q.t < q.path[q.path.length - 1][0]; i++) await wait(50); };
 const FEAST = [[0, [22.0, 1.62, 17.85], [19.0, 0.72, 17.0], 53], [7, [21.6, 1.5, 17.75], [18.9, 0.75, 17.0], 50]];                                     // 잔칫상 머리에서 상을 따라
 const FACES = [[0, [11.9, 1.3, 3.9], [10.0, 0.82, 5.6], 44], [3.2, [12.15, 1.3, 3.9], [11.9, 0.82, 6.6], 44], [6.6, [12.45, 1.3, 3.9], [13.9, 0.82, 5.9], 44]];      // 등불빛에 비친 얼굴들
@@ -413,7 +413,7 @@ async function begin(isNew) {
   if (isNew) await intro(); else { phase = 'play'; hud.refresh(); await settle(350); await shell.fade(false, 1100); }
   cine(false); hud.refresh();
 }
-const ARRIVE = [[0, [12.6, 6.1, 26.2], [11.7, 3.3, 4], 52], [4.6, [12.5, 5.3, 23.9], [11.75, 3.2, 4], 52], [7.4, [12.15, 3.3, 18.3], [12, 1.7, 8.5], 54]];
+const ARRIVE = [[0, [12.6, 6.1, 26.2], [11.7, 3.3, 4], 52], [4.8, [12.5, 5.3, 23.9], [11.75, 3.2, 4], 52], [7.4, [12.35, 4.5, 18.9], [12, 2.4, 6.5], 54], [10.2, [12.3, 1.42, 18.2], [12.28, 0.94, 15.3], 0]];      // 끝은 걸을 때의 시점 그대로(화각 0 = 그 화면의 것)
 async function intro() {
   state = fresh(saved ? undefined : state.seed); scene.refresh(); seen.clear();   // 처음 켠 사람은 첫 화면에 지어 둔 마을을 그대로 쓴다
   opt.seen = {}; saveOpt(); const read = shell.letter(ST.LETTER); await shell.fade(false, 700); await read; await shell.fade(true, 900); phase = 'play'; saved = true; save();

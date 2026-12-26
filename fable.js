@@ -290,7 +290,9 @@ export function createFable(C) {
     // 홍예: 쐐기돌을 둥글게
     const w = half - R * 0.96, y0 = 1.72, n = 13, rk = [0xc4b8a2, 0xb0a48e, 0xd0c4ae]; for (let i = 0; i < n; i++) { const a = Math.PI * (i + 0.5) / n, k = 0.52, q = mesh(new THREE.BoxGeometry(0.30, 0.34, 0.44 + (i === 6 ? 0.08 : 0)), W('rockv', rk[i % 3], 0.8, {}, 1.1), Math.cos(a) * (w + 0.06), y0 + Math.sin(a) * w * k + 0.10, 0); q.rotation.z = Math.atan2(Math.sin(a) / k, Math.cos(a)); q.scale.y = 1.05; g.add(q); }
     const top = y0 + w * 0.52 + 0.24; box(g, half * 2 - R * 1.5, 0.14, 0.42, beam, 0, top + 0.02, 0); for (const x of [-0.72, 0, 0.72]) box(g, 0.09, 0.34, 0.09, beam, x, top + 0.24, 0); const rf = roof(half * 2 - R * 2 - 0.50, 0.52, 0.52, 'scale', { over: 0.20, gable: 0.10, seed: seed + 7, color, sag: 0.04 }); rf.position.y = top + 0.40; g.add(rf);
-    const e = icon('star', 0.42); e.position.set(0, y0 + w * 0.52 - 0.16, 0.0); g.add(e); cyl(g, 0.006, 0.006, 0.16, 5, M.iron(), 0, y0 + w * 0.52 + 0.06, 0); return g;
+    // 별은 이맛돌 앞뒤에 붙인다 (홍예 밑에 매달면 문을 지나는 카메라에 걸린다)
+    for (const z of [-1, 1]) { const e = icon('star', 0.33); e.position.set(0, y0 + w * 0.52 + 0.10, z * 0.272); if (z < 0) e.rotation.y = Math.PI; g.add(e); }
+    return g;
   }
 
   return { icon, runes, runeGlow, decal, hangSign, stakeSign, fingerPost, dryWall, gatehouse, pebble, sweep, arc, prof, roof, spindle, starGeo, windowAt, doorAt, chimney, ivy, house, cone, tower, gilt, brass, shadeOf, archShape };

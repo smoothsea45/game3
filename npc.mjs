@@ -46,7 +46,7 @@ export function route(a, b) {
 const N = Math.PI, E = Math.PI / 2, W = -Math.PI / 2, S0 = 0;
 export const SPOT = {
   h1: [4.6, 4.7, N, 'in'], h2: [19.0, 4.8, N, 'in'], out: [12.5, 27.5, S0, 'in'], hmIn: [4.4, 9.4, N, 'in'], hOut: [12.0, -0.6, N, 'in'],
-  gate: [11.75, 16.9, S0, 'lean'], fireW: [7.36, 13.75, 1.79, 'sit'], fireE: [9.50, 14.25, -2.33, 'sit'], fireN: [8.84, 12.35, -0.29, 'sit'], fireS: [8.0, 14.55, 2.75, 'stand'],
+  gate: [11.25, 13.2, 0.3, 'lean'], fireW: [7.36, 13.75, 1.79, 'sit'], fireE: [9.50, 14.25, -2.33, 'sit'], fireN: [8.84, 12.35, -0.29, 'sit'], fireS: [8.0, 14.55, 2.75, 'stand'],
   pot: [7.95, 12.85, 0.7, 'stir'], board: [14.35, 15.35, N, 'read'], well: [15.05, 13.45, 2.6, 'water'], plaza: [12.9, 12.2, -2.4, 'arms'], plaza2: [12.22, 11.55, 0.8, 'arms'],
   shop: [12.0, 8.62, S0, 'trade'], smith: [19.12, 7.97, S0, 'hammer'], smithIdle: [18.0, 9.62, S0, 'arms'],
   mineSeat: [14.05, 5.0, -1.15, 'sitlow'], chop: [15.75, 17.75, -0.6, 'split'], wood: [10.2, 25.0, 0.6, 'axe'], kiln: [9.55, 22.35, -1.9, 'arms'],

@@ -58,8 +58,8 @@ export const isStep = (s, id) => stepOf(s).id === id;
 export const past = (s, id) => s.story.step > IDX[id];
 
 export function newStory() { return { step: 0, ch: 1, loan: LOAN, flags: {}, met: {}, heard: {}, side: {}, place: { maro: 'gate' }, garam: false, feats: [] }; }
-/** 새 놀이: 남문 앞, 이른 아침 */
-export function beginStory(s) { s.story = newStory(); Object.assign(s.player, { x: 12.45, z: 18.9, face: Math.PI }); return s; }
+/** 새 놀이: 남문을 막 들어선 이른 아침 */
+export function beginStory(s) { s.story = newStory(); Object.assign(s.player, { x: 12.1, z: 15.3, face: Math.PI }); return s; }
 
 /** 이야기가 없던 옛 저장: 사람들은 제 일과대로 있고, 이미 한 일은 저절로 지나간다 */
 export function adopt(s) { if (!s.story) { s.story = newStory(); s.story.place = {}; } return s; }
