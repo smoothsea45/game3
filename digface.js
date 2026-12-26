@@ -41,40 +41,43 @@ function noise2(seed) {
   };
   return (x, y) => one(x * 9, y * 9) * 0.55 + one(x * 23 + 7, y * 23 + 3) * 0.3 + one(x * 61 + 11, y * 61 + 5) * 0.15 - 0.5;
 }
-// 깨진 바위 결: 가까운 점마다 기울기가 다른 판 → 턱·모서리가 진 면 (보로노이 판). 판 사이 턱은 살짝 모를 죽인다(그물 칸에 톱니가 지지 않게)
-function facetLayer(r, S, A, G) {
-  const E = Math.ceil(M / S) + 2, nx = Math.ceil(Wd / S) + 2 * E, ny = Math.ceil(Hd / S) + 2 * E, sites = [], B = S * 0.03 + 0.012;
-  for (let gy = 0; gy < ny; gy++) for (let gx = 0; gx < nx; gx++) sites.push({ x: (gx - E + r()) * S, y: (gy - E + r()) * S, a: (r() - 0.5) * A, sx: (r() - 0.5) * G, sy: (r() - 0.5) * G });
-  return (x, y) => {
-    const cx = Math.floor(x / S) + E, cy = Math.floor(y / S) + E; let b = sites[0], c = b, bd = 1e9, cd = 1e9;
-    for (let q = Math.max(0, cy - 2); q <= Math.min(ny - 1, cy + 2); q++) for (let p = Math.max(0, cx - 2); p <= Math.min(nx - 1, cx + 2); p++) { const s = sites[q * nx + p], d = (s.x - x) ** 2 + (s.y - y) ** 2; if (d < bd) { cd = bd; c = b; bd = d; b = s; } else if (d < cd) { cd = d; c = s; } }
-    const hb = b.a + b.sx * (x - b.x) + b.sy * (y - b.y), e = Math.min(1, (Math.sqrt(cd) - Math.sqrt(bd)) / B); if (e >= 1) return hb;
-    const hc = c.a + c.sx * (x - c.x) + c.sy * (y - c.y); return hc + (hb - hc) * (0.5 + 0.5 * e * e * (3 - 2 * e));
+// 깨진 바위 결: 높이를 준 점들을 세모로 이어 맞물린 모난 면 (이웃 면과 모서리에서 만난다. 턱이 없어 톱니도 없다)
+function facetLayer(r, S, A) {
+  const E = Math.ceil(M / S) + 2, nx = Math.ceil(Wd / S) + 2 * E + 1, ny = Math.ceil(Hd / S) + 2 * E + 1, P = [];
+  for (let gy = 0; gy < ny; gy++) for (let gx = 0; gx < nx; gx++) P.push({ x: (gx - E + (r() - 0.5) * 0.62) * S, y: (gy - E + (r() - 0.5) * 0.62) * S, h: (r() - 0.5) * A, f: r() < 0.5 });
+  const T = (a, b, c, x, y) => { const d = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y), u = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / d, v = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / d; if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) return null; const e = b.h - a.h, g = c.h - a.h; f.gx = (e * (c.y - a.y) - g * (b.y - a.y)) / d; f.gy = (g * (b.x - a.x) - e * (c.x - a.x)) / d; return a.h + e * u + g * v; }, near = [0, -1, 1];
+  const f = (x, y) => {
+    const cx = Math.floor(x / S) + E, cy = Math.floor(y / S) + E;
+    for (const q of near) for (const p of near) { const i = cx + p, j = cy + q; if (i < 0 || j < 0 || i >= nx - 1 || j >= ny - 1) continue; const a = P[j * nx + i], b = P[j * nx + i + 1], c = P[(j + 1) * nx + i + 1], d = P[(j + 1) * nx + i], h = a.f ? T(a, b, c, x, y) ?? T(a, c, d, x, y) : T(a, b, d, x, y) ?? T(b, c, d, x, y); if (h !== null) return h; }
+    f.gx = f.gy = 0; return P[Math.min(ny - 1, Math.max(0, cy)) * nx + Math.min(nx - 1, Math.max(0, cx))].h;
   };
+  return f;      // f.gx·f.gy = 방금 잰 면의 기울기
 }
 // 통바위 절리: 바위를 가르는 금 몇 줄. 한쪽이 살짝 들어가 턱이 진다. 결을 따라 조금씩 흔들리고, 군데군데 붙어 안 보인다 (nz: 값 잡음)
 function joints(seed, nz) {
   const r = rng(seed), js = [];
-  for (let k = 0; k < 4; k++) {
-    const a = (k < 2 ? 0.15 : 1.3) + (r() - 0.5) * 0.9;   // 눕은 결 둘, 선 결 둘
+  for (let k = 0; k < 3; k++) {
+    const a = (k < 1 ? 0.15 : 1.3) + (r() - 0.5) * 0.9;   // 선 결 하나, 누운 결 둘
     js.push({ nx: Math.cos(a), ny: Math.sin(a), c: Wd / 2 * Math.cos(a) + Hd / 2 * Math.sin(a) + (r() - 0.5) * 1.6, h: (r() - 0.5) * 0.09, o: r() * 9 });
   }
   const f = (x, y) => {
-    let z = 0, g = 1; const q = Math.min(1, Math.max(0, -x, x - Wd, -y, y - Hd) / 0.4), w = 0.011 + q * 0.024, b = 0.026 + q * 0.055, wob = nz(x, y) * 0.055;      // 그물이 성긴 둘레에서는 턱도 완만하게
+    let z = 0, g = 1; const q = Math.min(1, Math.max(0, -x, x - Wd, -y, y - Hd) / 0.4), w = 0.009 + q * 0.024, b = 0.017 + q * 0.055, wob = nz(x, y) * 0.055;      // 그물이 성긴 둘레에서는 턱도 완만하게
     for (const j of js) {
       const t = x * j.nx + y * j.ny - j.c + wob + nz(x * 0.23 + j.o + 20, y * 0.23 + 20) * 0.22;
       z += j.h * (1 / (1 + Math.exp(-t / w)));
-      if (Math.abs(t) < b) { const a = Math.abs(t) / b, k = Math.min(1, Math.max(0, 0.75 + nz(x * 0.31 + 30, y * 0.31 + j.o + 30) * 2.6)); g *= 1 - 0.62 * k * (1 - a * a * (3 - 2 * a)); }
+      if (Math.abs(t) < b) { const a = Math.abs(t) / b, k = Math.min(1, Math.max(0, 0.75 + nz(x * 0.31 + 30, y * 0.31 + j.o + 30) * 2.6)); g *= 1 - 0.42 * k * (1 - a * a * (3 - 2 * a)); }
     }
     f.ao = g;
     return z;
   };
   return f;
 }
-// 큰 덩이(떼어낸 자국) + 잔 판(쪼개진 결)
+// 큰 덩이(떼어낸 자국) + 중간 면 + 잔 면
 function facets(seed, nz) {
-  const r = rng(seed), big = facetLayer(r, 0.75, 0.12, 0.32), small = facetLayer(r, 0.3, 0.05, 0.36);
-  return (x, y) => { const a = x + nz(x, y) * 0.05, b = y + nz(y + 40, x + 40) * 0.05; return big(a, b) + small(a, b); };
+  const r = rng(seed), big = facetLayer(r, 0.66, 0.26), mid = facetLayer(r, 0.27, 0.075), small = facetLayer(r, 0.115, 0.016);
+  // f.lit: 왼쪽 위(횃불 쪽)를 보는 면은 밝고 돌아선 면은 어둡다. 붓으로 칠한 명암
+  const f = (x, y) => { const a = x + nz(x, y) * 0.03, b = y + nz(y + 40, x + 40) * 0.03, h = big(a, b) + mid(a, b) + small(a, b); f.lit = Math.min(1.45, Math.max(0.46, 1.0 + (big.gy + mid.gy + small.gy) * 0.95 + (big.gx + mid.gx + small.gx) * 0.62)); return h; };
+  return f;
 }
 
 export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE, getEnv, TP, lumpy, flame }) {
@@ -476,7 +479,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   let rockMatC = null;
   function rockMat() {
     if (rockMatC) return rockMatC;
-    const m = TP('rock', 0xffffff, 0.48, { vertexColors: true }, 0.8);
+    const m = TP('rockv', 0xffffff, 0.30, { vertexColors: true }, 0.5);
     m.envMapIntensity = 0.22;   // 막장은 등불빛으로: 바깥 하늘빛(환경광)이 고루 밝혀 밋밋해지지 않게
     m.userData.face = faceUniforms(THREE);
     faceShader(m, m.userData.face, 'tpfaceD');
@@ -565,7 +568,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   // 벽과 같은 셰이더인데 무늬가 돌에 붙어 다닌다 (움직여도 미끄러지지 않게)
   function slabMat() {
     if (slabM) return slabM;
-    const m = TP('rock', 0xffffff, 0.48, { vertexColors: true }, 0.8);
+    const m = TP('rockv', 0xffffff, 0.30, { vertexColors: true }, 0.5);
     m.envMapIntensity = rockMat().envMapIntensity;
     faceShader(m, rockMat().userData.face, 'tpfaceS');
     const prev = m.onBeforeCompile;
@@ -690,14 +693,14 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(out ? 9 : 4, 9), W('trail', out ? 0xb4a690 : 0x9a8a7a, 1.3, {}, 1.3));
     floor.rotation.x = -Math.PI / 2;
     // 벽 위쪽: 세로로 긴 화면에서 까맣게 비지 않게 앞으로 기운 천장 바위
-    const roof = new THREE.Mesh(new THREE.PlaneGeometry(9, 5, 1, 1), W('rock', 0x9a8878, 0.6)); roof.position.set(0, Hd / 2 + M + 0.95, 1.7); roof.rotation.x = 0.95; root.add(roof);
+    const roof = new THREE.Mesh(new THREE.PlaneGeometry(9, 5, 1, 1), W('rockv', 0x9a8878, 0.4)); roof.position.set(0, Hd / 2 + M + 0.95, 1.7); roof.rotation.x = 0.95; root.add(roof);
     if (out) { roof.material = W('rockv', HOSTS[face.host].color, 0.6); roof.position.set(0, Hd / 2 + M + 2.2, -0.30); roof.rotation.x = -0.16; }      // 채석장: 천장이 아니라 뒤로 누운 벼랑
     floor.position.set(0, floorY, 4);
     floor.receiveShadow = true;
     root.add(floor);
     // 막장 아래 쌓인 부스러기
     rubble.length = 0;
-    const rubMat = out ? W('rockv', HOSTS[face.host].color, 1.2, {}, 1.5) : W('rock', 0x8a8078, 1.2, {}, 1.5);
+    const rubMat = out ? W('rockv', HOSTS[face.host].color, 1.2, {}, 1.5) : W('rockv', 0x5c544b, 0.9, {}, 1.0);
     for (let k = 0; k < 22; k++) {
       const rad = 0.04 + r() * 0.12;
       const m = new THREE.Mesh(shardGeos[k % 6], rubMat);
@@ -743,9 +746,11 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       const ex = Math.max(0, -x, x - Wd), eyT = Math.max(0, -y), e = Math.hypot(ex, Math.max(eyT, y - Hd));
       geo.userData.edge[i] = e;
       geo.userData.base[i] = lerpC(cb, x, y) + facetFn(x, y) + jointFn(x, y);      // 턱이 지는 것은 점마다 바로 잰다 (성긴 그물에서 보간하면 톱니가 진다)
-      geo.userData.ao[i] = jointFn.ao;
+      geo.userData.ao[i] = jointFn.ao * facetFn.lit;
       aFp.setXY(i, x, y);
     }
+    // 튀어나온 모서리엔 밝은 붓, 오목한 골엔 짙은 붓 (꺾인 만큼)
+    { const B = geo.userData.base, A = geo.userData.ao, X1 = SX + 1; for (let j = 1; j < SY; j++) for (let i = 1; i < SX; i++) { const k = j * X1 + i, c = B[k], bend = (B[k + 1] - c) / (GX[i + 1] - GX[i]) - (c - B[k - 1]) / (GX[i] - GX[i - 1]) + (B[k + X1] - c) / (GY[j + 1] - GY[j]) - (c - B[k - X1]) / (GY[j] - GY[j - 1]); A[k] *= bend < 0 ? 1 + Math.min(0.42, Math.max(0, -bend - 0.05) * 0.75) : 1 - Math.min(0.36, Math.max(0, bend - 0.05) * 0.5); } }
     rockMesh = new THREE.Mesh(geo, rockMat());
     rockMesh.castShadow = rockMesh.receiveShadow = true;
     root.add(rockMesh);

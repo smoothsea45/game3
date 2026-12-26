@@ -25,7 +25,7 @@ export function createWonder({ mesh, W, kit, track, nearFade, MOBILE }) {
       sh.uniforms.uNight = uNight; sh.uniforms.uTime = uTime;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aL; attribute float aW; varying float vL; uniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vL = aL; transformed.x += sin(uTime * 1.6 + position.x * 1.7 + position.z) * 0.016 * aW; transformed.z += cos(uTime * 1.3 + position.z * 1.9) * 0.012 * aW;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL; uniform float uNight; uniform float uTime;')
-        .replace('#include <emissivemap_fragment>', 'float lf = clamp(dot(normalize(vNormal), normalize(vViewPosition)) * (gl_FrontFacing ? 1.0 : -1.0), 0.0, 1.0); totalEmissiveRadiance += diffuseColor.rgb * vL * (0.30 + uNight * 1.9) * (0.55 + 0.75 * lf) * (0.90 + 0.10 * sin(uTime * 1.1 + vViewPosition.x * 0.4));');
+        .replace('#include <emissivemap_fragment>', 'float lf = clamp(dot(normalize(vNormal), normalize(vViewPosition)) * (gl_FrontFacing ? 1.0 : -1.0), 0.0, 1.0); totalEmissiveRadiance += diffuseColor.rgb * vL * (0.26 + uNight * 1.7) * (0.45 + 0.70 * lf) * (0.90 + 0.10 * sin(uTime * 1.1 + vViewPosition.x * 0.4));');
     };
     m.customProgramCacheKey = () => 'magic'; return nearFade(m);
   });
@@ -36,9 +36,9 @@ export function createWonder({ mesh, W, kit, track, nearFade, MOBILE }) {
   function prism(g, h, R, C, seed) {
     const r = rng(seed * 57 + 3), n = 6, rad = Array.from({ length: n }, () => 0.86 + r() * 0.28), tip = h * (0.72 + r() * 0.10), ox = (r() - 0.5) * R * 0.7, oz = (r() - 0.5) * R * 0.7, P = (k, y, s) => { const a = (k % n) / n * TAU, q = rad[k % n] * R * s; return [Math.cos(a) * q, y, Math.sin(a) * q]; };
     for (let k = 0; k < n; k++) {
-      const t = 0.86 + 0.28 * ((k * 5) % 6) / 5, a = P(k, -0.05, 0.86), b = P(k + 1, -0.05, 0.86), c = P(k, tip, 1), d = P(k + 1, tip * (0.97 + 0.06 * ((k % 2))), 1), sh = (q) => [q[0] * t, q[1] * t, q[2] * t];
+      const t = [1.12, 0.52, 0.86, 0.62, 1.0, 0.44][k], a = P(k, -0.05, 0.86), b = P(k + 1, -0.05, 0.86), c = P(k, tip, 1), d = P(k + 1, tip * (0.97 + 0.06 * ((k % 2))), 1), sh = (q) => [q[0] * t, q[1] * t, q[2] * t];
       g.L = 0.25; const i0 = g.v(...a, sh(C[0])), i1 = g.v(...b, sh(C[0])); g.L = 1; const i2 = g.v(...c, sh(C[1])), i3 = g.v(...d, sh(C[1])); g.I.push(i0, i2, i1, i1, i2, i3);
-      const e = 1.10 - 0.16 * (k % 3), q = [C[2][0] * e, C[2][1] * e, C[2][2] * e]; const j0 = g.v(...c, sh(C[1])), j1 = g.v(...d, sh(C[1])); g.L = 1.25; const j2 = g.v(ox, h, oz, q); g.I.push(j0, j2, j1);
+      const e = [1.10, 0.62, 0.92, 0.70, 1.02, 0.56][k], q = [C[2][0] * e, C[2][1] * e, C[2][2] * e]; const j0 = g.v(...c, sh(C[1])), j1 = g.v(...d, sh(C[1])); g.L = 1.15; const j2 = g.v(ox, h, oz, q); g.I.push(j0, j2, j1);
     }
     g.L = 0;
   }
@@ -60,6 +60,46 @@ export function createWonder({ mesh, W, kit, track, nearFade, MOBILE }) {
   /** 버섯 한 무리: s 가장 큰 것의 키 */
   function shrooms(g, x, y, z, s = 0.3, n = 5, kind = 'red', seed = 1, bell = 0, spread = 1) {
     const r = rng(seed * 37 + 1); for (let i = 0; i < n; i++) { const a = i * 2.4 + seed, d = i ? s * (0.45 + 0.55 * Math.sqrt(i / n)) * spread : 0, h = s * (i ? 0.35 + r() * 0.40 : 1); g.at(x + Math.cos(a) * d, y, z + Math.sin(a) * d, r() * 6, 1); shroom(g, h, h * (bell ? 0.30 : 0.46 + r() * 0.12), kind, seed * 13 + i, bell); }
+  }
+  // ---- 빛줄: 굴 천장에서 드리운 가는 실에 빛 방울이 이슬처럼 맺혔다 (글로웜 굴) ----
+  function threads(g, x, y, z, n = 14, len = 0.9, R = 0.6, kind = 'cyan', seed = 1) {
+    const r = rng(seed * 211 + 3), C = LUM[kind], lo = mixc(C[0], C[1], 0.35), O = [[1, 0], [-0.5, 0.866], [-0.5, -0.866]];
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4 + r(), d = R * Math.sqrt((i + 0.4) / n), L = len * (0.35 + 0.65 * r()) * (1 - 0.45 * d / R), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, m = 2 + Math.floor(L / 0.17); g.at(px, y, pz, r() * 6, 1);
+      g.L = 0.35; const i0 = g.P.length / 3; for (const [t, w] of [[0.12, 0], [-L, 1]]) for (const [cx, cz] of O) g.v(cx * 0.0035, t, cz * 0.0035, lo, w * 0.8); for (let e = 0; e < 3; e++) { const f = (e + 1) % 3; g.I.push(i0 + e, i0 + f, i0 + 3 + e, i0 + f, i0 + 3 + f, i0 + 3 + e); }
+      g.L = 1.2; for (let j = 0; j < m; j++) { const t = (j + 0.5 + r() * 0.4) / m, yy = -L * t, k = (0.008 + 0.010 * r()) * (j === m - 1 ? 1.5 : 1), b = g.P.length / 3, w = t * 0.8, c = mixc(C[1], C[2], 0.35 + 0.5 * r()); g.v(0, yy + k * 1.5, 0, c, w); for (const [cx, cz] of O) g.v(cx * k, yy, cz * k, c, w); g.v(0, yy - k * 1.7, 0, c, w); for (let e = 0; e < 3; e++) { const f = 1 + (e + 1) % 3; g.I.push(b, b + 1 + e, b + f, b + 4, b + f, b + 1 + e); } }
+    }
+    g.L = 0;
+  }
+  // ---- 달빛풀: 굴 바닥에 돋는 희푸른 풀, 끝이 옅게 빛난다 ----
+  function ghostgrass(g, x, y, z, n = 9, h = 0.2, kind = 'cyan', seed = 1) {
+    const r = rng(seed * 97 + 13), C = LUM[kind], lo = mixc(C[0], [0.02, 0.05, 0.05], 0.45); g.at(x, y, z, 0, 1);
+    for (let i = 0; i < n; i++) { const a = i * 2.4 + r(), d = h * 0.34 * Math.sqrt(i / n), H = h * (0.55 + 0.6 * r()), out = H * (0.25 + 0.55 * r()), w = 0.010 + 0.007 * r(), ca = Math.cos(a), sa = Math.sin(a), bx = ca * d, bz = sa * d; let p = null; for (let k = 0; k <= 4; k++) { const t = k / 4, q = [bx + ca * out * t * t, H * (t - 0.18 * t * t * t), bz + sa * out * t * t], ww = w * (1 - t) ** 0.7, c = mixc(lo, C[1], t * t); g.L = 0.9 * t * t * t; const i0 = g.v(q[0] - sa * ww, q[1], q[2] + ca * ww, c, t), i1 = g.v(q[0] + sa * ww, q[1], q[2] - ca * ww, c, t); if (p) g.I.push(p[0], p[1], i0, i0, p[1], i1); p = [i0, i1]; } }
+    g.L = 0;
+  }
+  // ---- 빛가루: 굴 안을 천천히 떠다니는 점 (P = [x, y, z, 빛깔]) ----
+  function spores(P) {
+    const n = P.length, a = new Float32Array(n * 3), c = new Float32Array(n * 3), s = new Float32Array(n); P.forEach(([x, y, z, h], i) => { a.set([x, y, z], i * 3); const q = col(h); c.set(q, i * 3); s[i] = (i * 0.618034) % 1; });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('aC', new THREE.BufferAttribute(c, 3)); g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
+    const m = track(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime }, vertexShader: 'attribute vec3 aC; attribute float aS; varying vec3 vC; uniform float uTime; void main() { float t = uTime * (0.10 + 0.08 * aS) + aS * 40.0; vec3 p = position + vec3(sin(t * 1.3) * 0.42, sin(t * 1.9 + aS * 9.0) * 0.26, cos(t) * 0.42); vec4 q = modelViewMatrix * vec4(p, 1.0); float k = 0.45 + 0.55 * sin(uTime * (0.7 + aS) + aS * 60.0); vC = aC * (0.25 + 0.75 * k * k) * smoothstep(0.5, 1.6, -q.z) * (1.0 - smoothstep(9.0, 15.0, -q.z)); gl_Position = projectionMatrix * q; gl_PointSize = clamp((9.0 + 9.0 * aS) * projectionMatrix[1][1] / max(0.4, -q.z), 1.5, 22.0); }', fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, k = max(0.0, 1.0 - r); gl_FragColor = vec4(vC * (k * k * 0.9 + (1.0 - smoothstep(0.10, 0.34, r)) * 1.3), 1.0); }' }));
+    const q = new THREE.Points(g, m); q.userData.live = true; q.userData.noAO = true; q.frustumCulled = false; return q;
+  }
+  // ---- 드워프 돌문: 모를 죽인 네모 기둥 둘과 들보. 금테를 두르고 룬을 새겼다. 폭 w(기둥 가운데 사이), 키 h ----
+  function gate(w = 1.0, h = 1.55, seed = 1) {
+    const G = new THREE.Group(), rock = nearFade(W('rockv', 0x605c64, 0.5, { vertexColors: true }, 0.9)), r = rng(seed * 47 + 11), Q = new brush.Paint(), white = [1, 1, 1], dim = [0.66, 0.64, 0.68];
+    const ring = (x, y, z, a, b, ch, k) => [[-a + ch, -b], [a - ch, -b], [a, -b + ch], [a, b - ch], [a - ch, b], [-a + ch, b], [-a, b - ch], [-a, -b + ch]].map(([u, v]) => Q.v(x + u, y, z + v, [k, k * 0.985, k * 0.97], 0));
+    const loft = (x, z, P) => { let prev = null; for (const [y, a, b, ch, k] of P) { const c = ring(x, y, z, a, b, ch, k); if (prev) for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; Q.I.push(prev[i], c[i], prev[j], prev[j], c[i], c[j]); } prev = c; } const o = Q.v(x, P[P.length - 1][0], z, white); for (let i = 0; i < 8; i++) Q.I.push(o, prev[(i + 1) % 8], prev[i]); };
+    for (const s of [-1, 1]) { const x = s * w / 2, j = () => (r() - 0.5) * 0.006; loft(x, 0, [[-0.05, 0.150, 0.170, 0.02, 0.62], [0.10, 0.150, 0.170, 0.02, 0.86], [0.125, 0.128, 0.148, 0.02, 0.98], [0.15, 0.100, 0.118, 0.03, 0.72], [h * 0.45, 0.092 + j(), 0.108 + j(), 0.03, 0.95], [h * 0.80, 0.086, 0.100, 0.03, 0.92], [h * 0.82, 0.118, 0.134, 0.02, 0.80], [h * 0.90, 0.128, 0.146, 0.02, 1.02], [h * 0.92, 0.100, 0.120, 0.02, 0.70]]); }
+    // 들보: 가운데가 살짝 솟은 돌, 양 끝은 비껴 깎았다
+    { const L = w / 2 + 0.21, y0 = h * 0.90, y1 = h * 0.90 + 0.27, b = 0.125, N = 10, S = []; for (let i = 0; i <= N; i++) { const t = i / N * 2 - 1, x = t * L, up = 0.05 * (1 - t * t), cut = Math.abs(t) > 0.92 ? 0.05 : 0; S.push([[x, y0 + cut, -b], [x, y0 + cut, b], [x, y1 + up - cut - 0.03, b + 0.004], [x, y1 + up - cut, b - 0.03], [x, y1 + up - cut, -b + 0.03], [x, y1 + up - cut - 0.03, -b - 0.004]]); }
+      for (let i = 0; i < N; i++) for (let k = 0; k < 6; k++) { const m = (k + 1) % 6, A = S[i][k], B = S[i][m], C = S[i + 1][m], D = S[i + 1][k], kk = [0.58, 0.96, 1.10, 1.06, 1.10, 0.96][k], c = [kk, kk * 0.985, kk * 0.97], q = [A, B, C, D].map((p) => Q.v(...p, c)); Q.I.push(q[0], q[3], q[1], q[1], q[3], q[2]); }
+      for (const [i, sg] of [[0, 1], [N, -1]]) { const c = [0.88, 0.86, 0.85], q = S[i].map((p) => Q.v(...p, c)); for (let k = 1; k < 5; k++) sg > 0 ? Q.I.push(q[0], q[k], q[k + 1]) : Q.I.push(q[0], q[k + 1], q[k]); } }
+    G.add(mesh(Q.geo().toNonIndexed(), rock)); G.children[0].geometry.computeVertexNormals();
+    // 금테와 룬
+    const gold = gildM(), band = (x, y, a, b) => { const g0 = new THREE.BoxGeometry(a * 2, 0.030, b * 2); g0.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g0.attributes.position.count * 3).fill(1), 3)); G.add(mesh(g0, gold, x, y, 0)); };
+    for (const s of [-1, 1]) { band(s * w / 2, h * 0.815, 0.104, 0.119); band(s * w / 2, 0.165, 0.112, 0.130); }
+    const n = Math.max(3, Math.round(w * 5)); for (const s of [1, -1]) { const u = kit.runes(n, 0.135, (seed * 5) % 11, 0x58e8f0, 1.7); u.position.set(0, h * 0.90 + 0.155, s * 0.1295); u.rotation.y = s > 0 ? 0 : Math.PI; G.add(u); for (const sx of [-1, 1]) { const q = kit.runes(1, 0.15, (seed * 7 + sx + 3) % 16, 0x58e8f0, 1.4); q.position.set(sx * w / 2, h * 0.58, s * 0.1085); q.rotation.y = s > 0 ? 0 : Math.PI; G.add(q); } }
+    return G;
   }
   // ---- 룬돌: 이끼 앉은 선돌, 앞면에 룬이 희미하게 빛난다 ----
   function menhir(seed, h = 1.4) {
@@ -106,5 +146,5 @@ export function createWonder({ mesh, W, kit, track, nearFade, MOBILE }) {
   function dragon() { const geo = geoOf('dragon'), m = geo ? new THREE.Mesh(geo, flapM()) : new THREE.Group(); m.userData.live = true; m.userData.noAO = true; m.frustumCulled = false; return m; }
   const pathAt = (t, o) => { const a = t * 0.11, r = 25 + 6 * Math.sin(a * 0.7 + 1); return o.set(15 + Math.cos(a) * r * 1.2, 17.5 + Math.sin(a * 1.6) * 3 + Math.sin(a * 0.43) * 2, -16 + Math.sin(a) * r); }, pa = V(), pb = V(), pc = V();
   function fly(m, t) { if (!m || !m.isMesh) return; pathAt(t, pa); pathAt(t + 0.35, pb); pathAt(t + 0.9, pc); m.position.copy(pa); m.up.set(0, 1, 0); const bx = pc.x - pb.x, bz = pc.z - pb.z, cx = pb.x - pa.x, cz = pb.z - pa.z, turn = (bx * cz - bz * cx) / (Math.hypot(bx, bz) * Math.hypot(cx, cz) + 1e-6); m.lookAt(pb); m.rotateZ(clamp(-turn * 5, -0.7, 0.7)); m.scale.setScalar(1.35); const g = 0.5 + 0.5 * Math.sin(t * 0.23), u = m.material.userData.u, amp = clamp((g - 0.22) * 3); u.uAmp.value = amp; u.uFlap.value = t * 4.4; }
-  return { uNight, uTime, isles, fall, dragon, fly, skyM, giant, menhir, lumens, shrooms, shroom, prism, magic, magicM, gildM, Glow, step(t, night) { uTime.value = t; uNight.value = night; } };
+  return { uNight, uTime, isles, fall, dragon, fly, skyM, giant, menhir, lumens, shrooms, shroom, threads, gate, ghostgrass, spores, prism, magic, magicM, gildM, Glow, step(t, night) { uTime.value = t; uNight.value = night; } };
 }

@@ -73,7 +73,7 @@ export function faceShader(m, u, key = 'tpface') {
         if (uHostLook < 0.5) {
           float bed = vn(vec2(fp.x * 1.3, fp.y * 10.0) + 3.0);
           hc *= 0.86 + 0.24 * bed;
-          hc *= 1.0 - 0.3 * smoothstep(0.93, 0.985, fract(fp.y * 2.6 + (fbm(fp * 1.7) - 0.5) * 0.5));
+          hc *= 1.0 - 0.10 * smoothstep(0.90, 0.985, fract(fp.y * 2.6 + (fbm(fp * 1.7) - 0.5) * 0.5));
         } else if (uHostLook < 1.5) {
           hc = mix(hc, vec3(0.55, 0.47, 0.44) * (0.6 + 0.6 * texL), smoothstep(0.6, 0.75, vn(fp * 90.0)) * 0.35);
           hc = mix(hc, vec3(0.1, 0.1, 0.11), smoothstep(0.78, 0.86, vn(fp * 120.0 + 7.0)) * 0.6);
@@ -148,7 +148,7 @@ export function faceShader(m, u, key = 'tpface') {
       .replace('#include <emissivemap_fragment>', `
         {
           vec2 on = (oreN.xy * 2.0 - 1.0) * (0.5 + 0.7 * fresh) * vm;
-          vec2 dn = (texture2D(tpNor, dtu).xy * 2.0 - 1.0) * 0.55 * (1.0 - vm * 0.8);
+          vec2 dn = (texture2D(tpNor, dtu).xy * 2.0 - 1.0) * 0.20 * (1.0 - vm * 0.8);
           on += dn;
           normal = normalize(normal + vTx * on.x + vTy * on.y);
         }

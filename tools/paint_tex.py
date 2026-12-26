@@ -113,14 +113,25 @@ def rock():
     return c, h * .8 - ck * 6, .7, .95
 
 
+def facets(n, seed, amp, warp, ax=1., ay=1.):
+    """맞물린 모난 면: 높이를 준 점들을 세모로 이어 꺾인 면을 만든다 (이어 붙게 3×3으로 되풀이). (높이 px, 면 번호, 기울기 x, 기울기 y)"""
+    from scipy.spatial import Delaunay
+    r = rnd(seed); S = np.array([ax, ay]); P = relax(r.random((n, 2)), 2, k=.6); z = r.normal(0, 1, n) * amp; T = np.concatenate([P + [i, j] for j in (-1, 0, 1) for i in (-1, 0, 1)]) * N * S; Z = np.tile(z, 9); D = Delaunay(T)
+    q = (np.stack([(X + warp[0]) % N, (Y + warp[1]) % N], -1) * S).reshape(-1, 2); i = D.find_simplex(q); V = D.simplices; p0, p1, p2 = T[V[:, 0]], T[V[:, 1]], T[V[:, 2]]; z0, z1, z2 = Z[V[:, 0]], Z[V[:, 1]], Z[V[:, 2]]
+    d1, d2, e1, e2 = p1 - p0, p2 - p0, z1 - z0, z2 - z0; det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; gx, gy = (e1 * d2[:, 1] - e2 * d1[:, 1]) / det, (e2 * d1[:, 0] - e1 * d2[:, 0]) / det
+    h = z0[i] + (q[:, 0] - p0[i, 0]) * gx[i] + (q[:, 1] - p0[i, 1]) * gy[i]; key = np.round((T[V].mean(1) % (N * S)) * 8).astype(np.int64); f = lambda v: v.reshape(N, N).astype(np.float32)
+    return f(h), f((key[i, 0] * 7919 + key[i, 1] * 104729) % 9973), f(gx[i] * ax), f(gy[i] * ay)
+
+
 def cave():
-    """굴 벽: 정과 곡괭이로 쪼아 낸 모난 면들. 면마다 밝기가 조금씩 다르고, 모서리는 밝고 틈은 옅다 (채굴 화면의 진짜 금과 헷갈리지 않게)"""
-    w = [(fbm(5, 5, 163, 3) - .5) * 70, (fbm(5, 5, 164, 3) - .5) * 70]; h = 0; sh = 0; ed = 0; gr = 0
-    for m, sd, k, soft in ((30, 165, 1., 7.), (120, 166, .45, 4.)):
-        q = rnd(sd); P = relax(q.random((m, 2)), 1, k=.45); i, d, o = cells(P, w, soft=soft, ay=1.15); t = q.normal(0, 1, (m, 2)) * [.13, .17] * k; pl = (o * t[i]).sum(-1); h = h + pl + sm(0, 16 * k, d) * 7 * k; sh = sh + (t[i][..., 1] * 1.9 - t[i][..., 0] * .8); ed = ed + np.exp(-((d - 3.5 * k) / (3.4 * k)) ** 2) * k; gr = gr + np.exp(-(d / (3.0 * k + .6)) ** 2) * sm(.46, .62, fbm(4, 4, sd + 9, 3)) * k
-    base = mix(rgb(0x9f9384), rgb(0xb8ab99), E(fbm(3, 3, 169, 4))); c = base * E(1 + clip(sh, -.24, .24) * .42); c = mix(c, c * [.955, .985, 1.05], E(clip(-sh * 2.) * .7)); c = c * E(1 + .15 * ed); c = mix(c, np.broadcast_to(rgb(0x6f6458), c.shape), E(clip(gr * .30))); a = fbm(3, 3, 170, 2) * 2.4 - .4
-    c0 = c; c = dabs(c, a, 32, 40, 15, 25, .022, .95, hue=.006); c = dabs(mix(c, c0, .62), a + .4, 16, 20, 7, 26, .026, .8, hue=.006); c = dabs(mix(c, c0, .35), a + .2, 16, 13, 4, 27, .03, .45, hue=.006)
-    return c, h + (fbm(8, 8, 171, 4) - .5) * 8 - gr * 1.5, .62, .95
+    """굴 벽: 모난 바위 면이 서로 맞물려 꺾인다. 위를 보는 면은 밝고 따뜻하게, 처진 면은 서늘하게, 튀어나온 모서리엔 밝은 붓자국. 가는 금은 긋지 않는다 (채굴 화면의 진짜 금과 헷갈리지 않게)"""
+    w = [(fbm(4, 4, 163, 3) - .5) * 60, (fbm(4, 4, 164, 3) - .5) * 60]; w2 = [(fbm(9, 9, 173, 3) - .5) * 30, (fbm(9, 9, 174, 3) - .5) * 30]
+    A = facets(26, 165, 30, w, 1.15, .80); B = facets(110, 166, 9.5, w, 1.1, .85); C = facets(430, 167, 2.4, w2, 1.05, .9); h = A[0] + B[0] + C[0]
+    lit = (A[3] * 1.5 - A[2] * .7) * 1.0 + (B[3] * 1.5 - B[2] * .7) * .85 + (C[3] * 1.5 - C[2] * .7) * .35; hs = blur(h, 2.4); lap = -(np.roll(hs, 1, 0) + np.roll(hs, -1, 0) + np.roll(hs, 1, 1) + np.roll(hs, -1, 1) - 4 * hs); hb = blur(h, 7); lb = -(np.roll(hb, 4, 0) + np.roll(hb, -4, 0) + np.roll(hb, 4, 1) + np.roll(hb, -4, 1) - 4 * hb) / 16
+    t = clip(.52 + lit * .50 + (fbm(3, 3, 169, 4) - .5) * .34 + ((A[1] * .37 + B[1] * .61) % 1 - .5) * .10); d, m, l = rgb(0x777380), rgb(0xa2978b), rgb(0xc8baa4); c = np.where(E(t) < .5, mix(d, m, E(sm(0, 1, t * 2))), mix(m, l, E(sm(0, 1, t * 2 - 1))))
+    up = clip(lap * 2.6) * .9; dn = clip(-lb * 9.) ; c = mix(c, np.broadcast_to(rgb(0x524d5c), c.shape), E(clip(dn) * .55)); c = mix(c, np.broadcast_to(rgb(0xe6dac2), c.shape), E(clip(up) * .55)); a = np.arctan2(B[3] + A[3] * .8, B[2] + A[2] * .8) + 1.57
+    c0 = c; c = dabs(c, a, 32, 38, 15, 25, .022, .95, hue=.008); c = dabs(mix(c, c0, .70), a + .3, 16, 20, 7, 26, .026, .85, hue=.008); c = dabs(mix(c, c0, .45), a - .2, 16, 13, 4, 27, .03, .5, hue=.008)
+    return c, blur(h, 1.6) * 1.25 + (fbm(10, 10, 171, 4) - .5) * 7, .62, .95
 
 
 def plaster():
