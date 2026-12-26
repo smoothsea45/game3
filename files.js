@@ -20,7 +20,7 @@ export const FILES = {
   'assets/people/beom_f.webp': '8834bbf6',
   'assets/people/beom_m.webp': '33ee24a0',
   'assets/people/beom_n.webp': '6e7b7f0c',
-  'assets/people/bori.bin': '03c61792',
+  'assets/people/bori.bin': 'e4697171',
   'assets/people/bori_c.webp': 'f47ebf89',
   'assets/people/bori_e.webp': 'ba852253',
   'assets/people/bori_f.webp': '5506a536',

@@ -127,7 +127,8 @@ def h_dolmi(h, R):
 def h_bori(h, R):
     """고양이 귀 아이 피프: 보송보송한 단발, 끝이 흰 귀와 꼬리"""
     h.take('AvatarSample_F', keep=rng((0, 51), (53, 63))); under(h, 'f'); beast(h, 'cat')
-    y = R.get('tail', .60); h.tube([(0, y, -.085), (.03, y - .03, -.17), (.09, y + .04, -.25), (.13, y + .17, -.26), (.10, y + .28, -.22)], [.017, .014], 'hair', 'hair', n=18, m=8)['bone'] = 'pelvis'; h.ball((.10, y + .285, -.22), (.0165, .030, .0165), 'inner', 'hair')['bone'] = 'pelvis'
+    y = R.get('tail', .60); q = h.tube([(0, y, -.085), (.022, y - .035, -.165), (.075, y - .005, -.245), (.120, y + .110, -.275), (.110, y + .225, -.255), (.062, y + .300, -.250)], [.013, .0185, .0205, .0215, .0225, .0225, .0205, .0150, .0015], 'hair', 'hair', n=30, m=11); q['bone'] = 'pelvis'
+    v = q['uv'][:, 1]; q['uv'][:, 1] = .08 + .30 * v + .62 * np.clip((v - .62) / .20, 0, 1) ** 2 * (3 - 2 * np.clip((v - .62) / .20, 0, 1))      # 끝자락만 희다
 def h_garam(h, R):
     """엘프 서기 세리안: 가운데서 갈라 허리까지 내린 백금빛 머리, 가는 금테 안경"""
     h.take('Sendagaya_Shino', keep=rng((19, 42))); under(h, 'f'); h.take('AvatarSample_G', keep=rng((11, 13))); h.take('AvatarSample_G', keep=rng((14, 14)), move=lambda P, v: P + np.stack([-.007 * sm(.25, .7, v), 0 * v, -.004 * sm(.25, .7, v)], 1)); h.take('AvatarSample_D_Darkness', keep=rng((25, 25), (27, 28), (31, 33), (37, 39), (44, 44)), thin=5, move=point()); h.take('AvatarSample_F', keep=rng((27, 29), (33, 34), (36, 45), (53, 58))); specs(h)

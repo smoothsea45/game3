@@ -1606,12 +1606,14 @@ export function createScene(canvas) {
 
   // ---- 시각·날씨에 맞춘 바깥 빛 ----
   const PAINT = { ex: 0.62, gam: 0.94, sat: 1.06, vig: 0.22, toon: toonLight.k.clone() };      // 마을 그림의 밝기·빛깔 (toon: 사람이 받는 빛의 몫)
-  let sky0 = null, faceK = 0, nearK = 0;     // faceK: 대화 장면에서는 햇볕과 노출을 눅여 얼굴이 하얗게 뜨지 않게 한다
+  let sky0 = null, faceK = 0, nearK = 0, faceSh = 0, faceT = 0;     const faceP = new THREE.Vector3();      // faceK: 대화 장면인 정도. faceSh: 얼굴이 그늘이거나 해를 등진 정도 (그만큼 얼굴 빛과 노출을 더 준다)
+  const DLG = { sun: 0.12, ex: 0.02, exSh: 0.16, key: 1, keySh: 2.0 };
   function daylight(s, dt) {
     const wx = weatherOf(s.seed, s.day, s.clock), K = sky0 = skyD.update(dt, s.clock, { ...wx, fly: 1 }, camera), L = K.L, fx = -Math.sin(view.yaw), fz = -Math.cos(view.yaw);
     faceK += ((view.key && view.shot ? 1 : 0) - faceK) * Math.min(1, dt * 5); const soft = faceK * (1 - K.dark); nearK += ((view.shot && view.shot.gat ? 1 : 0) - nearK) * Math.min(1, dt * 3);
-    sun.color.copy(L.sun); sun.intensity = L.si * (1 - 0.34 * soft); hemi.color.copy(L.hs); hemi.groundColor.copy(L.hg); hemi.intensity = L.hi;
-    scene.fog.color.copy(L.fog); scene.fog.density = L.fogD; scene.environment = K.env; renderer.toneMappingExposure = L.ex * PAINT.ex * (1 - 0.13 * soft + 0.14 * nearK); toonLight.sun.copy(K.key); toonLight.k.copy(PAINT.toon); paintU.value = 1;
+    sun.color.copy(L.sun); sun.intensity = L.si * (1 - DLG.sun * soft);
+    if (view.key && view.shot) { faceT -= dt; if (faceT <= 0 || faceP.distanceToSquared(view.key) > 0.09) { faceT = 5; const n = faceP.copy(view.key), c = tv.copy(view.shot.pos).sub(n), q = Math.hypot(c.x, c.z) || 1, on = Math.min(1, Math.max(0, ((c.x * K.key.x + c.z * K.key.z) / q + 0.15) / 0.45)); faceSh = 1 - (on > 0.02 && los(n, tv2.copy(n).addScaledVector(K.key, 6)) > 6 ? on : 0); } } else faceT = 0; const sh = faceSh * soft; hemi.color.copy(L.hs); hemi.groundColor.copy(L.hg); hemi.intensity = L.hi;
+    scene.fog.color.copy(L.fog); scene.fog.density = L.fogD; scene.environment = K.env; renderer.toneMappingExposure = L.ex * PAINT.ex * (1 + DLG.ex * soft + DLG.exSh * sh + 0.14 * nearK); toonLight.sun.copy(K.key); toonLight.k.copy(PAINT.toon); paintU.value = 1;
     aimSun(K.key, camera.position.x + fx * SBOX * 0.72, camera.position.z + fz * SBOX * 0.72);
     kit.setHour(s.clock, K.dark); wonder.uNight.value = K.dark; kit.wetU.value = K.wet; kit.rainU.value = K.rainK;
     if (!(view.key && view.shot)) aura.intensity = hero.lit ? 3.2 : 0;   // 대화 장면에서는 얼굴 빛(아래 view.key)이 쓴다
@@ -1727,7 +1729,7 @@ export function createScene(canvas) {
       heroU.value.set((tv.x * 0.5 + 0.5) * bufV.x, (tv.y * 0.5 + 0.5) * bufV.y, 0.60 / (Math.max(0.4, D) * Math.tan(camera.fov * Math.PI / 360)) * bufV.y / 2, tv.z < 1 ? D - 0.55 : 0);
     }
     if (relicG) { const got = !!(s.story && s.story.flags.lamp); relicG.l.visible = !got; relicG.gl0.visible = !got && !view.shot; }
-    if (view.key && view.shot) { const n = view.key, dd = tv2.copy(view.shot.pos).sub(n); dd.y = 0; dd.normalize(); aura.position.set(n.x + dd.x * 0.62 - dd.z * 0.42 * view.keySide, n.y + 0.30, n.z + dd.z * 0.62 + dd.x * 0.42 * view.keySide); aura.intensity = mode === 'village' && sky0 ? (0.66 + 0.30 * Math.min(1, sky0.dark * 3)) / renderer.toneMappingExposure : 0.7; aura.color.setHex(0xffe8cc);
+    if (view.key && view.shot) { const n = view.key, dd = tv2.copy(view.shot.pos).sub(n); dd.y = 0; dd.normalize(); aura.position.set(n.x + dd.x * 0.62 - dd.z * 0.42 * view.keySide, n.y + 0.30, n.z + dd.z * 0.62 + dd.x * 0.42 * view.keySide); aura.intensity = mode === 'village' && sky0 ? (0.66 * (DLG.key + DLG.keySh * faceSh * (1 - sky0.dark)) + 0.30 * Math.min(1, sky0.dark * 3)) / renderer.toneMappingExposure : 0.7; aura.color.setHex(0xffe8cc);
       const e = 1 / renderer.toneMappingExposure, dk = mode === 'village' && sky0 ? sky0.dark : 1; rimLight.d.set(dd.z * view.keySide * 0.9 - dd.x * 0.6, 0.42, -dd.x * view.keySide * 0.9 - dd.z * 0.6).normalize().transformDirection(camera.matrixWorldInverse); rimLight.c.set(0.95 + 0.25 * dk, 1.0 - 0.22 * dk, 1.08 - 0.55 * dk).multiplyScalar(e * (0.42 - 0.10 * dk)); } else if (rimLight.c.x) rimLight.c.set(0, 0, 0);
     else if (aura.color.setHex(0xffd0a0), hero.lamp) {
       // 등불 빛: 손에 든 등 자리에서 조금 물러나 어깨 위에 둔다 (벽이 하얗게 타지 않고 뒷모습도 보인다). 바위 속이면 머리 위로
@@ -1819,7 +1821,7 @@ export function createScene(canvas) {
   /** 타고 있는 가장 가까운 불 { d, x, z } */
   function nearFire(x, z) { let b = null, bd = 9, st = lastS; const dk = sky0 ? sky0.dark : 1; for (const f of fires) { if (f.night && dk < 0.17) continue; if (f.obj.userData.on && st && !f.obj.userData.on(st)) continue; const d = Math.hypot(f.x - x, f.z - z); if (d < bd) { bd = d; b = f; } } return b ? { d: bd, x: b.x, z: b.z } : null; }
   const relicAt = () => (relicG ? relicG.l.localToWorld(new THREE.Vector3(0, 0.16, 0)) : new THREE.Vector3());      // 아버지의 등 한가운데
-  return { los, groundAt, nearFire, relicAt, get info() { return renderer.info; }, _d: { dig: () => digFace, smith: () => smithFace, mesh, kit, skyD, W, U, B, PAINT, paintU, toonLight, grade, heroU, scene, camera, renderer, world: () => world, aura, gtao: () => gtao },
+  return { los, groundAt, nearFire, relicAt, get info() { return renderer.info; }, _d: { DLG, faceSh: () => faceSh, dig: () => digFace, smith: () => smithFace, mesh, kit, skyD, W, U, B, PAINT, paintU, toonLight, grade, heroU, scene, camera, renderer, world: () => world, aura, gtao: () => gtao },
     render, resize, pick, project, quality, autoRes, get res() { return Q.pr; },
     refresh: () => { worldKey = ''; },
     orbit: (dx, dy, k) => view.orbit(dx, dy, k),
