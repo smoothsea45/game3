@@ -250,11 +250,11 @@ if (matchMedia('(pointer: coarse)').matches) showTouch();
 }
 
 // ---- 일하기 (Space·왼쪽 단추·연장 버튼) ----
-let quiet = 0;      // 박자에 맞춰 누르다 일이 끝나면, 이어진 누름이 엉뚱한 창을 열지 않게 잠깐(초) 받지 않는다
+const QUIET = 2; let quiet = 0;      // 박자에 맞춰 누르다 일이 끝나면, 이어진 두 번쯤의 누름이 엉뚱한 창을 열거나 가마에 불을 붙이지 않게 잠깐(초) 받지 않는다
 function actionDown() {
   if (phase !== 'play' || panels.open || talk.on || cineOn) return;
-  if (state.dig) { quiet = 1.5; dig.press(); return; }
-  if (cloth.fitEnd()) return; if (gather.down() || craft().down() || forge.down() || labor.down()) { quiet = 1.5; return; }
+  if (state.dig) { quiet = QUIET; dig.press(); return; }
+  if (cloth.fitEnd()) return; if (gather.down() || craft().down() || forge.down() || labor.down()) { quiet = QUIET; return; }
   if (quiet > 0) return;
   const n = target != null && state.nodes.find((q) => q.id === target && S.inReach(state, q));
   if (n || S.targetNode(state) || state.where === 'mine') { if (n || S.targetNode(state) || !list.length) dig.start(n ? n.id : null); else if (touchOn) doUse(0); return; }
