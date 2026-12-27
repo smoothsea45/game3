@@ -110,7 +110,7 @@ export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatT
 
   // ---- 매 프레임 ----
   function tick(dt) {
-    const s = get(), is = active(); if (is !== shown) { shown = is; document.body.classList.toggle('cooking', is); el.ck.hidden = el.ckPad.hidden = !is; if (!is) { el.ckDish.hidden = true; el.ckAlt.hidden = true; scene.rig.shot && scene.rig.shot.cook && (scene.rig.shot = null); } uiKey = ''; } if (!is || dt <= 0) return;
+    const s = get(), is = active(); if (is !== shown) { shown = is; document.body.classList.toggle('cooking', is); el.ck.hidden = el.ckPad.hidden = !is; if (!is) { el.ckDish.hidden = true; el.ckAlt.hidden = true; document.body.classList.remove('cookaim', 'cookfire', 'cookdone'); scene.rig.shot && scene.rig.shot.cook && (scene.rig.shot = null); } uiKey = ''; } if (!is || dt <= 0) return;
     seat(job()); V.dt = dt; V.t += dt; V.noteT -= dt; V.rest -= dt; V.tog += dt; V.beat += dt; for (const k in V.T) V.T[k] = Math.max(0, V.T[k] - dt); V.curlWas = (job().st && job().st.curl) || 0; run(CL.clothTick(s, dt)); const C = job(); if (!C || !active()) return; seat(C); if (here(C)) motion(dt, s, C); sound(dt, C); frameShot(dt); ui(s, C);
   }
   /** 손과 일감이 움직이는 길 (앉은이 틀) */

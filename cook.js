@@ -104,7 +104,7 @@ export function createCook({ get, scene, sfx, toast, teach, untip, save, floatTe
 
   // ---- 매 프레임 ----
   function tick(dt, ix = 0, iy = 0) {
-    const s = get(), is = active(); if (is !== shown) { shown = is; document.body.classList.toggle('cooking', is); el.ck.hidden = el.ckPad.hidden = !is; if (!is) { el.ckDish.hidden = true; el.ckAlt.hidden = true; scene.rig.shot && scene.rig.shot.cook && (scene.rig.shot = null); } uiKey = ''; } if (!is || dt <= 0) return;
+    const s = get(), is = active(); if (is !== shown) { shown = is; document.body.classList.toggle('cooking', is); el.ck.hidden = el.ckPad.hidden = !is; if (!is) { el.ckDish.hidden = true; el.ckAlt.hidden = true; document.body.classList.remove('cookaim', 'cookfire', 'cookdone'); scene.rig.shot && scene.rig.shot.cook && (scene.rig.shot = null); } uiKey = ''; } if (!is || dt <= 0) return;
     V.t += dt; V.noteT -= dt; V.rest = (V.rest || 0) - dt; for (const k in V.T) V.T[k] = Math.max(0, V.T[k] - dt); slide(ix, iy, dt); run(CK.cookTick(s, dt, I())); const c = C(); if (!c || !active()) return; if (V.hold && !c.res && c.st.k === 'season' && !c.st.on && verb().main.hold) run(CK.cookPress(s, I())); const S = c.res ? null : c.st;
     // 젓는 빠르기·주무르는 손·치켜든 방망이
     const stir = S && ((S.on && (S.k === 'toen' || (S.k === 'bap' && S.open))) ? 1 : S.on && S.k === 'scrub' ? 1 : S.on && S.k === 'season' ? 0.8 : S.k === 'soup' && S.in && !S.on ? 0.16 : S.k === 'toen' && S.in ? 0.10 : 0); V.stir += ((stir || 0) - V.stir) * Math.min(1, dt * 5); V.th += dt * (0.8 + 5.6 * V.stir) * (V.stir > 0.02 ? 1 : 0); if (S && S.k === 'pound') V.raise += ((S.on ? 0.42 + 0.58 * S.pw : 0.34) - V.raise) * (1 - Math.exp(-dt * (S.on ? 16 : 10)));
