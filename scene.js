@@ -30,7 +30,8 @@ import { createWonder } from './wonder.js';
 import { createDigFace } from './digface.js';
 import { createQuarry } from './quarry.js';
 import { createSmithFace } from './smithface.js';
-import { faceUniforms, setFace, faceShader } from './veinlook.js';
+import { faceUniforms, setFace, faceShader, bandUniforms, setBand, bandShader } from './veinlook.js';
+import { PS, spotOf } from './seam.mjs';
 import { oreTex, makeLumpModel, lumpMat, gemMat } from './orekit.js';
 import { hookShadow, foldShadow } from './merge.js';
 import { rng, hash, isWall, wallDir, VW, VH, VILLAGE } from './world.mjs';
@@ -595,9 +596,12 @@ export function createScene(canvas) {
   // 광석 덩이 = 통바위 벽에 드러난 광맥 면. 채굴 화면과 같은 막장(previewFace: 광맥·모암·무른 광물)을 작게 그린다
   const NICHE = 0.66;   // 광맥 면은 벽 안쪽으로 파고든 막장(벽 경계 0.5 + 0.16)
   const wallTint = new THREE.Color(0xc8b8a8), STRATA = [[0xb6a490, 0x9c948c, 1, 2.6], [0xb4b0a8, 0x98948c, 0.5, 3.0], [0x9ca8ba, 0x8c94a2, 0.2, 3.7], [0x86968f, 0x828c88, 0.25, 3.8]]; let wallSat = 1;
-  const PS = 0.42, PM = 0.7, PX = MOBILE ? 36 : 48, PY = MOBILE ? 28 : 36;   // 축척, 면 둘레(면 좌표 m), 그물
+  const PM = 0.7, PX = MOBILE ? 36 : 48, PY = MOBILE ? 28 : 36;   // 면 둘레(면 좌표 m), 그물 (축척 PS는 seam.mjs)
+  // 굴 벽을 따라가는 광맥 띠: 벽과 같은 바위에 광맥을 덧그린다. runs = 자리마다 띠가 나서는 두 끝 [왼쪽 높이, 반폭, 오른쪽 높이, 반폭] (면 m, 반폭 0 = 나서지 않음)
+  const runs = new Map(), faceOf = (n) => (n.face && n.face.lumps ? n.face : previewFace(n));
+  function bandMat(type, over) { const m = W('rock', 0xffffff, 0.45, { vertexColors: true, name: `band_${type}${over ? '^' : ''}`, ...(over ? { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 } : {}) }, 1.5); if (!m.userData.band) { if (over) m.defines = { ...m.defines, VEIN_OVER: 1 }; bandShader(m, m.userData.band = bandUniforms(THREE)); } setBand(m.userData.band, ORES[type], wallTint, oreTex(type, ANISO)); m.userData.tp.tpSat.value = wallSat; return m; }
   // skin: 면 둘레가 이어 붙을 굴 겉 (정점마다 벽 쪽 거리, 없으면 뒤로 휘어 묻힌다)
-  function patchAttrs(geo, f, skin = null) {
+  function patchAttrs(geo, f, skin = null, run = null) {
     const pos = geo.attributes.position, col = geo.attributes.color;
     const A = geo.attributes, Wd = FACE.w, Hd = FACE.h;
     for (let i = 0; i < pos.count; i++) {
@@ -613,7 +617,7 @@ export function createScene(canvas) {
       A.aFp.setXY(i, x, y);
       A.aCut.setX(i, Math.min(1, d / 0.015));
       A.aCrack.setX(i, c);
-      A.aVein.setX(i, inside && d < f.vd - 0.005 ? 1 : 0);
+      A.aVein.setX(i, inside ? (d < f.vd - 0.005 ? 1 : 0) : run && run[x < 0 ? 1 : 3] && (x < 0 || x > Wd) ? 1 : 0);
       const sh = (1 - Math.min(0.55, d * 4.2)) * (skin ? 1 - 0.18 * Math.min(1, e / PM) : Math.max(0.55, 1 - e * 0.6));
       col.setXYZ(i, sh, sh, sh);
     }
@@ -625,7 +629,7 @@ export function createScene(canvas) {
     const o = ORES[n.type];
     const item = ITEMS[o.item];
     const g = new THREE.Group();
-    const f = n.face && n.face.lumps ? n.face : previewFace(n);
+    const f = faceOf(n), run = runs.get(n.id);
     let dir = map ? wallDir(map, n) : null;
     const lone = !dir;
     if (lone) dir = [0, -1];
@@ -648,11 +652,11 @@ export function createScene(canvas) {
       // 면에서 둘레로 넘어가는 띠를 고르게 편다 (정점마다 잰 값이 튀어 주름치마처럼 접히지 않게). 맨 바깥 두 줄은 둘레를 따라서만 고른다
       const W1 = PX + 1; for (let r = 0; r < 10; r++) { const old = skin.slice(); for (let i = 0; i < N; i++) { if (Number.isNaN(old[i])) continue; const ix = i % W1, iy = (i / W1) | 0, sd = Math.min(ix, PX - ix), rim = Math.min(sd, iy), k = rim < 2 ? 0.45 : Math.min(1, (rim - 1) / 3) * 0.7, along = rim < 2 ? (sd < 2 && iy < 2 ? null : iy < 2 ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]]) : [[-1, 0], [1, 0], [0, -1], [0, 1]]; if (!along) continue; let a = 0, m = 0; for (const [u, v] of along) { const x = ix + u, y = iy + v; if (x < 0 || y < 0 || x > PX || y > PY) continue; const q0 = old[y * W1 + x]; if (!Number.isNaN(q0)) { a += q0; m++; } } if (m) skin[i] = old[i] * (1 - k) + a / m * k; } }
     }
-    patchAttrs(geo, f, skin);
+    patchAttrs(geo, f, skin, run);
     const mat = triplanar(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, vertexColors: true }), T.rock, 0.45, 1.0);
     mat.userData.tp.tpSat.value = wallSat;
     mat.userData.face = faceUniforms(THREE);
-    setFace(mat.userData.face, f, o, HOSTS, FACE.w, oreTex(n.type, ANISO));
+    setFace(mat.userData.face, f, o, HOSTS, FACE.w, oreTex(n.type, ANISO), run);
     const fu = mat.userData.face;
     fu.uFH.value = FACE.h; fu.uHostMix.value = 0.22; fu.uTint.value.copy(wallTint);
     faceShader(mat, fu, 'tpfaceW');
@@ -668,7 +672,7 @@ export function createScene(canvas) {
     const cx = Math.floor(n.x) + 0.5, cz = Math.floor(n.z) + 0.5;
     g.position.set(cx + dir[0] * (lone ? 0 : NICHE), 0, cz + dir[1] * (lone ? 0 : NICHE));
     g.rotation.y = Math.atan2(-dir[0], -dir[1]);
-    g.userData = { nodeId: n.id, wobble: 0, maxHp: n.hp, size: n.big ? 1.3 : 1, patch, skin, f, nug: [], oreMat: null, open: 0, shown: -1, key: f.rem };
+    g.userData = { nodeId: n.id, wobble: 0, maxHp: n.hp, size: n.big ? 1.3 : 1, patch, skin, run, f, nug: [], oreMat: null, open: 0, shown: -1, key: f.rem };
     return g;
   }
 
@@ -691,7 +695,7 @@ export function createScene(canvas) {
   const glints = Array.from({ length: 5 }, () => { const q = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); q.visible = false; q.userData = { t: 0, k: 1 }; scene.add(q); return q; });
   function glintAt(m, k) {
     if (!m || !m.userData.patch) return; const geo = m.userData.patch.geometry, F0 = geo.attributes.aFp, V = geo.attributes.aVein, P0 = geo.attributes.position, f = m.userData.f, q = glints.find((x) => x.userData.t <= 0); if (!q) return;
-    for (let i = 0; i < 40; i++) { const j = Math.floor(Math.random() * V.count); if (V.getX(j) < 0.5 || !f || !(veinAt(f, F0.getX(j), F0.getY(j)) > 0.3)) continue; q.position.fromBufferAttribute(P0, j); q.position.z += 0.035; m.localToWorld(q.position); q.userData.t = 1; q.userData.k = k * (0.7 + Math.random() * 0.6); return; }
+    for (let i = 0; i < 40; i++) { const j = Math.floor(Math.random() * V.count); const u = F0.getX(j); if (V.getX(j) < 0.5 || u < 0 || u > FACE.w || !f || !(veinAt(f, F0.getX(j), F0.getY(j)) > 0.3)) continue; q.position.fromBufferAttribute(P0, j); q.position.z += 0.035; m.localToWorld(q.position); q.userData.t = 1; q.userData.k = k * (0.7 + Math.random() * 0.6); return; }
   }
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.16, 24), new THREE.MeshBasicMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.6, depthWrite: false }));
   marker.rotation.x = -Math.PI / 2;
@@ -1404,16 +1408,13 @@ export function createScene(canvas) {
     wallTint.copy(base); wallSat = rockSat;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p3 = new THREE.Vector3(), col = new THREE.Color();
     {
-      const faces = [];
-      for (const n of s.nodes) {
-        const d = wallDir(s.map, n);
-        if (d) faces.push({ x: Math.floor(n.x) + 0.5 + d[0] * 0.5, z: Math.floor(n.z) + 0.5 + d[1] * 0.5, dx: d[0], dz: d[1] });
-      }
+      const faces = s.nodes.flatMap((n) => { const d = wallDir(s.map, n); return d ? [spotOf(n, d, faceOf(n))] : []; });
       cave = buildCave(s.map, { faces, tall: s.stations.filter((st) => st.type === 'up').map((st) => ({ x: st.x, z: st.z, r: 0.75 })), seed: hash(s.seed || 1, s.floor), fine: MOBILE ? 0.2 : 0.16, tint: [base.r, base.g, base.b] });
       const wm = W('rock', 0xffffff, 0.45, { vertexColors: true }, 1.5), walls = mesh(cave.geo, wm, 0, 0, 0, false); wm.userData.tp.tpSat.value = rockSat;
       wallMesh = walls;
       wallItems = [];
-      g.add(walls);
+      g.add(walls); for (const b of cave.bands) g.add(mesh(b.geo, bandMat(b.type, b.over), 0, 0, 0, false));
+      runs.clear(); for (const q of faces) runs.set(q.id, q.ends.flatMap((e) => (e.on ? [FACE.h - (e.y - 0.1) / PS, e.w / PS] : [0, 0])));
     }
 
     // 바닥 자갈
@@ -1637,7 +1638,7 @@ export function createScene(canvas) {
     }
     // 채굴 근접 화면
     if (ui.dig || digFace.active) {
-      if (ui.dig && !digFace.active) digFace.start(ui.dig, mode === 'village' && sky0 ? sky0.dark : 1);
+      if (ui.dig && !digFace.active) digFace.start(ui.dig, mode === 'village' && sky0 ? sky0.dark : 1, runs.get(ui.dig.id));
       if (ui.dig && !gate(ui.dig.face && ui.dig.face.q ? (gateD.q ||= {}) : (gateD.o ||= {}), digFace.scene, digFace.camera)) return;
       if (ui.dig || digFace.ending > 0) { nearU.value = 0; TOR.n.value = 0; flameU.value = time; digFace.setPick(ui.pick || 1); digFace.render(ui.dig, dt); nearU.value = 1; return; }
       digFace.stop();
@@ -1664,7 +1665,7 @@ export function createScene(canvas) {
       u.wobble = Math.max(0, u.wobble - dt * 4);
       // 캔 만큼 벽의 광맥 면도 파여 보인다
       const f = n.face;
-      if (f && f.lumps && f.rem !== u.key) { u.key = f.rem; u.f = f; patchAttrs(u.patch.geometry, f, u.skin); }
+      if (f && f.lumps && f.rem !== u.key) { u.key = f.rem; u.f = f; patchAttrs(u.patch.geometry, f, u.skin, u.run); }
       const k = u.size;
       m.scale.set(k + u.wobble * 0.12, k - u.wobble * 0.15, k + u.wobble * 0.12);
       m.rotation.z = Math.sin(time * 50) * u.wobble * 0.06;

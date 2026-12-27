@@ -766,7 +766,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     // 광맥·모암·무른 광물을 셰이더에 넘긴다 (채석장은 둘레 벼랑까지 같은 돌)
     { const q = new THREE.Color(HOSTS[face.host].color), l = q.r * 0.2126 + q.g * 0.7152 + q.b * 0.0722; hostK = Math.min(1.12, Math.max(0.60, Math.pow(0.30 / l, 0.75))); }      // 눈이 밝기에 맞추듯: 흰 대리암은 등불을 줄여 하얗게 타지 않게
     rockMatC.userData.face.uHostEdge.value = face.q ? 0 : 1;
-    setFace(rockMatC.userData.face, face, o, HOSTS, Wd, ORES[oreType] ? oreTex(oreType) : null);
+    setFace(rockMatC.userData.face, face, o, HOSTS, Wd, ORES[oreType] ? oreTex(oreType) : null, runs);
     void item;
     // 광맥 속 원석 덩이: 바위 속에 박혀 있어 깎아 들어갈수록 드러난다
     grainMat = new THREE.MeshStandardMaterial({ color: o.speck, metalness: o.metal ? 0.95 : 0.2, roughness: 0.2, emissive: o.speck, emissiveIntensity: o.glow ? 0.7 : 0.3 });
@@ -792,7 +792,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     reshape(null);
     d0v = vD.slice();
   }
-  let vD = null, d0v = null, crackTex = null, pendBox = null;
+  let vD = null, d0v = null, crackTex = null, pendBox = null, runs = null;      // runs: 띠가 벽으로 나서는 두 끝 (scene.js)
   // 금 그림 다시 그리기 (box: 면 좌표 [x0, x1, y0, y1])
   function drawCracks(b) {
     const a = crackTex.image.data;
@@ -885,8 +885,8 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       pos.setXYZ(i, X(x), Y(y), b0[i] - d);
       aCut.setX(i, Math.min(1, fresh / 0.015) * (fr ? 0.45 : 1));
       aCrack.setX(i, c);
-      // 면 밖(벽으로 이어지는 둘레)에는 광맥을 그리지 않는다: 보이는 광맥은 모두 닿는 곳
-      aVein.setX(i, (d < face.vd - 0.005 ? 1 : Math.max(0, 1 - (d - face.vd + 0.005) / 0.01)) * (inside ? 1 : 0));
+      // 면 밖은 캐는 자리가 아니다: 굴 벽에서처럼 양옆으로 나서는 가는 띠만 잇는다 (seam.mjs)
+      aVein.setX(i, inside ? (d < face.vd - 0.005 ? 1 : Math.max(0, 1 - (d - face.vd + 0.005) / 0.01)) : runs && runs[x < 0 ? 1 : 3] && (x < 0 || x > Wd) ? 1 : 0);
       // 그늘: 깊이 판 곳·절리 틈·화면 밖 벽
       // 우묵한 모서리는 어둡고 튀어나온 모서리는 밝다 (둘레 4cm 평균 깊이와 견줌)
       let av = 1;
@@ -1198,9 +1198,9 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     },
     scene, camera,
     /** 셰이더를 미리 만들 수 있게 면을 한 번 지어 둔다 */
-    prime(view) { build(view); fit(); face = null; },
-    start(view, dark = 0) {
-      const was = face && face.q; night = dark > 0.55; camC.x = camC.y = panC.x = panC.y = 0; active = true; ending = 0; swing = tap = null; theta = HIT - 0.5; handsSnap = true; aim = null; face = null; build(view); fit(); shake = 0.2;
+    prime(view) { runs = null; build(view); fit(); face = null; },
+    start(view, dark = 0, run = null) {
+      runs = run; const was = face && face.q; night = dark > 0.55; camC.x = camC.y = panC.x = panC.y = 0; active = true; ending = 0; swing = tap = null; theta = HIT - 0.5; handsSnap = true; aim = null; face = null; build(view); fit(); shake = 0.2;
       // 채석: 떠낼 덩어리가 화면의 반쯤 차게 다가가서 시작한다
       if (face.q) { warmSlab(); zoom = 1; const hh = halfView(), q = face.q; zoom = zoomT = Math.max(1, Math.min(2.3, 0.46 * 2 * hh * aspect / (q.x1 - q.x0), 0.42 * 2 * hh / (q.y1 - q.y0))); camC.x = panC.x = X((q.x0 + q.x1) / 2); camC.y = panC.y = Y((q.y0 + q.y1) / 2) - (aspect < 1 ? 0.16 * halfView() : 0); } else if (aspect < 1) { zoom = zoomT = 1.32; camC.y = panC.y = -0.09 * halfView(); } else if (was) zoom = zoomT = 1;
     },
