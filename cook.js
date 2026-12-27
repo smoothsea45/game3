@@ -57,7 +57,7 @@ export function createCook({ get, scene, sfx, toast, teach, untip, save, floatTe
   // ---- 겨누기·누르기 ----
   const lim = () => { const s = st(); return s && s.k === 'pound' ? [0.078, 0] : [0.15, 0.10]; };
   function aimAt(px, py) { const s = st(); if (!s || !CK.STEP[s.k].aim) return; const [x, z] = H().under(scene.rayAt(px, py), CK.STEP[s.k].at), k = s.k === 'pound' ? SV.pound : SV.grill, L = lim(); V.x = clamp(x / k, -L[0], L[0]); V.y = clamp(z / k, -L[1], L[1]); }
-  function slide(ix, iy, dt) { const s = st(); if (!s || !CK.STEP[s.k].aim || (!ix && !iy)) return; const L = lim(), v = s.k === 'pound' ? 0.16 : 0.24; V.x = clamp(V.x - ix * v * dt, -L[0], L[0]); V.y = clamp(V.y + iy * v * dt, -L[1], L[1]); }
+  function slide(ix, iy, dt) { const s = st(); if (!s || !CK.STEP[s.k].aim || (!ix && !iy)) return; const L = lim(), v = s.k === 'pound' ? 0.16 : 0.24; V.x = clamp(V.x + ix * v * dt, -L[0], L[0]); V.y = clamp(V.y + iy * v * dt, -L[1], L[1]); }      // 카메라가 앉은이를 마주 보니 +x가 화면 오른쪽, +y가 아래쪽
   const I = () => ({ x: V.x, y: V.y });
   function down() { const c = C(); if (!active()) return false; if (c.res) { if (V.rest <= 0) take('eat'); return true; } if (V.hold) return true; V.hold = true; run(CK.cookPress(get(), I())); return true; }
   function up() { if (!V.hold) return; V.hold = false; if (active()) run(CK.cookRelease(get(), I())); }
