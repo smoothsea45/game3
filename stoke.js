@@ -22,7 +22,7 @@ function toTip(G, tip, hint, len, b, roll = 0) { Z.copy(tip).sub(hint).normalize
 
 /** 그때의 몸과 연장: G(연장 자리)를 채우고 { b 몸, feet, see } 를 돌려준다 */
 export function stokePose(A, G) {
-  const f = A.fw, on = f.t != null, t = on ? f.t : 0, at = f.at(), mouth = A.local(at.mouth, P), k = f.k, R = { b: W, feet: FEET.stand, see: S.copy(mouth), tool: true }; G.r = .5; G.l = .04; A.stokeT = null;
+  const f = A.fw, on = f.t != null, t = on ? f.t : 0, at = f.at(), mouth = A.local(at.mouth, P), k = f.k, R = { b: W, feet: FEET.stand, see: S.copy(mouth), tool: true }; G.r = .5; G.l = .04; A.stokeT = null; A.turnL = k === 'slag' || k === 'pull';
   if (k === 'pump') {      // 풀무 뒤에 서서 두 손으로 손잡이를 잡고, 팔은 편 채 몸무게로 누른다. 눈은 불길을 본다
     const u = at.press || 0, h = A.local(at.grip, H); R.tool = false; mixBody(UP, DOWN, u, W); reachBody(A, W, Q.set(h.x, h.y + .02, h.z), lerp(.49, .535, u), { lean: [.05, .62], y: [-.16, -.01] }); W.side = .02 * Math.sin(A.time * .9); R.feet = FEET.pump; R.see.set(mouth.x, lerp(1.15, .80, u), mouth.z); return R;
   }

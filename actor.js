@@ -13,10 +13,11 @@ const M4 = new THREE.Matrix4(), T1 = V(), T2 = V(), T3 = V(), T4 = V(), T5 = V()
 /** 자루 방향 u(+Y)·날 방향 b(-Z) → 회전 */
 export function toolQuat(u, b, out = Q()) { T1.copy(u).normalize(); T2.copy(b).addScaledVector(T1, -b.dot(T1)).normalize(); T3.crossVectors(T2, T1); T2.negate(); return out.setFromRotationMatrix(M4.makeBasis(T3, T1, T2)); }
 const pose = (g, u, b, r = null, l = null) => ({ g: V(...g), q: toolQuat(V(...u), V(...b)), r, l });
-/** 두 자세를 섞는다: 자리는 휜 길(c = 거쳐 가는 점)로 */
+/** 두 자세를 섞는다: 자리는 휜 길(c = 거쳐 가는 점)로. out이 a나 b여도 된다 (방향은 따로 셈한 뒤 옮긴다: 안 그러면 내려치는 내내 연장이 굳어 있다가 맞는 순간 홱 돈다) */
+const Qm = Q();
 function mix(a, b, t, out, c = null) {
   if (c) { const s = 1 - t; out.g.set(0, 0, 0).addScaledVector(a.g, s * s).addScaledVector(c, 2 * s * t).addScaledVector(b.g, t * t); } else out.g.lerpVectors(a.g, b.g, t);
-  out.q.slerpQuaternions(a.q, b.q, t); out.r = a.r == null ? b.r : b.r == null ? a.r : lerp(a.r, b.r, t); out.l = a.l == null ? b.l : b.l == null ? a.l : lerp(a.l, b.l, t); return out;
+  Qm.slerpQuaternions(a.q, b.q, t); out.q.copy(Qm); out.r = a.r == null ? b.r : b.r == null ? a.r : lerp(a.r, b.r, t); out.l = a.l == null ? b.l : b.l == null ? a.l : lerp(a.l, b.l, t); return out;
 }
 const blank = () => ({ g: V(), q: Q(), r: .5, l: .06 });
 const put = (a, b) => { a.g.copy(b.g); a.q.copy(b.q); a.r = b.r; a.l = b.l; return a; };
@@ -26,7 +27,7 @@ const put = (a, b) => { a.g.copy(b.g); a.q.copy(b.q); a.r = b.r; a.l = b.l; retu
 const STILL = [0, 0, 0, 0], chop = { clip: 'chop', tau: [.50, .94, 1.13, 1.45] };
 // 도끼를 들고 서기: 왼손은 자루 끝을 왼 허리께에, 오른손은 머리 가까이를 오른 가슴 앞에
 const READY = pose([.13, .94, .30], [-.62, .50, .46], [.20, -.62, .76], .40, .04);
-const FELL = (top = {}, hit = {}) => ({ feet: { l: [.19, .17, .16], r: [-.21, -.20, -.52] }, b: [body({ y: -.03, lean: .08, yaw: -.10, twist: -.16 }), body({ x: -.05, y: -.03, z: -.03, lean: .02, yaw: -.36, twist: -.60, ...top }), body({ x: .04, y: -.07, z: .02, lean: .24, yaw: .10, twist: .14, ...hit })], D: .50 });
+const FELL = (top = {}, hit = {}) => ({ feet: { l: [.19, .17, .16], r: [-.21, -.20, -.52] }, b: [body({ y: -.03, lean: .08, yaw: -.10, twist: -.16 }), body({ x: -.05, y: -.03, z: -.03, lean: .02, yaw: -.36, twist: -.60, ...top }), body({ x: .04, y: -.07, z: .02, lean: .50, yaw: .0, twist: .14, ...hit })], D: .60 });
 // 톱질하는 몸: 톱길이 오른 어깨 바로 앞에 오게 반 걸음 왼쪽에 서고(꿇고), 왼손으로 나무를 누른다
 const SAW = {
   stand: { feet: { l: [.33, .15, .0], r: [.04, -.27, -.70] }, b: body({ x: .185, y: -.03, z: .02, lean: .30, yaw: -.24, twist: -.22 }), D: .42, y: [-.30, -.02], lean: [.14, .95] },
@@ -35,17 +36,17 @@ const SAW = {
 export const WAY = {
   pick: { u: [-.06, .50, .86], b: [0, -.86, .50], tip: [.69, .36], at: [0, .95, 1.02], top: [.03, 1.50, .27], via: [.02, 1.50, .62], back: 2.35, slide: [.50, .17], left: .05, guard: pose([.15, .90, .27], [-.52, .66, .54], [-.2, -.62, .76], .46, .05), twist: [-.30, .16], ...chop, T: .20 },
   // 온몸을 함께 쓰는 연장(rig): feet 발 자리 · b 몸 자세 셋(겨눔·치켜듦·맞음) · D 맞을 때 어깨에서 손까지. 겨눌 때는 자루를 몸 앞에 비스듬히, 머리는 오른쪽에 둔다
-  axe: { u: [-.10, -.40, .91], b: [.80, -.58, -.16], tip: [.73, .155], at: [0, .66, 1.18], top: [-.33, 1.32, .27], via: [-.26, 1.27, .60], rise: [-.12, 1.14, .50], back: 2.45, slide: [.36, .15], left: .04, guard: READY, rig: FELL(), T: .20 },
+  axe: { u: [-.18, .02, .98], b: [.80, -.58, -.16], tip: [.73, .155], at: [0, .66, 1.18], top: [-.33, 1.32, .27], via: [-.26, 1.27, .60], rise: [-.12, 1.14, .50], back: 2.18, slide: [.36, .13], left: .04, lift: .9, guard: READY, rig: FELL({}, { z: -.03, lean: .60, yaw: -.05, twist: .24 }), T: .20 },
   // 세 번이 한 벌: 위에서 비스듬히 → 아래에서 눕혀 → 가운데를 찍어 비튼다 (오른 어깨 너머로 들어 옆으로 돌려 친다)
-  axe0: { u: [-.10, -.46, .88], b: [.76, -.64, -.20], tip: [.73, .155], at: [0, .72, 1.18], top: [-.33, 1.35, .26], via: [-.26, 1.32, .60], rise: [-.12, 1.16, .50], back: 2.50, slide: [.36, .15], left: .04, guard: READY, rig: FELL(), T: .20 },
-  axe1: { u: [-.10, -.20, .97], b: [.97, -.20, .06], tip: [.73, .155], at: [0, .62, 1.18], top: [-.33, 1.12, .28], via: [-.27, 1.00, .58], rise: [-.12, 1.04, .48], back: 2.05, slide: [.34, .15], left: .04, guard: READY, rig: FELL({ y: -.05, lean: .10 }, { y: -.13 }), T: .20 },
-  axe2: { u: [-.10, -.34, .93], b: [.88, -.44, -.10], tip: [.73, .155], at: [0, .67, 1.18], top: [-.33, 1.40, .24], via: [-.25, 1.34, .62], rise: [-.12, 1.18, .50], back: 2.62, slide: [.32, .17], left: .04, guard: READY, rig: FELL({ x: -.07, lean: -.02, twist: -.70 }, { y: -.10, twist: .20 }), T: .21 },
+  axe0: { u: [-.18, .02, .98], b: [.76, -.64, -.20], tip: [.73, .155], at: [0, .72, 1.18], top: [-.33, 1.35, .26], via: [-.26, 1.32, .60], rise: [-.12, 1.16, .50], back: 2.18, slide: [.36, .13], left: .04, lift: .9, guard: READY, rig: FELL({}, { z: -.03, lean: .60, yaw: -.05, twist: .24 }), T: .20 },
+  axe1: { u: [-.18, .02, .98], b: [.97, -.20, .06], tip: [.73, .155], at: [0, .62, 1.18], top: [-.33, 1.12, .28], via: [-.27, 1.00, .58], rise: [-.12, 1.04, .48], back: 1.83, slide: [.34, .18], left: .04, lift: .9, guard: READY, rig: FELL({ y: -.05, lean: .10 }, { z: .14, lean: .60, yaw: -.10 }), T: .20 },
+  axe2: { u: [-.18, .02, .98], b: [.88, -.44, -.10], tip: [.73, .155], at: [0, .67, 1.18], top: [-.33, 1.40, .24], via: [-.25, 1.34, .62], rise: [-.12, 1.18, .50], back: 2.25, slide: [.32, .13], left: .04, lift: .9, guard: READY, rig: FELL({ x: -.07, lean: -.02, twist: -.70 }, { z: .0, lean: .44, yaw: .16, twist: .03 }), T: .21 },
   // 장작 패기: 머리 위로 곧게 들어, 내려오는 동안 무릎과 허리를 굽힌다 (자루가 땅과 나란할 때 맞는다)
-  split: { u: [.0, -.10, .99], b: [0, -.99, -.10], tip: [.73, .155], at: [0, .86, 1.30], top: [.02, 1.87, .25], via: [.01, 1.86, .78], rise: [.05, 1.36, .70], back: 2.35, slide: [.14, .16], left: .04, guard: READY, rig: { feet: { l: [.20, .06, .20], r: [-.20, -.10, -.30] }, b: [body({ y: -.03, lean: .08, yaw: -.06, twist: -.12 }), body({ y: -.005, z: .03, lean: -.10 }), body({ y: -.10, z: -.03, lean: .36 })], D: .46 }, T: .21 },
+  split: { u: [-.06, .12, .99], b: [0, -.99, .10], tip: [.73, .155], at: [0, .86, 1.30], top: [.02, 1.90, .42], via: [.01, 1.88, .98], rise: [.05, 1.36, .70], back: 1.88, slide: [.14, .13], left: .04, guard: READY, rig: { feet: { l: [.20, .06, .20], r: [-.20, -.10, -.30] }, b: [body({ y: -.03, lean: .08, yaw: -.06, twist: -.12 }), body({ y: -.005, z: .03, lean: -.10 }), body({ y: -.05, z: .085, lean: .42, twist: .30 })], D: .60 }, T: .21 },
   adze: { u: [0, -.42, .91], b: [0, -.91, -.42], tip: [.59, .175], at: [0, .34, .86], top: [.02, 1.10, .44], via: [.01, 1.02, .60], back: 1.45, slide: [.27, .16], left: .05, guard: pose([.08, .84, .34], [-.20, .10, .97], [0, -.98, .10], .27, .05), rig: { feet: { l: [.25, .10, .30], r: [-.25, -.06, -.35] }, b: [body({ y: -.05, lean: .28 }), body({ y: -.04, z: -.03, lean: .20 }), body({ y: -.10, z: -.08, lean: .70 })], D: .47 }, T: .16 },
   hammer: { u: [.42, .02, .90], b: [0, -1, 0], tip: [.335, .08], at: [.02, .82, .56], top: [-.20, 1.30, .22], via: [-.16, 1.24, .40], back: 1.75, slide: [.045, .045], left: null, guard: pose([-.16, .98, .32], [.36, .10, .90], [0, -1, 0], .045, null), twist: [-.16, .10], clip: 'idle', tau: [0, 0, 0, 0], T: .15 },
   tamp: { u: [0, -1, .03], b: [0, .03, 1], tip: [1.29, 0], at: [0, 0, .42], top: [0, 1.62, .38], via: null, back: 0, slide: [.14, .14], left: .42, guard: pose([0, 1.30, .40], [0, -1, .03], [0, 0, 1], .14, .42), twist: [0, 0], clip: 'idle', tau: [0, 0, 0, 0], T: .16, flip: true },
-  hoe: { u: [-.05, -.70, .71], b: [0, -.71, -.70], tip: [1.20, .15], at: [0, .04, 1.10], top: [.07, 1.14, .34], via: [.06, 1.14, .47], rise: [.09, 1.06, .38], back: 1.10, slide: [.35, .28], left: .08, guard: pose([.10, .98, .345], [-.12, -.50, .86], [0, -.86, -.50], .35, .08), rig: { feet: { l: [.21, .17, .12], r: [-.21, -.18, -.50] }, b: [body({ y: -.03, lean: .24, yaw: -.10, twist: -.08 }), body({ y: -.02, z: -.02, lean: .10, yaw: -.16, twist: -.20 }), body({ y: -.08, z: -.05, lean: .55, yaw: -.02, twist: .04 })], D: .46 }, T: .24 },
+  hoe: { u: [-.05, -.70, .71], b: [0, -.71, -.70], tip: [1.20, .15], at: [0, .04, 1.10], top: [.07, 1.14, .34], via: [.06, 1.14, .47], rise: [.09, 1.06, .38], back: 1.10, slide: [.35, .28], left: .08, turn: true, guard: pose([.10, .98, .345], [-.12, -.50, .86], [0, -.86, -.50], .35, .08), rig: { feet: { l: [.21, .17, .12], r: [-.21, -.18, -.50] }, b: [body({ y: -.03, lean: .24, yaw: -.10, twist: -.08 }), body({ y: -.02, z: -.02, lean: .10, yaw: -.16, twist: -.20 }), body({ y: -.08, z: -.05, lean: .55, yaw: -.02, twist: .04 })], D: .46 }, T: .24 },
   chisel: { u: [.30, .10, .95], b: [0, -1, .1], tip: [.29, .05], at: [.05, 1.02, .52], top: [-.18, 1.30, .28], via: null, back: 1.1, slide: [.04, .04], left: null, guard: pose([-.14, 1.06, .32], [.28, .2, .9], [0, -1, .2], .04, null), twist: [-.06, .04], clip: 'idle', tau: [0, 0, 0, 0], T: .13 },
 };
 // 가만히 지니는 자세 (가슴에 붙어 다닌다)
@@ -90,17 +91,19 @@ export class Actor extends Person {
   // ---- 연장이 지나가는 길 ----
   hitPose(out) {
     const w = this.way, u = T4.set(...w.u), b = T5.set(...w.b), at = T6.set(...w.at);
-    if (this.aim) { T7.copy(this.aim); this.fit.worldToLocal(T7).multiplyScalar(1 / this.K); const d = Math.hypot(T7.x, T7.z), far = clamp(d, at.z * .72, at.z * 1.18); T7.x *= far / (d || 1); T7.z *= far / (d || 1); T7.y = clamp(T7.y, Math.max(.0, at.y - .35), at.y + .45); at.copy(T7); }
-    toolQuat(u, b, out.q); u.normalize(); T7.copy(b).addScaledVector(u, -b.dot(u)).normalize(); out.g.copy(at).addScaledVector(u, -w.tip[0]).addScaledVector(T7, -w.tip[1]); out.r = w.slide[1]; out.l = w.left; return out;
+    if (this.aim) { T7.copy(this.aim); this.fit.worldToLocal(T7).multiplyScalar(1 / this.K); const d = Math.hypot(T7.x, T7.z), far = clamp(d, at.z * .72, at.z * 1.18); T7.x *= far / (d || 1); T7.z *= far / (d || 1); T7.y = clamp(T7.y, Math.max(.0, at.y - .35), at.y + (w.lift ? .70 : .45)); at.copy(T7); }
+    const q0 = out.q0 ||= Q(), ax = out.ax ||= V(); toolQuat(u, b, q0); out.up = w.lift ? clamp((at.y - w.at[1]) * w.lift, 0, .62) : 0; out.q.copy(q0);
+    if (out.up) { ax.set(-u.z, 0, u.x).normalize(); Q1.setFromAxisAngle(ax, out.up); out.q.premultiply(Q1); u.applyQuaternion(Q1); b.applyQuaternion(Q1); }      // 높은 데를 칠 때는 손을 낮게 둔 채 자루를 위로 기울인다: 안 그러면 팔꿈치가 얼굴 옆으로 들린다
+    u.normalize(); T7.copy(b).addScaledVector(u, -b.dot(u)).normalize(); out.g.copy(at).addScaledVector(u, -w.tip[0]).addScaledVector(T7, -w.tip[1]); out.r = w.slide[1]; out.l = w.left; return out;
   }
-  topPose(hit, out) { const w = this.way; T4.set(0, 1, 0).applyQuaternion(hit.q); T5.set(0, 0, -1).applyQuaternion(hit.q); T6.crossVectors(T5, T4).normalize(); out.q.setFromAxisAngle(T6, w.back).multiply(hit.q); out.g.set(...w.top); out.r = w.slide[0]; out.l = w.left; return out; }
+  topPose(hit, out) { const w = this.way; T4.set(0, 1, 0).applyQuaternion(hit.q0); T5.set(0, 0, -1).applyQuaternion(hit.q0); T6.crossVectors(T5, T4).normalize(); out.q.setFromAxisAngle(T6, w.back).multiply(hit.q0); out.g.set(...w.top); out.r = w.slide[0]; out.l = w.left; return out; }
   wayPose(dt, out) {
     const w = this.way, hit = this.hit ||= blank(), top = this.top ||= blank(); this.hitPose(hit); this.topPose(hit, top); this.raise += clamp(this.raiseTo - this.raise, -dt * 3.2, dt * 3.4); const tau = w.tau || STILL, tn = w.twist || STILL; let r = ease(this.raise), tw = tn[0] * r, ti = lerp(tau[0], tau[1], r);
     const up = (k, o) => mix(w.guard, top, k, o, w.rise ? T7.set(...w.rise) : T7.set((w.guard.g.x + top.g.x) / 2 - .03, Math.max(w.guard.g.y, top.g.y) * .92, .36)), ph = this.ph ||= ['up', 0]; ph[0] = 'up';
     if (this.st >= 0) {
       this.st += dt; let t = this.st - this.lead;
       if (t < 0) { const k = ease(this.st / this.lead); r = Math.max(r, .0) + (1 - r) * k * .75; up(r, out); mix(this.from, out, ease(this.st / this.lead * 2.2), out); this.peak = r; ph[2] = ease(this.st / this.lead * 2.2); tw = tn[0] * r; ti = lerp(tau[0], tau[1], r); if (this.st - this.lead + dt >= 0) put(this.from, out); }
-      else if (t < w.T) { const s = t / w.T, k = Math.pow(s, 1.75); ph[0] = 'down'; ph[1] = s; T4.set(0, 1, 0).applyQuaternion(hit.q); T5.set(0, 0, -1).applyQuaternion(hit.q); T6.crossVectors(T5, T4).normalize(); out.q.setFromAxisAngle(T6, w.back * (1 - k)).multiply(hit.q); const c = w.via ? T7.set(...w.via) : null; mix(top, hit, k, this.tmpP ||= blank(), c); out.g.copy(this.tmpP.g); out.r = lerp(w.slide[0], w.slide[1], ease(s)); out.l = w.left; mix(this.from, out, ease(s * 1.9), out); tw = lerp(tn[0], tn[1], k); ti = lerp(tau[1], tau[2], s); }
+      else if (t < w.T) { const s = t / w.T, k = Math.pow(s, 1.75); ph[0] = 'down'; ph[1] = s; T4.set(0, 1, 0).applyQuaternion(hit.q0); T5.set(0, 0, -1).applyQuaternion(hit.q0); T6.crossVectors(T5, T4).normalize(); out.q.setFromAxisAngle(T6, w.back * (1 - k)).multiply(hit.q0); if (hit.up) out.q.premultiply(Q1.setFromAxisAngle(hit.ax, hit.up * k)); const c = w.via ? T7.set(...w.via) : null; mix(top, hit, k, this.tmpP ||= blank(), c); out.g.copy(this.tmpP.g); out.r = lerp(w.slide[0], w.slide[1], ease(s)); out.l = w.left; mix(this.from, out, ease(s * 1.9), out); tw = lerp(tn[0], tn[1], k); ti = lerp(tau[1], tau[2], s); }
       else {
         t -= w.T; this.raise = 0; const stick = .08, pull = .34; put(out, hit); ph[0] = 'back'; ph[1] = 0; const vib = Math.exp(-t * 26) * Math.sin(t * 150) * .03; Q1.setFromAxisAngle(T4.set(1, 0, 0), vib); out.q.premultiply(Q1); tw = tn[1]; ti = tau[2];
         if (t > stick) { const k = ease((t - stick) / pull); ph[1] = k; mix(hit, w.guard, k, out, T7.set((hit.g.x + w.guard.g.x) / 2, Math.max(hit.g.y, w.guard.g.y) + .04, Math.min(hit.g.z, w.guard.g.z) - .02)); tw = lerp(tn[1], 0, k); ti = lerp(tau[2], tau[3], k); if (k >= 1 || (this.raiseTo > 0 && k > .6)) { put(this.from, out); this.mixT = 0; this.st = -1; this.raise = 0; } }
@@ -172,7 +175,7 @@ export class Actor extends Person {
   grasp(C, w, dt) {
     const H = this.held, saw = this.mode === 'saw', at = (d, out) => H.localToWorld(out.set(0, d, saw ? -.004 : 0)), P = this.gP ||= V(), U = this.gU ||= V(), v = this.gV ||= V(), v2 = this.gX ||= V(); short(this, 'r', at(C.r, P), v); if (C.l != null) { short(this, 'l', at(C.l, P), v2); if (v2.lengthSq() > v.lengthSq()) v.copy(v2); }
     if (v.lengthSq() > 1e-8) { H.position.add(v.applyQuaternion(this.fit.getWorldQuaternion(Q1).invert()).divideScalar(this.fit.matrixWorld.getMaxScaleOnAxis())); H.updateMatrixWorld(true); } H.getWorldQuaternion(Q1); U.set(0, saw ? .26 : 1, saw ? .966 : 0).applyQuaternion(Q1).normalize();
-    if (C.l != null) { arm(this, 'l', at(C.l, P), U, { w, dt }); this.fingers('l', w); }
+    if (C.l != null) { const turn = this.mode === 'stoke' ? this.turnL : this.way && this.way.turn; arm(this, 'l', at(C.l, P), turn ? v2.copy(U).negate() : U, { w, dt }); this.fingers('l', w); }      // 끝이 아래로 뻗은 긴 연장은 뒷손 엄지가 위로 간다 (빗자루 쥐듯)
     arm(this, 'r', at(C.r, P), U, { w, dt, pole: saw ? [.34, -.55, -.80] : null }); this.fingers('r', w);
     if (this.stokeT && this.mode === 'stoke') { const q = this.stokeT, F = this.fit.getWorldQuaternion(Q2); if (q.hide) H.visible = false; this.bones[this.bi.calf_l].getWorldPosition(P); P.y += .075 * this.K * SCALE; arm(this, 'l', P, null, { w: w * q.rest, dt, hand: { f: v.set(-.25, -.45, .85).applyQuaternion(F), z: v2.set(-.95, .1, -.2).applyQuaternion(F) } }); this.curl('l', .25, w * q.rest); }      // 무릎 꿇은 동안 왼손은 무릎에 얹는다
     if (!saw) return;
@@ -221,17 +224,17 @@ export class Actor extends Person {
     const fq = this.fit.getWorldQuaternion(Q1), a = this.bones[this.bi[`upperarm_${s}`]], P = T4.set(0, d, 0); this.held.localToWorld(P); const u = T5.set(0, flip ? -1 : 1, 0).applyQuaternion(this.held.quaternion).applyQuaternion(fq); a.getWorldPosition(T6); const F = T6.sub(P).negate().normalize();
     // 손가락 쪽: 팔에서 자루로 오는 방향을 자루에 수직으로, 손목은 조금만 꺾는다
     const pole = T7.copy(s === 'r' && this.chest ? TUCK : POLE[s]).applyQuaternion(fq).normalize(); const e = F.dot(u), f0 = F.addScaledVector(u, -e); if (f0.lengthSq() < .02) f0.copy(pole).negate().addScaledVector(u, pole.dot(u)); f0.normalize(); const al = clamp(Math.asin(clamp(e, -1, 1)) * .55, -.42, .42), z = T1.copy(u).multiplyScalar(Math.cos(al)).addScaledVector(f0, -Math.sin(al)), f = T2.copy(f0).multiplyScalar(Math.cos(al)).addScaledVector(u, Math.sin(al));
-    this.place(s, P, z, f, pole, w); this.fingers(s, w, this.mode === 'gather');
+    this.place(s, P, z, f, pole, w); this.fingers(s, w);
   }
   /** 빈손을 사람 틀 자리(또는 장면 좌표)에: f 손가락 쪽, z 엄지 쪽 */
   free(s, p, f, z, w, world = false) { const fq = this.fit.getWorldQuaternion(Q1); const P = T7.copy(p); if (!world) { P.multiplyScalar(this.K); this.fit.localToWorld(P); } const F = T2.copy(f).applyQuaternion(fq).normalize(), Zz = T1.copy(z).applyQuaternion(fq); Zz.addScaledVector(F, -Zz.dot(F)).normalize(); T4.copy(P); this.place(s, T4, Zz, F, T6.copy(POLE[s]).applyQuaternion(fq).normalize(), w, .5); }
   place(s, P, z, f, pole, w, curl = 1) {
     const x = T3.copy(f).multiplyScalar(s === 'r' ? -1 : 1); const y = T5.crossVectors(z, x); const q = Q3.setFromRotationMatrix(M4.makeBasis(x, y, z)); const c = this.side[s], S = this.fit.matrixWorld.getMaxScaleOnAxis(); P.addScaledVector(x, -c.x * S).addScaledVector(y, -c.y * S).addScaledVector(z, -c.z * S); this.reach(s, P, w, pole, q);
   }
-  /** 손가락을 오므려 자루를 감싼다 */
-  fingers(s, w, along = 0) {
+  /** 손가락을 오므려 자루를 감싼다. 엄지는 검지 위쪽에서 자루를 마주 감는다 */
+  fingers(s, w) {
     const e = s === 'r' ? 1 : -1; for (const f of ['index', 'middle', 'ring', 'pinky']) [1.02, 1.28, .62].forEach((a, i) => { const b = this.bones[this.bi[`${f}_0${i + 1}_${s}`]]; if (b) { Q1.setFromAxisAngle(T1.set(0, 0, 1), e * a); b.quaternion.slerp(Q1, w); } });
-    const th = along ? [[-1.2, .55, .55], [0, .35, .5], [0, .1, .5]] : [[.10, .55, .55], [.0, .35, .35], [0, .1, .5]]; th.forEach((a, i) => { const b = this.bones[this.bi[`thumb_0${i + 1}_${s}`]]; if (b) { EU.set(a[0], -e * a[1], e * a[2] * .8); Q1.setFromEuler(EU); b.quaternion.slerp(Q1, w); } });
+    [[.73, .09, .03], [-.39, -.58, -.01], [.12, .74, -.39]].forEach((a, i) => { const b = this.bones[this.bi[`thumb_0${i + 1}_${s}`]]; if (b) { EU.set(a[0], -e * a[1], e * a[2] * .8); Q1.setFromEuler(EU); b.quaternion.slerp(Q1, w); } });
   }
   /** 허리에 단 것은 옷자락 위에 얹힌다: 자락이 벌어진 만큼 바깥으로 기운다 (Q2 = 몸 방향, Q3 = 흔들린 방향) */
   onSkirt(x, o) {

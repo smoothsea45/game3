@@ -48,14 +48,18 @@ export function plant(A, feet, w) {
 const QK = Q();
 
 // ───────── 팔
-const S0 = V(), P0 = V(), D = V(), Pl = V(), Pp = V(), El = V(), W = V(), W1 = V(), Fh = V(), Zh = V(), Xh = V(), Yh = V(), a1 = V(), f1 = V(), n1 = V(), Hd = V(), Bk = V(), Nk = V(), T1 = V(), T2 = V(), T3 = V(), Tx = V(), T4 = V(), Qh = Q(), Qu = Q(), Ql = Q(), Qr = Q(), Qc = Q(), Qw = Q(), Qt = Q(), Qi = Q(), R1 = Q(), R2 = Q();
+const S0 = V(), P0 = V(), D = V(), Pl = V(), Pp = V(), El = V(), W = V(), W1 = V(), Fh = V(), Zh = V(), Xh = V(), Yh = V(), a1 = V(), f1 = V(), n1 = V(), Hd = V(), Bk = V(), Nk = V(), T1 = V(), T2 = V(), T3 = V(), Tx = V(), T4 = V(), Yr = V(), Qh = Q(), Qu = Q(), Ql = Q(), Qr = Q(), Qc = Q(), Qw = Q(), Qt = Q(), Qi = Q(), R1 = Q(), R2 = Q();
 const frame = (a, b, out) => { T1.copy(a).normalize(); T2.copy(b).addScaledVector(T1, -b.dot(T1)).normalize(); T3.crossVectors(T1, T2); return out.setFromRotationMatrix(M4.makeBasis(T1, T2, T3)); };
 /** 두 선분 사이의 거리 */
 const d1 = V(), d2 = V(), r0 = V(), c1 = V(), c2 = V();
 function gap(p, q, a, b) { d1.copy(q).sub(p); d2.copy(b).sub(a); r0.copy(p).sub(a); const A = d1.dot(d1), e = d2.dot(d2), f = d2.dot(r0), c = d1.dot(r0), k = d1.dot(d2), den = A * e - k * k; if (e < 1e-12) return c1.copy(p).addScaledVector(d1, clamp(-c / (A || 1e-12), 0, 1)).distanceTo(a); let s = den > 1e-12 ? clamp((k * f - c * e) / den, 0, 1) : 0, t = (k * s + f) / e; if (t < 0) { t = 0; s = clamp(-c / (A || 1e-12), 0, 1); } else if (t > 1) { t = 1; s = clamp((k - c) / (A || 1e-12), 0, 1); } return c1.copy(p).addScaledVector(d1, s).distanceTo(c2.copy(a).addScaledVector(d2, t)); }
-/** 손 놓임: 자루 u(엄지 쪽)를 쥔 손바닥이 P에. 손가락은 아래팔이 오는 쪽에서 자루를 감고, 손목은 자루 쪽으로 조금만 꺾인다 */
-function handOn(from, P, u, sg, c, S, bend) {
-  Fh.copy(P).sub(from).normalize(); const e = Fh.dot(u); Fh.addScaledVector(u, -e); if (Fh.lengthSq() < .01) Fh.copy(Pp).negate().addScaledVector(u, Pp.dot(u)); Fh.normalize(); const al = clamp(Math.asin(clamp(e, -1, 1)) * .72, -bend, bend), ca = Math.cos(al), sa = Math.sin(al); Zh.copy(u).multiplyScalar(ca).addScaledVector(Fh, -sa); Fh.multiplyScalar(ca).addScaledVector(u, sa);
+/**
+ * 손 놓임: 자루 u(엄지 쪽)를 쥔 손바닥이 P에. 손가락은 아래팔이 오는 쪽에서 자루를 감고, 손목은 자루 쪽으로 조금만 꺾인다
+ * 아래팔과 자루가 나란해지면 '오는 쪽'이 없어진다: 비틀지 않은 손(y = 그 손등 쪽)에서 가장 덜 돌아간 쪽으로 감는다. 안 그러면 손이 뒤집혀 팔이 꼬인다
+ */
+const HAND = .3;
+function handOn(from, P, u, sg, c, S, bend, y = null) {
+  Fh.copy(P).sub(from).normalize(); const e = Fh.dot(u); Fh.addScaledVector(u, -e); if (y) Fh.addScaledVector(T1.crossVectors(y, u), sg * HAND); if (Fh.lengthSq() < .01) Fh.copy(Pp).negate().addScaledVector(u, Pp.dot(u)); Fh.normalize(); const al = clamp(Math.asin(clamp(e, -1, 1)) * .72, -bend, bend), ca = Math.cos(al), sa = Math.sin(al); Zh.copy(u).multiplyScalar(ca).addScaledVector(Fh, -sa); Fh.multiplyScalar(ca).addScaledVector(u, sa);
   Xh.copy(Fh).multiplyScalar(sg); Yh.crossVectors(Zh, Xh); W.copy(P).addScaledVector(Xh, -c.x * S).addScaledVector(Yh, -c.y * S).addScaledVector(Zh, -c.z * S);
 }
 /** 아래팔 축을 따라 비틀린 각 (라디안) */
@@ -78,12 +82,11 @@ export function arm(A, s, P, u, o = {}) {
   const elbow = (ph, tgt, out) => {      // 축을 ph만큼 돈 팔꿈치 자리
     D.copy(tgt).sub(S0); const L = clamp(D.length(), Math.abs(l1 - l2) + .02 * m, (l1 + l2) * .997); D.normalize(); Pp.copy(Pl).addScaledVector(D, -Pl.dot(D)); if (Pp.lengthSq() < .003) Pp.set(0, -1, 0).addScaledVector(D, D.y); Pp.normalize(); T1.crossVectors(D, Pp); Pp.multiplyScalar(Math.cos(ph)).addScaledVector(T1, Math.sin(ph)); const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)); W1.copy(S0).addScaledVector(D, L); return out.copy(S0).addScaledVector(D, x).addScaledVector(Pp, h);
   };
+  const fore = () => { f1.copy(W1).sub(El).normalize(); n1.crossVectors(Pp, D); T4.set(0, -sg, 0); frame(ol, T4, R1).invert(); frame(f1, n1, Ql).multiply(R1); };      // 비틀지 않은 아래팔: 쉬는 뼈의 방향(ou·ol)과 굽는 축(왼 −y, 오른 +y)을 맞춘다
   const lay = (ph) => {      // 그 자리에서 팔 세 토막을 놓아 본다
     if (o.hand) { Fh.copy(o.hand.f).normalize(); Zh.copy(o.hand.z).addScaledVector(Fh, -o.hand.z.dot(Fh)).normalize(); Xh.copy(Fh).multiplyScalar(sg); Yh.crossVectors(Zh, Xh); W.copy(P0).addScaledVector(Xh, -c.x * S).addScaledVector(Yh, -c.y * S).addScaledVector(Zh, -c.z * S); elbow(ph, W, El); }
-    else { handOn(S0, P0, u, sg, c, S, bend); for (let i = 0; i < 2; i++) { elbow(ph, W, El); handOn(El, P0, u, sg, c, S, bend); } elbow(ph, W, El); }
-    a1.copy(El).sub(S0).normalize(); f1.copy(W1).sub(El).normalize(); n1.crossVectors(Pp, D); Qh.setFromRotationMatrix(M4.makeBasis(Xh, Yh, Zh));
-    // 쉬는 뼈의 방향(ou·ol)과 굽는 축(왼 −y, 오른 +y)을 맞춘다
-    T4.set(0, -sg, 0); frame(ol, T4, R1).invert(); frame(f1, n1, Ql).multiply(R1); Qr.copy(Ql).invert().multiply(Qh); Tx.copy(ol).normalize(); return roll(Qr, Tx);
+    else { handOn(S0, P0, u, sg, c, S, bend); for (let i = 0; i < 2; i++) { elbow(ph, W, El); fore(); handOn(El, P0, u, sg, c, S, bend, Yr.set(0, 1, 0).applyQuaternion(Ql)); } elbow(ph, W, El); }
+    fore(); a1.copy(El).sub(S0).normalize(); Qh.setFromRotationMatrix(M4.makeBasis(Xh, Yh, Zh)); Qr.copy(Ql).invert().multiply(Qh); Tx.copy(ol).normalize(); return roll(Qr, Tx);
   };
   const cost = (ph) => {
     const t = Math.abs(lay(ph)), be = Math.acos(clamp(T4.copy(Fh).dot(f1), -1, 1)), over = (x, a) => Math.max(0, x - a) ** 2; let k = t * t * .22 + over(t, 1.10) * 7 + be * be * .25 + over(be, .75) * 6 + (1 - Math.cos(ph)) * .55; k += over(-.05 - T4.copy(El).sub(S0).applyQuaternion(Qi).x * sg / m, 0) * 260;      // 팔꿈치는 제 어깨 쪽에 남는다
