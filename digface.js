@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ITEMS, ORES, HOSTS, FACE, DIG, BLOCKS } from './data.mjs';
+import { ITEMS, ORES, HOSTS, FACE, DIG, BLOCKS, BEAT } from './data.mjs';
 import { veinAt, faceBase, lumpGrade } from './sim.mjs';
 import { fragDepth, layerAt, cellOf, crackField, CRACK_E, LZ, NL } from './frag.mjs';
 import { rng, hash } from './world.mjs';
@@ -121,7 +121,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   let manual = false;
   let active = false, ending = 0, time = 0, shake = 0, dirtyAt = -1, tool = 'pick';
   let aim = null;   // { x, y, power, held, shake }
-  let stopT = 0, punch = 0;   // 곡괭이가 박히는 순간 잠깐 멈춤(hit-stop)·화면이 앞으로 쿵
+  let stopT = 0, punch = 0, heave = 0;   // 곡괭이가 박히는 순간 잠깐 멈춤(hit-stop)·화면이 앞으로 쿵
   const X = (x) => x - Wd / 2, Y = (y) => Hd / 2 - y;   // 면 좌표(m) → 장면 좌표
   let floorY = -1.2;   // 세로 화면은 더 낮게: 바위가 화면을 채운다 (resize)
 
@@ -179,6 +179,15 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       sp.scale.setScalar(size * 0.4);
       scene.add(sp);
       dusts.push({ sp, life: 1.0 + Math.random() * 0.8, max: 1.8, rot: (Math.random() - 0.5) * 0.8, vy: 0.02 + Math.random() * 0.12, vx: (Math.random() - 0.5) * 0.2, size });
+    }
+  }
+  /** 무너진 자리에서 흘러내리는 돌가루: 구덩이를 덮지 않고 벽을 타고 내려가며 옅어진다 */
+  function pour(r) {
+    const L = [...r.chunks].sort((a, b) => b.r - a.r), n = Math.min(MOBILE ? 4 : 6, 2 + Math.round(slabR(r) * 24)), col = tmpC.set(HOSTS[face.host].color).lerp(new THREE.Color(0xffffff), 0.12).getHex();
+    for (let i = 0; i < n; i++) {
+      const c = L[i % L.length], sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex[i % 3], color: col, transparent: true, opacity: 0, depthWrite: false, rotation: Math.random() * 6.28 })), size = 0.13 + Math.random() * 0.12;
+      sp.position.set(X(c.x) + (Math.random() - 0.5) * 0.05, Y(c.y) - 0.03, surfaceZ(c.x, c.y) + 0.07); sp.scale.setScalar(size * 0.4); scene.add(sp);
+      const life = 0.7 + Math.random() * 0.6; dusts.push({ sp, life, max: life, rot: (Math.random() - 0.5) * 1.6, vy: -0.32 - Math.random() * 0.5, vx: (Math.random() - 0.5) * 0.16, size, o: 0.26 });
     }
   }
   function spark(x, y, z, color, n) {
@@ -376,7 +385,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       d.life -= dt;
       d.sp.position.y += d.vy * dt; d.sp.position.x += d.vx * dt; d.sp.position.z += dt * 0.15;
       d.sp.scale.setScalar(d.size * (0.4 + (1 - d.life / d.max) * 1.2));
-      d.sp.material.opacity = 0.38 * Math.pow(Math.max(0, d.life / d.max), 1.4); d.sp.material.rotation += d.rot * dt;
+      d.sp.material.opacity = (d.o || 0.38) * Math.pow(Math.max(0, d.life / d.max), 1.4); d.sp.material.rotation += d.rot * dt;
       if (d.life <= 0) { scene.remove(d.sp); d.sp.material.dispose(); dusts.splice(i, 1); }
     }
     for (let i = sparks.length - 1; i >= 0; i--) {
@@ -952,13 +961,14 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
         hands.add(tmpV.copy(swing.from).multiplyScalar(lag));
       } else {
         if (!swing.hit) { swing.hit = true; impact(swing.r, swing.at); }
-        const v = u - T1, bite = 0.12;
+        const v = u - T1, bite = 0.12, brk = breaks(swing.r);
+        if (v >= bite && !swing.fell) { swing.fell = true; crumble(swing.r, swing.at); }
         if (v < bite) {
           // 박힌 채 부르르 떤다
           theta = HIT + 0.05 * Math.exp(-v * 26) * Math.cos(v * 150);
         } else {
           // 자루를 눌러 비집고 빼낸다: 끝이 들리며 뒤로
-          const q = Math.min(1, (v - bite) / 0.28), pry = Math.sin(Math.min(1, q / 0.45) * Math.PI) * 0.10, out = q < 0.4 ? 0 : (q - 0.4) / 0.6, o2 = out * out * (3 - 2 * out);
+          const q = Math.min(1, (v - bite) / 0.28), pry = Math.sin(Math.min(1, q / 0.45) * Math.PI) * (brk ? 0.20 : 0.09), out = q < 0.4 ? 0 : (q - 0.4) / 0.6, o2 = out * out * (3 - 2 * out);
           theta = HIT + pry - 0.42 * o2;
           hands.add(tmpV.set(0.03 * o2, -0.02 * Math.sin(q * Math.PI), 0.14 * o2));
         }
@@ -1025,8 +1035,9 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     }
     shake = Math.max(0, shake - dt * 3);
     punch = Math.max(0, punch - dt * 7);
+    heave += ((held && !swing ? aim.power : 0) - heave) * Math.min(1, dt * (held ? 7 : 16));      // 치켜들 때 몸이 조금 물러섰다가 내려치며 쏠린다
     const sh = shake * 0.035, pk = punch * punch;
-    camera.position.set(camC.x + Math.sin(time * 0.4) * 0.03 + (Math.random() - 0.5) * sh, camC.y + 0.1 + Math.sin(time * 0.3) * 0.02 + (Math.random() - 0.5) * sh - pk * 0.03, 0.3 + dist / zoom - pk * 0.12);
+    camera.position.set(camC.x + Math.sin(time * 0.4) * 0.03 + (Math.random() - 0.5) * sh, camC.y + 0.1 + Math.sin(time * 0.3) * 0.02 + (Math.random() - 0.5) * sh - pk * 0.03 + heave * 0.022, 0.3 + (dist + heave * 0.07) / zoom - pk * 0.12);
     camera.lookAt(camC.x, camC.y - 0.02, 0.2);
     head.position.set(camera.position.x + 0.55, camera.position.y + 0.75, camera.position.z - 0.3);
     head.target.position.set(aim ? X(aim.x) : 0, aim ? Y(aim.y) : 0, 0.2);
@@ -1037,10 +1048,14 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     const ex0 = renderer.toneMappingExposure; renderer.toneMappingExposure = day ? look.day : look.mine; composer.render(dt); renderer.toneMappingExposure = ex0;
   }
 
+  // 이번에 바위가 무너지나 (금이 다 이어졌거나 덩이가 빠질 때)
+  const breaks = (r) => !!((r.chunks && r.chunks.length) || (r.freed && r.freed.length));
+  /** 무너진 넓이를 한 덩어리로 친 반지름(m) */
+  const slabR = (r) => Math.sqrt((r.chunks || []).reduce((a, c) => a + c.r * c.r, 0));
   // 연장이 바위에 닿는 순간: 면을 다시 깎고, 조각·먼지·불똥
   function impact(r, p) {
-    const o = curO;
-    dirtyAt = time;
+    const o = curO, brk = breaks(r), k = Math.min(1, (r.run || 0) / BEAT.max);
+    if (r.tool !== 'pick' || !brk) dirtyAt = time;      // 무너질 때는 비집는 순간(crumble)에 면을 다시 깎는다
     if (r.split && face.q) setTimeout(() => dropSlab(face.q), 120);
     if (r.wedge) flint(p.x, p.y, p.z + 0.03, 4, 0.25);   // 쇠 쐐기를 쇠망치로: 작은 불똥
     if (r.tool === 'pick') {
@@ -1052,9 +1067,10 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       if (!fr) burstChips(p.x, p.y, p.z, host, Math.round(1 + r.power * 2), 0.45 + r.power * 0.4, 1.3);   // 조금 큰 돌
       if (r.veinHit) burstChips(p.x, p.y, p.z, o.band, Math.round(n / 3), 0.7, 0.55);
       puff(p.x, p.y, p.z, fr ? 1 + Math.round(r.power * 2) : 3 + Math.round(r.power * 5), fr ? 0.25 + r.power * 0.3 : 0.4 + r.power * 0.7);
-      stopT = 0.05 + r.power * 0.07;
-      punch = 0.5 + r.power * 0.5;
-      shake = Math.max(shake, 0.3 + r.power * 1.0);
+      // 약하게 · 약하게 · 세게: 금만 갈 때는 짧게 멈추고, 무너질 때는 깊이 박혀 오래 멈춘다. 가락이 붙으면 더 실린다
+      stopT = brk || !fr ? 0.06 + r.power * 0.07 : 0.03 + r.power * 0.035 + k * 0.012;
+      punch = (brk || !fr ? 0.65 + r.power * 0.5 : 0.38 + r.power * 0.35) + k * 0.18;
+      shake = Math.max(shake, (brk || !fr ? 0.4 + r.power : 0.22 + r.power * 0.55) + k * 0.2);
       // 불똥은 석영질처럼 쇠보다 단단한 바위에서만 튄다 (석회암·대리암·구리 광석은 안 튐)
       const sk = Math.max(HOSTS[face.host].spark || 0, r.veinHit ? o.spark || 0 : 0);
       if (sk > 0) flint(p.x, p.y, p.z + 0.02, Math.round(sk * (14 + r.power * 40)), r.power);
@@ -1083,13 +1099,24 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
       g.rotation.x += (Math.random() - 0.5) * 0.15; g.rotation.y += (Math.random() - 0.5) * 0.15;
       burstChips(g.position.x, g.position.y, g.position.z + 0.02, HOSTS[face.host].color, 6, 0.6, 0.9);
     }
+    if (r.tool !== 'pick') crumble(r, p);
+  }
+  /** 박힌 곡괭이를 비집는 순간: 금이 이어진 바위가 한꺼번에 무너지고, 드러난 덩이가 튀어나온다. 아직이면 금 사이로 잔돌만 흘러내린다 */
+  function crumble(r, p) {
+    const o = curO;
+    if (r.tool === 'pick' && face.fr && !breaks(r)) {
+      if (r.loose > 0.5) { burstChips(p.x + (Math.random() - 0.5) * 0.12, p.y - 0.05, p.z + 0.01, HOSTS[face.host].color, Math.round(r.loose * 5), 0.22, 0.4); if (onImpact) onImpact({ type: 'trickle', k: r.loose }); }
+      return;
+    }
+    if (r.tool === 'pick' && breaks(r)) { dirtyAt = time; if (onImpact) onImpact({ type: 'fall', size: slabR(r), pop: !!(r.freed && r.freed.length) }); }
     // 금이 다 찬 바위가 덩어리째 떨어진다 (작은 조각 → 점점 큰 덩어리)
     if (r.chunks && r.chunks.length) {
       dropBudget = 10;   // 한 번에 떨어지는 돌은 열 개까지
       for (const c of [...r.chunks].sort((a, b) => b.r - a.r)) dropChunk(c);
-      const big = Math.max(...r.chunks.map((c) => c.r)), n = r.chunks.length;
-      puff(p.x, p.y, p.z, 1 + Math.min(3, n >> 1), 0.2 + big * 3);
-      shake = Math.max(shake, 0.4 + big * 8 + n * 0.05);
+      const big = slabR(r);
+      pour(r);
+      shake = Math.max(shake, 0.45 + big * 6);
+      punch = Math.max(punch, 0.3 + big * 3);
     }
     // 다 드러난 원석 덩이가 바위에서 빠져나온다. 광석은 마지막 켜가 깨지며 튀어나온다
     for (const i of r.freed || []) {
@@ -1126,7 +1153,7 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
   function onHit(r) {
     if (!face || !r || r.type !== 'hit') return;
     const at = new THREE.Vector3(X(r.x), Y(r.y), surfaceZ(r.x, r.y));
-    if (r.tool === 'pick') swing = { t: 0, at, th0: Math.min(theta, HIT - 0.6), from: hands.clone().sub(tmpV.copy(at).sub(TIP_OFF)), r, hit: false };
+    if (r.tool === 'pick') swing = { t: 0, at, th0: Math.min(theta, HIT - 0.6), from: hands.clone().sub(tmpV.copy(at).sub(TIP_OFF)), r, hit: false, fell: false };
     else tap = { t: 0, at, phi0: Math.max(phi, 0.6), r, hit: false };
     dirtyAt = time + 1;   // 닿는 순간(impact)에 다시 깎는다
     if (face.fr) {

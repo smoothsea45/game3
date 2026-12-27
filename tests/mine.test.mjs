@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
 import * as F from '../frag.mjs';
+import * as R from '../rhythm.mjs';
 import { genFloor, isWall, oreTable } from '../world.mjs';
 import { ITEMS, ORES, HOSTS, PICKS, FACE, DIG, STAMINA_MAX, xpNeed } from '../data.mjs';
 import * as D from '../data.mjs';
@@ -136,7 +137,7 @@ test('금 간 선이 곧 떨어지는 조각 경계다: 떨어진 조각 모양 
   assert.ok(F.fragDepth(f, c.x, c.y) >= F.LZ[c.k + 1] - 1e-9, '조각 자리가 켜 두께만큼 패였다');
   // 금 그림: 아직 안 떨어진 금 간 조각의 경계에서만 금이 보인다
   const fr = f.fr;
-  const keys = Object.keys(fr.dmg).map(Number).filter((k) => fr.dmg[k] > 0.5);
+  const keys = Object.keys(fr.dmg).map(Number).filter((k) => fr.dmg[k] > 0.25);
   assert.ok(keys.length > 0, '둘레 조각에 금이 갔다');
   let onEdge = 0, inside = 0;
   for (let yy = y - 0.15; yy < y + 0.15; yy += 0.003) for (let xx = x - 0.15; xx < x + 0.15; xx += 0.003) {
@@ -146,6 +147,30 @@ test('금 간 선이 곧 떨어지는 조각 경계다: 떨어진 조각 모양 
     if (q.e < 0.0065) onEdge++; else inside++;
   }
   assert.ok(onEdge > 20 && inside === 0, `경계 ${onEdge} · 안쪽 ${inside}`);
+});
+
+test('곡괭이질의 가락: 금만 가다가(쿵·쿵) 박힌 조각이 다 갈라지면 둘레까지 한꺼번에 무너진다', () => {
+  const beats = []; let quiet = 0, most = 0;
+  for (let seed = 1; seed <= 5; seed++) {
+    const { s, n, f } = startOn(seed); S.beginDig(s, n.id);
+    const L = f.lumps.find((q) => q.z > 0.08) || f.lumps[0]; let since = 0, was = 0;
+    for (let k = 0; k < 40 && s.dig && !L.t; k++) {
+      const r = strike(s, L.x, L.y, 0.75); s.stamina = 1000; since++;
+      assert.ok(r.loose >= 0 && r.loose <= 1);
+      if (r.chunks.length) { beats.push(since); most = Math.max(most, r.chunks.length); since = 0; was = 0; continue; }
+      quiet++; assert.ok(r.loose > was, `떨어지기 전까지 금이 자란다 ${was} → ${r.loose}`); assert.ok(r.loose < 1); was = r.loose;
+    }
+  }
+  const mean = beats.reduce((a, b) => a + b, 0) / beats.length;
+  assert.ok(mean >= 2 && mean <= 4, `초보는 두세 번에 한 번 무너진다 (${mean.toFixed(1)})`);
+  assert.ok(quiet > beats.length * 0.8, `금만 가는 때 ${quiet} · 무너지는 때 ${beats.length}`); assert.ok(most >= 6, `한꺼번에 무너진다 (${most}조각)`);
+});
+
+test('가락이 붙으면 금이 더 빨리 간다. 어긋난 힘은 반만 남고, 오래 쉬면 처음부터', () => {
+  const crack = (run) => { const { s, n, f } = startOn(4); S.beginDig(s, n.id); S.tick(s, 1); return S.digStrike(s, f.lumps[0].x, f.lumps[0].y, 0.75, run).loose; };
+  assert.ok(crack(D.BEAT.max) > crack(0) * 1.15 && crack(D.BEAT.max) < crack(0) * 1.35);
+  const span = 1.2; let run = 0; for (let k = 0; k < 20; k++) run = R.chain(run, true, span, span); assert.equal(run, D.BEAT.max);
+  assert.equal(R.chain(6, false, span, span), 3); assert.equal(R.chain(6, true, span + D.BEAT.slack + 0.01, span), 0); assert.equal(R.chain(0, false, 1, span), 0);
 });
 
 test('광석 덩이 위 암반은 금이 번질수록 작은 조각에서 큰 덩어리로 떨어지고, 드러나면 깨지며 덩이가 튀어나온다', () => {
@@ -261,7 +286,7 @@ test('기력이 없거나 가방이 차면 못 캔다', () => {
   standBy(s, n);
   s.stamina = 0;
   assert.equal(S.beginDig(s, n.id).type, 'tired');
-  s.stamina = 3;
+  s.stamina = D.DIG.strikeCost[1];
   assert.equal(S.beginDig(s, n.id).type, 'start');
   assert.equal(strike(s, 1, 1, 1).type, 'hit');
   assert.equal(strike(s, 1, 1, 1).type, 'tired');
@@ -287,9 +312,9 @@ test('팔고 곡괭이·가방을 올린다', () => {
   S.addLump(s, 'copper', 15, 1);
   assert.equal(S.bagCount(s), 25);
   assert.equal(S.oreKg(s, 'copper'), 20);
-  assert.equal(S.lumpValue(a), 300);
-  assert.equal(S.sell(s, a.id).gain, 300);
-  assert.equal(S.sellAll(s).gain, 900);
+  assert.equal(S.lumpValue(a), 5 * ITEMS.copper.value);
+  assert.equal(S.sell(s, a.id).gain, 5 * ITEMS.copper.value);
+  assert.equal(S.sellAll(s).gain, 15 * ITEMS.copper.value);
   assert.equal(S.bagCount(s), 0);
   // 재료로 쓸 때도 순도만큼: 순도 높은 덩이부터 쓰고, 덜 쓴 덩이는 남는다
   S.addLump(s, 'iron', 4, 0.5);

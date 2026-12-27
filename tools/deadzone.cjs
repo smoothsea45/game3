@@ -1,10 +1,10 @@
 // 까만 화면(깨진 화소) 찾기: python3 -m http.server 8123 을 켜 두고  node tools/deadzone.cjs [구역 …]
-//   구역 = 이름:x0,x1,z0,z1,간격:시각[:층]   또는 @길쌈·@요리·@채집[:시각] (그 일을 하는 화면을 차례로)   없으면 전부 훑는다. URL0 = 다른 주소
+//   구역 = 이름:x0,x1,z0,z1,간격:시각[:층]   또는 @길쌈·@요리·@채집·@채굴·@대장·@나무[:시각] (그 일을 하는 화면을 차례로)   없으면 전부 훑는다. URL0 = 다른 주소
 // 휴대폰 그래픽 칩은 음수의 거듭제곱·0벡터 normalize 같은 '정해지지 않은' 셈을 NaN으로 내지만 이 컴퓨터의 소프트웨어 그리기는 그럴듯한 값을 낸다.
 // 그래서 셰이더에 그런 셈을 NaN으로 내는 함수를 끼우고(STRICT) 안전장치(scene.js의 SOUND·opaque_fragment)를 뗀 채, 빛 화소에 NaN·Inf가 있는지 센다.
 const { chromium } = require('playwright');
 const URL0 = process.env.URL0 || 'http://localhost:8123/';
-const ZONES = process.argv.slice(2).length ? process.argv.slice(2) : ['마을:2,31,2,18,2.5:9', '마을밤:2,31,2,18,3:20.5', '숲:2,21,20,34,2.5:9.5', '숲밤:2,21,20,34,4:21', '채석장:32,42,4,18,2.5:13', '갱1:1,40,1,40,2:9:1', '갱5:1,40,1,40,2:9:5', '갱9:1,40,1,40,2:9:9', '갱14:1,40,1,40,2:9:14', '@길쌈:10', '@요리:10', '@채집:10'];
+const ZONES = process.argv.slice(2).length ? process.argv.slice(2) : ['마을:2,31,2,18,2.5:9', '마을밤:2,31,2,18,3:20.5', '숲:2,21,20,34,2.5:9.5', '숲밤:2,21,20,34,4:21', '채석장:32,42,4,18,2.5:13', '갱1:1,40,1,40,2:9:1', '갱5:1,40,1,40,2:9:5', '갱9:1,40,1,40,2:9:9', '갱14:1,40,1,40,2:9:14', '@길쌈:10', '@요리:10', '@채집:10', '@채굴:10', '@대장:10', '@나무:10'];
 const WORKS = { 길쌈: ['reap', 'strip', 'split', 'weave', 'sew', 'dye', 'wear'], 요리: ['season', 'guk', 'toen', 'bap', 'gui', 'dora', 'blanch', 'gosa'], 채집: ['gosari', 'chwi', 'pyogo', 'deodeok', 'doraji'] };
 
 const STRICT = () => {
@@ -21,10 +21,10 @@ const STRICT = () => {
 // 한 화면을 그려 깨진 화소를 세고(shot), 어느 물건인지 하나씩 그려 찾는다(blame)
 const TOOLS = async () => {
   const T3 = await import('three'), { scene, camera, renderer } = window.__game.scene._d, w = 240, h = 520, rt = new T3.WebGLRenderTarget(w, h, { type: T3.HalfFloatType, samples: 2 }), buf = new Uint16Array(w * h * 4);
-  const shot = () => { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera); renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf); renderer.setRenderTarget(null); let c = 0; for (let i = 0; i < buf.length; i++) if (i % 4 < 3 && (buf[i] & 0x7c00) === 0x7c00) c++; return c; };
-  const blame = () => {
-    const vis = [], who = []; scene.traverseVisible((o) => { if ((o.isMesh || o.isPoints || o.isSprite) && o.material) vis.push(o); }); const lay = vis.map((o) => o.layers.mask); vis.forEach((o) => { o.layers.mask = 0; });
-    vis.forEach((o, i) => { o.layers.mask = lay[i]; if (shot()) who.push([].concat(o.material).map((m) => `${m.type} ${m.customProgramCacheKey ? String(m.customProgramCacheKey()).slice(0, 30) : ''}`).join(',')); o.layers.mask = 0; }); vis.forEach((o, i) => { o.layers.mask = lay[i]; }); return who;
+  const shot = (sc = scene, cam = camera) => { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(sc, cam); renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf); renderer.setRenderTarget(null); let c = 0; for (let i = 0; i < buf.length; i++) if (i % 4 < 3 && (buf[i] & 0x7c00) === 0x7c00) c++; return c; };
+  const blame = (sc = scene, cam = camera) => {
+    const vis = [], who = []; sc.traverseVisible((o) => { if ((o.isMesh || o.isPoints || o.isSprite) && o.material) vis.push(o); }); const lay = vis.map((o) => o.layers.mask); vis.forEach((o) => { o.layers.mask = 0; });
+    vis.forEach((o, i) => { o.layers.mask = lay[i]; if (shot(sc, cam)) who.push([].concat(o.material).map((m) => `${m.type} ${m.customProgramCacheKey ? String(m.customProgramCacheKey()).slice(0, 30) : ''}`).join(',')); o.layers.mask = 0; }); vis.forEach((o, i) => { o.layers.mask = lay[i]; }); return who;
   };
   window.__dz = { shot, blame };
 };
@@ -47,13 +47,35 @@ const WORK = async ([kind, list]) => {
   return { n, out };
 };
 
+// 채굴·대장·나무 일: 근접 화면(막장·벼리기)은 제 장면과 카메라가 따로 있다
+const JOBS = async (kind) => {
+  const g = window.__game, s = g.state, S = g.S, D = await import('/data.mjs'), M = await import('/world.mjs'), d = g.scene._d, { shot, blame } = window.__dz, W = (ms) => new Promise((r) => setTimeout(r, ms)), out = []; let n = 0;
+  const see = (k, i, q = d) => { n++; const px = shot(q.scene, q.camera); if (px) out.push({ k, i, pixels: px, who: blame(q.scene, q.camera) }); return px; }, tap = async (a, b) => { g.actionDown(); await W(a); g.actionUp(); await W(b); };
+  Object.assign(s, { stamina: 1000, full: 100, level: 8, pick: 4, bag: 4, charcoal: 90, money: 5000 }); s.metal.iron = 9; g.panels.close();
+  if (kind === '채굴') for (const [type, f] of [['copper', 1], ['iron', 6], ['crystal', 6], ['gold', 12], ['ruby', 15], ['diamond', 20]]) {
+    let F = null; for (let q = 0; q < 60 && !(F && F.nodes.some((k) => k.type === type)); q++) F = M.genFloor(50 + q, f); if (s.where === 'mine') S.goVillage(s); await W(300); S.enterMine(s, 1); F.nodes.forEach((q, i) => { q.id = 1000 + i; }); Object.assign(s, { floor: f, map: F.map, nodes: F.nodes, ores: [] });
+    const v = s.nodes.find((q) => q.type === type), e = [[0, 1], [0, -1], [1, 0], [-1, 0]].find(([a, c]) => !M.isWall(s.map, Math.floor(v.x) + a, Math.floor(v.z) + c)) || [0, 1]; s.player.x = v.x + e[0] * 0.95; s.player.z = v.z + e[1] * 0.95; await W(1600); see(type + ' 벽', 0); g.dig.start(v.id); await W(900); if (see(type, 0, d.dig())) continue;
+    for (let i = 1; i < 7 && s.dig; i++) { s.stamina = 1000; const L = v.face.lumps.filter((l) => !l.t).sort((a, c) => a.z - c.z)[0]; if (L) g.dig.setAim(L.x, L.y); g.press(); await W(780); g.release(); await W(260); if (see(type, i, d.dig())) break; } g.dig.stop(); await W(200);
+  } else if (kind === '대장') {
+    const F = D.SMITHY.furnaceAt, H = D.SMITHY.hearthAt || D.SMITHY.hearth; s.ores = [{ id: 1, item: 'iron', w: 8, p: 0.7 }]; Object.assign(s.player, { x: F.x, z: F.z, face: Math.PI }); S.startSmelt(s, 'iron'); await W(400); await tap(60, 900); for (let i = 0; i < 22 && s.work; i++) { await tap(120, 640); if (see('쇠부리', i)) break; } await W(300); see('쇳덩이', 0); s.work = null; await W(300);
+    Object.assign(s.player, { x: H.x, z: H.z + (D.SMITHY.hearthAt ? 0 : 0.6), face: Math.PI }); S.startForge(s, 'sickle'); await W(500); await tap(60, 700); for (let i = 0; i < 9 && s.work; i++) { await tap(120, 640); if (see('화덕', i, d.smith())) break; } g.forge.carry(); await W(500); for (let i = 0; i < 7 && s.work; i++) { S.workAimAt(s, 0.2 + i * 0.1); await tap(80, 330); if (see('모루', i, d.smith())) break; }
+  } else {
+    const T = s.trees.find((q) => q.st === 'up' && q.sp === 'pine') || s.trees[0], down = () => { s.player.x = 14; s.player.z = 19; }, go = (q) => Object.assign(s.player, { x: q.x, z: q.z, face: q.face }), work = async (k, m) => { for (let i = 0; i < m; i++) { await tap(180, 520); if (see(k, i)) break; } g.labor.cancel(); down(); await W(200); };
+    s.tools.saw = Math.max(1, s.tools.saw || 0); s.axe = Math.max(1, s.axe || 0); go({ x: T.x - 0.75, z: T.z + 0.1, face: 1.57 }); await W(900); await work('도끼질', 8);
+    Object.assign(T, { st: 'down', dir: 0.61, clean: true, notch: 1, cuts: [0.045, 0.089, 0.045, 0, 0, 0, 0.1, 0.19, 0.1, 0, 0, 0], next: 0, prog: 0, limb: 2 }); go(S.limbStance(s, T)); await W(900); await work('가지치기', 5); T.limb = 6; go(S.sawStance(s, T)); await W(700); await work('톱질', 6);
+    const yard = (o) => { s.wood = Object.assign({ logs: [], cut: null, bolts: [], on: null, fire: { pine: 160, oak: 60 } }, o); }; yard({ logs: [{ id: 901, sp: 'pine', len: 2.4, dia: 0.29, kg: 130, split: false }] }); go({ x: 6.05, z: 24.2, face: Math.PI }); await W(700); await work('켜기', 6);
+    yard({ bolts: [0, 1, 2].map((i) => ({ id: 950 + i, sp: 'pine', dia: 0.27, kg: 24, knot: false })) }); go({ x: 7.42, z: 24.7, face: Math.PI }); await W(700); await work('쪼개기', 8); yard({}); s.kiln = null; go({ x: 7.2, z: 22.9, face: 0 }); await W(700); await work('쌓기', 5);
+  }
+  return { n, out };
+};
+
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); let bad = 0;
   for (const z of ZONES) {
     const work = z[0] === '@', [name, box, hour, floor = ''] = work ? [z.slice(1).split(':')[0], '', z.split(':')[1] || '10'] : z.split(':'), ctx = await b.newContext({ viewport: { width: 240, height: 520 }, hasTouch: true, isMobile: true }), p = await ctx.newPage(); p.on('pageerror', (e) => console.log('ERR', e.message)); await p.addInitScript(STRICT);
     await p.goto(URL0 + 'shop/'); await p.evaluate(async ([hour, floor]) => { const S = await import('/sim.mjs'), s = S.createState(7); Object.assign(s, { clock: hour, day: 3, level: 6, deepest: 20 }); if (floor) { S.enterMine(s, floor < 5 ? 1 : 5 * Math.floor(floor / 5)); for (let k = 0; k < 9 && s.floor < floor; k++) S.descend(s); } localStorage.setItem('uisikju-mine-v1', S.serialize(s)); }, [+hour, +floor]);
     await p.goto(URL0 + '?play&hold'); await p.waitForFunction(() => window.__game && window.__game.phase === 'play' && window.__game.scene.settled, null, { timeout: 240000 }); await p.waitForTimeout(4000); await p.evaluate(TOOLS);
-    const r = work ? await p.evaluate(WORK, [name, WORKS[name]]) : await p.evaluate(async (B) => {
+    const r = work && !WORKS[name] ? await p.evaluate(JOBS, name) : work ? await p.evaluate(WORK, [name, WORKS[name]]) : await p.evaluate(async (B) => {
       const g = window.__game, { camera, renderer } = g.scene._d, { shot, blame } = window.__dz, out = [], [x0, x1, z0, z1, st] = B, T = performance.now(); renderer.shadowMap.autoUpdate = false; let n = 0;
       for (let x = x0; x <= x1; x += st) for (let z = z0; z <= z1; z += st) { if (g.S.blocked(g.state, x, z)) continue; for (let a = 0; a < 8; a++) for (const pt of [0.05, 0.5]) {
         const ya = a / 8 * Math.PI * 2; camera.position.set(x, 1.05 + pt * 1.4, z); camera.lookAt(x - Math.sin(ya) * Math.cos(pt), camera.position.y - Math.sin(pt), z - Math.cos(ya) * Math.cos(pt)); camera.updateMatrixWorld(); const c = shot(); n++; if (!c) continue;

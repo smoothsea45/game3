@@ -119,6 +119,7 @@ ${NOISE}`)
     return low;
   }
   const pieceX = (x) => (x - 0.5) * LEN;
+  let wind = 0, bedT = 0, coalT = 0, blew = false;      // 풀무 바람: 밀면 곧바로 차오르고 들면 스러진다
   function render(w, dt) {
     time += dt;
     if (w) last = w; w = last;
@@ -136,13 +137,15 @@ ${NOISE}`)
     at.x += (tx - at.x) * Math.min(1, dt * (heat && !far ? 14 : 6)); at.y += (ty + (far ? 0.16 : 0) + flip * 0.07 - at.y) * Math.min(1, dt * 12);
     root.position.copy(at); tongs.position.x = -LEN * 0.43;
     // 불
-    const F = w.stage === 'cold' ? 0.25 : Math.max(0.3, heat ? w.F : 0.5);
-    for (let i = 0; i < NC; i++) { const c = cAt[i], T1 = clamp(F * (0.98 - 0.36 * c.d) - 0.09 + 0.1 * Math.sin(c.ph * 5) + 0.05 * Math.sin(time * (w.on ? 9 : 2.5) + c.ph), 0.2, 0.95); col.setHex(heatColor(T1)).multiplyScalar(Math.max(0, T1 - 0.4) * 1.5); coals.setColorAt(i, col); }
+    const F = w.stage === 'cold' ? 0.25 : Math.max(0.3, heat ? w.F : 0.5), blow = heat && !!w.on;
+    wind += ((blow ? 1 : 0) - wind) * Math.min(1, dt * (blow ? 15 : 4.5)); bedT += dt * (1 + 2 * wind); coalT += dt * (2.5 + 8 * wind);
+    if (blow && !blew) sparks(HX, 0, 0, 7, 0.75, clamp(F + 0.1), 3.4); blew = blow;
+    for (let i = 0; i < NC; i++) { const c = cAt[i], T1 = clamp(F * (0.98 - 0.36 * c.d) - 0.09 + 0.1 * Math.sin(c.ph * 5) + 0.05 * Math.sin(coalT + c.ph) + wind * 0.17 * (1 - 0.7 * clamp(c.d)), 0.2, 1); col.setHex(heatColor(T1)).multiplyScalar(Math.max(0, T1 - 0.4) * 1.5); coals.setColorAt(i, col); }
     coals.instanceColor.needsUpdate = true;
-    bed.userData.u.uF.value = F + (w.on ? 0.06 : 0); bed.userData.u.uT.value = time * (w.on ? 2.4 : 1);
-    flames.forEach((f, i) => { const k = clamp((F - 0.42 - i * 0.045) * 1.7) * (0.80 + 0.20 * Math.sin(time * (5 + i) + i * 2.1)) * (w.on ? 1.25 : 1); f.visible = k > 0.03; f.scale.setScalar(0.035 + (0.058 + 0.012 * (i % 3)) * k); });
-    glow.material.opacity = clamp((F - 0.5) * 0.3) * (0.9 + 0.1 * Math.sin(time * 13)); glow.scale.set(1.15, 0.8, 1);
-    fireL.position.set(heat ? HX : HX + 0.72, heat ? 0.22 : 0.30, heat ? 0.05 : 0.10); fireL.intensity = clamp(F - 0.30) * (heat ? 1.8 : 2.4) * (0.90 + 0.10 * Math.sin(time * 17) * Math.sin(time * 6.1));
+    bed.userData.u.uF.value = F + 0.12 * wind; bed.userData.u.uT.value = bedT;
+    flames.forEach((f, i) => { const k = clamp((F - 0.42 - i * 0.045) * 1.7) * (0.80 + 0.20 * Math.sin(time * (5 + i) + i * 2.1)) * (0.84 + 0.86 * wind * (1 - 0.1 * (i % 3))); f.visible = k > 0.03; f.scale.setScalar(0.035 + (0.058 + 0.012 * (i % 3)) * k); });
+    glow.material.opacity = clamp((F - 0.5) * 0.3) * (0.86 + 0.1 * Math.sin(time * 13) + 0.7 * wind); glow.scale.set(1.15, 0.8, 1);
+    fireL.position.set(heat ? HX : HX + 0.72, heat ? 0.22 : 0.30, heat ? 0.05 : 0.10); fireL.intensity = clamp(F - 0.30) * (heat ? 1.7 + 0.9 * wind : 2.4) * (0.90 + 0.10 * Math.sin(time * 17) * Math.sin(time * 6.1));
     const mean = w.seg.reduce((a, b) => a + b, 0) / w.seg.length;
     ironL.position.set(at.x, at.y + 0.05, 0.09); ironL.color.setHex(heatColor(mean)); ironL.intensity = Math.max(0, mean - 0.42) * 0.62 * (1 - dip);
     if (w.on && Math.random() < dt * (10 + 30 * clamp(F - 0.8))) sparks(HX + (Math.random() - 0.5) * 0.3, 0, (Math.random() - 0.5) * 0.2, 2, 0.22, F, 3);

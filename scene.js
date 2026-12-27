@@ -20,6 +20,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ITEMS, ORES, HOSTS, FACE, STONES, BLOCKS, HOUSE, KITCHEN } from './data.mjs';
 import { createHomeScene } from './home-scene.js';
+import { createWoodKit } from './woodkit.js';
 import { createHerbScene } from './herbs.js';
 import { createCookScene } from './cookkit.js';
 import { createLoomScene } from './loomkit.js';
@@ -719,12 +720,12 @@ export function createScene(canvas) {
   const EM = Array.from({ length: MAX_E }, () => ({ life: 0 }));
 
   // 튀는 조각: 돌 = 모난 부스러기, chip = 얇은 도끼밥(땅에 한동안 남는다), soil = 흙알, straw = 짚, leaf = 너울거리며 지는 잎. n 배수·크기·꼴·머무는 초·공기에 뜨는 빠르기
-  const KIND = { stone: [1.5, 0.42, [1, 0.8, 0.9], 1.2, 0], chip: [1.8, 0.52, [1.15, 0.17, 0.5], 6, 0], soil: [2.4, 0.24, [1, 0.85, 1], 1.0, 0], crumb: [3.4, 0.062, [1, 0.8, 0.95], 0.55, 0], straw: [2.0, 0.62, [1.7, 0.07, 0.07], 3, 1.6], leaf: [1, 0.55, [0.9, 0.05, 0.6], 4, 0.75] };
-  function burst(x, y, z, color, n, power = 1, kind = 'stone') {
+  const KIND = { slab: [1, 1.0, [1.2, 0.20, 0.60], 9, 0], stone: [1.5, 0.42, [1, 0.8, 0.9], 1.2, 0], chip: [1.8, 0.52, [1.15, 0.17, 0.5], 6, 0], soil: [2.4, 0.24, [1, 0.85, 1], 1.0, 0], crumb: [3.4, 0.062, [1, 0.8, 0.95], 0.55, 0], straw: [2.0, 0.62, [1.7, 0.07, 0.07], 3, 1.6], leaf: [1, 0.55, [0.9, 0.05, 0.6], 4, 0.75] };
+  function burst(x, y, z, color, n, power = 1, kind = 'stone', dir = null) {      // dir = 주로 튀는 쪽(라디안, x→z)
     const [m, size, f, T, slow] = KIND[kind]; n = Math.round(n * m);
     for (let i = 0; i < n; i++) {
       if (P.length >= MAX_P) P.shift();
-      const a = Math.random() * Math.PI * 2, up = 1.5 + Math.random() * 2.5, w = 0.6 + Math.random() * 1.8;
+      const a = dir == null ? Math.random() * Math.PI * 2 : dir + (Math.random() + Math.random() - 1) * 1.5, up = 1.5 + Math.random() * 2.5, w = 0.6 + Math.random() * 1.8;
       P.push({ x, y, z, vx: Math.cos(a) * w * power, vy: up * power, vz: Math.sin(a) * w * power, life: T * (0.7 + Math.random() * 0.6), color, sh: 0.78 + Math.random() * 0.4, s: size * (0.45 + Math.random() * 1.1), f, slow, rx: Math.random() * 6, ry: Math.random() * 6 });
     }
   }
@@ -829,9 +830,11 @@ export function createScene(canvas) {
   const cliffM = (c) => W('rockv', c, 0.24, { moss: 1 }, 0.9);      // 벼랑: 붓 자국이 큼직하고, 위를 보는 면엔 풀과 이끼가 앉는다
   // 숲·통나무·집 짓기
   const home = createHomeScene({ THREE, T, mesh, W, B, U, lumpy, makeFire, glow: glowSprite, FOL, sign: () => kit.stakeSign('coin', 0.52, 3), coals: (w, d, n) => kit.coalBed(w, d, n), house: (o) => kit.house(o), beam: () => kit.M.beam(), stoneWall: () => kit.M.wall(), plaster: (c) => kit.M.plaster(c), strut: (...a) => kit.strut(...a), stick: () => bark(0x9a8060), shaving: () => kit.M.cloth(0xe0c48c),
-    yard: (w, d) => [[kit.woodpile(1.1), w / 2 + 0.42, -0.3, Math.PI / 2], [model('barrel', 0.8), w / 2 - 0.35, d / 2 + 0.42, 0.4], [kit.sack(7, 0x9c8458), w / 2 + 0.02, d / 2 + 0.50, 1]], folMat: (k, o) => kit.folMat(k, o), Bark, oakCrown: (r, o) => kit.oakCrown(r, o), MOBILE, smokes: (p, o) => kit.smokes(p, o), lum: () => lum, bake: (g) => kit.bake(g, 1e6, true), onTreeDown: (t) => treeDown(t) });
+    yard: (w, d) => [[kit.woodpile(1.1), w / 2 + 0.42, -0.3, Math.PI / 2], [model('barrel', 0.8), w / 2 - 0.35, d / 2 + 0.42, 0.4], [kit.sack(7, 0x9c8458), w / 2 + 0.02, d / 2 + 0.50, 1]], folMat: (k, o) => kit.folMat(k, o), Bark, oakCrown: (r, o) => kit.oakCrown(r, o), MOBILE, smokes: (p, o) => kit.smokes(p, o), lum: () => lum, bake: (g) => kit.bake(g, 1e6, true), onTreeDown: (t) => treeDown(t), burst, puff });
   home.root.visible = false;
   scene.add(home.root);
+  const woods = createWoodKit({ THREE, mesh, U, B, Bark, bake: (g) => kit.bake(g, 1e6, true), foldShadow, logMesh: home.logMesh, sawdust: home.sawdust, dust: () => W('trail', 0xf2e6c8, 5), litter: home.litter, puff, MOBILE });      // 장작터
+  woods.root.visible = false; scene.add(woods.root);
   let cook = null, cookFire = null;      // 한데솥 부엌 (cookkit.js)
   let yard = null;      // 길쌈 마당 (loomkit.js)
   let herbs = null, herbSeed = null, groundMesh = null, holeMatV = null, pitMatV = null;      // 산나물·버섯·뿌리 (herbs.js). 마을을 지을 때 만든다
@@ -932,7 +935,7 @@ export function createScene(canvas) {
       // 돌길: 광산 앞 → 상점을 양쪽으로 돌아 → 남문, 마을을 가로지르는 길, 상점 앞 마당
       const c = Math.max(soft(seg(nx, nz, 12, 3.5, 12, 6), 1.0), soft(seg(nx, nz, 12, 6, 9.9, 7.6), 0.55), soft(seg(nx, nz, 9.9, 7.6, 10.2, 10.6), 0.55), soft(seg(nx, nz, 12, 6, 14.2, 7.6), 0.55), soft(seg(nx, nz, 14.2, 7.6, 13.8, 10.6), 0.55),
         soft(seg(nx, nz, 12, 11, 12, 20), 0.95), soft(seg(nx, nz, 5.2, 11, 23.6, 11), 0.8), soft(Math.hypot((nx - 12) / 1.25, nz - 11.6), 2.1), soft(seg(nx, nz, 5.05, 9.4, 5.05, 11), 0.4), soft(seg(nx, nz, 18.5, 9.3, 18.5, 11), 0.8), soft(Math.hypot(nx - 15.5, nz - 12.7), 0.95, 0.4));
-      const m = Math.max(soft(Math.hypot(nx - 8.5, nz - 13.5), 1.7), soft(seg(nx, nz, 12, 20, 12, 28), 0.8, 1), soft(seg(nx, nz, 23.5, 11, 41, 11), 0.9, 1), soft(Math.max(0, 34.5 - nx), 0, 2.5), soft(seg(nx, nz, 4.5, 12, 4.5, 17), 1.0, 1), soft(Math.hypot(nx - 18.6, nz - 9.9), 2.3), soft(Math.hypot(nx - 8.6, nz - 21.8), 1.5), soft(Math.hypot(nx - 12, nz - 2.6), 2.2), soft(boxd(x, z, 12, 0.5, 1.0, 1.3), 0.2, 0.3), soft(Math.hypot((nx - 2.1) / 1.25, nz - 9.25), 0.62, 0.55), soft(seg(nx, nz, 2.4, 10.0, 4.6, 11.4), 0.22, 0.55), soft(boxd(nx, nz, 2.02, 12.1, 0.62, 0.86), 0.1, 0.55), soft(Math.hypot((nx - 2.2) / 1.25, nz - 14.35), 0.55, 0.6), soft(seg(nx, nz, 2.9, 14.2, 4.6, 14.0), 0.2, 0.5), 0.92 * soft(boxd(nx, nz, 2.4, 6.3, 1.0, 0.92), 0.05, 0.45), inBox(prop('field'), x, z, 0.1) ? 0.9 : 0, Math.max(0, noise2(x * 0.25, z * 0.25, 5) - 0.76) * 2.6);
+      const m = Math.max(soft(Math.hypot(nx - 8.5, nz - 13.5), 1.7), soft(seg(nx, nz, 12, 20, 12, 28), 0.8, 1), soft(seg(nx, nz, 23.5, 11, 41, 11), 0.9, 1), soft(Math.max(0, 34.5 - nx), 0, 2.5), soft(seg(nx, nz, 4.5, 12, 4.5, 17), 1.0, 1), soft(Math.hypot(nx - 18.6, nz - 9.9), 2.3), soft(Math.hypot(nx - 8.6, nz - 21.8), 1.5), soft(boxd(nx, nz, 6.5, 23.4, 1.7, 0.75), 0.45, 1.1), soft(seg(nx, nz, 8.4, 23.6, 11.6, 24.6), 0.45, 1), soft(Math.hypot(nx - 12, nz - 2.6), 2.2), soft(boxd(x, z, 12, 0.5, 1.0, 1.3), 0.2, 0.3), soft(Math.hypot((nx - 2.1) / 1.25, nz - 9.25), 0.62, 0.55), soft(seg(nx, nz, 2.4, 10.0, 4.6, 11.4), 0.22, 0.55), soft(boxd(nx, nz, 2.02, 12.1, 0.62, 0.86), 0.1, 0.55), soft(Math.hypot((nx - 2.2) / 1.25, nz - 14.35), 0.55, 0.6), soft(seg(nx, nz, 2.9, 14.2, 4.6, 14.0), 0.2, 0.5), 0.92 * soft(boxd(nx, nz, 2.4, 6.3, 1.0, 0.92), 0.05, 0.45), inBox(prop('field'), x, z, 0.1) ? 0.9 : 0, Math.max(0, noise2(x * 0.25, z * 0.25, 5) - 0.76) * 2.6);
       let a = 0;
       for (const o of shade) { const d = o.hw ? Math.hypot(Math.max(0, Math.abs(x - o.x) - o.hw), Math.max(0, Math.abs(z - o.z) - o.hd)) : Math.max(0, Math.hypot(x - o.x, z - o.z) - o.r * 0.8); if (d < 1.1) a = Math.max(a, (1 - d / 1.1) ** 2); }
       const fd = Math.min(Math.abs(x - 0.15), Math.abs(z - 0.15), Math.abs(x - VW + 0.15), Math.abs(z - VH + 0.85));
@@ -961,7 +964,7 @@ export function createScene(canvas) {
     groundY = (x, z) => { const i = Math.floor(x), j = Math.floor(z), a = x - i, b = z - j, hb = corner(i, j + 1), hd = corner(i + 1, j); if (a + b <= 1) { const ha = corner(i, j); return ha + a * (hd - ha) + b * (hb - ha); } const hc = corner(i + 1, j + 1); return hc + (1 - a) * (hb - hc) + (1 - b) * (hd - hc); };
     if (!herbs) { herbs = createHerbScene({ kit, Bark, W, burst, puff, MOBILE, groundY: (x, z) => groundY(x, z), pitMat: () => pitMatV, holeOn: (on) => { if (groundMesh) groundMesh.material = on ? holeMatV : groundMatV; }, basket: () => hero.gear.make('darae'), homi: () => { const g = hero.gear.make('homi', 1); g.scale.setScalar(0.62); return g; } }); scene.add(herbs.root); }
     if (!cook) { const free = new THREE.Group(); cook = createCookScene({ kit, nearFade, track, burst, puff, MOBILE, stone: boulder, glow: glowSprite, flameMesh: () => new THREE.Mesh(flameGeo, flameMat), groundY: (x, z) => groundY(x, z), time: uWind, free, get fire() { return cookFire; } }); scene.add(cook.root, free); }
-    if (!yard) { yard = createLoomScene({ kit, nearFade, track, burst, puff, MOBILE, groundY: (x, z) => groundY(x, z), time: uWind }); scene.add(yard.root); } still.add(yard.still());
+    if (!yard) { yard = createLoomScene({ kit, nearFade, track, burst, puff, MOBILE, groundY: (x, z) => groundY(x, z), time: uWind }); scene.add(yard.root); } still.add(yard.still()); still.add(woods.still());
     { cookFire = makeFire(0.6, 0.24); cookFire.children.forEach((o) => (o.visible = false)); const K = KITCHEN.at[0]; cookFire.position.set(K.x, 0.10, K.z); cookFire.userData.on = (q) => !!(q.kitchen && q.kitchen.on && !q.kitchen.on.away); cookFire.userData.k = 0; cookFire.userData.day = 0.42; g.add(cookFire); }
 
     // 풀: 길·건물·밭을 피해 빽빽하게, 들꽃은 드문드문 무리지어
@@ -1164,12 +1167,12 @@ export function createScene(canvas) {
     sledG.visible = !!sl && s.where === 'village';
     const u = sledG.userData;
     if (!sledG.visible) { if (u.rope.parent) u.rope.parent.remove(u.rope); return; }
-    const key = sl.kind === 'logs' ? `logs:${sl.logs.length}` : `${sl.stone}:${sl.size}:${sl.w}`;
+    const key = sl.kind === 'logs' ? `logs:${sl.logs.length}` : sl.kind === 'fire' ? `fire:${sl.w}` : `${sl.stone}:${sl.size}:${sl.w}`;
     if (key !== u.key) {
       u.key = key;
-      if (u.cargo) { sledG.remove(u.cargo); u.cargo = null; }
-      u.block.visible = sl.kind !== 'logs';
-      if (sl.kind === 'logs') { u.cargo = home.sledLogs(sl); sledG.add(u.cargo); }
+      if (u.cargo) { sledG.remove(u.cargo); u.cargo.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); u.cargo = null; }
+      u.block.visible = sl.kind === 'stone';
+      if (sl.kind === 'fire') { u.cargo = woods.cargo(sl); sledG.add(u.cargo); } else if (sl.kind === 'logs') { u.cargo = home.sledLogs(sl); sledG.add(u.cargo); }
       else {
         const B = BLOCKS[sl.size] || BLOCKS[0], k = Math.cbrt(sl.w / (STONES[sl.stone].density * B.w * B.h * B.d));
         u.block.scale.set(B.w * k, B.h * k, B.d * k * 1.4);
@@ -1199,7 +1202,7 @@ export function createScene(canvas) {
     const g = new THREE.Group();
     g.position.set(st.x, 0, st.z);
     if (st.type === 'cook') return cook.station(KITCHEN.at[0]);
-    if (['loom', 'bench', 'rack', 'vat', 'patch'].includes(st.type)) return g;      // loomkit.js가 그린다
+    if (['loom', 'bench', 'rack', 'vat', 'patch', 'buck', 'block'].includes(st.type)) return g;      // loomkit.js·woodkit.js가 그린다
     if (st.type === 'home') g.add(kit.house({ w: 3.1, d: 2.4, h: 1.75, rise: 1.7, seed: 2, door: -0.45, roofColor: 0xc8683c, shutter: 0x3f7078, chim: [0.3, -0.22], dorm: [0.72], lamp: true, star: true, vine: { x: 1.30, kind: 'rose' } }));
     else if (st.type === 'shop') {
       g.add(kit.shop(orePile));
@@ -1577,7 +1580,7 @@ export function createScene(canvas) {
     wallMesh = null; sledG = null; wallItems = []; fires = []; pendingFires = []; lids = []; spinners = []; pulses = [];
     turning = []; smoke = null; musa = null; feastG = null; relicG = null;
     if (homeSeed !== s.seed) { homeSeed = s.seed; home.reset(); }
-    home.root.visible = vil; if (herbs) herbs.root.visible = vil; if (cook) { cook.reset(); cook.root.visible = vil; } if (yard) { yard.reset(); yard.root.visible = vil; }
+    home.root.visible = vil; woods.reset(); woods.root.visible = vil; if (herbs) herbs.root.visible = vil; if (cook) { cook.reset(); cook.root.visible = vil; } if (yard) { yard.reset(); yard.root.visible = vil; }
     if (vil) openAir();
     if (vil && town && town.k === k) { ({ world, sledG, fires, lids, spinners, pulses, turning, smoke, musa, feastG } = town); scene.add(world); }
     else {
@@ -1673,7 +1676,7 @@ export function createScene(canvas) {
     fireLights.forEach((l, i) => { if (!nearF[i]) l.intensity = 0; });
     nearF.forEach((f, i) => {
       const fl = f.col ? 0.92 + Math.sin(time * 0.9 + f.phase) * 0.08 : 0.82 + Math.sin(time * 13 + f.phase) * 0.09 + Math.sin(time * 7.3 + f.phase * 2) * 0.09, share = i < NL ? Math.min(1, (lim - far[i]) / 1.6) : 0;
-      let I = 7 * f.power * f.size * fl * (f.night ? dk : lerp(f.obj.userData.day ?? 0.045, 1, dk)) * fk * (f.obj.userData.k ?? 1);      // 한낮에는 불빛이 햇빛에 묻힌다
+      let I = 7 * f.power * f.size * fl * (f.night ? dk : lerp(f.obj.userData.day ?? 0.045, 1, dk)) * fk * (f.obj.userData.k ?? 1) * (1 + 0.7 * (f.obj.userData.gust || 0));      // 한낮에는 불빛이 햇빛에 묻힌다
       if (kq) { const D = Math.max(0.35, Math.hypot(f.x - kq.x, f.y + 0.15 - kq.y, f.z - kq.z)); I = Math.min(I, 0.55 / renderer.toneMappingExposure * D ** 1.5); }
       if (i < NL) { const l = fireLights[i]; l.color.copy(f.col || FIRE_C); l.distance = 6 + f.size * 3; l.position.set(f.x, f.y + 0.15, f.z); l.intensity = I * share; }
       const w = I * (1 - share) * Math.min(1, (end - far[i]) / 3) * Math.min(1, Math.max(0, (44 - far[i]) / 8)); if (w > 0.03 && dk > 0.05 && tn < 10) { TOR.v.value[tn].set(f.x, f.y + 0.15, f.z, w); TOR.c.value[tn].copy(f.col || FIRE_C); TOR.r.value[tn++] = 6 + f.size * 3; }
@@ -1687,7 +1690,8 @@ export function createScene(canvas) {
       const k = 0.85 + Math.sin(time * 15 + f.phase) * 0.1 + Math.sin(time * 23 + f.phase) * 0.05;
       if (f.night || f.obj.userData.on) f.obj.visible = (!f.night || dk > 0.05) && burn(f);
       f.outer.material.opacity = 0.34 * k * (f.night ? dk : 1);
-      f.outer.scale.setScalar(0.9 * f.size * k);
+      const q = f.obj.userData.gust || 0; f.outer.scale.setScalar(0.9 * f.size * k * (1 + 0.45 * q));
+      if (f.obj.userData.gust != null) f.core.scale.set(0.30 * f.size * (1 + 0.12 * q), 0.30 * f.size * (0.8 + 0.75 * q), 0.30 * f.size * (1 + 0.12 * q));
     }
     for (const { lid, st } of lids) lid.rotation.x += ((st.opened ? -1.7 : 0) - lid.rotation.x) * Math.min(1, dt * 6);
     for (const pl of pulses) pl.material.opacity = 0.4 + Math.sin(time * 2.5) * 0.18;
@@ -1707,12 +1711,13 @@ export function createScene(canvas) {
       updateSled(s);
       home.sync(s, dt, camera.position, ui.spot || null);
       const hk = `${s.seed}:${(s.herbs || []).length}`; if (hk !== herbSeed) { herbSeed = hk; herbs.reset(); kit.clearAround((s.herbs || []).flatMap((q) => (q.k === 'pyogo' ? [-0.42, 0, 0.42] : [0]).map((t) => ({ x: q.x + Math.cos(q.ry) * t, z: q.z + Math.sin(q.ry) * t, r: q.k === 'pyogo' ? 0.42 : 0.38, k: 0.94 })))); }
-      herbs.sync(s, dt, camera.position, ui.gather || null); cook.sync(s, dt, camera.position, ui.cook || null, Math.min(1, 0.35 + lum * 0.65)); yard.sync(s, dt, camera.position, ui.cloth || null, Math.min(1, 0.35 + lum * 0.65)); { const L = scene.environment && (cook.fresh() || yard.fresh()); if (L) heat(scene, camera, L); }
+      herbs.sync(s, dt, camera.position, ui.gather || null); cook.sync(s, dt, camera.position, ui.cook || null, Math.min(1, 0.35 + lum * 0.65)); yard.sync(s, dt, camera.position, ui.cloth || null, Math.min(1, 0.35 + lum * 0.65)); { const L = scene.environment && (cook.fresh() || yard.fresh() || woods.fresh()); if (L) heat(scene, camera, L); }
     }
     // 주인공
     { const y = standAt(p.x, p.z); heroY += (y - heroY) * (1 - Math.exp(-13 * dt)); if (Math.abs(y - heroY) < 0.002) heroY = y; }
     if (suit) { if (hot(suit.L) || performance.now() - suit.t > 6000) { suit = null; hero.warmed(); } } else { const L = scene.environment && hero.fresh(); if (L) suit = { L: heat(scene, camera, L), t: performance.now() }; }
     hero.update(dt, s, ui, { look: ui.look || null, dark: mode === 'village' && sky0 ? sky0.dark : 0, y: heroY });
+    if (mode === 'village') woods.sync(s, dt, ui.work || null, hero, !!(ui.act && ui.act.load));
     hero.show(!ui.title && view.near > 0.62);
     if (hero.actor) hero.actor.bone('head').getWorldPosition(heroHead).y += 0.03;
     folk.talk = ui.talk || null; folk.update(dt, s, { camera, hero: heroHead, wind: 0.4, stand: standAt });
@@ -1831,13 +1836,14 @@ export function createScene(canvas) {
     },
     interact: (clip, mask) => hero.use(clip, mask),
     // 도끼·자귀·달구질: 휘두른다. 날이 닿는 순간 파편과 onHit(소리·규칙). 그때까지 걸리는 초를 돌려준다
-    chop: (pt, color = 0xe8d0a0, n = 8, onHit = null) => hero.strike(pt, () => { if (pt && n) burst(pt.x, pt.y, pt.z, color, n, 0.4, pt.y < 0.1 ? 'soil' : 'chip'); view.shake = Math.max(view.shake, 0.3); onHit && onHit(); }),
+    // o = { dir 도끼밥이 튀는 쪽, big 크게 떨어지는 조각 수, shake, tree 찍은 나무 }
+    chop: (pt, color = 0xe8d0a0, n = 8, onHit = null, o = {}) => hero.strike(pt, () => { if (pt && n) burst(pt.x, pt.y, pt.z, color, n, 0.4, pt.y < 0.1 ? 'soil' : 'chip', o.dir); if (pt && o.big) burst(pt.x, pt.y, pt.z, 0xe2bf86, o.big, 0.55, 'slab', o.dir); view.shake = Math.max(view.shake, o.shake ?? 0.3); if (o.tree) home.struck(o.tree, pt, o); onHit && onHit(); }),
     strike: (pt, color, n) => hero.strike(pt, () => { sparkle(pt.x, pt.y, pt.z, color, n, 0.8); view.shake = Math.max(view.shake, n > 15 ? 0.45 : 0.2); }),
     sparks: (x, y, z, color, n, power) => sparkle(x, y, z, color, n, power),
     // 대장간 일: 카메라가 다가가 일감을 비춘다 (null = 돌아온다)
     focus: (pt) => { view.focus = pt; },
     dust: (x, z, color = 0x8a7a60, n = 6, kind = 'soil') => { burst(x, 0.1, z, color, n, 0.5, kind); if (kind === 'soil') puff(x, 0.02, z, color, 0.22 + n * 0.02, 0.24, 0.9); },
-    cutPoint: (t, i) => home.cutPoint(t, i), sawPoint: (id) => home.sawPoint(id),
+    bellowsGrip: () => home.bellowsGrip(), bloom: (kg) => home.bloom(kg), cutPoint: (t, i, beat) => home.cutPoint(t, i, beat), sawPoint: (id) => home.sawPoint(id), limbPoint: (id, k) => home.limbPoint(id, k), woodAt: (k, through) => woods.at(k, through), get woodReady() { return woods.ready; }, litter: (...a) => home.litter(...a),
     smithHit: (r) => { if (smithFace) smithFace.onHit(r); },
     smithQuench: () => { if (smithFace) smithFace.quench(); },
     smithEnd: () => { if (smithFace) smithFace.finish(); },

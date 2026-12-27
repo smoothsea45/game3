@@ -1,6 +1,6 @@
 // map.js — 손으로 그린 약도 (그리기만): 마을 전체, 또는 갱에서 지나온 자리. 붓선이라 조금씩 떨린다
 import { VILLAGE, VW, VH, isWall } from './world.mjs';
-import { HOUSE, KILN, YARD } from './data.mjs';
+import { HOUSE, KILN, WOOD, YARD } from './data.mjs';
 import { NET, LINK, SPOT, FOLK, present, whereIs } from './npc.mjs';
 
 const INK = '#3a2614', RED = '#9a2f1d', PALE = 'rgba(74,48,18,.55)';
@@ -79,6 +79,7 @@ export function drawMap(cv, s, o = {}) {
   { for (const [x, z] of YARD.patch) line([[x - 0.10, z - 0.12], [x, z + 0.12], [x + 0.10, z - 0.12]], 1.1, PALE); text('은쐐기밭', 2.35, 4.7, 11.5); if (s.cloth && s.cloth.have) { const l = YARD.loom; box(l.x, l.z, 0.32, 0.6, 1.3); for (let i = -1; i < 2; i++) line([[l.x + i * 0.16, l.z - 0.6], [l.x + i * 0.16, l.z + 0.6]], 0.8, PALE); text('베틀', l.x + 1.1, l.z, 11.5); } if (s.cloth && s.cloth.vat) { const v = YARD.vat; g.strokeStyle = INK; g.lineWidth = 1.4 * px; g.beginPath(); g.arc(v.x, v.z, 0.26, 0, 7); g.stroke(); text('염색통', v.x, v.z + 0.7, 11); } }
   { const q = st('board'); box(q.x, q.z, 0.4, 0.28, 1.4); text('게시판', q.x, q.z + 0.85, 11.5); }
   { g.strokeStyle = INK; g.lineWidth = 1.6 * px; g.beginPath(); g.arc(KILN.x, KILN.z, 0.75, Math.PI, 0); g.closePath(); g.stroke(); text('숯가마', KILN.x, KILN.z + 0.75, 12.5); }
+  { const b = WOOD.buck, k = WOOD.block; for (const d of [-0.4, 0.4]) line([[b.x + d - 0.22, b.z - 0.26], [b.x + d + 0.22, b.z + 0.26]], 1.2); for (const d of [-0.4, 0.4]) line([[b.x + d + 0.22, b.z - 0.26], [b.x + d - 0.22, b.z + 0.26]], 1.2); g.beginPath(); g.arc(k.x, k.z, 0.2, 0, 7); g.stroke(); text('장작터', b.x + 0.4, b.z + 1.0, 12); }
   text('숲', 17.4, 24.6, 20); text('채석장', 36.6, 7.6, 18); for (const q of VILLAGE.stations.filter((t) => t.type === 'bed')) text({ limestone: '석회암', granite: '화강암', marble: '대리석' }[q.key], q.x - 1.4, q.z, 11.5, '#6a4a26');
   // 만난 사람들
   if (s.story) for (const id of present(s)) { if (!s.story.met[id]) continue; const q = whereIs(s, id); if (!q || q.in) continue; g.fillStyle = '#4a3218'; g.beginPath(); g.arc(q.x, q.z, Math.max(0.16, 3.2 * px), 0, 7); g.fill(); text(FOLK[id].name, q.x, q.z, 11, '#6a2a18', 'UiSans, sans-serif', 1); }

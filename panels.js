@@ -2,12 +2,13 @@
 // 상태를 읽어 그리고, 누르면 sim.mjs의 함수를 부른다. 규칙은 없다
 import * as S from './sim.mjs';
 import * as ST from './story.mjs';
-import { ITEMS, ORES, AXES, LIVING, FOOD, HUNGER, DEBT_RATE, STONES, BLOCKS, levelBonus, xpNeed, TREES, TOOLS, HOUSE, SUPPLY, SKILLS, skillNeed, KILN, SMITHY, METALS, QUALITY, IRONBAR, CHARCOAL, RECIPES, HERBS, HERB, DISHES, PANTRY, COOK, MEAL_FX, DISH_Q, SAE, CLOTH, CLOTH_Q, WEAR } from './data.mjs';
+import { ITEMS, ORES, AXES, LIVING, FOOD, HUNGER, DEBT_RATE, STONES, BLOCKS, levelBonus, xpNeed, TREES, TOOLS, HOUSE, SUPPLY, SKILLS, skillNeed, KILN, WOOD, SMITHY, METALS, QUALITY, IRONBAR, CHARCOAL, RECIPES, HERBS, HERB, DISHES, PANTRY, COOK, MEAL_FX, DISH_Q, SAE, CLOTH, CLOTH_Q, WEAR } from './data.mjs';
 import { MAT_NAME, missing } from './house.mjs';
 import * as G from './gather.mjs';
 import * as CK from './cook.mjs';
 import * as CL from './cloth.mjs';
 import * as AK from './asks.mjs';
+import { fireKg } from './woodyard.mjs';
 import { FOLK } from './npc.mjs';
 import { ic, lump, lumpName, rich, esc, gl, win, card, req } from './ui.js';
 import { drawMap } from './map.js';
@@ -26,7 +27,8 @@ const stat = (name, val, sub = '', meter = '') => `<div class="stat"><span>${nam
 const freshName = (f) => (f >= 0.6 ? '아직 싱싱하다' : f >= 0.35 ? '조금 시들었다' : '시들었다'), stateName = (q) => (q >= 0.85 ? '좋다' : q >= 0.6 ? '쓸 만하다' : '거칠다');
 const toneIcon = (k, b) => `${k}${b.c < 0.10 ? 0 : b.c < 0.42 ? 1 : b.c < 0.70 ? 2 : 3}`, evenName = (q) => (q >= 0.85 ? '아주 고르다' : q >= 0.65 ? '고르다' : q >= 0.45 ? '들쭉날쭉하다' : '거칠다'), whiteName = (w) => (w >= 0.75 ? '눈처럼 희다' : w >= 0.45 ? '희어졌다' : '누렇다');
 const none = (icon, t) => `<div class="none">${ic(icon, 72)}<p>${t}</p></div>`;
-export const cargoName = (sl) => (sl.kind === 'logs' ? `통나무 ${sl.logs.length}토막` : STONES[sl.stone].name);
+export const cargoName = (sl) => (sl.kind === 'logs' ? `통나무 ${sl.logs.length}토막` : sl.kind === 'fire' ? '장작' : STONES[sl.stone].name);
+const cargoIcon = (sl) => (sl.kind === 'logs' || sl.kind === 'fire' ? 'log' : sl.stone);
 
 /** A = 진입점이 주는 것들 (app.js에서 만든다) */
 export function createPanels(A) {
@@ -123,8 +125,8 @@ export function createPanels(A) {
     if (tab === 'smelt') return W(`<div class="cards">${Object.entries(METALS).map(([k, M]) => {
       const P = S.smeltPlan(s, k), n = P.take.length;
       return card({ icon: barIcon(k), name: `${M.name}${n ? ` <em>${P.out}kg</em>` : ''}`, chips: (n ? req(true, `${dot(M.ore)}원석 ${P.w}kg`) + req(s.charcoal >= P.char, `${ic('charcoal')}숯 ${s.charcoal}/${P.char}kg`) : req(false, `${dot(M.ore)}가방에 ${ITEMS[M.ore].name} 원석이 없다`)) + fee, btn: `<button class="prim" data-smelt="${k}" ${n && s.charcoal >= P.char && !fee ? '' : 'disabled'}>시작</button>` });
-    }).join('')}${card({ icon: 'charcoal', name: `숯 ${CHARCOAL.pack}kg`, meta: '숯가마에서 직접 구우면 더 싸다', btn: `<button id="buyChar" ${s.money >= CHARCOAL.price ? '' : 'disabled'}>💰${CHARCOAL.price}</button>` })}</div>
-      ${hint('불을 지피고 꾹 눌러 풀무질한다. 불빛을 밝은 칸에 두면 잘 녹고, 한가운데면 더 빠르다. 중간에 숯·광석을 더 넣고 쇠똥을 뺀다. 너무 달구면 쇠가 조금 탄다.<br>광물 kg의 구리 35%·쇠 60%·금 90%가 남는다.')}`);
+    }).join('')}${card({ icon: 'charcoal', name: `숯 ${CHARCOAL.pack}kg`, meta: '숯가마에서 직접 구우면 더 싸다', btn: `<button id="buyChar" ${s.money >= CHARCOAL.price ? '' : 'disabled'}>💰${CHARCOAL.price}</button>` })}${s.charcoal >= CHARCOAL.out ? card({ icon: 'charcoal', name: `숯 ${CHARCOAL.out}kg`, meta: '남는 숯을 브리타에게 판다', btn: `<button id="sellChar" class="prim">팔기 💰${CHARCOAL.sell}</button>` }) : ''}</div>
+      ${hint('누르면 풀무를 밀고 떼면 풀무가 들린다. 쉬지 않고 고르게 이어 가면 불이 노랗게 달아올라 잘 녹는다. 흰 불길이 솟으면 쇠가 타니 한 박자 쉰다. 중간에 숯·광석을 더 넣고 쇠똥을 뺀다.<br>광물 kg의 구리 35%·쇠 60%·금 90%가 남는다.')}`);
     return W(`<div class="cards">${Object.entries(RECIPES).map(([k, R]) => {
       const c = S.canForge(s, k), have = c.why === 'have';
       return card({ icon: recipeIcon(k), name: R.name, cls: have ? 'own' : '', meta: R.gives ? (have ? '이미 있다' : '내 연장') : `💰${R.sell} ~ ${Math.round(R.sell * QUALITY[3].k)} (품질만큼)`,
@@ -132,14 +134,14 @@ export function createPanels(A) {
     }).join('')}${card({ icon: 'ironbar', name: `쇠막대 ${IRONBAR.kg}kg`, meta: '제련로에서 직접 녹이면 더 싸다', btn: `<button id="buyIron" ${s.money >= IRONBAR.price ? '' : 'disabled'}>💰${IRONBAR.price}</button>` })}</div>
       ${hint('<b>화덕</b> 꾹 눌러 풀무질, 막대로 쇠를 밀어 고루 노랗게. 흰빛이면 탄다.<br><b>모루</b> 막대로 망치 자리를 옮겨 가며 친다. 같은 자리를 거푸 치면 헛손질. 한쪽이 다 펴지면 뒤집는다. 식으면 다시 달군다(벌 없음).<br><b>담금질</b> 앵두빛일 때 물에.<br>제대로 친 비율이 품질이다: 거친 → 쓸 만한 → 잘 벼린(대장일 2) → 명품(대장일 6). 내 곡괭이는 품질만큼 힘이 세다.')}`);
   }
-  // 숯가마: 통나무 썰매 부리기 → 불 지피기 → 하룻밤 → 숯
+  // 숯가마: 장작을 쌓고(가마 앞에서 몸으로) → 불 지피기 → 하룻밤 → 숯
   function kilnPanel(s) {
-    const k = s.kiln, lit = k && k.lit != null, ready = S.kilnReady(s);
-    const state = !k ? '비었다' : ready ? `숯이 다 됐다 — ${S.kilnYield(s)}kg` : lit ? '타는 중 — 자고 오면 숯이 된다' : '불을 지피면 하룻밤 뒤 숯이 된다';
+    const k = s.kiln, lit = k && k.lit != null, ready = S.kilnReady(s), few = k && !lit && k.kg < KILN.min, pile = fireKg(s.wood.fire);
+    const state = !k ? '비었다' : ready ? `숯이 다 됐다 — ${S.kilnYield(s)}kg` : lit ? '타는 중 — 자고 오면 숯이 된다' : few ? `장작을 ${KILN.min}kg은 채워야 불이 붙는다` : `불을 지피면 하룻밤 뒤 숯 ${S.kilnYield(s)}kg`;
     return win({ icon: 'kiln', title: '숯가마', sub: `가진 숯 ${s.charcoal}kg`, body:
-      card({ icon: ready ? 'charcoal' : lit ? 'fire' : 'log', name: state, meta: `나무 ${k ? k.kg : 0} / ${KILN.cap}kg`, chips: pct(k ? k.kg : 0, KILN.cap), btn: ready ? '<button id="takeChar" class="prim">숯 꺼내기</button>' : `<button id="lightKiln" class="prim" ${k && k.kg && !lit ? '' : 'disabled'}>불 지피기</button>` }) +
-      (s.sled && s.sled.kind === 'logs' ? card({ icon: 'sled', name: `${cargoName(s.sled)} <em>${s.sled.w}kg</em>`, chips: S.sledAtKiln(s) ? '' : req(false, '가마 곁까지 끌고 오자'), btn: `<button id="loadKiln" ${S.sledAtKiln(s) && !lit ? '' : 'disabled'}>쌓기</button>` }) : '') +
-      hint(`통나무를 썰매째 끌고 와 쌓고 불을 지핀다. 나무 무게의 ${Math.round(KILN.yield * 100)}%가 숯이 된다. 제련로·화덕에 쓴다.`) });
+      card({ icon: ready ? 'charcoal' : lit ? 'fire' : 'log', name: state, meta: `장작 ${k ? k.kg : 0} / ${KILN.cap}kg`, chips: pct(k ? k.kg : 0, KILN.cap), btn: ready ? '<button id="takeChar" class="prim">숯 꺼내기</button>' : `<button id="lightKiln" class="prim" ${k && k.kg && !lit && !few ? '' : 'disabled'}>불 지피기</button>` }) +
+      card({ icon: 'log', name: `장작더미 <em>${pile}kg</em>`, meta: pile ? '가마 앞에 서서 한 아름씩 쌓는다' : '장작터에서 토막을 켜고 쪼갠다' }) +
+      hint(`통나무째로는 속까지 구워지지 않는다. 짧게 켜고 쪼개 빈틈없이 쌓은 다음 흙과 돌로 막고 불을 지핀다. 장작 무게의 ${Math.round(KILN.yield * 100)}%가 숯이 된다. 제련로·화덕에 쓴다.`) });
   }
   const mealCard = (s, F) => card({ icon: 'meal', name: F.name, meta: `배 ${Math.round(s.full)} → <b class="up">${Math.min(100, Math.round(s.full + F.full))}</b>`, chips: pct(s.full, 100, 'green'), btn: `<button id="eatHome" class="prim" ${s.money >= F.price && s.full < 99.5 ? '' : 'disabled'}>먹기 💰${F.price}</button>` });
   function homePanel(s) {
@@ -171,8 +173,8 @@ export function createPanels(A) {
     const need = Object.entries(st.need).map(([k, v]) => req(!miss[k], `${ic(MAT_ICON[k] || 'log')}${MAT_NAME[k]} ${v}${miss[k] ? ` · ${miss[k]} 모자람` : ''}`)).join('');
     return win({ icon: 'house', title: '집터', sub: `${h.stage + 1} / ${HOUSE.stages.length}단계`, body:
       `<ol class="steps">${HOUSE.stages.map((q, i) => `<li class="${i < h.stage ? 'done' : i === h.stage ? 'now' : ''}"><i>${i < h.stage ? gl('check') : i + 1}</i>${q.name}</li>`).join('')}</ol>` +
-      card({ icon: { rhythm: 'hammer', swing: 'adze', heave: 'granite' }[st.how], name: `${st.name}${h.started ? ` <em>${Math.round(prog * 100)}%</em>` : ''}`, meta: { rhythm: '박자 맞춰 누르기', swing: '누르고 있다가 알맞은 힘에 놓기', heave: '누르고 버티기 (오래 버티면 놓친다)' }[st.how], chips: (h.started ? pct(prog, 1) + `<small>빛나는 자리마다 ${st.verb}</small>` : need || req(true, '재료 없이 맨손과 다짐돌로')) + (toolOk ? '' : req(false, `${TOOLS[st.tool].name} (대장간)`)) }) +
-      (s.sled ? card({ icon: 'sled', name: `${cargoName(s.sled)} <em>${s.sled.w}kg</em>`, chips: S.sledAtPlot(s) ? '' : req(false, '집터 곁까지 끌고 오자'), btn: `<button id="deliver" class="prim" ${S.sledAtPlot(s) ? '' : 'disabled'}>부리기</button>` }) : '') +
+      card({ icon: { rhythm: 'hammer', swing: 'adze', heave: 'granite' }[st.how], name: `${st.name}${h.started ? ` <em>${Math.round(prog * 100)}%</em>` : ''}`, meta: { rhythm: '누르면 들고 놓으면 내려친다', swing: '누르면 들고 놓으면 내려찍는다', heave: '누르면 들고 놓으면 얹는다' }[st.how], chips: (h.started ? pct(prog, 1) + `<small>빛나는 자리마다 ${st.verb}</small>` : need || req(true, '재료 없이 맨손과 다짐돌로')) + (toolOk ? '' : req(false, `${TOOLS[st.tool].name} (대장간)`)) }) +
+      (s.sled && s.sled.kind !== 'fire' ? card({ icon: 'sled', name: `${cargoName(s.sled)} <em>${s.sled.w}kg</em>`, chips: S.sledAtPlot(s) ? '' : req(false, '집터 곁까지 끌고 오자'), btn: `<button id="deliver" class="prim" ${S.sledAtPlot(s) ? '' : 'disabled'}>부리기</button>` }) : '') +
       `<h3>쌓인 재료</h3><div class="chips"><span>${ic('granite')}돌 ${h.mats.stone}kg</span><span>${ic('log')}통나무 ${h.mats.logs.length}</span><span>${ic('thatch')}밀짚 ${h.mats.thatch}</span><span>${ic('clay')}진흙 ${h.mats.clay}</span></div>` +
       hint('밀짚·진흙은 상점에서 사면 집터로 날라 준다. 돌·통나무는 썰매째 끌고 와 부린다.') });
   }
@@ -224,9 +226,9 @@ export function createPanels(A) {
   function masonPanel(s) {
     const sl = s.sled, st = s.stations.find((q) => q.type === 'mason'), near = sl && st && Math.hypot(sl.x - st.x, sl.z - st.z) <= st.r + 2.7;
     return win({ icon: 'granite', title: '돌프의 석재 마당', purse: purse(s), body:
-      (sl ? card({ icon: sl.kind === 'logs' ? 'log' : sl.stone, name: `${cargoName(sl)} <em>${sl.w}kg</em>`, chips: near ? '' : req(false, '썰매를 마당까지 끌고 오자'), btn: `<button id="sellStone" class="prim" ${near ? '' : 'disabled'}>팔기 💰${sl.value}</button>` }) : none('sled', '썰매가 비었다')) +
-      `<h3>시세 <small>kg당</small></h3><div class="chips">${Object.entries(STONES).map(([k, S0]) => `<span>${ic(k)}${S0.name} 💰${S0.value}${s.level < S0.need ? ` <small>숙련도 ${S0.need}</small>` : ''}</span>`).join('')}${Object.values(TREES).map((T) => `<span>${ic('log')}${T.name} 💰${T.value}</span>`).join('')}</div>` +
-      hint('채석장(동쪽 문 밖)에서 뜬 돌이나 숲(남문 밖)에서 켠 통나무를 썰매째 끌고 오면 무게만큼 사 준다. 밑동이 쪼개진 토막은 값이 적다.') });
+      (sl ? card({ icon: cargoIcon(sl), name: `${cargoName(sl)} <em>${sl.w}kg</em>`, chips: near ? '' : req(false, '썰매를 마당까지 끌고 오자'), btn: `<button id="sellStone" class="prim" ${near ? '' : 'disabled'}>팔기 💰${sl.value}</button>` }) : none('sled', '썰매가 비었다')) +
+      `<h3>시세 <small>kg당</small></h3><div class="chips">${Object.entries(STONES).map(([k, S0]) => `<span>${ic(k)}${S0.name} 💰${S0.value}${s.level < S0.need ? ` <small>숙련도 ${S0.need}</small>` : ''}</span>`).join('')}${Object.entries(TREES).map(([k, T]) => `<span>${ic('log')}${T.name} 💰${T.value} <small>장작 ${WOOD.value[k]}</small></span>`).join('')}</div>` +
+      hint('채석장(동쪽 문 밖)에서 뜬 돌, 숲(남문 밖)에서 켠 통나무나 쪼갠 장작을 썰매째 끌고 오면 무게만큼 사 준다. 밑동이 쪼개진 토막은 값이 적다.') });
   }
   function minePanel(s) {
     const seen = (f) => Object.entries(ORES).filter(([, o]) => o.floor <= f).slice(-4).reverse();
@@ -377,13 +379,13 @@ export function createPanels(A) {
       sfx.iron(); close(); toast('쇠를 화덕에 얹었다', 1800); save();
     });
     on('buyIron', () => { const r = S.buyIron(s); if (r.ok) { sfx.coin(); save(); } render(); });
+    on('sellChar', () => { const r = S.sellCharcoal(s); if (r.ok) { sfx.coin(); toast(`숯 ${r.n}kg을 팔았다 💰${r.gain}`); save(); } render(); });
     on('buyChar', () => { const r = S.buyCharcoal(s); if (r.ok) { sfx.coin(); save(); } render(); });
     all('[data-ftab]', (b) => { forgeTab = b.dataset.ftab; render(); });
     on('abandon', () => { A.dropWork(); render(); });
     on('resume', () => { S.resumeWork(s); close(); });
-    on('loadKiln', () => { const r = S.loadKiln(s); if (r.ok) { sfx.thud(); toast(`통나무를 가마에 쌓았다 (${r.kg}kg)`); save(); } else toast({ far: '썰매를 가마 곁까지 끌고 오자', nologs: '썰매에 통나무가 없다', lit: '불 지핀 가마에는 못 넣는다', full: `가마가 찬다 (${r.room}kg 더)` }[r.why]); render(); });
-    on('lightKiln', () => { const r = S.lightKiln(s); if (r.ok) { sfx.kindle(); toast('불을 지폈다. 하룻밤 자고 오면 숯이 된다', 3000); save(); } render(); });
-    on('takeChar', () => { const r = S.takeCharcoal(s); if (r.ok) { sfx.pour(); toast(`숯 ${r.kg}kg을 자루에 담았다`); save(); } render(); });
+    on('lightKiln', () => { A.lightKiln(); render(); });
+    on('takeChar', () => { A.takeChar(); render(); });
     on('buyAxe', () => { const r = S.buyAxe(s); r.ok ? (sfx.coin(), sfx.iron(), toast(`${S.axeOf(s).name}을(를) 샀다`)) : toast(r.reason); render(); });
     all('[data-tool]', (b) => { const r = S.buyTool(s, b.dataset.tool); r.ok ? (sfx.coin(), sfx.iron(), toast(`${TOOLS[b.dataset.tool].name}을(를) 샀다`)) : toast(r.reason); render(); });
     all('[data-supply]', (b) => { const U = SUPPLY[b.dataset.supply], r = S.buySupply(s, b.dataset.supply); r.ok ? (sfx.coin(), toast(`${U.name} ${U.pack}을(를) 집터로 날라 준다`)) : toast(r.reason); render(); });

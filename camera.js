@@ -17,7 +17,7 @@ function glide(S, t) {
 }
 
 export function createRig(camera, { solid = () => false, ground = () => 0 } = {}) {
-  const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9, calm: false, beside: null, shy: true, swing: 0, whisk: 0, sf: 1, hx: 1e9, hz: 0 };
+  const R = { yaw: 0, pitch: 0.16, dist: VIEW.near, distT: VIEW.near, cut: VIEW.near, at: new THREE.Vector3(), side: 0.26, sideT: 0.26, shake: 0, focus: null, fk: 0, shot: null, sk: 0, quiet: 9, kick: 0, fovT: 52, fov: 52, sens: 1, invert: 1, follow: false, near: 9, calm: false, beside: null, task: null, tk: 0, lx: 0, lz: 0, shy: true, swing: 0, whisk: 0, sf: 1, hx: 1e9, hz: 0 };
   const d = new THREE.Vector3(), r = new THREE.Vector3(), s = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), m = new THREE.Matrix4(), sp = new THREE.Vector3(), sl = new THREE.Vector3();
   let solidAt = solid, groundAt = ground, push = null, open = false;   // push(p): 벽에 바짝 붙은 카메라를 빈 쪽으로 부드럽게 민다
   /** from에서 dir로 갈 수 있는 거리 (곁 여유 pad) */
@@ -42,11 +42,17 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
     // 사람 앞에 가만히 서면 그 사람이 내 등에 가리지 않게 천천히 돌아 선다 (손으로 돌리면 그만둔다)
     // 바깥에서 멈춰 섰을 때 등 뒤가 막혀 있으면(게시판·집 벽) 트인 쪽으로 천천히 돌아 선다. 손으로 돌려 본 자리에서는 그대로 둔다(걸음을 옮기면 다시)
     if (R.quiet < 0.25) { R.hx = o.x; R.hz = o.z; }
-    if (open && !F && !R.shot && R.quiet > 0.5 && o.speed < 0.5 && Math.hypot(o.x - R.hx, o.z - R.hz) > 0.6) {
+    // 일하는 동안(task = { face 일감 쪽, away 등질 쪽, a 비켜 선 각, pitch, dist })에는 연장이 닿는 자리가 보이게 옆으로 돌아 선다. 손으로 돌려 보면 그 자리에 둔다
+    const K = R.task; R.tk = damp(R.tk, K && !K.own ? 1 : 0, 2.4, dt); if (K) { R.tdist = (K.dist || 2.2) * (camera.aspect < 1 ? 1.22 : 1); const e = 1 - Math.exp(-3 * dt); R.lx += (Math.sin(K.face) * 0.32 - R.lx) * e; R.lz += (Math.cos(K.face) * 0.32 - R.lz) * e; } if (K && R.quiet < 0.25) K.own = true;
+    if (K && !K.own && !F && !R.shot && R.quiet > 0.4) {
+      if (K.at == null) { const c0 = Math.cos(K.pitch ?? 0.24), base = K.face + Math.PI, now = Math.sign(wrap(R.yaw - base)) || 1, A = K.a ?? 1.0, see = (a) => (d.set(Math.sin(base + a) * c0, Math.sin(K.pitch ?? 0.24), Math.cos(base + a) * c0), free(R.at, d, R.tdist)); let best = -9; for (const a of [A, -A, A * 0.55, -A * 0.55, A * 1.35, -A * 1.35, 0]) { const v = Math.min(1, see(a) / R.tdist) * 3 + (Math.sign(a) === now ? 0.3 : 0) - Math.abs(Math.abs(a) - A) * 0.5 - (K.away ? (K.away.x * d.x + K.away.z * d.z) * 1.2 : 0); if (v > best) { best = v; K.at = a; } } }
+      const off = wrap(K.face + Math.PI + K.at - R.yaw), e = 1 - Math.exp(-2.6 * dt); R.yaw += clamp(off * e, -1.7 * dt, 1.7 * dt); R.pitch += clamp(((K.pitch ?? 0.24) - R.pitch) * e, -0.6 * dt, 0.6 * dt);
+    }
+    if (open && !K && !F && !R.shot && R.quiet > 0.5 && o.speed < 0.5 && Math.hypot(o.x - R.hx, o.z - R.hz) > 0.6) {
       R.whisk -= dt; if (R.whisk <= 0) { R.whisk = 0.12; const c0 = Math.cos(R.pitch), way = (a) => (d.set(Math.sin(R.yaw + a) * c0, Math.sin(R.pitch), Math.cos(R.yaw + a) * c0), free(R.at, d, R.distT)), g = Math.sign(R.swing) || 1; let to = 0; if (way(0) < R.distT * 0.6) for (const a of [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5]) if (way(a * g) > R.distT * 0.8) { to = a * g; break; } R.swing = to; }
       if (R.swing) R.yaw += Math.sign(R.swing) * Math.min(Math.abs(R.swing) * 2.2 + 0.35, 1.5) * dt;
     } else R.swing = 0;
-    const B = R.beside; if (!B) R.shy = true; else if (R.quiet < 0.25) R.shy = false;
+    const B = K ? null : R.beside; if (!B) R.shy = true; else if (R.quiet < 0.25) R.shy = false;
     if (B && R.shy && !R.swing && !F && !R.shot && R.quiet > 0.5 && o.speed < 0.5) {
       const vx = B.x - o.x, vz = B.z - o.z, L = vx * Math.cos(R.yaw) - vz * Math.sin(R.yaw), W = -(vx * Math.sin(R.yaw) + vz * Math.cos(R.yaw)), D = Math.hypot(vx, vz), e = 1 - Math.exp(-2.4 * dt);
       if (W > 0.25 && L > -0.5) R.yaw += clamp(Math.asin(Math.min(0.92, 0.56 / Math.max(0.3, D))) - Math.atan2(L, W), 0, 0.8) * e; if (camera.aspect < 1) R.pitch += Math.max(0, 0.27 - R.pitch) * e;
@@ -55,10 +61,10 @@ export function createRig(camera, { solid = () => false, ground = () => 0 } = {}
     if (Math.hypot(R.at.x - o.x, R.at.z - o.z) > 3) R.at.set(o.x, EYE + (o.y || 0), o.z);
     R.fk = clamp(R.fk + (F ? dt : -dt) * 1.9, 0, 1); if (F) R.f0 = F; const fk = smooth(R.fk), f = R.f0;
     const yaw = f ? R.yaw + wrap(f.yaw - R.yaw) * fk : R.yaw, pitch = lerp(R.pitch, f ? f.pitch ?? 0.36 : 0, f ? fk : 0), c = Math.cos(pitch);
-    R.dist = damp(R.dist, R.distT, 8, dt); R.side = damp(R.side, R.sideT + (R.beside ? R.besideT : 0), R.beside ? 2.6 : 5, dt);   // 사람 곁에 서면(beside) 옆으로 비켜 내 등에 가리지 않게 보인다
+    R.dist = damp(R.dist, lerp(R.distT, Math.min(R.distT, R.tdist || 9), R.tk), 8, dt); R.side = damp(R.side, R.sideT + (R.beside ? R.besideT : 0), R.beside ? 2.6 : 5, dt);   // 사람 곁에 서면(beside) 옆으로 비켜 내 등에 가리지 않게 보인다
     d.set(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c); r.set(Math.cos(yaw), 0, -Math.sin(yaw));
-    q.copy(R.at); if (f && fk > 0) q.lerp(sp.set(f.x, f.y ?? 0.75, f.z), fk);
-    const want = lerp(R.dist, f ? f.dist ?? 3.4 : 0, f ? fk : 0), sd = R.side * (1 - fk) * clamp((want - 0.7) / 1.2, 0, 1);
+    q.copy(R.at); if (R.tk > 0.001) { q.x += R.lx * R.tk; q.z += R.lz * R.tk; } if (f && fk > 0) q.lerp(sp.set(f.x, f.y ?? 0.75, f.z), fk);      // 일할 때는 사람과 일감 사이를 본다
+    const want = lerp(R.dist, f ? (f.dist ?? 3.4) * (camera.aspect < 1 ? 1.45 : 1) : 0, f ? fk : 0), sd = R.side * (1 - fk) * (1 - R.tk) * clamp((want - 0.7) / 1.2, 0, 1);
     // 어깨 쪽으로 비킨 자리가 벽에 물려 막히면(가운데는 트였는데) 비킴을 거둔다
     const room = (k) => { s.copy(q); const e = sd * k; if (e > 0.02) s.addScaledVector(r, Math.min(e, free(q, r, e, 0.12))); return free(s, d, want); };
     { const l0 = room(R.sf); let to = R.sf; if (l0 < want * 0.95) { if (R.sf > 0 && free(q, d, want) > l0 * 1.2 + 0.05) to = 0; } else if (R.sf < 1 && room(Math.min(1, R.sf + 0.3)) >= want * 0.95) to = 1; R.sf = Math.abs(to - R.sf) < 0.01 ? to : damp(R.sf, to, 7, dt); }

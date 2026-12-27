@@ -132,18 +132,21 @@ export function faceShader(m, u, key = 'tpface') {
         float sp = oreN.b * (1.0 - dust * 0.8), vH = 1.0;
         diffuseColor.rgb = mix(diffuseColor.rgb, vc, vm);
         // 금: 곡괭이로 친 자리에 갈라진 선
-        float cr = (1.0 - smoothstep(0.0, 0.045, edgeDist(fp * 7.0 + 5.0))) * smoothstep(0.08, 0.55, vCrack);
+        float crim = 0.0, cr = (1.0 - smoothstep(0.0, 0.045, edgeDist(fp * 7.0 + 5.0))) * smoothstep(0.08, 0.55, vCrack);
         cr = max(cr, (1.0 - smoothstep(0.0, 0.035, edgeDist(fp * 15.0))) * smoothstep(0.45, 1.0, vCrack) * 0.7);
         if (uCrackOn > 0.5) {
           // 조각 경계까지 거리 그림: 선 굵기를 거리로 그려 확대해도 또렷하다
           vec2 tc = fp / vec2(uFW, uFH);
           vec2 cs = texture2D(uCrackTex, tc).rg;
-          float ce = cs.r * 0.008, cw = 0.0007 + 0.0016 * cs.g, caa = max(fwidth(ce) * 0.8, 0.00015);
+          // 다 갈라져 들뜬 조각은 틈이 벌어진다: 다음에 무너질 자리가 눈에 들어온다
+          float ce = cs.r * 0.008, cw = 0.0009 + 0.0019 * cs.g + 0.0022 * smoothstep(0.86, 1.0, cs.g), caa = max(fwidth(ce) * 0.8, 0.00015);
           cr = cs.g * (1.0 - smoothstep(cw - caa, cw + caa, ce)) * step(0.0, tc.x) * step(tc.x, 1.0) * step(0.0, tc.y) * step(tc.y, 1.0);
           // 금 둘레 그늘 (갈라진 틈 깊이)
           cr = max(cr, cs.g * 0.35 * (1.0 - smoothstep(cw, cw * 3.0, ce)));
+          // 갓 갈라진 모서리는 밝다: 알록달록한 광맥 위에서도 금이 읽힌다
+          crim = cs.g * smoothstep(cw, cw + 0.0009 + caa, ce) * (1.0 - smoothstep(cw + 0.0012, cw + 0.0030 + caa, ce));
         }
-        diffuseColor.rgb *= (1.0 - cr * 0.75) * ao;
+        diffuseColor.rgb = (diffuseColor.rgb + crim * 0.16) * (1.0 - cr * 0.82) * ao;
         float specM = sp * vm;`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = mix(metalnessFactor, 0.6 * uMetal, specM);

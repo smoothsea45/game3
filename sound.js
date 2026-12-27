@@ -78,13 +78,13 @@ function music(dt) {
 }
 
 let night0 = 0;
-/** 매 프레임. e = { where: 'title'|'village'|'mine', x, z, yaw, hour, rain, wind, forest(0~1), fire: {d, x, z}|null, near(근접 화면), talk, feast, hush } */
+/** 매 프레임. e = { where: 'title'|'village'|'mine', x, z, yaw, hour, rain, wind, forest(0~1), fire: {d, x, z}|null, blaze(대장간 불의 세기 0~1), near(근접 화면), talk, feast, hush } */
 export function ambience(dt, e) {
   if (!ctx) return; ear.x = e.x; ear.z = e.z; ear.yaw = e.yaw; const mine = e.where === 'mine', h = e.hour, T = ctx.currentTime;
   const day = clamp((h - 4.6) / 1.2, 0, 1) * clamp((20.0 - h) / 1.6, 0, 1), dark = 1 - day, q = e.talk ? 0.6 : 1, rain = mine ? 0 : e.rain || 0, k = mine || e.near ? 0.0 : 1;
   B.wet.gain.setTargetAtTime(mine ? 0.34 : 0.012, T, 0.4);
   loop('day', k * q * day * (0.55 + 0.45 * (e.forest || 0)) * (1 - rain * 0.85) * (h < 8 ? 1.25 : 1)); loop('night', k * q * dark * (1 - rain * 0.8) * 0.8); loop('wind', (mine ? 0 : e.near ? 0.12 : 0.28 + 0.9 * (e.wind || 0)) * q); loop('rain', rain * q * (e.near ? 0.5 : 1.1)); loop('cave', mine ? 0.9 * q : 0);
-  let f = 0, p = 0; if (e.fire) { f = 0.95 / (1 + (e.fire.d / 1.7) ** 2) - 0.03; const dx = e.fire.x - e.x, dz = e.fire.z - e.z; p = clamp((dx * Math.cos(e.yaw) - dz * Math.sin(e.yaw)) / Math.max(e.fire.d, 1.2) * 0.7, -0.75, 0.75); } loop('fire', Math.max(0, f) * q, p, 0.25);
+  let f = 0, p = 0; if (e.fire) { f = (0.95 / (1 + (e.fire.d / 1.7) ** 2) - 0.03) * (1 + 0.8 * (e.blaze || 0)); const dx = e.fire.x - e.x, dz = e.fire.z - e.z; p = clamp((dx * Math.cos(e.yaw) - dz * Math.sin(e.yaw)) / Math.max(e.fire.d, 1.2) * 0.7, -0.75, 0.75); } loop('fire', Math.max(0, f) * q, p, 0.25);
   for (const o of Object.values(LO)) if (o.src) { o.idle += dt; if (o.idle > 45) { o.src.stop(); o.src.disconnect(); o.src = null; o.idle = 0; } }   // 안 쓰는 소리는 내려놓는다 (휴대폰 기억 자리)
   if (!mine && dark > 0.7 && !rain && (night0 -= dt) < 0) { if (night0 > -5) play('owl', rnd(0.1, 0.3), { pan: rnd(-0.7, 0.7), cut: 1500 }); night0 = rnd(28, 80); }
   mood(e.hush ? 'hush' : e.where === 'title' ? 'title' : e.feast ? 'feast' : mine ? 'mine' : h < 5.5 || h >= 20.2 ? 'night' : h >= 17.2 ? 'dusk' : 'day'); music(dt);
@@ -92,23 +92,47 @@ export function ambience(dt, e) {
 
 export const sfx = {
   // ---- 광산: 곡괭이는 박히며 튕기고(돌), 쇠가 짧게 운다. 단단할수록·광맥일수록 살짝 높다
-  strike(p = 1, tier = 1, vein = false) { const v = 0.5 + 0.5 * p, r = 1 + 0.05 * (tier - 1) + (vein ? 0.04 : 0); play('pick', 1.15 * v, { rate: r }); play('metal', 0.62 * v, { rate: r }); if (p > 0.6) play('stones', 0.22 * v, { delay: 0.12, rate: 1.25 }); },
+  // 성한 바위는 맑게 울리고, 금이 이어져 들뜬 바위(loose)는 낮고 속이 빈 소리가 난다 (현실: 광부가 천장을 두드려 보는 법). k = 가락
+  strike(p = 1, tier = 1, vein = false, loose = 0, k = 0) {
+    const v = (0.5 + 0.5 * p) * (1 + 0.12 * k), r = 1.05 + 0.05 * (tier - 1) + (vein ? 0.04 : 0) - 0.17 * loose; play('pick', 1.15 * v, { rate: r }); play('metal', 0.68 * v * (1 - 0.72 * loose), { rate: r + 0.05 });
+    if (loose > 0.3) play('ram', 0.8 * (loose - 0.15) * v, { rate: 1.3 - 0.25 * loose, cut: 1600 }); if (p > 0.6) play('stones', (0.12 + 0.12 * loose) * v, { delay: 0.12, rate: 1.3 });
+  },
+  dribble(k = 0.6) { play('stones', 0.1 + 0.16 * k, { rate: rnd(1.5, 1.75) }); },
   weak() { play('clink', 0.7); play('stones', 0.12, { delay: 0.05, rate: 1.4 }); },
-  chisel(cut) { play('chisel', cut ? 1 : 0.7); if (cut) play('stones', 0.2, { delay: 0.05, rate: 1.45 }); },
-  rockCrack() { play('pick', 0.5, { rate: 1.38 }); play('stones', 0.28, { rate: 1.3, delay: 0.03 }); },
+  /** 정: 깊이 들수록(원석이 드러날수록) 소리가 낮고 차분해진다 */
+  chisel(cut, deep = 0) { play('chisel', cut ? 1 : 0.7, { rate: 1.07 - 0.2 * deep }); if (cut) play('stones', 0.2, { delay: 0.05, rate: 1.45 }); },
+  rockCrack(k = 0.7) { play('pick', 0.2 + 0.36 * k, { rate: 1.45 - 0.12 * k }); },
   break() { play('rock', 1, { delay: 0.13 }); play('stones', 0.8, { delay: 0.34 }); },
-  /** 떨어진 조각이 바닥 돌에 부딪는다: 클수록 낮고 크다 */
-  slab(r = 0.04) { const k = Math.min(1, r / 0.08); play(k > 0.55 ? 'rock' : 'stones', 0.35 + 0.6 * k, { rate: 1.28 - 0.34 * k, delay: 0.28 }); },
+  /** 금이 이어진 바위가 무너진다(r = 한 덩어리로 친 반지름 m): 뜯기는 소리 → 바닥에 쏟아지는 돌. 클수록 낮고 크다 */
+  slab(r = 0.08) { const k = clamp(r / 0.17, 0.12, 1); play('rock', 0.42 + 0.6 * k, { rate: 1.3 - 0.42 * k }); play('stones', 0.3 + 0.55 * k, { rate: 1.22 - 0.3 * k, delay: 0.2 }); if (k > 0.55) play('ram', 0.7 * k, { rate: 0.85, delay: 0.24, cut: 1200 }); },
   /** 떠낸 돌덩이가 땅에 떨어진다 */
-  land() { play('rock', 1.15, { rate: 0.7 }); play('woodSet', 0.55, { rate: 0.55 }); play('stones', 0.6, { delay: 0.09, rate: 0.85 }); },
-  pop() { play('rock', 0.95, { rate: 1.12 }); play('stones', 0.8, { delay: 0.16 }); play('put', 0.5, { i: 0, delay: 0.42 }); },
+  boulder() { play('rock', 1.15, { rate: 0.7 }); play('woodSet', 0.55, { rate: 0.55 }); play('stones', 0.6, { delay: 0.09, rate: 0.85 }); },
+  pop() { play('chisel', 0.5, { rate: 0.8 }); play('put', 0.55, { i: 0, delay: 0.34 }); },
   gem() { play('harp', 0.9); },
   collapse() { play('cavein', 1.1); },
   wedge(k = 0) { play('wedge', 0.9, { rate: 1 + k * 0.18 }); },
   // ---- 나무 일
-  chop(p = 1, hard = false) { const v = 0.5 + 0.5 * p; play('axe', 1.05 * v, { rate: hard ? 1.1 : 0.96 }); if (p > 0.55) play('stones', 0.05); },
+  // 도끼 세 번이 한 벌: 위 · 아래(얇게) · 가운데(낮고 굵게, 도끼밥이 뜯겨 떨어진다). 가락 k가 붙을수록 속이 찬 소리가 난다
+  heft(p = 1) { play('whoosh', 0.14 + 0.2 * p, { rate: 0.84 + 0.14 * p }); },
+  fell(p = 1, beat = 0, oak = false, k = 0) {
+    const v = 0.55 + 0.45 * p, r = [0.97, 1.05, 0.88][beat] * (oak ? 1.07 : 0.97); play('axe', 1.05 * v, { rate: r }); if (beat === 1) play('hew', 0.2 * v, { rate: 0.9 * r, delay: 0.01 });
+    if (beat === 2) { play('axe', (0.4 + 0.25 * k) * v, { rate: r * 0.8, delay: 0.012 }); play('fiber', (0.16 + 0.2 * k) * v, { rate: 1.6, delay: 0.05 }); play('woodSet', 0.1 + 0.12 * k, { rate: 1.9, delay: 0.36 }); }
+  },
+  limb(p = 1, cut = false, k = 0) { play('axe', 0.72 * (0.55 + 0.45 * p), { rate: 1.2 - 0.05 * k }); if (cut) { play('creak', 0.3, { rate: 1.3, delay: 0.02 }); play('fiber', 0.42, { rate: 1.6, delay: 0.03 }); play('thatch', 0.6, { rate: 0.85, delay: 0.32 }); } },
+  /** 결이 갈라진다: 쩍 하고 두 쪽이 땅에 구른다. 덜 갈라지면 날이 물린 소리 */
+  split(p = 1, open = false, knot = false, k = 0) {
+    const v = 0.55 + 0.45 * p; if (!open) { play('axe', 0.85 * v, { rate: knot ? 0.84 : 0.98 }); play('creak', 0.2, { rate: 1.5, delay: 0.05 }); return; }
+    play('axe', 0.95 * v, { rate: 0.9 - 0.04 * k }); play('knock2', 0.55 * v, { rate: 0.84 }); play('fiber', 0.38, { rate: 2, delay: 0.015 }); play('woodSet', 0.46, { rate: 1.34, delay: 0.42 }); play('woodSet', 0.34, { rate: 1.52, delay: 0.53 });
+  },
+  /** 남은 결이 버티며 운다 (x: 0 멀쩡 ~ 1 곧 끊어진다) */
+  strain(x = 0.5) { play('creak', 0.12 + 0.5 * x, { rate: rnd(0.78, 0.95) - 0.14 * x, delay: 0.1 }); if (x > 0.5) play('fiber', 0.5 * (x - 0.4), { rate: 1.2, delay: 0.16 }); },
+  /** 톱이 한 번 가고(밀기) 온다(당기기): 깊이 들수록 낮아진다 */
+  stroke(push, depth = 0, k = 0) { play('saw', (push ? 0.95 : 0.7) * (0.85 + 0.15 * k), { rate: (push ? 0.8 : 0.71) - 0.1 * depth }); },
+  dropLog(kg = 60) { const m = clamp(kg / 160, 0, 1); play('fiber', 0.28, { rate: 1.35 }); play('woodSet', 0.7 + 0.4 * m, { rate: 1.12 - 0.4 * m, delay: 0.1 }); if (m > 0.25) play('ram', 0.75 * m, { rate: 0.82, delay: 0.12 }); },
+  armful() { for (let i = 0; i < 3; i++) play('woodSet', 0.26, { rate: 1.45 + 0.12 * i, delay: i * 0.1 }); },
+  stack() { for (let i = 0; i < 3; i++) play('woodSet', 0.5 - 0.1 * i, { rate: 1.18 + 0.14 * i, delay: i * 0.1 }); },
+  set() { play('rock', 0.6, { rate: 0.8 }); play('ram', 0.5, { rate: 0.9 }); },
   hew(p = 1) { play('hew', 0.6 + 0.5 * p); },
-  saw(q = 1) { play('saw', 0.95, { rate: 0.94 + 0.1 * q }); if (q < 0.5) play('creak', 0.9); },
   creak() { play('creak', 1); play('fiber', 0.5, { delay: 0.1 }); },
   fiber() { play('fiber', 0.9); },
   crash() { play('treefall', 1.2); },
@@ -131,7 +155,11 @@ export const sfx = {
   simmer(v = 0, lidded = 0) { if (!ctx) return; loop('boil', v * (lidded ? 0.12 : 1), 0, 0.25); loop('boilLid', v * (lidded ? 1 : 0), 0, 0.25); }, frying(v = 0) { if (ctx) loop('fry', v, 0, 0.12); },
   // ---- 대장간
   anvil(p = 1, T = 0.8, dull = false) { const v = 0.5 + 0.5 * p; if (dull) play('anvilDull', 1.1 * v); else play('anvil', 1.05 * v, { rate: 0.97 + 0.12 * Math.max(0, 1 - T) }); },
-  bellows(q = 1) { play('bellows', 0.8 + 0.35 * q); }, steam(v = 1) { play('quench', 1.2 * v); }, crack() { play('wedge', 0.9, { rate: 0.8 }); play('stones', 0.4, { delay: 0.05 }); }, kindle(v = 1) { play('kindle', 1.3 * v); },
+  /** 풀무: 누르면 바람이 숯 사이로 들어가 불이 으르렁대고(q = 불이 센 만큼), 들리면 가죽이 숨을 들이켠다 */
+  bellows(q = 0.5) { play('bellows', 0.85 + 0.3 * q, { rate: 1.14 - 0.08 * q }); if (q > 0.12) play('kindle', 0.5 * q, { rate: 0.72, delay: 0.05 }); }, inhale() { play('bellows', 0.34, { rate: 1.34, cut: 900 }); play('creak', 0.07, { rate: rnd(1.4, 1.6), delay: 0.03 }); },
+  /** 쇳덩이를 끌어낸다: 숯이 무너지고, 무른 덩이가 돌바닥에 털썩 */
+  bloom(kg = 3) { const m = clamp(kg / 12, 0, 1); play('kindle', 1); play('drag', 0.5, { rate: 1.1 }); play('stones', 0.4, { rate: 0.9, delay: 0.1 }); play('ram', 0.6 + 0.4 * m, { rate: 1.05 - 0.25 * m, delay: 0.5 }); play('metal', 0.35, { rate: 0.7, delay: 0.5 }); play('harp', 0.8, { delay: 0.75 }); },
+  steam(v = 1) { play('quench', 1.2 * v); }, crack() { play('wedge', 0.9, { rate: 0.8 }); play('stones', 0.4, { delay: 0.05 }); }, kindle(v = 1) { play('kindle', 1.3 * v); },
   // ---- 손·물건
   swish() { play('whoosh', 0.8); }, coin() { play('coin', 0.9); }, page() { play('page', 0.9); }, eat() { play('eat', 0.9); play('eat', 0.8, { delay: 0.42 }); play('swallow', 0.7, { delay: 1.0 }); }, bowl() { play('bowl', 0.8); },
   put(wood) { play('put', 0.9, { i: wood ? 1 : 0 }); }, cloth() { play('cloth', 0.9); }, door(open = true) { play(open ? 'doorOpen' : 'doorClose', 1); }, shake() { play('clink', 0.4); },

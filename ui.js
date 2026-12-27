@@ -21,10 +21,20 @@ export const lumpName = (item, id = 0, p = 1) => (METAL[item] ? (p >= 0.6 ? `${i
 export const lump = (item, id, p, px, cls) => ic(lumpName(item, id, p), px, cls);
 
 // 글 속 이모지를 그림으로 (알림·버튼·패널이 모두 이걸 지난다)
-const EMO = { '💰': 'coin', '🍚': 'meal', '🍙': 'rice', '🎒': 'bag3', '⛏': 'pick3', '🔨': 'hammer', '🛷': 'sled', '🪓': 'axe2', '🪚': 'saw', '⚒': 'anvil', '🪨': 'granite', '🔥': 'fire', '💪': 'limestone' };
+const EMO = { '💰': 'coin', '🍚': 'meal', '🍙': 'rice', '🎒': 'bag3', '⛏': 'pick3', '🔨': 'hammer', '🛷': 'sled', '🪓': 'axe2', '🪚': 'saw', '🪵': 'log', '⚒': 'anvil', '🪨': 'granite', '🔥': 'fire', '💪': 'limestone' };
 const RE = new RegExp(`(${Object.keys(EMO).join('|')})\uFE0F?`, 'gu');
 export const rich = (h) => String(h).replace(RE, (_, e) => ic(EMO[e]));
 export const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+// 단추는 그 위에서 누르기 시작해 떼었을 때만 눌린다. 누르는 순간 창·일 화면이 뜨면(#act·#uses) 떼는 손가락의 클릭이 그 자리에 새로 뜬 단추(닫기·나가기·사기)에 떨어지기 때문이다.
+// roots(창·일 화면)가 막 떴을 때는 거푸 누른 것도 잠깐(wait) 받지 않는다. 키보드·게임패드로 누른 것(detail 0)은 그대로 받는다
+export function guardClicks(roots, wait = 400) {
+  const at = new Map(), downs = new Map(), btn = (e) => (e.target && e.target.closest ? e.target.closest('button, summary') : null), now = () => performance.now(), fresh = (b) => roots.some((r) => r.contains(b) && now() - (at.get(r) ?? -1e9) < wait);
+  const ob = new MutationObserver((L) => { for (const m of L) if (!m.target.hidden) at.set(m.target, now()); }); for (const r of roots) ob.observe(r, { attributes: true, attributeFilter: ['hidden'] });
+  addEventListener('pointerdown', (e) => { const b = btn(e); downs.set(e.pointerId, { b: b && !fresh(b) ? b : null }); }, true);
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { const q = downs.get(e.pointerId); setTimeout(() => { if (downs.get(e.pointerId) === q) downs.delete(e.pointerId); }, 700); }, true);
+  addEventListener('click', (e) => { const b = btn(e); if (!b || !e.detail || [...downs.values()].some((q) => q.b === b)) return; e.stopImmediatePropagation(); e.preventDefault(); }, true);
+}
 
 // 선 그림(버튼용)
 const P = {

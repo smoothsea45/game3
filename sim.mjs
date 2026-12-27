@@ -2,15 +2,17 @@
 import {
   ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, RUN, RUN_COST, REACH, RADIUS, NODE_RADIUS, CHECKPOINT, LIVING, FOOD, HUNGER, DEBT_RATE, START_MONEY, STONES, BLOCKS, QUARRY, SLED,
   xpNeed, levelBonus, depthScale, TREES, FOREST, AXES, TOOLS, SKILLS, skillNeed, skillBonus, HOUSE, SUPPLY,
-  KILN, SMITHY, METALS, SMELT, FORGE, QUALITY, IRONBAR, RECIPES, CHARCOAL, CLOCK } from './data.mjs';
+  BEAT, KILN, SMITHY, METALS, BELLOWS, SMELT, FORGE, QUALITY, IRONBAR, RECIPES, CHARCOAL, CLOCK } from './data.mjs';
+import { newSaw, sawPress, sawRelease, sawStep } from './rhythm.mjs';
 import { VILLAGE, genFloor, hash, isWall, openDir, rng, oreTable } from './world.mjs';
 import * as FO from './forest.mjs';
 import * as HO from './house.mjs';
 import * as HB from './herbs.mjs';
 import { newCloth } from './cloth.mjs';
+import { newWood } from './woodyard.mjs';
 import { LZ, NL, layerT, layerG, fragKey, cellOf, fragState, layerAt, fragDepth, fragPoly, fragTough } from './frag.mjs';
 
-export const SAVE_V = 19;   // 저장 판
+export const SAVE_V = 20;   // 저장 판
 export function createState(seed = 1) {
   const s = {
     v: SAVE_V,
@@ -24,7 +26,7 @@ export function createState(seed = 1) {
     full: HUNGER.start,   // 배 부른 정도 0~100
     rice: 0,              // 들고 다니는 주먹밥
     beds: {},             // 채석 면마다 지금 뜨고 있는 자리 (석재 종류 → 면)
-    sled: null,           // 썰매 짐: 돌 { kind:'stone', stone, size, w, value, x, z, held } | 통나무 { kind:'logs', logs, w, value, x, z, held }
+    sled: null,           // 썰매 짐: 돌 { kind:'stone', stone, size, w, value, x, z, held } | 통나무 { kind:'logs', logs, w, value, x, z, held } | 장작 { kind:'fire', fire, w, value, x, z, held }
     trees: FO.genForest(seed),   // 숲 나무 (마을 남문 밖)
     logs: [],             // 땅에 놓인 통나무 토막 { id, sp, len, dia, kg, split, x, z, rot }
     house: null,          // 내 집터·집 { stage, started, prog[], mats: { stone, logs[], thatch, clay }, done }
@@ -39,7 +41,8 @@ export function createState(seed = 1) {
     cloth: null,          // 길쌈·옷 (cloth.mjs): 모시밭 stand, 벤 모시 cut, 태모시 tae, 실 yarn, 베틀 loom, 베 bolt, 옷 wear, 입은 옷 worn, 하던 일 on
     cool: 0,              // 입은 모시옷 덕에 한낮 바깥에서 덜 드는 기력
     charcoal: 0,          // 숯(kg) — 숯 자루에 따로 든다
-    kiln: null,           // 숯가마 { kg: 쌓은 나무, lit: 불 지핀 날 | null }
+    kiln: null,           // 숯가마 { kg: 쌓은 장작, lit: 불 지핀 날 | null }
+    wood: newWood(),      // 장작터 (woodyard.mjs): 부려 놓은 토막 logs, 톱질대에 얹은 것 cut, 켠 도막 bolts, 모탕에 세운 것 on, 장작더미 fire
     metal: {},            // 제련한 금속 덩이(kg): copper·iron·gold
     goods: {},            // 벼려 만든 팔 물건 (RECIPES 열쇠 → 개수)
     work: null,           // 대장간 일: { kind:'smelt', stage, metal, out, T, v, prog, need, hot } | { kind:'forge', stage, key, T, v, bar, ph }
@@ -271,6 +274,7 @@ export function sellStone(s) {
   s.money += sl.value;
   s.stats.earned += sl.value;
   if (sl.kind === 'logs') s.stats.logs = (s.stats.logs || 0) + sl.logs.length;
+  else if (sl.kind === 'fire') s.stats.firesold = kg1((s.stats.firesold || 0) + sl.w);
   else s.stats.stones = (s.stats.stones || 0) + 1;
   s.sled = null;
   return { ok: true, gain: sl.value };
@@ -405,12 +409,16 @@ const POP_AT = 0.4;      // 광석 덩이: 이만큼 드러나면 남은 켜가 
 // 금이 다 찬 자리들은 한 덩어리로 떨어져 나간다: 처음엔 작은 조각, 둘레에 금이 번져 갈수록 큰 덩어리.
 // (현실: 되풀이 타격에 미세 균열이 자라고 이어져(coalescence) 큰 균열이 되며 조각이 떨어진다)
 const FRAG = 6;   // 곡괭이 한 번에 조각에 가는 금 계수
-// 곡괭이 한 번(광석 막장): 맞은 자리 둘레 드러난 조각마다 금이 가고(가까울수록 많이), 금이 다 찬 조각은 통째로 떨어진다.
-// 떨어진 조각 자리는 켜 두께만큼 패이고, 그 밑 켜 조각에도 금이 미리 번져 있다.
+const bite = (pk, arm) => Math.pow(pk.power, 0.55) * arm;      // 곡괭이와 팔 힘이 금으로 바뀌는 만큼
+const oreHard = (o, f) => Math.pow(o.hard * (o.bond || 1) * (f.hm || 1), 1.1);
+const SLAB = 0.5;  // 곡괭이가 박힌 조각이 떨어질 때 같이 무너지는 둘레 조각의 금
+// 곡괭이 한 번(광석 막장): 맞은 자리 둘레 드러난 조각마다 금이 가고(가까울수록 많이), 곡괭이가 박힌 바로 그 조각이 다 갈라지면
+// 금이 이어진 둘레까지 한꺼번에 무너진다. 그 전에는 다 갈라진 조각도 이웃에 물려 버틴다 → 쿵·쿵(금이 번진다)·와르르
+// (현실: 되풀이 타격에 금이 자라다가 서로 이어지는 순간 한 판이 떨어진다). 떨어진 자리는 켜 두께만큼 패이고, 그 밑 켜에도 금이 미리 번져 있다.
 function oreBlow(f, o, x, y, power, R, sw, pk, arm, chunks) {
   const fr = fragState(f);
-  const hv = Math.pow(o.hard * (f.hm || 1), 1.1), hh = HOSTS[f.host].hard;
-  const kD = FRAG * sw * Math.pow(pk.power, 0.7) * arm;
+  const hv = oreHard(o, f), hh = Math.max(HOSTS[f.host].hard, hv * 0.6);      // 단단한 광맥 둘레는 바위도 같이 굳어 있다 (현실: 석영이 스며든 규화대)
+  const kD = FRAG * sw * bite(pk, arm);
   let cracked = 0, veinHit = false, removed = 0;
   // 맞은 둘레에서 드러난 조각들과 맞은 곳까지 가장 가까운 거리
   const hit = new Map(), st = 0.006;
@@ -425,7 +433,7 @@ function oreBlow(f, o, x, y, power, R, sw, pk, arm, chunks) {
     if (!h) hit.set(key, { k, i: c.i, j: c.j, dd });
     else if (dd < h.dd) h.dd = dd;
   }
-  const fall = [];
+  const fall = [], seen = []; let mid = null;
   for (const [key, h] of hit) {
     const { cx, cy } = fragPoly(fr.s, h.k, h.i, h.j);
     const vein = veinAt(f, cx, cy) > 0.05 && LZ[h.k] < f.vd;
@@ -435,8 +443,9 @@ function oreBlow(f, o, x, y, power, R, sw, pk, arm, chunks) {
     const d1 = Math.min(1, d0 + kD * kk / (vein ? hv : hh) / size / fragTough(fr.s, h.k, h.i, h.j));
     fr.dmg[key] = r4(d1);
     if (d1 > d0 + 0.02) cracked++;
-    if (d1 >= 1) fall.push({ ...h, key, cx, cy, vein });
+    const q = { ...h, key, cx, cy, vein, d1 }; seen.push(q); if (!mid || h.dd < mid.dd) mid = q;
   }
+  if (mid && mid.d1 >= 1) for (const q of seen) if (q === mid || q.d1 >= SLAB) fall.push(q);
   // 다 갈라진 조각이 떨어진다: 그 위에 남은 얇은 켜 조각도 같이, 밑 켜 조각엔 금이 번진다
   let box = null;
   for (const c of fall) {
@@ -467,7 +476,7 @@ function oreBlow(f, o, x, y, power, R, sw, pk, arm, chunks) {
     const k = layerAt(f, px, py), c = k < NL ? cellOf(fr.s, px, py, k) : null;
     f.c[i] = c ? fr.dmg[fragKey(k, c.i, c.j)] || 0 : 0;
   }
-  return { removed, cracked, veinHit };
+  return { removed, cracked, veinHit, loose: mid ? mid.d1 : 1 };
 }
 // 예전 저장(조각이 없던 광석 막장): 판 깊이만큼 위 켜 조각은 떨어진 것으로 본다
 function fragFromDepth(f) {
@@ -501,7 +510,8 @@ function freeLumps(s, n, res, pried = []) {
   const w = kg1(freed.reduce((a, i) => a + f.lumps[i].w, 0));
   f.taken = kg1(f.taken + w);
   res.ore = w;
-  res.value = res.lumps.reduce((a, b) => a + Math.round(b.w * b.p * ITEMS[o.item].value), 0);
+  res.value = res.lumps.reduce((a, b) => a + (b.value = Math.round(b.w * b.p * ITEMS[o.item].value)), 0);
+  f.got = (f.got || 0) + res.value;
   res.levelUp = gainXp(s, Math.ceil(o.xp * 0.45 * w));
 }
 // 광석 덩이 순도(광물 비율, 나머지는 잡석): 겉 가까이는 낮고 안쪽 깊이(z) 묻힐수록 높다, 덩이마다 조금씩 다르다
@@ -573,9 +583,9 @@ export function pickWork(power, sweet = DIG.sweet0) {
   return 1.35 - 0.6 * (p - b) / Math.max(0.05, 1 - b);
 }
 export const inSweet = (power, sweet = DIG.sweet0) => power >= sweet[0] && power <= sweet[1];
-// 곡괭이로 (x, y) 자리를 power(0~1) 힘으로 내려친다: 암반은 파이고 광맥은 금이 간다 (원석은 안 나온다)
-export function digStrike(s, x, y, power) {
-  if (s.dig && s.dig.bed) return quarryStrike(s, x, y, power);
+// 곡괭이로 (x, y) 자리를 power(0~1) 힘으로 내려친다: 암반은 파이고 광맥은 금이 간다. run = 잘 먹히는 힘으로 쉬지 않고 이어 친 가락(조금 더 먹힌다)
+export function digStrike(s, x, y, power, run = 0) {
+  if (s.dig && s.dig.bed) return quarryStrike(s, x, y, power, run);
   power = Math.max(0.05, Math.min(1, power));
   const cost = DIG.strikeCost[0] + (DIG.strikeCost[1] - DIG.strikeCost[0]) * power;
   const no = readyToHit(s, cost);
@@ -586,13 +596,13 @@ export function digStrike(s, x, y, power) {
   s.stats.swings += 1;
   const R = 0.09 + 0.1 * power;   // 곡괭이는 넓게 판다
   // 좋은 곡괭이일수록, 팔 힘(숙련도)이 셀수록 광맥에 금이 빨리 가고 깊이 파인다
-  const lb = levelBonus(s.level), pk = pickOf(s), arm = lb.arm * hungerK(s), sw = 0.085 * pickWork(power, lb.sweet);
+  const lb = levelBonus(s.level), pk = pickOf(s), arm = lb.arm * hungerK(s), sw = 0.085 * pickWork(power, lb.sweet) * runK(run);
   const D0 = 0.85 * sw * Math.pow(pk.power, 0.9) * arm / veinHard(o, f);
   const P0 = PICK_DIG * sw * Math.pow(pk.power, 0.7) * arm / Math.pow(o.hard * (f.hm || 1), 1.2);
   const DH = sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) / HOSTS[f.host].hard;
-  let removed = 0, cracked = 0, veinHit = false;
+  let removed = 0, cracked = 0, veinHit = false, loose = 0;
   const chunks = [];
-  if (!o.glow) ({ removed, cracked, veinHit } = oreBlow(f, o, x, y, power, R, sw, pk, arm, chunks));
+  if (!o.glow) ({ removed, cracked, veinHit, loose } = oreBlow(f, o, x, y, power, R, sw, pk, arm, chunks));
   else for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
     if (dd >= R) continue;
@@ -617,8 +627,9 @@ export function digStrike(s, x, y, power) {
     f.d[i] = r4(f.d[i] + rem);
     removed += rem;
   }
-  f.rem = veinLeft(f);
-  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, sweet: inSweet(power, lb.sweet), removed: removed * CA / 0.0025, veinHit, cracked, chunks, shattered: [], pry: [] };
+  f.rem = veinLeft(f); if (o.glow) loose = f.c[cellAt(x, y)] || 0;
+  // loose = 곡괭이가 박힌 자리가 얼마나 들떴나(0 멀쩡 ~ 1 떨어짐): 화면·소리가 쓴다
+  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, run, loose: r4(loose), sweet: inSweet(power, lb.sweet), removed: removed * CA / 0.0025, veinHit, cracked, chunks, shattered: [], pry: [] };
   // 보석·석영 결정: 드러난 결정을 곡괭이로 치면 깨져 일부가 가루가 된다 (금속 광석은 깨져도 그만)
   if (o.glow) f.lumps.forEach((L, i) => {
     if (L.t || Math.hypot(L.x - x, L.y - y) > R + L.r || lumpExposure(f, L) < 0.05) return;
@@ -636,7 +647,7 @@ export function digStrike(s, x, y, power) {
     if (!under && !hit) return;
     // 덩이를 붙든 바위에도 금이 쌓인다: 다 차야 깨진다 (겉에 비어져 나온 덩이도 몇 번은 쳐야)
     const dd = Math.hypot(L.x - x, L.y - y), kk = Math.max(under ? 0.5 : 0, 1 - dd / (L.r + R));
-    L.dmg = r4(Math.min(1, (L.dmg || 0) + FRAG * 0.085 * pickWork(power, lb.sweet) * Math.pow(pk.power, 0.7) * arm * kk / Math.pow(o.hard * (f.hm || 1), 1.1)));
+    L.dmg = r4(Math.min(1, (L.dmg || 0) + FRAG * sw * bite(pk, arm) * kk / oreHard(o, f)));
     const ex = lumpExposure(f, L);
     if (L.dmg >= 1 && (ex >= POP_AT || (ex >= POP_AT * 0.55 && under))) pried.push(i);
   });
@@ -769,7 +780,7 @@ function setWedges(f) {
   } else q.wedges = q.holes.map((h) => ({ x: h.x, y: h.y, k: 0 }));
   q.phase = 'wedge';
 }
-function quarryStrike(s, x, y, power) {
+function quarryStrike(s, x, y, power, run = 0) {
   power = Math.max(0.05, Math.min(1, power));
   const cost = DIG.strikeCost[0] + (DIG.strikeCost[1] - DIG.strikeCost[0]) * power;
   const n = digNode(s);
@@ -780,7 +791,7 @@ function quarryStrike(s, x, y, power) {
   spend(s, cost);
   s.stats.swings += 1;
   const R = 0.09 + 0.1 * power;
-  const lb = levelBonus(s.level), pk = pickOf(s), arm = lb.arm * hungerK(s), sw = 0.085 * pickWork(power, lb.sweet);
+  const lb = levelBonus(s.level), pk = pickOf(s), arm = lb.arm * hungerK(s), sw = 0.085 * pickWork(power, lb.sweet) * runK(run);
   const DH = sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) / host.hard;
   let removed = 0, chip = 0;
   for (let i = 0; i < f.d.length; i++) {
@@ -794,7 +805,7 @@ function quarryStrike(s, x, y, power) {
     removed += rem;
     if (inBlock(q, gx(i), gy(i))) chip += rem * CA * S0.density;
   }
-  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, removed: removed * CA / 0.0025, veinHit: false, quarry: true };
+  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, run, loose: q.need ? Math.min(1, (f.d[cellAt(x, y)] || 0) / q.need) : 0, sweet: inSweet(power, lb.sweet), removed: removed * CA / 0.0025, veinHit: false, quarry: true };
   chipBlock(s, q, chip, res);
   if (q.phase === 'cut') {
     res.progress = channelProgress(f);
@@ -889,7 +900,7 @@ export function tick(s, dt) {
     if (t.ft < FOREST.fallT) continue;
     t.st = 'down';
     delete t.ft;
-    t.next = 0; t.prog = 0;
+    t.next = 0; t.prog = 0; t.limb = 0;
     const hit = s.where === 'village' && FO.inFallPath(t, s.player.x, s.player.z);
     if (hit) {
       s.stamina = Math.max(0, s.stamina - FOREST.hit);
@@ -1165,9 +1176,19 @@ export function nearTree(s, st = 'up') {
   }
   return best;
 }
-// 도끼질: 선 쪽 줄기가 파인다. 힘은 0~1 (치켜든 만큼)
+// 도끼질하러 설 쪽(칸): 안 찍은 나무는 트인 쪽(선 나무·가마·숲 가장자리를 피해) 가운데 가까운 데, 홈이 알맞게 파였으면 그 반대쪽, 아니면 지금 선 쪽
+export function fellSide(s, t) {
+  const N = FOREST.sectors, i = FO.sectorOf(t, s.player.x, s.player.z), d = t.dia / 2 + 0.64, free = (k) => { const [ux, uz] = FO.sectorDir(k); return !blockedFor(s, t.x + ux * d, t.z + uz * d, RADIUS); }, back = (k) => [6, 5, 7, 4, 8].map((q) => (k + q) % N).find(free);
+  if (t.notch < 0) { const ok = [...Array(N).keys()].map((k) => [k, FO.layCost(t, k, s.trees) * 2 + FO.angDiff(k, i)]).filter(([k]) => free(k) && back(k) != null).sort((a, b) => a[1] - b[1]); return ok.length ? ok[0][0] : i; }
+  return FO.notchDepth(t) >= FOREST.notchMin * t.dia && FO.angDiff(i, t.notch) < 4 ? back(t.notch) ?? i : i;
+}
+// 도끼질하는 자세의 자리: 날이 줄기에 닿을 만큼 떨어져 선다 (side = 설 쪽, 안 주면 지금 선 쪽 그대로)
+export function fellStance(s, t, side = null) { const p = s.player, a = side == null || FO.sectorOf(t, p.x, p.z) === side ? Math.atan2(p.z - t.z, p.x - t.x) : side / FOREST.sectors * Math.PI * 2, d = t.dia / 2 + 0.64; return { x: t.x + Math.cos(a) * d, z: t.z + Math.sin(a) * d, face: Math.atan2(-Math.cos(a), -Math.sin(a)) }; }
+// 가락(run)이 붙은 만큼 조금 더 잘 먹힌다
+export const runK = (run) => 1 + BEAT.gain * Math.max(0, Math.min(BEAT.max, run || 0));
+// 도끼질: 선 쪽 줄기가 파인다. 힘은 0~1 (치켜든 만큼), run = 이어 친 가락
 // dry = 되는지만 본다 (휘두르기 시작할 때 묻고, 날이 닿는 순간에 진짜로 부른다)
-export function fellSwing(s, id, power, dry = false) {
+export function fellSwing(s, id, power, dry = false, run = 0) {
   const t = treeById(s, id);
   if (!t || t.st !== 'up' || s.where !== 'village') return { ok: false, why: 'none' };
   const ax = axeOf(s);
@@ -1176,14 +1197,14 @@ export function fellSwing(s, id, power, dry = false) {
   if (s.player.cool > 0) return { ok: false, why: 'cool' };
   const cost = FOREST.swingCost[0] + (FOREST.swingCost[1] - FOREST.swingCost[0]) * power;
   if (s.stamina < cost) return { ok: false, why: 'tired' };
-  if (dry) return { ok: true, dry, tree: t, sector: FO.sectorOf(t, s.player.x, s.player.z) };
+  if (dry) { const i = FO.sectorOf(t, s.player.x, s.player.z); return { ok: true, dry, tree: t, sector: i, beat: FO.beatOf(t, i) }; }
   spend(s, cost);
   s.player.cool = FOREST.cool;
   s.player.face = Math.atan2(t.x - s.player.x, t.z - s.player.z);
   const i = FO.sectorOf(t, s.player.x, s.player.z);
-  const depth = FOREST.cutK * Math.pow(Math.max(0.05, power), 0.8) * ax.power * skillOf(s, 'fell').power * hungerK(s) / TREES[t.sp].hard;
-  FO.cutSwing(t, i, depth);
-  const res = { ok: true, tree: t, sector: i, depth: r4(depth), notch: i === t.notch };
+  const depth = FOREST.cutK * Math.pow(Math.max(0.05, power), 0.8) * ax.power * skillOf(s, 'fell').power * hungerK(s) * runK(run) / TREES[t.sp].hard;
+  const beat = FO.cutSwing(t, i, depth);
+  const res = { ok: true, tree: t, sector: i, depth: r4(depth), beat, chip: beat === 2 && power > 0.5, notch: i === t.notch };
   const ups = gainSkill(s, 'fell', 0.25 * power);
   const f = FO.fallCheck(t);
   if (f) {
@@ -1195,6 +1216,31 @@ export function fellSwing(s, id, power, dry = false) {
   res.skillUp = ups;
   return res;
 }
+// 일할 데서 떨어져 있나: 일감이 팔에 안 닿고, 가장 가까이 설 수 있는 자리에도 가지 않았다
+const offWork = (s, at, r, st) => Math.hypot(at.x - s.player.x, at.z - s.player.z) > r && Math.hypot(st.x - s.player.x, st.z - s.player.z) > 0.5;
+// 누운 나무의 가지치기: 밑동 쪽 가지부터 하나씩. 힘이 모자라면 덜 끊긴다
+export function limbSwing(s, id, power, dry = false) {
+  const t = treeById(s, id);
+  if (!t || t.st !== 'down' || !FO.limbsLeft(t)) return { ok: false, why: 'none' };
+  if (!axeOf(s)) return { ok: false, why: 'noaxe' };
+  const k = t.limb || 0, at = FO.limbPoint(t, k);
+  if (offWork(s, at, 1.5, limbStance(s, t))) return { ok: false, why: 'far' };
+  if (s.player.cool > 0) return { ok: false, why: 'cool' };
+  if (s.stamina < FOREST.limbCost) return { ok: false, why: 'tired' };
+  if (dry) return { ok: true, dry, tree: t, k, at };
+  spend(s, FOREST.limbCost);
+  s.player.cool = FOREST.cool;
+  const cut = power >= 0.35;
+  if (cut) t.limb = k + 1;
+  return { ok: true, tree: t, k, at, cut, left: FO.limbsLeft(t), skillUp: gainSkill(s, 'fell', cut ? 0.12 : 0.02) };
+}
+// 줄기 옆에 서는 자리: 지금 선 쪽에서, 밑동에서 a m 되는 데
+// 그쪽이 막혔으면(나무·바위·숲 가장자리) 줄기를 넘어 반대쪽, 그래도 막히면 밑동 쪽으로 비켜선 가장 가까운 자리
+function besideTrunk(s, t, q, d) {
+  const ux = Math.cos(t.dir), uz = Math.sin(t.dir), p = s.player, mine = (p.z - q.z) * ux - (p.x - q.x) * uz >= 0 ? 1 : -1, at = (side, a) => ({ x: q.x + ux * a - uz * side * d, z: q.z + uz * a + ux * side * d, face: Math.atan2(uz * side, -ux * side) });
+  for (const a of [0, -0.35, 0.35, -0.7, -1.1, -1.6, -2.2, -3, -4, -5, -6, -7]) for (const side of [mine, -mine]) { const o = at(side, a); if (!blockedFor(s, o.x, o.z, RADIUS)) return o; } return at(mine, 0);
+}
+export const limbStance = (s, t) => besideTrunk(s, t, FO.limbPoint(t, t.limb || 0), FO.diaAt(t, FO.limbAt(t, t.limb || 0)) / 2 + 0.52);
 // 누운 나무에서 다음에 톱질할 자리
 export function sawSpot(s, t) {
   if (!t || t.st !== 'down') return null;
@@ -1206,41 +1252,54 @@ export function sawSpot(s, t) {
 export function sawStance(s, t) {
   const sp = sawSpot(s, t);
   if (!sp) return null;
-  const ux = Math.cos(t.dir), uz = Math.sin(t.dir), p = s.player;
-  const side = (p.z - sp.z) * ux - (p.x - sp.x) * uz >= 0 ? 1 : -1, d = FO.diaAt(t, (t.next + 1) * FOREST.logLen) / 2 + 0.36;
-  return { x: sp.x - uz * side * d, z: sp.z + ux * side * d, face: Math.atan2(uz * side, -ux * side) };
+  return besideTrunk(s, t, sp, FO.diaAt(t, (t.next + 1) * FOREST.logLen) / 2 + 0.36);
+}
+// 일할 자리까지 가는 길: 곧장 못 가면 막는 것(나무·그루터기·바위·숲 가장자리)을 피해 0.25칸 격자에서 찾고, 곧은 데는 이어 붙인다
+const routeTo = (s, at) => searchWay(s, at, RADIUS + 0.05) || searchWay(s, at, RADIUS + 0.01) || [at];      // 모서리에 걸리지 않게 조금 넉넉히, 좁으면 빠듯하게
+function searchWay(s, at, R) {
+  const p = s.player, O = solids(s), hit = (x, z) => hitsWall(s.map, x, z, R) || inHouse(s, x, z, R) || O.some((o) => (o.hw ? Math.max(0, Math.abs(o.x - x) - o.hw) ** 2 + Math.max(0, Math.abs(o.z - z) - o.hd) ** 2 < R * R : (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + R) ** 2));
+  const clear = (a, b) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1); for (let i = 1; i < n; i++) if (hit(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true; };
+  if (clear(p, at)) return [at];
+  const G = 0.25, M = 14, W = M * 2 + 1 + Math.ceil(Math.abs(at.x - p.x) / G), H = M * 2 + 1 + Math.ceil(Math.abs(at.z - p.z) / G), x0 = Math.min(p.x, at.x) - M * G, z0 = Math.min(p.z, at.z) - M * G, pos = (c) => ({ x: x0 + (c % W) * G, z: z0 + (c / W | 0) * G }), cell = (q) => Math.round((q.z - z0) / G) * W + Math.round((q.x - x0) / G);
+  const from = new Int32Array(W * H).fill(-1), a = cell(at), b = cell(p), Q = [a]; from[a] = a;      // 갈 데서 거꾸로 퍼져 나온다
+  for (let h = 0; h < Q.length && from[b] < 0; h++) { const c = Q[h], cx = c % W, cz = c / W | 0; for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + ox, nz = cz + oz, n = nz * W + nx; if (nx < 0 || nz < 0 || nx >= W || nz >= H || from[n] >= 0) continue; const q = pos(n); if (n !== b && hit(q.x, q.z)) continue; from[n] = c; Q.push(n); } }
+  if (from[b] < 0) return null;
+  const raw = []; for (let c = from[b]; c !== a; c = from[c]) raw.push(pos(c)); raw.push(at); const out = []; let me = p, i = 0; while (i < raw.length) { let j = i; for (let k = Math.min(raw.length - 1, i + 40); k > i; k--) if (clear(me, raw[k])) { j = k; break; } out.push(raw[j]); me = raw[j]; i = j + 1; } return out;
 }
 // 일할 자리로 걸음을 옮겨 선다 (막히면 그 자리에서). 다 왔으면 참
-export function stepTo(s, at, dt) {
-  const p = s.player, dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz), k = Math.min(1, SPEED * dt / Math.max(d, 1e-6));
-  if (d > 0.01) slide(s, p, dx * k, dz * k, RADIUS);
-  p.face = at.face;
-  return d <= 0.02;
+// w = {} 를 주면 찾은 길을 거기 적어 두고 따라 걷는다 (갈 자리가 바뀌면 다시 찾는다)
+export function stepTo(s, at, dt, w = null) {
+  const p = s.player; let g = at; if (w) { if (!w.way || Math.hypot(w.x - at.x, w.z - at.z) > 0.15) { w.x = at.x; w.z = at.z; w.way = routeTo(s, at); } while (w.way.length > 1 && Math.hypot(w.way[0].x - p.x, w.way[0].z - p.z) < 0.08) w.way.shift(); if (w.way.length > 1) g = w.way[0]; }
+  const dx = g.x - p.x, dz = g.z - p.z, d = Math.hypot(dx, dz), k = Math.min(1, SPEED * dt / Math.max(d, 1e-6)); if (d > 0.01) slide(s, p, dx * k, dz * k, RADIUS);
+  p.face = w && (g !== at || d > 0.45) ? Math.atan2(dx, dz) : at.face;
+  return g === at && d <= 0.02;
 }
-// 톱질 자리 가까이 있는 누운 나무
+// 곁에 누운 나무 (줄기 어디에 서든: 일을 잡으면 다음 자리로 걸어간다)
 export function nearFallen(s) {
   if (s.where !== 'village') return null;
-  let best = null, bd = 1.4;
+  let best = null, bd = 1.15;
   for (const t of s.trees) {
-    const sp = sawSpot(s, t);
-    if (!sp) continue;
-    const d = Math.hypot(sp.x - s.player.x, sp.z - s.player.z);
+    if (!sawSpot(s, t)) continue;
+    const ux = Math.cos(t.dir), uz = Math.sin(t.dir), vx = s.player.x - t.x, vz = s.player.z - t.z, a0 = FO.slip(t) + t.next * FOREST.logLen, a1 = t.h * 0.86, a = vx * ux + vz * uz;
+    const d = Math.hypot(vx * uz - vz * ux, Math.max(0, a0 - a, a - a1));
     if (d < bd) { best = t; bd = d; }
   }
   return best;
 }
-// 톱질 한 번: q = 박자를 맞춘 정도(0~1). 다 켜면 토막이 떨어져 땅에 놓인다
-export function sawStroke(s, id, q) {
+// 톱질: q = 켠 만큼 (한 번 밀고 당기기 = 1, 날이 오간 만큼 나눠 불러도 된다). 다 켜면 토막이 떨어져 땅에 놓인다
+export function sawStroke(s, id, q, run = 0) {
   const t = treeById(s, id), sp = sawSpot(s, t);
   if (!sp) return { ok: false, why: 'none' };
   if (!s.tools.saw) return { ok: false, why: 'nosaw' };
-  if (Math.hypot(sp.x - s.player.x, sp.z - s.player.z) > 1.4) return { ok: false, why: 'far' };
+  if (FO.limbsLeft(t)) return { ok: false, why: 'limbs' };
+  if (offWork(s, sp, 1.4, sawStance(s, t))) return { ok: false, why: 'far' };
   if (s.stamina < FOREST.sawCost) return { ok: false, why: 'tired' };
-  spend(s, FOREST.sawCost);
-  t.prog = r4(t.prog + Math.max(0, Math.min(1, q)) * skillOf(s, 'fell').saw * hungerK(s));
+  q = Math.max(0, Math.min(1, q));
+  spend(s, FOREST.sawCost * q);
+  t.prog = r4(t.prog + q * skillOf(s, 'fell').saw * hungerK(s) * runK(run));
   const res = { ok: true, tree: t, prog: t.prog, need: sp.need, skillUp: gainSkill(s, 'fell', 0.06 * q) };
   if (t.prog >= sp.need) {
-    const L = FO.logsOf(t)[t.next], at = FO.logPoint(t, t.next);
+    const L = FO.logsOf(t)[t.next], at = FO.logPoint(t, t.next); while (FO.outside(at.x, at.z) > 0.7) { at.x -= Math.cos(t.dir) * 0.3; at.z -= Math.sin(t.dir) * 0.3; }      // 숲 밖으로 나간 토막은 손 닿는 데까지 끌어다 놓는다
     const log = { id: s.nextId++, ...L, x: r4(at.x), z: r4(at.z), rot: t.dir };
     s.logs.push(log);
     res.log = log;
@@ -1297,6 +1356,7 @@ export function deliverToPlot(s) {
   if (!s.house) return { ok: false, why: 'noplot' };
   if (!sledAtPlot(s)) return { ok: false, why: 'far' };
   const sl = s.sled;
+  if (sl.kind === 'fire') return { ok: false, why: 'fire' };      // 장작은 집 재료가 아니다
   if (sl.kind === 'logs') s.house.mats.logs.push(...sl.logs);
   else s.house.mats.stone = kg1(s.house.mats.stone + sl.w);
   s.sled = null;
@@ -1363,13 +1423,6 @@ export function buildWork(s, i, q, dry = false) {
   }
   return res;
 }
-// 들어 올리다 미끄러졌다: 해 놓은 일이 조금 무너진다
-export function buildSlip(s, i) {
-  const h = s.house, st = houseStage(s);
-  if (!st || !h.started || h.prog[i] == null || h.prog[i] >= st.work) return { ok: false };
-  h.prog[i] = r4(Math.max(0, h.prog[i] - 1.5));
-  return { ok: true, prog: h.prog[i] };
-}
 // 집 광: 가방 원석을 넣고 뺀다
 export function storeAll(s) {
   if (!s.house || !s.house.done) return { ok: false };
@@ -1388,21 +1441,10 @@ export function takeStore(s, id) {
 
 // ---- 숯가마 ----
 const dist = (s, p) => Math.hypot(p.x - s.player.x, p.z - s.player.z);
-export const sledAtKiln = (s) => !!(s.sled && Math.hypot(s.sled.x - KILN.x, s.sled.z - KILN.z) < 3.6);
-// 통나무 썰매를 가마 곁에 대고 부린다 (불을 지피기 전에만)
-export function loadKiln(s) {
-  const sl = s.sled;
-  if (!sl || sl.kind !== 'logs') return { ok: false, why: 'nologs' };
-  if (!sledAtKiln(s)) return { ok: false, why: 'far' };
-  if (s.kiln && s.kiln.lit != null) return { ok: false, why: 'lit' };
-  const have = s.kiln ? s.kiln.kg : 0;
-  if (have + sl.w > KILN.cap) return { ok: false, why: 'full', room: KILN.cap - have };
-  s.kiln = { kg: kg1(have + sl.w), lit: null };
-  s.sled = null;
-  return { ok: true, kg: s.kiln.kg };
-}
+// 장작을 쌓는 일은 woodyard.mjs의 stack
 export function lightKiln(s) {
-  if (!s.kiln || !s.kiln.kg || s.kiln.lit != null) return { ok: false };
+  if (!s.kiln || s.kiln.lit != null) return { ok: false };
+  if (!(s.kiln.kg >= KILN.min)) return { ok: false, why: 'few' };
   s.kiln.lit = s.day;
   return { ok: true };
 }
@@ -1452,7 +1494,7 @@ export function nearWork(s) {
 // 나가기: 하던 일을 그대로 두고 손을 뗀다. 불은 식지만 해 놓은 만큼은 남는다. 돌아와 이어 한다
 export function leaveWork(s) {
   if (!s.work) return { ok: false };
-  s.work.on = false; s.work.away = true;
+  rested(s.work); s.work.away = true;
   return { ok: true };
 }
 export function resumeWork(s) {
@@ -1461,10 +1503,11 @@ export function resumeWork(s) {
   settle(s);
   return { ok: true };
 }
-// 일하는 자리에 선다
+// 일하는 자리에 선다. 가마에서는 풀무 뒤 ↔ 가마 앞을 저절로 한 걸음 옮긴다(workTick)
+const standOf = (w) => (w.kind !== 'smelt' ? SMITHY.forgeAt : w.stage === 'burn' ? SMITHY.bellowsAt : SMITHY.furnaceAt);
 function settle(s) {
-  const P = s.work.kind === 'smelt' ? SMITHY.furnaceAt : SMITHY.forgeAt;
-  s.player.x = P.x; s.player.z = P.z;
+  const P = standOf(s.work), p = s.player;
+  if (s.work.kind !== 'smelt' || Math.hypot(P.x - p.x, P.z - p.z) > 1.2) { p.x = P.x; p.z = P.z; } else s.work.step = true;
   faceWork(s);
 }
 function faceWork(s) {
@@ -1479,6 +1522,11 @@ export function buyIron(s) {
   s.metal.iron = kg1((s.metal.iron || 0) + IRONBAR.kg);
   return { ok: true };
 }
+/** 남는 숯 팔기: 한 번에 CHARCOAL.out kg */
+export function sellCharcoal(s) {
+  if (s.charcoal < CHARCOAL.out) return { ok: false, why: 'few' };
+  s.charcoal = kg1(s.charcoal - CHARCOAL.out); s.money += CHARCOAL.sell; s.stats.earned += CHARCOAL.sell; return { ok: true, n: CHARCOAL.out, gain: CHARCOAL.sell };
+}
 export function buyCharcoal(s) {
   if (s.money < CHARCOAL.price) return { ok: false, why: 'money' };
   s.money -= CHARCOAL.price;
@@ -1491,16 +1539,16 @@ export function workPress(s) {
   if (!w) return { ok: false, why: 'none' };
   if (!atWork(s)) return { ok: false, why: 'far' };
   settle(s);
-  if (w.stage === 'cold') { w.stage = w.kind === 'smelt' ? 'burn' : 'heat'; w.T = Math.max(w.T, 0.3); w.F = 0.45; return { ok: true, did: 'light' }; }
+  if (w.stage === 'cold') { w.stage = w.kind === 'smelt' ? 'burn' : 'heat'; w.step = w.kind === 'smelt'; w.T = Math.max(w.T, 0.3); w.F = 0.45; return { ok: true, did: 'light' }; }
   if (w.stage === 'burn' || w.stage === 'heat') {
-    if (s.stamina < SMELT.cost) return { ok: false, why: 'tired' };
-    w.on = true;
+    if (s.stamina < BELLOWS.cost) return { ok: false, why: 'tired' };
+    sawPress(w.bel ||= newSaw());
     return { ok: true, did: 'blow' };
   }
-  if (w.stage === 'charge') { w.stage = 'burn'; w.fed = true; w.T = r4(Math.max(0.3, w.T - 0.1)); return { ok: true, did: 'charge' }; }
-  if (w.stage === 'slag') { w.stage = 'burn'; w.tapped = true; return { ok: true, did: 'slag' }; }
+  if (w.stage === 'charge') { w.stage = 'burn'; w.step = true; w.fed = true; w.T = r4(Math.max(0.3, w.T - 0.1)); return { ok: true, did: 'charge' }; }
+  if (w.stage === 'slag') { w.stage = 'burn'; w.step = true; w.tapped = true; return { ok: true, did: 'slag' }; }
   if (w.stage === 'pull') {
-    const kg = kg1(w.out * (1 - Math.min(SMELT.lossMax, 0.5 * w.hot / w.need)));
+    const kg = kg1(w.out * (1 - Math.min(SMELT.lossMax, SMELT.loss * w.hot / w.need)));
     s.metal[w.metal] = kg1((s.metal[w.metal] || 0) + kg);
     s.work = null;
     return { ok: true, did: 'pull', metal: w.metal, kg, lost: kg1(w.out - kg), levelUp: gainXp(s, Math.round(5 + w.w)), skillUp: gainSkill(s, 'smith', 1.5 + w.w * 0.08) };
@@ -1509,38 +1557,45 @@ export function workPress(s) {
   if (w.stage === 'quench') return finishForge(s, w.T >= FORGE.quench[0] && w.T <= FORGE.quench[1], 'quench');
   return { ok: false, why: 'none' };
 }
-// 손을 뗀다: 풀무를 멈춘다
+// 손을 뗀다: 풀무 뚜껑이 들려 올라가며 바람을 머금는다
 export function workRelease(s) {
   const w = s.work;
-  if (!w || !w.on) return { ok: false };
-  w.on = false;
-  return { ok: true, did: 'rest' };
+  if (!w || !w.bel || !w.bel.held) return { ok: false };
+  sawRelease(w.bel);
+  return { ok: true, did: 'lift' };
+}
+// 풀무에서 손을 놓았다. on = 지금 바람이 나가나
+const rested = (w) => { w.on = false; w.bel = null; };
+/** 풀무질: 톱질처럼 오간다. dt 가운데 바람이 나간 몫(0~1)을 돌려준다 */
+function blow(s, w, dt, ev) {
+  if (!w.bel) { w.on = false; return 0; }
+  const r = sawStep(w.bel, dt, BELLOWS.push, BELLOWS.lift); w.on = r.fwd > 0;
+  if (r.turn) ev.push({ type: 'bellows', push: r.turn > 0 });
+  if (r.fwd) spend(s, Math.min(s.stamina, BELLOWS.cost * r.fwd));
+  if (s.stamina <= 0) { rested(w); ev.push({ type: 'workTired' }); }
+  return Math.min(1, (r.fwd * BELLOWS.push) / dt);
 }
 function workTick(s, dt, ev) {
   const w = s.work;
   if (!w) return;
   const here = atWork(s);
-  if (!here) { w.on = false; w.away = true; }   // 걸어서 떠나도 나간 것
+  if (!here) { rested(w); w.away = true; w.step = false; }   // 걸어서 떠나도 나간 것
+  if (w.step) { const P = standOf(w), p = s.player, d = Math.hypot(P.x - p.x, P.z - p.z), k = Math.min(1, (2.9 * dt) / Math.max(d, 1e-6)); p.x += (P.x - p.x) * k; p.z += (P.z - p.z) * k; if (k >= 1) w.step = false; faceWork(s); }
   if (w.stage === 'cold') return;
-  if (w.on) {
-    spend(s, Math.min(s.stamina, SMELT.cost * dt));
-    if (s.stamina <= 0) { w.on = false; ev.push({ type: 'workTired' }); }
-  }
+  const air = w.stage === 'burn' || w.stage === 'heat' ? blow(s, w, dt, ev) : 0;
   if (w.stage === 'burn') {
-    const want = w.on ? SMELT.rise * smithK(s) : -SMELT.fall;
+    const want = air * SMELT.rise * smithK(s) - SMELT.leak * (w.T - 0.2);
     w.v += (want - w.v) * Math.min(1, dt * SMELT.lag);
     w.T = r4(Math.max(0.2, Math.min(1.1, w.T + w.v * dt)));
-  }
-  if (w.stage === 'burn') {
     const [lo, hi] = smeltBand(w), mid = (lo + hi) / 2, half = (hi - lo) / 2;
     const inn = w.T >= lo && w.T <= hi;
-    if (here) w.prog = r4(Math.min(w.need, w.prog + dt * (inn ? (Math.abs(w.T - mid) < half * 0.45 ? SMELT.core : 1) : w.T < 0.45 ? 0 : SMELT.slow)));
+    if (here) w.prog = r4(Math.min(w.need, w.prog + dt * (inn ? (Math.abs(w.T - mid) < half * 0.45 ? SMELT.core : 1) : w.T > hi ? 1 : w.T < 0.45 ? 0 : SMELT.slow)));   // 너무 세도 빨리 녹기는 한다. 대신 탄다
     if (w.T > hi) w.hot = r4(w.hot + dt);
     const p = w.prog / w.need, next = p >= 1 ? 'pull' : p >= SMELT.slag && !w.tapped ? 'slag' : p >= SMELT.charge && !w.fed ? 'charge' : null;
-    if (next) { w.stage = next; w.on = false; w.v = 0; ev.push({ type: 'workStage', stage: next }); }
+    if (next) { w.stage = next; rested(w); w.v = 0; w.step = here; ev.push({ type: 'workStage', stage: next }); }
   } else if (w.stage === 'heat') {
     // 불: 풀무질하면 커지고 쉬면 가라앉는다. 쇠는 불 한가운데(hx)에 놓인 데부터 달고, 열이 옆으로 조금씩 번진다
-    w.F = r4(Math.max(0.4, Math.min(1.12, w.F + (w.on ? FORGE.fire * smithK(s) : -FORGE.ash) * dt)));
+    w.F = r4(Math.max(0.4, Math.min(1.12, w.F + (air * FORGE.fire * smithK(s) - FORGE.ash * (w.F - 0.4)) * dt)));
     const N = w.seg.length, was = w.seg.slice();
     w.seg = was.map((T, i) => {
       const d = (i + 0.5) / N - w.hx, g = 0.22 + 0.78 * Math.exp(-((d / FORGE.core) ** 2));
@@ -1604,7 +1659,7 @@ export function workAimAt(s, x) { const w = s.work; if (w && w.kind === 'forge')
 export function workCarry(s) {
   const w = s.work;
   if (!w || w.kind !== 'forge' || !atWork(s) || !['heat', 'strike'].includes(w.stage)) return { ok: false };
-  w.on = false; w.last = null; w.run = 0;
+  rested(w); w.last = null; w.run = 0;
   w.stage = w.stage === 'heat' ? 'strike' : 'heat';
   faceWork(s);
   return { ok: true, to: w.stage };
@@ -1704,7 +1759,7 @@ function fixWork(s) {
   if (s.fine) { s.qual = s.qual || {}; for (const [k, n] of Object.entries(s.fine)) s.qual[k] = [0, 0, n, 0]; delete s.fine; }
   const w = s.work;
   if (!w) return;
-  w.on = false;
+  rested(w);
   if (w.kind === 'forge') {
     if (w.cells) return;
     const k = w.bar ? 1 - sum(w.bar, (b) => b.left) / sum(w.bar, (b) => b.n) : Math.min(1, w.prog / w.work);
@@ -1830,6 +1885,15 @@ export function deserialize(text) {
     // 19판: 길쌈(모시밭·베틀·옷). 모시밭과 평상 자리에 났던 도라지는 옆 풀밭으로
     s.cloth = newCloth(); s.cool = 0; s.tools.sickle = 0; s.skills.weave = { lv: 1, xp: 0 }; HB.moveOld(s.herbs);
     s.v = 19;
+  }
+  if (s.v === 19) {
+    // 20판: 가지치기·장작터(짧게 켜고 쪼개 쌓기). 그 자리에 있던 나무·토막은 치우고 약초는 옮긴다. 가마에 쌓아 둔 통나무는 장작으로 친다
+    s.wood = newWood();
+    s.trees = s.trees.filter((t) => t.st === 'fall' || t.st === 'down' || !FO.nearYard(t.x, t.z));
+    for (const t of s.trees) if (t.st === 'down') t.limb = FO.LIMBS[t.sp];
+    for (const L of s.logs) if (FO.nearYard(L.x, L.z)) { L.x = r4(9.9 + (L.id % 5) * 0.5); L.z = 24.3; }
+    HB.moveAside(s.herbs, s.trees);
+    s.v = 20;
   }
   // 나무꾼 자리에 나 있던 나무는 치운다 (예전 숲에는 그 자리를 비우는 규칙이 없었다)
   s.trees = s.trees.filter((t) => !((t.st === 'up' || t.st === 'stump') && FO.nearWork(t.x, t.z)));

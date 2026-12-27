@@ -4,10 +4,10 @@
 // value = 1kg의 값. 귀한 것일수록 깊은 층·단단한 광맥에 있어 캐기 오래 걸리고 어려운 만큼 비싸다
 export const ITEMS = {
   stone:    { name: '잡석',     value: 1,    color: 0x8a8580 },   // 옛 저장 호환용: 지금은 덩이마다 순도(나머지가 잡석)로 친다
-  copper:   { name: '구리',     value: 60,   color: 0xd9824a },
-  iron:     { name: '철',       value: 140,   color: 0xa9b4c2 },
+  copper:   { name: '구리',     value: 75,   color: 0xd9824a },
+  iron:     { name: '철',       value: 165,   color: 0xa9b4c2 },
   crystal:  { name: '루멘석',   value: 220,  color: 0x7fe0f0 },   // 옛 저장 호환: 열쇠는 crystal
-  gold:     { name: '금',       value: 520,  color: 0xf2c230 },
+  gold:     { name: '금',       value: 600,  color: 0xf2c230 },
   emerald:  { name: '에메랄드', value: 1200,  color: 0x2fb36a },
   ruby:     { name: '루비',     value: 1400,  color: 0xe0304a },
   sapphire: { name: '사파이어', value: 1600,  color: 0x2f5fd8 },
@@ -28,16 +28,16 @@ export const HOSTS = {
 // spark = 쇠 곡괭이에 부싯돌처럼 불똥이 튀는 정도: 쇠보다 단단한 석영질(모스 6~7 이상)만. 석회암·대리암은 안 튐,
 //   구리·철 광맥은 석영 맥석이 섞여 조금 튐
 // tier = 필요한 곡괭이 등급, vein = 광맥 반폭(m), yield = 광맥 하나에서 나오는 원석(kg), depth = 광맥이 안쪽으로 이어지는 깊이(m)
-// hard = 단단함(클수록 덜 깨지고 덜 깎임), floor = 나오기 시작하는 층, weight = 나올 비율
+// hard = 단단함(클수록 덜 깨지고 덜 깎임), bond = 금속 광맥을 문 석영 맥석이 질긴 만큼 곡괭이에 더디게 갈라진다, floor = 나오기 시작하는 층, weight = 나올 비율
 // 겉모습: band = 광맥 바탕색(맥석), band2 = 둘째 바탕색, speck = 광물 알갱이 색, metal = 금속 광택, glow = 보석(반짝임), lum = 스스로 빛난다(루멘석)
 // host = 모암 고를 비율 (실제로 그 광물이 나는 바위)
 //   구리·철: 석회암과 화강암이 닿은 곳(스카른) / 석영·금: 화강암 속 석영맥 / 에메랄드: 화강암 페그마타이트
 //   루비·사파이어: 대리암 속 강옥 / 다이아몬드: 킴벌라이트 파이프
 export const ORES = {
   copper:   { kind: 'ore', spark: 0.4, item: 'copper',   tier: 1, vein: [0.09, 0.13],  yield: [6, 8], depth: [0.198, 0.252], hard: 1,   floor: 1,  weight: 6, band: 0x3f8f6a, band2: 0x4a4658, speck: 0xc8a040, rust: [0x3f9277, 1], metal: true, xp: 8,  host: { limestone: 0.6, granite: 0.4 } },
-  iron:     { kind: 'ore', spark: 0.6, item: 'iron',     tier: 2, vein: [0.09, 0.13],  yield: [5, 7], depth: [0.198, 0.252], hard: 1.4, floor: 3,  weight: 5, band: 0x8a3a22, band2: 0x5a4030, speck: 0x3a3a40, rust: [0x96452a, 0.9], metal: true, xp: 12, host: { limestone: 0.5, granite: 0.5 } },
+  iron:     { kind: 'ore', spark: 0.6, item: 'iron',     tier: 2, vein: [0.09, 0.13],  yield: [5, 7], depth: [0.198, 0.252], hard: 1.4, bond: 1.28, floor: 3,  weight: 5, band: 0x8a3a22, band2: 0x5a4030, speck: 0x3a3a40, rust: [0x96452a, 0.9], metal: true, xp: 12, host: { limestone: 0.5, granite: 0.5 } },
   crystal:  { kind: 'ore', spark: 1, item: 'crystal',  tier: 2, vein: [0.08, 0.12],  yield: [4, 5],  depth: [0.18, 0.234],  hard: 1.8, floor: 5,  weight: 4, band: 0xc4e8ec, band2: 0x7fb0c2, speck: 0x9cf4ff, glow: true, lum: true, xp: 18, host: { granite: 1 } },
-  gold:     { kind: 'ore', spark: 0.8, item: 'gold',     tier: 3, vein: [0.05, 0.08],  yield: [2, 4],   depth: [0.18, 0.234],  hard: 2.0, floor: 8,  weight: 3, band: 0xe4ded0, band2: 0xb8a888, speck: 0xf2c230, rust: [0x8a6232, 0.6], metal: true, xp: 26, host: { granite: 1 } },
+  gold:     { kind: 'ore', spark: 0.8, item: 'gold',     tier: 3, vein: [0.05, 0.08],  yield: [2, 4],   depth: [0.18, 0.234],  hard: 2.0, bond: 2.7, floor: 8,  weight: 3, band: 0xe4ded0, band2: 0xb8a888, speck: 0xf2c230, rust: [0x8a6232, 0.6], metal: true, xp: 26, host: { granite: 1 } },
   emerald:  { kind: 'ore', spark: 1, item: 'emerald',  tier: 3, vein: [0.05, 0.08],  yield: [2, 2],   depth: [0.18, 0.216],  hard: 2.3, floor: 11, weight: 2, band: 0xd6d2c4, band2: 0x5a5448, speck: 0x2fb36a, glow: true, xp: 40, host: { granite: 1 } },
   ruby:     { kind: 'ore', spark: 1, item: 'ruby',     tier: 4, vein: [0.05, 0.07],  yield: [2, 2],   depth: [0.18, 0.216],  hard: 2.6, floor: 13, weight: 2, band: 0xe8e0dc, band2: 0xa89a98, speck: 0xe0304a, glow: true, xp: 48, host: { marble: 1 } },
   sapphire: { kind: 'ore', spark: 1, item: 'sapphire', tier: 4, vein: [0.045, 0.07], yield: [2, 2],   depth: [0.18, 0.216],  hard: 2.7, floor: 15, weight: 2, band: 0xe2e0dc, band2: 0x9a9ca8, speck: 0x2f5fd8, glow: true, xp: 56, host: { marble: 1 } },
@@ -47,17 +47,17 @@ export const ORES = {
 // 들어갈수록(층이 깊을수록) 같은 광석도 광맥이 단단해지고 양이 많아진다 (실제: 겉은 풍화된 산화대라 무르지만
 // 금속이 빗물에 씻겨 빠져 있고, 깊은 곳은 신선한 단단한 암석에 금속이 그대로 남아 있다)
 // d = 그 광석이 처음 나오는 층보다 몇 층 더 깊은가
-export const depthScale = (d) => ({ hard: Math.min(1.6, 0.75 + 0.035 * d), yield: Math.min(2.2, 1 + 0.08 * d) });
+export const depthScale = (d) => ({ hard: Math.min(2, 0.75 + 0.065 * d), yield: Math.min(2.2, 1 + 0.08 * d) });
 
 // 막장 면(미터, 점 gw×gh). rock = 겉면 기준 두께. maxDig = 겉면에서 더 들어갈 수 없는 깊이
 export const FACE = { w: 2.8, h: 2.1, gw: 56, gh: 42, rock: 0.34, maxDig: 0.45 };
 export const DIG = {
   strikeCool: 0.7,    // 곡괭이: 내려친 뒤 다시 내려칠 수 있을 때까지(초). 힘은 그동안에도 모인다(끊기지 않게)
-  strikeCost: [1, 3], // 곡괭이 기력: 힘 0일 때 ~ 힘 1일 때
+  strikeCost: [1.1, 3.3], // 곡괭이 기력: 힘 0일 때 ~ 힘 1일 때
   power0: 0.08,       // 누르자마자 힘
   // 곡괭이가 제일 잘 먹히는 힘 구간(숙련도 따라 넓어짐, levelBonus.sweet): 초보 70~80% → 숙련 60~90%. 끝까지 치켜들면 빗맞고 힘이 샌다
   sweet0: [0.7, 0.8], sweet1: [0.6, 0.9],
-  fill0: 2.2,         // 초보: 힘이 0.08→1 차오르는 데 걸리는 초 (숙련될수록 빨라진다, levelBonus.fill)
+  fill0: 1.65,        // 초보: 힘이 0.08→1 차오르는 데 걸리는 초 (숙련될수록 빨라진다, levelBonus.fill). 길면 치고 기다리는 사이에 가락이 끊긴다
   chiselCool: 0.7,    // 정: 망치질 간격(초)
   chiselCost: 1,
 };
@@ -105,9 +105,9 @@ export const START_MONEY = 200;
 // 단단한 돌(화강암)은 정으로 둘레에 구멍을 한 줄로 뚫고 구멍마다 쐐기를 박아 쪼갠다(쐐기·깃 plug and feathers).
 // 떼어 낸 돌은 썰매에 실어 직접 끌고 마을 석재 마당에 판다. density = kg/m³, value = 1kg 값, need = 뜰 수 있는 숙련도
 export const STONES = {
-  limestone: { name: '석회암', host: 'limestone', soft: true,  density: 2500, value: 1.6, need: 1, xp: 0.04 },
-  granite:   { name: '화강암', host: 'granite',   soft: false, density: 2650, value: 2.4, need: 1, xp: 0.06 },
-  marble:    { name: '대리석', host: 'marble',    soft: true,  density: 2700, value: 4.5, need: 5, xp: 0.08 },
+  limestone: { name: '석회암', host: 'limestone', soft: true,  density: 2500, value: 1.8, need: 1, xp: 0.04 },
+  granite:   { name: '화강암', host: 'granite',   soft: false, density: 2650, value: 2.7, need: 1, xp: 0.06 },
+  marble:    { name: '대리석', host: 'marble',    soft: true,  density: 2700, value: 5, need: 5, xp: 0.08 },
 };
 // 떠낼 덩어리 크기(m): w 가로 · h 높이 · d 안쪽 깊이
 export const BLOCKS = [
@@ -167,32 +167,38 @@ function pickRhythm(level) {
 // 나무: dens = 갓 벤 생나무 kg/m³ (확실하지 않음: 소나무 생재 800 안팎, 참나무 생재 1000 안팎 — 물기에 따라 크게 다름)
 // hard = 도끼·톱이 더디게 먹히는 정도, value = 통나무 kg당 값, xp = 벌목 숙련 경험치(kg당)
 export const TREES = {
-  pine: { name: '소나무', dens: 820, hard: 1, value: 0.9, xp: 0.03 },
-  oak:  { name: '참나무', dens: 1000, hard: 1.6, value: 1.5, xp: 0.045 },
+  pine: { name: '소나무', dens: 820, hard: 1, value: 1.7, xp: 0.03 },
+  oak:  { name: '참나무', dens: 1000, hard: 1.6, value: 2.6, xp: 0.045 },
 };
 // 도끼질: 줄기 둘레를 sectors칸으로 나눠 선 쪽 칸이 파인다(옆 칸은 반만).
 // 넘어갈 쪽에 먼저 홈(수구)을 지름 notchMin 이상 파고 반대쪽을 베어 들어가면(추구) 홈 쪽으로 넘어간다.
 // 홈 없이 베면 아무 쪽(대개 덜 붙은 쪽)으로 갑자기 넘어가고 밑동이 쪼개진다(현실: 바버체어).
 export const FOREST = {
   sectors: 12,
-  cutK: 0.026,       // 도끼 한 번에 파이는 깊이(m) 계수 = cutK × 힘^0.8 × 도끼 × 숙련 ÷ 단단함
+  cutK: 0.023,       // 도끼 한 번에 파이는 깊이(m) 계수 = cutK × 힘^0.8 × 도끼 × 숙련 ÷ 단단함 × beat
+  beat: [0.8, 0.8, 1.4],   // 도끼 세 번이 한 벌: 위를 비스듬히 → 아래를 눕혀 → 가운데를 쳐 도끼밥을 떼어 낸다 (현실의 찍는 차례)
   notchMin: 0.25,    // 홈 깊이(지름 비율)
   hinge: 0.14,       // 남은 단면이 이 비율 아래면 넘어간다
   fallT: 2.4,        // 넘어가기 시작해서 땅에 닿기까지(초)
   hit: 300,          // 넘어가는 나무에 맞으면 잃는 기력
   logLen: 2.4,       // 토막 길이(m): 한 칸 기둥감 (확실하지 않음: 시골집 기둥 2.1~2.7m)
   poleDia: 0.2,      // 이보다 가는 토막은 서까래감
-  sawK: 50,          // 톱질 횟수 = 지름(m) × sawK × 단단함 ÷ 톱 솜씨
+  sawK: 40,          // 톱질 횟수(밀고 당기기 한 번) = 지름(m) × sawK × 단단함 ÷ 톱 솜씨
+  limbCost: 1.8,     // 가지 하나 치는 기력
   bole: 0.82,        // 나무 높이 중 토막을 낼 수 있는 줄기 비율
   regrow: 5,         // 그루터기 자리에 새 나무가 서기까지(일) — 게임 편의(현실은 수십 년)
   swingCost: [2, 5], // 도끼 기력: 힘 0 ~ 1
   sawCost: 1.4,      // 톱질 한 번 기력
-  cool: 1.0,         // 도끼를 다시 치켜들기까지(초)
+  cool: 0.3,         // 박힌 도끼를 뽑아 다시 치켜들기까지(초)
 };
+// 몸일의 가락: 누르면 연장을 들고(밀고) 놓으면 내리친다(당긴다). 연장이 풀리는 때에 바로 이어 들면 가락이 붙어 조금씩 더 잘 먹힌다. 끊겨도 벌은 없다
+// lift = 다 치켜들기까지(초) [처음, 숙련], haul = 톱을 한 번 밀거나 당기는 초, rest = 박힌 연장이 풀리기까지, least = 살짝 눌러도 이만큼은 들고 친다
+// slack = 풀린 뒤 이만큼 안에 이어 들면 가락, hang = 다 치켜든 채 이만큼 넘게 머물면 끊긴다, gain = 가락 하나에 더 먹히는 정도(max까지)
+export const BEAT = { lift: [0.50, 0.34], haul: [0.44, 0.32], rest: 0.27, least: 0.5, slack: 0.42, hang: 0.55, max: 8, gain: 0.03 };
 export const AXES = [
   { name: '도끼',      power: 1,   need: 1, cost: { money: 120 } },
-  { name: '쇠도끼',    power: 1.6, need: 4, cost: { money: 900, iron: 3 } },
-  { name: '강철 도끼', power: 2.4, need: 9, cost: { money: 3800, iron: 8 } },
+  { name: '쇠도끼',    power: 1.4, need: 4, cost: { money: 900, iron: 3 } },
+  { name: '강철 도끼', power: 1.9, need: 9, cost: { money: 3800, iron: 8 } },
 ];
 export const TOOLS = {
   saw:  { name: '톱',   cost: { money: 180 } },
@@ -356,9 +362,23 @@ export const WEAR = { jeoksam: { name: '은쐐기 튜닉', desc: '바람이 드�
 export const DYE = [[0, '흰빛'], [0.10, '새벽빛'], [0.30, '하늘빛'], [0.50, '호수빛'], [0.68, '바닷빛'], [0.82, '밤하늘빛']];
 
 // ---- 숯가마 (남문 밖 숲 어귀) ----
-// 통나무를 썰매째 부려 가마에 쌓고 불을 지피면 하룻밤 뒤 숯이 된다
-// (현실: 숯가마는 굽고 식히는 데 며칠 걸리고 숯은 넣은 나무 무게의 15~25% — 확실하지 않음, 가마·나무마다 다름. 하룻밤은 게임 편의)
-export const KILN = { x: 8.6, z: 21.8, cap: 900, yield: 0.2 };
+// 쪼갠 장작을 가마에 켜켜이 쌓고 불을 지펴 막으면 하룻밤 뒤 숯이 된다
+// (현실: 숯은 넣은 나무 무게의 15~25%. 통나무째로는 성기게 쌓이고 속까지 고루 구워지지 않아 짧게 켜고 쪼갠 장작을 쓴다(FAO 숯 교본). 며칠 걸리는 것을 하룻밤으로 줄인 것은 게임 편의)
+export const KILN = { x: 8.6, z: 21.8, cap: 900, yield: 0.2, min: 30 };
+// 장작터(숯가마 곁): 토막을 톱질대에 얹어 짧게 켜고 → 모탕에 세워 도끼로 쪼개고 → 장작을 쌓는다
+// buck 톱질대(cut = 가운데에서 톱 자국까지) · block 모탕 · pile 장작더미 · logs 부려 놓은 토막. area 안에는 나무·약초가 나지 않는다
+export const WOOD = {
+  buck: { x: 6.05, z: 23.55, cut: 0.35 }, block: { x: 7.42, z: 24.0 }, pile: { x: 6.98, z: 22.45, hw: 0.58, hd: 0.24 }, logs: { x: 5.0, z: 22.35, hw: 1.2, hd: 0.34 },
+  area: { x0: 3.4, x1: 8.8, z0: 21.4, z1: 25.6 },
+  bolts: 5,        // 토막(2.4m) 하나 = 다섯 도막: 네 번 켠다
+  sawK: 15,        // 도막 켜는 톱질 횟수 = 지름 × sawK × 단단함 (허리 높이 톱질대에 얹으면 땅에서 켤 때보다 훨씬 수월하다)
+  bite: 0.27,      // 도끼 한 번에 벌어지는 정도 = bite × 힘 × 도끼 × 숙련 ÷ (지름 × 결 grain × 옹이)
+  grain: { pine: 1, oak: 1.15 }, knot: { pine: 0.16, oak: 0.08 }, knotK: 1.8,   // 결이 곧으면 쩍 갈라진다. 옹이 진 도막은 더 질기다
+  thin: 0.13,      // 이보다 가는 도막은 반으로만 쪼갠다
+  swing: [1.8, 4.2], arm: 30, armCost: 2.4,   // 도끼 기력 · 한 아름(kg)과 그 기력
+  capLogs: 16, capFire: 1200,
+  value: { pine: 2.9, oak: 3.8 },   // 장작 kg당 값: 켜고 쪼갠 품이 붙는다. 참나무는 재목으로도 귀해 통나무 값과 덜 벌어진다
+};
 
 // ---- 대장간 마당: 제련로·화덕·모루 ----
 // 위치는 대장간 앞마당. 실제 대장간처럼 화덕 바로 옆에 모루가 있어 제자리에서 몸만 돌려 일한다
@@ -366,43 +386,48 @@ export const SMITHY = {
   furnace: { x: 21.4, z: 9.6 },
   hearth:  { x: 15.9, z: 9.6 },
   anvil:   { x: 16.9, z: 10.0 },
-  furnaceAt: { x: 21.4, z: 10.75 },   // 일할 때 서는 자리: 가마 앞 / 화덕과 모루 사이(한 걸음에 둘 다 닿는다)
+  furnaceAt: { x: 21.05, z: 10.7 },   // 일할 때 서는 자리: 가마 앞 / 화덕과 모루 사이(한 걸음에 둘 다 닿는다)
+  bellowsAt: { x: 20.41, z: 10.59 },  // 풀무질하는 자리: 가마 앞 왼쪽으로 비껴 놓인 풀무의 손잡이 뒤. 가마 앞까지 한 걸음
   forgeAt:   { x: 16.25, z: 10.8 },
   fee: 20,   // 대장간 가마·화덕 빌리는 값(한 번) — 나중에 내 대장간을 지으면 없앤다
 };
 // 쇳물 아닌 쇠: 제련해 얻는 금속 덩이 (광석 덩이의 광물 kg × frac)
 // frac 현실 근거: 황동석 구리 약 35%, 적철석 철 약 70%(제련 손실로 60%쯤 남김 — 확실하지 않음), 자연금 은 섞여 90%쯤
 export const METALS = {
-  copper: { name: '구리 덩이', ore: 'copper', frac: 0.35, char: 1.2, band: [0.54, 0.84], color: 0xd9824a },
-  iron:   { name: '쇠덩이',   ore: 'iron',   frac: 0.6,  char: 1.6, band: [0.64, 0.94],  color: 0x8a8e94 },
-  gold:   { name: '금덩이',   ore: 'gold',   frac: 0.9,  char: 0.8, band: [0.5, 0.8],  color: 0xf2c230 },
+  copper: { name: '구리 덩이', ore: 'copper', frac: 0.35, char: 1.2, band: [0.54, 0.86], color: 0xd9824a },
+  iron:   { name: '쇠덩이',   ore: 'iron',   frac: 0.6,  char: 1.6, band: [0.64, 0.98],  color: 0x8a8e94 },
+  gold:   { name: '금덩이',   ore: 'gold',   frac: 0.9,  char: 0.8, band: [0.5, 0.84],  color: 0xf2c230 },
 };
-// 제련: 불 지피기 → 풀무질(누르는 동안 바람) → 숯·광석 더 넣기 → 풀무질 → 쇠똥 빼기 → 풀무질 → 쇳덩이 꺼내기
+// 손풀무: 누르면 뚜껑을 눌러 바람을 밀고, 놓으면 뚜껑이 들리며 바람을 머금는다(그동안은 바람이 없다). 다 눌린 채 누르고 있어도 바람은 안 난다
+// 한 번에 1초쯤: 옛 가마를 되살린 실험에서 풀무질이 1분에 60번이다(Wareham Forge). push·lift = 미는 초·드는 초, cost = 한 번에 드는 기력
+export const BELLOWS = { push: 0.52, lift: 0.36, cost: 1.1 };
+// 제련: 불 지피기 → 풀무질 → 숯·광석 더 넣기 → 풀무질 → 쇠똥 빼기 → 풀무질 → 쇳덩이 꺼내기
+// 불은 풀무질의 빠르기를 따른다: 고르게 이어 가면 그 빛깔에 머문다. 쇠는 쉬지 않고 세게(가장 뜨거워야 한다), 구리·금은 조금 천천히
 // (현실의 괴련로 순서 그대로. 실제로는 몇 시간 걸리고 숯·광석을 여러 번 켜켜이 넣는다 — 시간만 게임 편의. char = 광석 kg당 숯 kg, 확실하지 않음)
 export const SMELT = {
   cap: 30,                       // 한 번에 넣는 광석(kg)
-  rise: 0.24, fall: 0.10,        // 바람을 넣을 때 오르고, 쉴 때 식는 빠르기(초당)
+  rise: 0.33, leak: 0.235,       // 바람이 나가는 동안 오르고(초당), 뜨거울수록 빨리 식는다(0.2와의 차이에 곱한다)
   lag: 3.2,                      // 불은 바람보다 조금 늦게 따라온다
-  need: (w) => 14 + w * 0.4,     // 띠 안에서 녹이는 초
-  core: 1.5,                     // 띠 한가운데서는 이만큼 빨리 녹는다
-  slow: 0.25,                    // 띠 밖이어도 이만큼은 녹는다(멈추지 않는다)
+  need: (w) => 14 + w * 0.4,     // 알맞은 빛깔에서 녹이는 초
+  core: 1.5,                     // 가장 좋은 빛깔에서는 이만큼 빨리 녹는다
+  slow: 0.25,                    // 덜 달아도 이만큼은 녹는다(멈추지 않는다)
   charge: 0.35, slag: 0.7,       // 숯·광석을 더 넣는 때, 쇠똥을 빼는 때(진행)
-  lossMax: 0.2,                  // 너무 달궈 타 버리는 쇠는 많아야 이만큼
-  cost: 1.6,                     // 풀무질 기력(초당)
+  loss: 0.3, lossMax: 0.2,       // 불이 너무 세면 쇳물이 타 버린다(흰 불길로 보낸 때의 몫), 많아야 이만큼
 };
 // 숯을 직접 굽지 않고 대장간에서 사기 (값은 직접 굽는 것보다 비싸게)
-export const CHARCOAL = { pack: 5, price: 40 };
+// 숯 1kg에 장작 5kg이 든다 → 장작보다 조금 낫게 팔리고, 사면 더 비싸다. pack kg을 price에 사고, out kg을 sell에 판다
+export const CHARCOAL = { pack: 5, price: 100, out: 10, sell: 160 };
 // 쇠막대 사기: 제련을 못 할 때(쇠 캐기 전)도 벼리기를 해 볼 수 있다
-export const IRONBAR = { kg: 0.5, price: 160 };
+export const IRONBAR = { kg: 0.5, price: 190 };
 // 단조(킹덤컴2의 대장간 일을 본떴다): 막대 없이 쇠 빛깔을 보고 한다.
 //   화덕: 풀무로 불을 키우고 쇠를 좌우로 밀어 고루 달군다 → 모루: 망치 자리를 옮겨 가며 친다. 같은 자리를 거푸 치면 둔한 소리만 난다 → 뒤집어 반대쪽도 → 식으면 다시 화덕(벌 없음) → 담금질
 //   품질 = 제대로 친 망치질의 비율. 태우거나 담금질을 놓치면 한 단계 내려간다
 // 빛깔이 열이다: 노랑(1100~1200℃) 가장 무르다 → 주황 → 검붉으면(약 700℃ 아래) 굳어서 안 펴진다. 흰빛으로 튀면 쇠가 탄다
 export const FORGE = {
-  fire: 0.34, ash: 0.09, // 풀무질로 불이 오르고, 쉬면 가라앉는 빠르기(초당)
+  fire: 0.57, ash: 0.50, // 바람이 나가는 동안 불이 오르고(초당), 쉬면 가라앉는다(0.4와의 차이에 곱한다)
   soak: 0.95, core: 0.34, // 불 한가운데에서 달아오르는 빠르기, 불 한가운데 너비(쇠 길이 비율)
   slide: 0.8,        // 막대 끝까지 밀 때 쇠·망치가 움직이는 빠르기(쇠 길이/초)
-  ready: 0.76,       // 이만하면 모루로 가져갈 만하다
+  ready: 0.84,       // 이만하면 모루로 가져갈 만하다
   burn: 1.02,        // 이 위는 쇠가 탄다(불똥)
   cool: 0.045,       // 모루 위에서 식는 빠르기(초당)
   min: 0.46,         // 이 아래면 굳었다
@@ -423,10 +448,10 @@ export const QUALITY = [
 // 벼려 만드는 것: hits = 망치질 수(대강, 앞뒤 합쳐), parts = 마디, metal = 드는 금속(kg), char = 숯(강철을 만들 때: 쇠를 숯에 묻어 달구면 탄소가 스며 강철이 된다),
 // smith = 필요한 대장일 숙련. gives = 내 연장이 된다, sell = 상점에 파는 값
 export const RECIPES = {
-  nails:  { name: '못 한 줌',    metal: { iron: 0.3 },   hits: 6, parts: 3,  sell: 130 },
-  hoe:    { name: '약초괭이',    metal: { iron: 0.4 },   hits: 10, parts: 4, sell: 170 },
-  sickle: { name: '낫',          metal: { iron: 0.5 },   hits: 14, parts: 5, sell: 210 },
-  bowl:   { name: '구리 그릇',   metal: { copper: 0.8 }, hits: 12, parts: 4, sell: 250 },
+  nails:  { name: '못 한 줌',    metal: { iron: 0.3 },   hits: 6, parts: 3,  sell: 150 },
+  hoe:    { name: '약초괭이',    metal: { iron: 0.4 },   hits: 10, parts: 4, sell: 200 },
+  sickle: { name: '낫',          metal: { iron: 0.5 },   hits: 14, parts: 5, sell: 250 },
+  bowl:   { name: '구리 그릇',   metal: { copper: 0.8 }, hits: 12, parts: 4, sell: 300 },
   cpick:  { name: '벼린 곡괭이', metal: { iron: 0.8 },   hits: 14, parts: 5, gives: { pick: 2 } },
   ipick:  { name: '철 곡괭이',   metal: { iron: 3.6 },   hits: 20, parts: 5, gives: { pick: 3 } },
   iaxe:   { name: '쇠도끼',      metal: { iron: 1.8 },   hits: 18, parts: 5, gives: { axe: 2 } },

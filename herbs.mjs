@@ -3,7 +3,7 @@
 //   포기 h = { id, k: 종류, x, z, ry, seed, gen: 몇 번째로 난 것, got: 딴 낱개 번호들, wait: 다시 나기까지(일) | 0, age: 버섯이 돋은 지(일) }
 import { HERBS, HERB, KILN } from './data.mjs';
 import { rng, hash } from './world.mjs';
-import { FOREST_AREA } from './forest.mjs';
+import { FOREST_AREA, nearYard } from './forest.mjs';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const r3 = (x) => Math.round(x * 1000) / 1000;
@@ -16,7 +16,7 @@ const MEADOW = [[8.7, 7.7], [1.7, 17.4], [16.4, 13.6], [22.4, 17.4], [25.0, 8.9]
 export function genHerbs(seed, trees) {
   const r = rng(hash(seed, 0x4e2b)), A = FOREST_AREA, out = [];
   const dt = (x, z) => trees.reduce((m, t) => Math.min(m, Math.hypot(t.x - x, t.z - z) - t.dia / 2), 9), dh = (x, z) => out.reduce((m, h) => Math.min(m, Math.hypot(h.x - x, h.z - z)), 9);
-  const ok = (x, z, lo, hi, gap) => { const d = dt(x, z); return d > lo && d < hi && dh(x, z) > gap && !(Math.abs(x - 12) < 1.35 && z < 28) && Math.hypot(x - KILN.x, z - KILN.z) > 2.7; };
+  const ok = (x, z, lo, hi, gap) => { const d = dt(x, z); return d > lo && d < hi && dh(x, z) > gap && !(Math.abs(x - 12) < 1.35 && z < 28) && Math.hypot(x - KILN.x, z - KILN.z) > 2.7 && !nearYard(x, z); };
   const add = (k, x, z, ry = r() * 6.283) => out.push({ id: out.length + 1, k, x: r3(x), z: r3(z), ry: r3(ry), seed: hash(seed, 0x4e2b, out.length), gen: 0, got: [], wait: 0 });
   const strew = (k, n, lo, hi, gap, near = 99) => { for (let t = 0, m = 0; m < n && t < 900; t++) { const x = A.x0 + 0.5 + r() * (A.x1 - A.x0 - 1), z = A.z0 + 0.3 + r() * (Math.min(near, A.z1 - A.z0) - 1.3); if (!ok(x, z, t < 700 ? lo : 0.45, hi, t < 700 ? gap : 1.0)) continue; add(k, x, z); m++; } };
   strew('pyogo', 3, 0.95, 9, 3.2);
@@ -30,6 +30,11 @@ export function genHerbs(seed, trees) {
 }
 /** 직조 마당이 들어선 자리에 났던 람피온을 옮긴다 (저장 19판) */
 export function moveOld(L) { for (const h of L || []) for (const [a, b] of [[[2.1, 6.6], MEADOW[0]], [[1.7, 13.6], MEADOW[1]]]) if (h.k === 'doraji' && Math.hypot(h.x - a[0], h.z - a[1]) < 0.5) { h.x = r3(h.x - a[0] + b[0]); h.z = r3(h.z - a[1] + b[1]); } }
+/** 장작터 자리에 났던 포기를 가까운 빈 데로 옮긴다 (저장 20판) */
+export function moveAside(L, trees) {
+  const A = FOREST_AREA, free = (h, x, z) => x > A.x0 + 0.4 && x < A.x1 - 0.4 && z > A.z0 + 0.2 && z < A.z1 - 0.4 && !nearYard(x, z) && Math.hypot(x - KILN.x, z - KILN.z) > 2.7 && !(Math.abs(x - 12) < 1.35 && z < 28) && trees.every((t) => Math.hypot(t.x - x, t.z - z) - t.dia / 2 > 0.45) && L.every((o) => o === h || Math.hypot(o.x - x, o.z - z) > 1);
+  for (const h of L || []) if (nearYard(h.x, h.z)) look: for (let d = 0.5; d < 9; d += 0.3) for (let a = 0; a < 16; a++) { const x = h.x + Math.cos(a * 0.3927) * d, z = h.z + Math.sin(a * 0.3927) * d; if (free(h, x, z)) { h.x = r3(x); h.z = r3(z); break look; } }
+}
 /** 지금 딸 것이 있나 */
 export const ready = (h) => !h.wait && left(h) > 0;
 export const left = (h) => (isRoot(h) ? 1 : piecesOf(h).filter((p) => !p.bud).length) - h.got.filter((i) => i >= 0).length;

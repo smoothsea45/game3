@@ -1,6 +1,6 @@
 """글꼴 추리기: 게임 글에 나오는 글자만 골라 assets/fonts/*.woff2로 담는다 (글을 고친 뒤 다시 돌린다).
 사용: python tools/fonts.py <푼 꾸러미가 든 폴더>
-  꾸러미(모두 SIL OFL 1.1): npm pack @fontsource/song-myung @fontsource/gowun-batang pretendard 를 받아 각각 풀어 둔다"""
+  꾸러미(모두 SIL OFL 1.1): npm pack @fontsource/song-myung@5 @fontsource/gowun-batang@5 pretendard 를 받아 각각 풀어 둔다"""
 import glob, os, sys
 from fontTools import subset
 from fontTools.ttLib import TTFont

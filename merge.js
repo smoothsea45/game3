@@ -45,6 +45,19 @@ export function bake(group, cell = 14, clear = false, but = null) {
   return group;
 }
 
+/** 재질이 여럿인 그물을 재질마다 하나씩으로 나눈다 (bake로 합칠 수 있게) */
+export function loosen(m) {
+  const G = m.geometry, I = G.index.array, out = new THREE.Group(); out.position.copy(m.position); out.quaternion.copy(m.quaternion); out.scale.copy(m.scale);
+  for (const q of G.groups) {
+    const map = new Map(), idx = []; for (let i = q.start; i < q.start + q.count; i++) { let k = map.get(I[i]); if (k === undefined) map.set(I[i], k = map.size); idx.push(k); }
+    const g = new THREE.BufferGeometry(); for (const [name, a] of Object.entries(G.attributes)) { const A = new Float32Array(map.size * a.itemSize); for (const [from, to] of map) for (let c = 0; c < a.itemSize; c++) A[to * a.itemSize + c] = a.array[from * a.itemSize + c]; g.setAttribute(name, new THREE.BufferAttribute(A, a.itemSize)); }
+    g.setIndex(idx); const o = new THREE.Mesh(g, m.material[q.materialIndex]); o.castShadow = m.castShadow; o.receiveShadow = m.receiveShadow; out.add(o);
+  }
+  if (!G.userData.keep) G.dispose(); return out;
+}
+/** 원통의 두 마구리를 한 재질로 묶는다: 그리기 셋이 둘로 준다 */
+export function pairCaps(g) { const [a, b, c] = g.groups; if (c) { g.clearGroups(); g.addGroup(a.start, a.count, 0); g.addGroup(b.start, b.count + c.count, 1); } return g; }
+
 // ---- 그림자 묶기 ----
 // 그림자 지도에는 모양만 있으면 된다. 본 화면에는 안 나오는 그물(SHADE)을 만들어 그림자 지도를 그릴 때만 켠다
 const SHADE = new Map(), FLIP = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };

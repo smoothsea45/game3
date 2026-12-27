@@ -1,21 +1,16 @@
-// 의식주 — 대장간 미니게임(쇠부리·벼리기) 화면과 손맛. 규칙은 sim.mjs(workPress·workRelease·workTick), 여기는 누름·소리·불똥·막대만
-// 누름: 풀무질 = 누르고 있기, 나머지(불 지피기·더 넣기·쇠똥 빼기·꺼내기·망치질·담금질) = 한 번 누르기
+// 의식주 — 대장간 일(쇠부리·벼리기) 화면과 손맛. 규칙은 sim.mjs(workPress·workRelease·workTick), 여기는 누름·소리·불똥만
+// 누름: 풀무질 = 누르면 밀고 놓으면 들린다(톱질과 같다), 나머지(불 지피기·더 넣기·쇠똥 빼기·꺼내기·망치질·담금질) = 한 번 누르기
+// 쇠부리도 벼리기도 열 막대가 없다: 불길의 높이와 빛깔, 풀무 소리로 읽는다
 // 벼리기는 가까이 보기(smithface.js): 막대·끌기로 쇠(화덕)·망치(모루) 자리를 옮기고, 뒤집기·화덕↔모루 버튼이 따로 있다. 열 막대 없이 쇠 빛깔을 본다
 import * as S from './sim.mjs';
-import { SMITHY, METALS, RECIPES, FORGE, QUALITY, heatColor } from './data.mjs';
+import { SMITHY, METALS, RECIPES, FORGE, QUALITY } from './data.mjs';
 import { ic } from './ui.js';
 
-const hex = (T) => '#' + heatColor(T).toString(16).padStart(6, '0');
-const TMAX = 1.1, pc = (T) => `${Math.max(0, Math.min(100, ((T - 0.2) / (TMAX - 0.2)) * 100))}%`;
-// 열 막대 바탕 = 달군 쇠의 실제 빛깔 차례
-const RAMP = `linear-gradient(90deg, ${Array.from({ length: 10 }, (_, i) => hex(0.2 + (i / 9) * (TMAX - 0.2))).join(',')})`;
 const VERB = { cold: '불 지피기', burn: '풀무질', heat: '풀무질', charge: '숯·광석 넣기', slag: '쇠똥 빼기', pull: '꺼내기', strike: '망치질', quench: '담금질' };
 const ICON = { cold: '🔥', burn: '🔥', heat: '🔥', charge: '▪', slag: '⛏', pull: '⛏', strike: '🔨', quench: '⚒' };
 
 export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText, el, onDrop }) {
-  let smith = false, puff = 0, spark = 0, note = '', noteT = 0, shown = false, used = 0;
-  el.fheat.style.background = RAMP;
-  let sureT = 0;
+  let smith = false, linger = null, spark = 0, note = '', noteT = 0, shown = false, sureT = 0;
   function quit() {
     if (!S.leaveWork(get()).ok) return;
     toast('하던 일은 그대로 있다 — 돌아와 이어 하자', 2400);
@@ -29,15 +24,15 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
   const smithing = () => active() && get().work.kind === 'forge';
   const verb = () => (!active() ? '' : smithing() && get().work.stage === 'strike' && S.forgeCold(get().work) ? '화덕으로' : VERB[get().work.stage]);
   const icon = () => ICON[get().work.stage];
-  const hold = () => ['burn', 'heat'].includes(get().work.stage);   // 누르고 있는 일인가
+  const pumping = (w) => ['burn', 'heat'].includes(w.stage);
 
   function done(r) {
     const s = get();
     if (r.skillUp) toast(`대장일 ${s.skills.smith.lv}레벨`, 2000);
     onLevelUp(r.levelUp);
     if (r.did === 'pull') {
-      sfx.gem();
-      scene.sparks(SMITHY.furnace.x, 0.5, SMITHY.furnace.z + 0.6, 0xffb040, 36, 1);
+      sfx.bloom(r.kg); scene.bloom(r.kg); scene.interact('open'); linger = { t: 2, x: s.player.x, z: s.player.z };
+      scene.sparks(SMITHY.furnace.x, 0.2, SMITHY.furnace.z + 0.5, 0xffb040, 36, 1);
       toast(`${METALS[r.metal].name} ${r.kg}kg을 꺼냈다${r.lost > 0 ? ` (${r.lost}kg 탔다)` : ' — 하나도 안 태웠다!'}`, 3200);
     } else if (r.done) {
       const R = RECIPES[r.done];
@@ -51,10 +46,8 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
     if (!s.work || !active()) return false;
     const r = S.workPress(s), F = SMITHY.furnace, A = SMITHY.anvil, H = SMITHY.hearth;
     if (!r.ok) { if (r.why === 'tired') { sfx.no(); toast('기력이 없다 — 쉬었다 하자. 하던 일은 그대로 있다'); } return true; }
-    used++;
     const smelt = s.work ? s.work.kind === 'smelt' : r.did === 'pull', P = smelt ? F : H;
     if (r.did === 'light') { sfx.kindle(); scene.interact(); scene.sparks(P.x, smelt ? 0.4 : 0.85, P.z + (smelt ? 0.5 : 0), 0xffa040, 26, 0.8); say('불이 붙었다'); save(); }
-    else if (r.did === 'blow') puff = 0;
     else if (r.did === 'charge') { sfx.pour(); scene.interact(); scene.sparks(F.x, 1.5, F.z, 0xff8030, 30, 0.9); say('숯과 광석을 켜켜이 넣었다'); save(); }
     else if (r.did === 'slag') { sfx.kindle(); scene.interact(); scene.sparks(F.x, 0.25, F.z + 0.6, 0xff9030, 40, 0.7); say('쇠똥이 흘러나온다'); save(); }
     else if (r.did === 'back') { sfx.iron(); say('굳었다 — 다시 달구자', 1.4); }
@@ -85,6 +78,11 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
   function events(ev) {
     for (const e of ev) {
       if (e.type === 'workTired') { sfx.no(); toast('기력이 없다 — 쉬었다 하자. 하던 일은 그대로 있다'); }
+      else if (e.type === 'bellows') {
+        // 바람이 숯 사이로 들어가면 불이 으르렁댄다. 뚜껑이 들릴 때는 가죽이 숨을 들이켠다
+        const w = get().work; if (!w || !active()) continue; const smelt = w.kind === 'smelt', T = smelt ? w.T : w.F, P = smelt ? SMITHY.furnace : SMITHY.hearth;
+        if (e.push) { sfx.bellows(Math.max(0, T - 0.4)); spark = 0.1; if (T > 0.5) scene.sparks(P.x, smelt ? 1.02 : 0.55, P.z, T > 0.9 ? 0xfff0c0 : 0xff9040, 3 + Math.round(9 * (T - 0.5)), 0.7); } else sfx.inhale();
+      }
       else if (e.type === 'workDone') done(e.r);
       else if (e.type === 'workStage') sfx.iron();
     }
@@ -93,29 +91,23 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
     const s = get(), w = s.work, on = !!w && active();
     const sm = on && w.kind === 'forge';
     if (sm !== smith) { smith = sm; document.body.classList.toggle('smithing', sm); el.smPad.hidden = !sm; }
-    if (on !== shown) { shown = on; el.forge.hidden = !on; document.body.classList.toggle('forging', on); if (!on) used = 0; sureT = 0; }
-    scene.focus(on && w.kind === 'smelt' ? { x: SMITHY.furnace.x, z: SMITHY.furnace.z + 0.2, yaw: -0.6 } : null);
+    if (on !== shown) { shown = on; el.forge.hidden = !on; document.body.classList.toggle('forging', on); sureT = 0; }
+    if (linger && ((linger.t -= dt) <= 0 || Math.hypot(s.player.x - linger.x, s.player.z - linger.z) > 0.35)) linger = null;      // 꺼낸 쇳덩이를 잠깐 본다 (걸으면 바로 풀린다)
+    scene.focus((on && w.kind === 'smelt') || linger ? { x: SMITHY.furnace.x - 0.38, z: SMITHY.furnace.z + 0.5, yaw: 1.08, pitch: 0.2, y: 0.6, dist: 2.7 } : null);
     if (!on) return;
     noteT -= dt; sureT -= dt;
     el.fdrop.textContent = sureT > 0 ? '정말 버리기' : '버리기';
     el.fdrop.className = sureT > 0 ? 'sure' : '';
     const smelt = w.kind === 'smelt', P = smelt ? SMITHY.furnace : SMITHY.hearth;
-    if (w.on) {
-      if ((puff -= dt) <= 0) { puff = 0.62; sfx.bellows(1); }
-      if ((spark -= dt) <= 0) { spark = 0.16; scene.sparks(P.x, smelt ? 1.0 : 0.55, P.z, w.T > 0.95 ? 0xfff0c0 : 0xff9040, w.T > 1 ? 7 : 2, 0.6); }
-    }
+    if (w.on && (spark -= dt) <= 0) { spark = 0.16; scene.sparks(P.x, smelt ? 1.0 : 0.55, P.z, w.T > 0.95 ? 0xfff0c0 : 0xff9040, w.T > 1 ? 7 : 2, 0.6); }
     const st = w.stage;
     if (!smelt) return forgeUI(w, st);
-    // 쇠부리 막대
-    const band = S.smeltBand(w);
-    el.fband.style.left = pc(band[0]); el.fband.style.width = `calc(${pc(band[1])} - ${pc(band[0])})`;
-    el.fpt.style.left = pc(w.T);
-    const good = w.T >= band[0] && w.T <= band[1], hot = w.T > band[1], prog = w.prog / w.need;
-    el.forge.className = `${good ? 'good' : ''} ${hot ? 'hot' : ''} ${st}`;
+    const band = S.smeltBand(w), hot = w.T > band[1], prog = w.prog / w.need;
+    el.forge.className = `${hot ? 'hot' : ''} ${st}`;
     el.fname.textContent = METALS[w.metal].name;
     el.fpct.textContent = `${Math.round(prog * 100)}%`;
     el.fprog.style.width = `${prog * 100}%`;
-    const guide = { cold: '가마에 불부터 지피자', burn: w.on ? (hot ? '너무 세다 — 떼자!' : good ? '좋다, 이 빛깔!' : '불이 오른다…') : w.T < band[0] ? '꾹 눌러 바람을 넣자' : good ? '밝은 칸에 붙잡아 두자' : '식기를 기다리자',
+    const guide = { cold: '가마에 불부터 지피자', burn: hot ? '흰 불길 — 쇳물이 탄다. 쉬자' : w.T > band[1] - 0.05 ? '한 박자 쉬자' : w.T >= band[0] ? (w.metal === 'iron' ? '좋다 — 쉬지 말고 고르게' : '좋다 — 이 빛깔로 천천히') : w.bel ? '불이 오른다…' : '누르고 떼고, 고르게 풀무질하자',
       charge: '불이 가라앉는다 — 더 넣자', slag: '쇠똥이 찼다 — 빼내자', pull: '다 녹았다 — 쇳덩이를 꺼내자' }[st];
     message(guide, ['charge', 'slag', 'pull'].includes(st) || hot);
   }
@@ -134,15 +126,17 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
     el.smFlip.hidden = st !== 'strike'; el.smMove.hidden = !['heat', 'strike'].includes(st);
     { const k = st === 'heat' ? 'anvil' : 'fire'; if (el.smMove.dataset.k !== k) { el.smMove.dataset.k = k; el.smMove.querySelector('span').innerHTML = ic(k); el.smMove.querySelector('small').textContent = k === 'anvil' ? '모루로' : '화덕으로'; } }
     el.smFlip.classList.toggle('now', flipNow); el.smMove.classList.toggle('now', go);
-    const guide = { cold: '화덕에 불부터 지피자', heat: burn ? '흰 불똥 — 쇠가 탄다! 모루로' : ready ? '고루 노랗다 — 모루로!' : hi > FORGE.ready && hi - lo > 0.12 ? '덜 단 쪽을 불 가운데로 밀자' : w.on ? '달아오른다…' : '꾹 눌러 풀무질하자',
+    const guide = { cold: '화덕에 불부터 지피자', heat: burn ? '흰 불똥 — 쇠가 탄다! 모루로' : ready ? '고루 노랗다 — 모루로!' : hi > FORGE.ready && hi - lo > 0.12 ? '덜 단 쪽을 불 가운데로 밀자' : w.bel ? '달아오른다…' : '누르고 떼고, 고르게 풀무질하자',
       strike: cold ? '굳었다 — 화덕으로' : flipNow ? '이쪽은 됐다 — 뒤집자' : '자리를 옮겨 가며 두드리자', quench: w.T > FORGE.quench[1] ? '앵두빛까지 식기를…' : '지금! 물에 담그자' }[st];
     message(guide, burn && st === 'heat' || go || flipNow || (st === 'quench' && w.T <= FORGE.quench[1]));
   }
   // 광부 자세
   function act() {
     const w = get().work;
-    if (w.on) return { kind: 'pump', tool: 'none', p: 0.5 - 0.5 * Math.cos((puff / 0.62) * Math.PI * 2) };
-    return { kind: null, tool: w.stage === 'burn' ? 'none' : 'hammer' };
+    if (w.kind === 'smelt') return w.stage === 'burn' && !w.step ? { kind: 'pump', tool: 'none', p: w.bel ? w.bel.u : 0, at: scene.bellowsGrip() } : { kind: null, tool: 'none' };
+    return { kind: null, tool: 'hammer' };
   }
-  return { quit, active, smithing, carry, turn, verb, icon, hold, down, up, tick, act, events };
+  /** 불이 얼마나 센가 (0~1): 타는 소리의 크기 */
+  const blaze = () => { const w = get().work; return !w || w.away ? 0 : Math.max(0, Math.min(1, ((w.kind === 'smelt' ? w.T : pumping(w) ? w.F : 0.4) - 0.4) * 1.8)); };
+  return { quit, active, smithing, carry, turn, verb, icon, down, up, tick, act, events, blaze };
 }

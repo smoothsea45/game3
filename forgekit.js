@@ -203,7 +203,7 @@ export function makeBellows({ W }) {
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); lg.computeVertexNormals();
   { const N = lg.attributes.normal, n = 44; for (let i = 0; i < F; i++) for (let k = 0; k < n; k++) { const o = (i * n + k) * 6, q = (i * n + (k + 1) % n) * 6, m = V(0, 0, 0); for (const [u, v] of [[1, 0], [3, 0], [4, 2]]) { m.fromBufferAttribute(N, o + u).add(V(0, 0, 0).fromBufferAttribute(N, q + v)).normalize(); N.setXYZ(o + u, m.x, m.y, m.z); N.setXYZ(q + v, m.x, m.y, m.z); if (u === 4) N.setXYZ(q + 5, m.x, m.y, m.z); } } }      // 둘레로는 매끈하게, 위아래 꺾임은 그대로
   const bag = hang(G, lg, W('leather', 0xa8794e, 2.6, { side: THREE.DoubleSide, vertexColors: true }), 0, 0.145, 0);
-  const lid = new THREE.Group(); lid.position.set(HX, 0.145, 0); G.add(lid); hang(lid, board(), wood, -HX, 0.012, 0); { const h = hang(lid, new THREE.CylinderGeometry(0.017, 0.020, 0.34, 10), W('cutwood', 0x9a7a54, 1.6), -HX - 0.48, 0.02, 0); h.rotation.z = Math.PI / 2; } hang(lid, new THREE.CylinderGeometry(0.05, 0.05, 0.012, 16), hide, -HX - 0.05, 0.032, 0);
+  const lid = new THREE.Group(); lid.position.set(HX, 0.145, 0); G.add(lid); hang(lid, board(), wood, -HX, 0.012, 0); { const h = hang(lid, new THREE.CylinderGeometry(0.017, 0.020, 0.34, 10), W('cutwood', 0x9a7a54, 1.6), -HX - 0.48, 0.02, 0); h.rotation.z = Math.PI / 2; const q = new THREE.Object3D(); q.position.set(-HX - 0.56, 0.02, 0); lid.add(q); G.userData.grip = q; } hang(lid, new THREE.CylinderGeometry(0.05, 0.05, 0.012, 16), hide, -HX - 0.05, 0.032, 0);
   for (const x of [-0.30, 0.30]) for (const z of [-0.06, 0.06]) hang(lid, new THREE.SphereGeometry(0.008, 8, 6), fe, x - HX, 0.030, z);
   const nz = hang(G, new THREE.CylinderGeometry(0.020, 0.042, 0.30, 14), fe, HX + 0.14, 0.15, 0); nz.rotation.z = -Math.PI / 2; hang(G, bevel(box2(0.10, 0.10, 0.014), 0.09, 0.008, 2), wood, HX - 0.01, 0.155, -0.045);
   G.userData.set = (k) => { const q = 0.16 + 0.84 * k; bag.scale.y = q; lid.rotation.z = -Math.atan(A * q); }; G.userData.set(1);
@@ -211,7 +211,7 @@ export function makeBellows({ W }) {
 }
 
 /** 쇠부리 가마(괴련로): 진흙을 감아 올린 굴뚝, 돌 두른 밑동, 아래 앞 불구멍(+z). 그을음·구워진 붉은 흙은 정점 빛깔로 */
-export function makeBloomery({ W, stoneM }) {
+export function makeBloomery({ W, stoneM, turn = 0 }) {
   const G = new THREE.Group(), r = rng(41), N = 56, P = [[0.500, 0.0], [0.462, 0.06], [0.438, 0.16], [0.424, 0.30], [0.410, 0.46], [0.392, 0.64], [0.370, 0.82], [0.346, 1.0], [0.326, 1.16], [0.316, 1.28], [0.330, 1.34], [0.336, 1.385], [0.318, 1.42], [0.276, 1.425], [0.232, 1.40], [0.214, 1.34], [0.208, 1.10]], cv = new THREE.SplineCurve(P.map(([x, y]) => new THREE.Vector2(x, y))), S = cv.getPoints(92), pos = [], col = [], I = [];
   const n1 = (a, y, f) => Math.sin(a * 3 * f + y * 7 * f) * 0.5 + Math.sin(a * 5 * f - y * 11 * f + 1.7) * 0.3 + Math.sin(a * 9 * f + y * 23 * f + 0.6) * 0.2;
   S.forEach((p, i) => { for (let k = 0; k <= N; k++) { const a = (k / N) * Math.PI * 2, inn = i > 72, w = inn ? 0 : n1(a, p.y, 1) * 0.010 + Math.sin(p.y * 58 + n1(a, p.y, 0.7) * 1.4) * 0.0055 + n1(a, p.y, 3.1) * 0.0035, R = p.x + w; pos.push(Math.sin(a) * R, p.y, Math.cos(a) * R);
@@ -225,7 +225,7 @@ export function makeBloomery({ W, stoneM }) {
   // 불구멍: 두툼한 문지방 돌과 무지개돌
   const AR = 0.158, y0 = 0.17, z = 0.445; for (const s of [-1, 1]) hang(G, ashlar(0.088, 0.17, 0.16, r), stoneM, s * (AR + 0.010), 0.085, z); for (let i = 0; i < 7; i++) { const a = (i + 0.5) / 7 * Math.PI, s = hang(G, ashlar(0.076, 0.088, 0.15, r), stoneM, Math.cos(a) * AR * 1.06, y0 + Math.sin(a) * AR * 1.0, z - 0.005 - Math.sin(a) * 0.012); s.rotation.z = a - Math.PI / 2; }
   { const s = new THREE.Shape(); s.moveTo(-0.125, 0); s.lineTo(0.125, 0); s.lineTo(0.125, y0); s.absarc(0, y0, 0.125, 0, Math.PI, false); s.closePath(); G.userData.mouth = new THREE.ShapeGeometry(s, 16); }
-  // 바람구멍(−x): 흙으로 빚은 대롱
-  const tu = hang(G, new THREE.CylinderGeometry(0.036, 0.060, 0.17, 16), W('clay', 0x9a7452, 1.6), -0.475, 0.225, 0.05); tu.rotation.z = Math.PI / 2 - 0.12;
+  // 바람구멍(−x에서 turn만큼 앞으로 돌린 쪽): 흙으로 빚은 대롱
+  { const q = new THREE.Group(); q.rotation.y = turn; G.add(q); const tu = hang(q, new THREE.CylinderGeometry(0.036, 0.060, 0.17, 16), W('clay', 0x9a7452, 1.6), -0.475, 0.225, 0.05); tu.rotation.z = Math.PI / 2 - 0.12; }
   return G;
 }

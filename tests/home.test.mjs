@@ -9,7 +9,7 @@ const fresh = () => { const s = S.createState(5); s.tools.axe = 1; s.tools.saw =
 // 나무 둘레 칸 i 쪽에 선다
 const standAt = (s, t, i) => { const [ux, uz] = FO.sectorDir(i); s.player.x = t.x + ux * (t.dia / 2 + 0.7); s.player.z = t.z + uz * (t.dia / 2 + 0.7); };
 const swing = (s, t, p = 1) => { s.player.cool = 0; s.stamina = 900; return S.fellSwing(s, t.id, p); };
-const pine = (s) => { const t = s.trees.find((q) => q.sp === 'pine'); Object.assign(t, { dia: 0.3, h: 11, lean: [0, 0] }); return t; };
+const pine = (s) => { const t = s.trees.find((q) => q.sp === 'pine'); Object.assign(t, { x: 7, z: 29, dia: 0.3, h: 11, lean: [0, 0] }); return t; };
 
 test('숲은 마을 남문 밖에 같은 씨앗이면 같게 서고, 남문 길은 비어 있다', () => {
   const a = S.createState(9), b = S.createState(9);
@@ -83,6 +83,8 @@ test('넘어가는 나무를 피하면 안 맞는다', () => {
   assert.equal(s.stamina, 800);
 });
 
+// 가지를 밑동 쪽부터 다 친다
+const limbed = (s, t) => { for (let k = 0; k < 20 && FO.limbsLeft(t); k++) { const st = S.limbStance(s, t); s.player.x = st.x; s.player.z = st.z; s.player.cool = 0; s.stamina = 900; assert.ok(S.limbSwing(s, t.id, 1).cut); } return t; };
 // 곱게 넘어뜨린 소나무
 function felled(s) {
   const t = pine(s);
@@ -95,7 +97,7 @@ function felled(s) {
 }
 
 test('누운 나무는 톱으로 켜서 토막을 낸다: 위로 갈수록 가늘고, 굵은 토막은 100kg 넘게 무겁다', () => {
-  const s = fresh(), t = felled(s);
+  const s = fresh(), t = limbed(s, felled(s));
   const logs = FO.logsOf(t);
   assert.ok(logs.length >= 3);
   for (let k = 1; k < logs.length; k++) assert.ok(logs[k].dia < logs[k - 1].dia);
@@ -107,7 +109,7 @@ test('누운 나무는 톱으로 켜서 토막을 낸다: 위로 갈수록 가�
   assert.equal(S.sawStroke(s, t.id, 1).why, 'nosaw');
   s.tools.saw = true;
   let strokes = 0;
-  while (t.st === 'down') {
+  while (t.st === 'down' && strokes < 200) {
     sp = S.sawSpot(s, t);
     s.player.x = sp.x; s.player.z = sp.z + 0.5;
     s.stamina = 900;
@@ -118,13 +120,53 @@ test('누운 나무는 톱으로 켜서 토막을 낸다: 위로 갈수록 가�
   assert.equal(t.st, 'stump');
   assert.equal(s.logs.length, logs.length);
   assert.ok(strokes >= 20 && strokes < 60, `톱질 ${strokes}번`);
-  // 박자를 못 맞추면 더 오래 걸린다
-  const s2 = fresh(), t2 = felled(s2);
-  const sp2 = S.sawSpot(s2, t2);
-  s2.player.x = sp2.x; s2.player.z = sp2.z + 0.5;
-  let n2 = 0;
-  while (t2.next === 0) { s2.stamina = 900; S.sawStroke(s2, t2.id, 0.35); n2++; }
-  assert.ok(n2 > sp2.need * 2);
+  // 날이 오간 만큼만 켜지고 기력도 그만큼만 든다: 반쯤 밀다 만 것 두 번 = 끝까지 한 번
+  const half = (q) => { const a = fresh(), b = limbed(a, felled(a)), p = S.sawSpot(a, b); a.player.x = p.x; a.player.z = p.z + 0.5; a.stamina = 900; for (let k = 0; k < Math.round(4 / q); k++) assert.ok(S.sawStroke(a, b.id, q).ok); return [b.prog, 900 - a.stamina]; };
+  const [p1, c1] = half(1), [p2, c2] = half(0.25);
+  assert.ok(Math.abs(p1 - p2) < 0.01 && Math.abs(c1 - c2) < 0.01, `${p1} ${p2} · ${c1} ${c2}`);
+});
+
+test('도끼 세 번이 한 벌: 위 → 아래 → 가운데에서 도끼밥이 크게 떨어지고, 선 쪽을 옮기면 처음부터', () => {
+  const s = fresh(), t = pine(s), d = [], b = [];
+  standAt(s, t, 0);
+  for (let k = 0; k < 6; k++) { const r = swing(s, t, 0.9); d.push(r.depth); b.push(r.beat); assert.equal(r.chip, k % 3 === 2); }
+  assert.deepEqual(b, [0, 1, 2, 0, 1, 2]);
+  const c0 = t.cuts[0]; swing(s, t, 0.9); swing(s, t, 0.9); const c2 = t.cuts[0]; swing(s, t, 0.9); const c3 = t.cuts[0];
+  assert.ok(c3 - c2 > (c2 - c0) / 2 * 1.5, '세 번째가 가장 깊다');
+  s.player.cool = 0; assert.equal(S.fellSwing(s, t.id, 0.9, true).beat, 0);
+  swing(s, t, 0.9); standAt(s, t, 6); s.player.cool = 0;
+  assert.equal(S.fellSwing(s, t.id, 0.9, true).beat, 0, '반대쪽으로 돌면 위부터');
+  // 가락이 붙으면 조금 더 먹힌다 (벌은 없다)
+  assert.equal(S.runK(0), 1);
+  assert.ok(S.runK(8) > 1.2 && S.runK(99) === S.runK(8));
+});
+
+test('가지치기: 밑동 쪽부터 끝으로 하나씩, 다 쳐야 톱이 들어간다', () => {
+  const s = fresh(), t = felled(s), n = FO.LIMBS[t.sp];
+  s.trees = [t];
+  assert.equal(FO.limbsLeft(t), n);
+  const sp = S.sawSpot(s, t);
+  s.player.x = sp.x; s.player.z = sp.z + 0.5;
+  assert.equal(S.sawStroke(s, t.id, 1).why, 'limbs');
+  let last = 0;
+  for (let k = 0; k < n; k++) {
+    const p = FO.limbPoint(t, k), a = Math.hypot(p.x - t.x, p.z - t.z);
+    assert.ok(a > last, '끝 쪽으로 나아간다'); last = a;
+    const st = S.limbStance(s, t);
+    assert.ok(!S.blocked(s, st.x, st.z), '설 수 있는 데 선다');
+    assert.ok(Math.hypot(st.x - p.x, st.z - p.z) < 0.75, '손이 닿는다');
+    s.player.x = st.x; s.player.z = st.z; s.player.cool = 0;
+    assert.equal(S.limbSwing(s, t.id, 0.2).cut, false, '힘이 모자라면 덜 끊긴다'); s.player.cool = 0;
+    const r = S.limbSwing(s, t.id, 0.8);
+    assert.ok(r.ok && r.cut && r.k === k);
+  }
+  assert.equal(S.limbSwing(s, t.id, 1).why, 'none');
+  s.player.x = sp.x; s.player.z = sp.z + 0.5;
+  assert.ok(S.sawStroke(s, t.id, 1).ok);
+  // 줄기 어디에 서 있든 곁이면 일을 잡는다 (걸어서 다음 자리로 간다)
+  for (const a of [1, 4, 7]) { s.player.x = t.x + Math.cos(t.dir) * a - Math.sin(t.dir) * 0.8; s.player.z = t.z + Math.sin(t.dir) * a + Math.cos(t.dir) * 0.8; assert.equal(S.nearFallen(s), t); }
+  s.player.x += 6 * -Math.sin(t.dir); s.player.z += 6 * Math.cos(t.dir);
+  assert.equal(S.nearFallen(s), null);
 });
 
 test('넘어진 줄기는 그루터기 앞에 눕고, 톱질은 톱 자국 옆에 줄기와 직각으로 서서 한다', () => {
@@ -158,8 +200,8 @@ test('그루터기는 막고 누운 줄기는 넘어 다닌다. 물건에 끼면
 });
 
 test('토막은 썰매에 힘닿는 만큼 실어 끌고 가 목재 마당에 판다', () => {
-  const s = fresh(), t = felled(s);
-  while (t.st === 'down') { const sp = S.sawSpot(s, t); s.player.x = sp.x; s.player.z = sp.z + 0.5; s.stamina = 900; S.sawStroke(s, t.id, 1); }
+  const s = fresh(), t = limbed(s, felled(s));
+  for (let k = 0; k < 300 && t.st === 'down'; k++) { const sp = S.sawSpot(s, t); s.player.x = sp.x; s.player.z = sp.z + 0.5; s.stamina = 900; S.sawStroke(s, t.id, 1); }
   const logs = s.logs.slice().sort((a, b) => b.kg - a.kg);
   const L0 = logs[0];
   s.player.x = L0.x; s.player.z = L0.z + 0.5;

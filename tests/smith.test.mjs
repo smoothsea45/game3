@@ -1,33 +1,33 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
-import { KILN, SMITHY, FORGE, RECIPES, QUALITY } from '../data.mjs';
+import { KILN, SMITHY, BELLOWS, FORGE, RECIPES, QUALITY } from '../data.mjs';
 
 const fresh = () => { const s = S.createState(4); s.money = 5000; return s; };
 const lump = (s, item, w, p) => s.ores.push({ id: s.nextId++, item, w, p });
-// 사람처럼 하는 쇠부리·벼리기: 반응이 react초 늦다. sloppy면 띠를 넘기도록 오래 누른다
-function play(s, { react = 0.2, over = 0, lazy = false, ready = FORGE.ready, dt = 1 / 30, max = 400 } = {}) {
-  const log = { t: 0, did: {}, strikes: 0, heats: 0 };
-  let wait = 0, last = null;
+// 사람처럼 하는 쇠부리·벼리기: 반응이 react초 늦다. 풀무는 1초에 한 번꼴로 고르게 밟고(rest = 뚜껑을 든 채 더 쉬는 초), 불이 너무 세면 한 박자 쉰다. over면 쉬지 않고 밟는다
+function play(s, { react = 0.2, over = 0, lazy = false, rest = 0, ready = FORGE.ready, dt = 1 / 30, max = 400 } = {}) {
+  const log = { t: 0, did: {}, strikes: 0, heats: 0, blows: 0, hotT: 0 };
+  let wait = 0, last = null, up = null, next = 0;
+  const pump = (hot) => { if (up != null) { if (log.t >= up) { S.workRelease(s); up = null; next = log.t + BELLOWS.lift + rest + (over ? 0 : react * 0.4); } } else if (log.t >= next && !hot) { const r = S.workPress(s); log.did[r.did] = (log.did[r.did] || 0) + 1; log.blows++; up = log.t + BELLOWS.push + (over ? 0 : react * 0.2); } };
   while (s.work && log.t < max) {
     const w = s.work;
     s.stamina = 900; s.full = 100;
     S.tick(s, dt); log.t += dt; wait -= dt;
     if (!s.work) break;
-    if (w.stage !== last) { last = w.stage; wait = react; if (last === 'heat') log.heats++; }
+    if (w.stage !== last) { last = w.stage; wait = react; up = null; if (last === 'heat') log.heats++; }
     if (wait > 0) continue;
     const press = () => { const r = S.workPress(s); log.did[r.did] = (log.did[r.did] || 0) + 1; wait = react; return r; };
     if (w.stage === 'burn') {
-      const [lo, hi] = S.smeltBand(w), mid = (lo + hi) / 2;
-      if (!w.on && w.T < mid - 0.04) press();
-      else if (w.on && w.T > (over ? hi + over : mid + 0.02)) { S.workRelease(s); wait = react; }
+      const hi = S.smeltBand(w)[1]; if (w.T > hi) log.hotT += dt;
+      pump(!over && w.T > hi - 0.05);
     } else if (w.stage === 'heat') {
       // 불빛을 보며 풀무질하고, 덜 단 마디를 불 한가운데로 민다. 다 노래지면 모루로
       const cool = w.seg.indexOf(Math.min(...w.seg)), N = w.seg.length;
       S.workSlide(s, Math.max(-1, Math.min(1, ((cool + 0.5) / N - w.hx) * 6)), dt);
-      if (Math.min(...w.seg) >= ready && !over) { S.workRelease(s); S.workCarry(s); log.carry = (log.carry || 0) + 1; wait = react; }
-      else if (over && Math.max(...w.seg) > FORGE.burn + 0.01 && w.over > 1.3) { S.workRelease(s); S.workCarry(s); wait = react; }
-      else if (!w.on && (over || w.F < 0.86)) press(); else if (w.on && !over && w.F > 0.95) { S.workRelease(s); wait = react; }
+      if (Math.min(...w.seg) >= ready && !over) { S.workCarry(s); log.carry = (log.carry || 0) + 1; wait = react; }
+      else if (over && Math.max(...w.seg) > FORGE.burn + 0.01 && w.over > 1.3) { S.workCarry(s); wait = react; }
+      else pump(!over && w.F > 1);
     } else if (w.stage === 'strike') {
       const N = w.seg.length, row = w.cells[w.side];
       if (S.forgeCold(w) || Math.max(...w.seg.filter((_, q) => w.cells[0][q].left + w.cells[1][q].left > 0)) < FORGE.good) { S.workCarry(s); wait = react; continue; }
@@ -42,14 +42,12 @@ function play(s, { react = 0.2, over = 0, lazy = false, ready = FORGE.ready, dt 
   return log;
 }
 
-test('숯가마: 통나무 썰매를 부리고 불을 지피면 하룻밤 뒤 나무 무게의 20% 숯', () => {
+test('숯가마: 쪼갠 장작을 쌓고 불을 지피면 하룻밤 뒤 나무 무게의 20% 숯', () => {
   const s = fresh();
   assert.ok(!s.trees.some((t) => Math.hypot(t.x - KILN.x, t.z - KILN.z) < 3), '가마 둘레는 비어 있다');
-  s.sled = { kind: 'logs', logs: [{ sp: 'pine', kg: 150 }, { sp: 'pine', kg: 100 }], w: 250, value: 200, x: 30, z: 30, held: false };
-  assert.equal(S.loadKiln(s).why, 'far');
-  Object.assign(s.sled, { x: KILN.x + 1.5, z: KILN.z });
-  assert.ok(S.loadKiln(s).ok);
-  assert.equal(s.sled, null);
+  s.kiln = { kg: 20, lit: null };
+  assert.equal(S.lightKiln(s).why, 'few', '몇 개비로는 못 굽는다');
+  s.kiln.kg = 250;
   assert.ok(!S.takeCharcoal(s).ok, '불도 안 지폈다');
   assert.ok(S.lightKiln(s).ok);
   assert.ok(!S.takeCharcoal(s).ok, '아직 타는 중');
@@ -83,18 +81,33 @@ test('쇠부리: 불 지피기 → 풀무질 → 더 넣기 → 쇠똥 빼기 �
 });
 
 test('쇠부리: 30kg을 가득 넣어도 1분 안, 서툴러도 끝나고 태워도 20%까지만 잃는다', () => {
-  for (const [opt, max] of [[{}, 45], [{ react: 0.45, over: 0.05 }, 60]]) {
+  for (const [metal, opt, max] of [['iron', {}, 45], ['iron', { rest: 0.35 }, 45], ['copper', {}, 45], ['copper', { over: 1 }, 60], ['gold', { over: 1 }, 60]]) {
     const s = fresh();
-    for (let i = 0; i < 15; i++) lump(s, 'iron', 2, 0.6);
+    for (let i = 0; i < 15; i++) lump(s, metal, 2, 0.6);
     s.charcoal = 60;
-    const P = S.smeltPlan(s, 'iron');
-    S.startSmelt(s, 'iron');
+    const P = S.smeltPlan(s, metal);
+    S.startSmelt(s, metal);
     const L = play(s, opt);
     assert.equal(s.work, null);
-    assert.ok(L.t < max, `${L.t.toFixed(0)}초`);
-    assert.ok(s.metal.iron >= P.out * 0.79, `${s.metal.iron}/${P.out}`);
-    if (opt.over) assert.ok(s.metal.iron < P.out);
+    assert.ok(L.t < max, `${metal} ${L.t.toFixed(0)}초`);
+    assert.ok(s.metal[metal] >= P.out * 0.79, `${s.metal[metal]}/${P.out}`);
+    if (opt.over) assert.ok(s.metal[metal] < P.out); else assert.equal(s.metal[metal], P.out, `고르게 밟으면 안 탄다 (${metal})`);
   }
+});
+
+test('풀무질: 누르면 끝까지 밀고 놓으면 들린다. 바람은 밀 때만 나고, 눌러 둔 채로는 불이 식는다', () => {
+  const s = fresh(); lump(s, 'iron', 4, 0.7); s.charcoal = 20; S.startSmelt(s, 'iron'); S.workPress(s); s.work.need = 999;
+  const run = (sec) => { let n = 0, air = 0; for (let t = 0; t < sec; t += 0.02) { for (const e of S.tick(s, 0.02)) if (e.type === 'bellows' && e.push) n++; if (s.work.on) air += 0.02; } return { n, air }; };
+  const tap = () => { S.workPress(s); const a = run(0.04); S.workRelease(s); const b = run(BELLOWS.push + BELLOWS.lift); return { n: a.n + b.n, air: a.air + b.air }; };
+  const a = tap(); assert.equal(a.n, 1); assert.ok(Math.abs(a.air - BELLOWS.push) < 0.06, `살짝 눌러도 한 번은 끝까지 민다 (${a.air.toFixed(2)})`);
+  for (let i = 0; i < 8; i++) tap(); const T = s.work.T; assert.ok(T > 0.6, `${T}`);
+  S.workPress(s); const st = s.stamina, h = run(4); assert.equal(h.n, 1); assert.ok(h.air < BELLOWS.push + 0.06, '누르고만 있으면 한 번뿐');
+  assert.ok(s.work.T < T, '바람이 끊기면 식는다'); assert.ok(st - s.stamina <= BELLOWS.cost + 0.01);
+});
+
+test('쇠는 쉬지 않고 밟고, 구리·금은 쉬엄쉬엄 밟아도 된다', () => {
+  const run = (metal, rest) => { const s = fresh(); lump(s, metal, 8, 0.7); s.charcoal = 30; S.startSmelt(s, metal); return play(s, { rest }).t; };
+  assert.ok(run('iron', 0.7) > run('iron', 0) * 1.5, '쇠는 느리면 오래 걸린다'); assert.ok(run('gold', 0.7) < run('gold', 0) * 1.35);
 });
 
 test('안내가 뜨는 자리면 어디서든 풀무질이 되고, 멀어지면 멈췄다가 돌아와 이어 한다', () => {
@@ -114,7 +127,7 @@ test('안내가 뜨는 자리면 어디서든 풀무질이 되고, 멀어지면 
   assert.equal(S.workPress(s).why, 'far');
   Object.assign(s.player, SMITHY.furnaceAt);
   S.workPress(s); assert.equal(S.workPress(s).did, 'blow');
-  for (let i = 0; i < 30; i++) S.tick(s, 0.1);
+  for (let i = 0; i < 80; i++) { if (i % 9 === 0) S.workPress(s); if (i % 9 === 5) S.workRelease(s); S.tick(s, 0.1); }
   const T = s.work.T, prog = s.work.prog;
   assert.ok(T > 0.6);
   s.player.x = 5;
@@ -144,7 +157,7 @@ test('벼리기: 고루 달궈 앞뒤로 친다 — 못은 25초, 곡괭이는 1
 test('화덕: 불 한가운데에 놓인 데가 먼저 달고, 밀어 주면 고루 단다', () => {
   const heat = (move) => {
     const s = fresh(); s.metal.iron = 1; S.startForge(s, 'sickle'); S.workPress(s);
-    for (let i = 0; i < 200; i++) { S.workPress(s); if (move) S.workAimAt(s, 0.5 + 0.45 * Math.sin(i * 0.12)); else S.workAimAt(s, 0.1); S.tick(s, 0.03); }
+    for (let i = 0; i < 230; i++) { if (i % 30 === 0) S.workPress(s); if (i % 30 === 18) S.workRelease(s); if (move) S.workAimAt(s, 0.5 + 0.45 * Math.sin(i * 0.12)); else S.workAimAt(s, 0.1); S.tick(s, 0.03); }
     return s.work.seg;
   };
   const a = heat(false), b = heat(true);

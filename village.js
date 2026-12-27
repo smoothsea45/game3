@@ -500,10 +500,11 @@ export function createVillageKit(C) {
           #else
             vec3 fo = position * vec3(1.0, 0.0, 1.0);
           #endif
-          ${cut ? 'vCut = cutOf(fo.xz);' : ''}
+          ${cut && cut !== 'lie' ? 'vCut = cutOf(fo.xz);' : ''}
           float fw = max(0.0, position.y) * uSway;
           transformed.x += sin(uTime * 1.7 + fo.x * 0.9 + fo.z * 0.6 + position.y) * fw;
-          transformed.z += cos(uTime * 1.3 + fo.z * 0.8 + position.x) * fw * 0.6;`);
+          transformed.z += cos(uTime * 1.3 + fo.z * 0.8 + position.x) * fw * 0.6;
+          ${cut === 'lie' ? 'vec4 wq = modelMatrix * vec4(transformed, 1.0); vCut = max(cutOf(wq.xz), 1.0 - smoothstep(0.42, 0.86, length(wq.xz - uCut.xy))) * (1.0 - smoothstep(1.8, 2.5, wq.y));' : ''}`);
       if (cut) { sh.uniforms.uCut = uCut; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCut;').replace('#include <map_fragment>', CUT_F + '\n#include <map_fragment>'); }
       // 산나물 곁의 고비 덤불은 비킨다 (밑동 자리 aO)
       if (fern) { Object.assign(sh.uniforms, HERB_U); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aO; ' + HERB_V).replace('#include <project_vertex>', '{ float hb = 0.0; for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472; hb = max(hb, bare(aO + vec2(cos(a), sin(a)) * 0.42)); } if (hb > 0.05 || bare(aO) > 0.05) transformed = vec3(aO.x, -2.0, aO.y); }\n#include <project_vertex>'); }
@@ -597,9 +598,9 @@ export function createVillageKit(C) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.userData.wood = 1; return g;
   }
   // 참나무 수관: 줄기(y0~h)에서 굵은 가지가 비스듬히 뻗어 갈라지고, 가지 끝마다 잎가지 카드가 달린다. 뭉치 사이로 하늘과 가지가 보인다
-  function oakCrown(r, { y0, h, R, n = 6, per = 6, w = 0.10, cr = R * 0.40, from = -1 }) {      // from: 이 높이 아래에서 난 가지는 뺀다 (토막 낸 줄기)
-    const wood = [], tips = [], mid = V3(0, y0 + (h - y0) * 0.50, 0), c = new Cards(); let on = true;
-    const limb = (p, ...a) => { on = p.y >= from; grow(p, ...a); };
+  function oakCrown(r, { y0, h, R, n = 6, per = 6, w = 0.10, cr = R * 0.40, only = -1 }) {      // only: k번째 굵은 가지만 (누운 나무에서 하나씩 쳐 낸다. 모양은 통째로 그릴 때와 같다) → at 난 자리, dir 뻗은 쪽
+    const wood = [], tips = [], mid = V3(0, y0 + (h - y0) * 0.50, 0), c = new Cards(); let on = true, k = -1, at = null, way = null;
+    const limb = (p, dir, ...a) => { on = ++k === only || only < 0; if (k === only) { at = p.clone(); way = dir.clone(); } grow(p, dir, ...a); };
     const grow = (p, dir, L, q, depth) => {      // 두 마디로 휘어 올라간다
       const m = p.clone().addScaledVector(dir, L * 0.52), d2 = dir.clone().add(V3((r() - 0.5) * 0.6, 0.20 + r() * 0.30, (r() - 0.5) * 0.6)).normalize(), e = m.clone().addScaledVector(d2, L * 0.48);
       if (on) wood.push([p, m, q, q * 0.70, 5], [m, e, q * 0.70, q * 0.34, 5]);
@@ -620,7 +621,7 @@ export function createVillageKit(C) {
           (v) => { const f = Math.min(1, Math.max(0, (Math.hypot(v.x, (v.y - mid.y) * 0.9, v.z) / R - 0.25) / 0.70)), o = (0.40 + 0.60 * f * f * (3 - 2 * f)) * (0.80 + 0.20 * Math.min(1, Math.max(0, (v.y - y0) / (h - y0)))) * tint; return [o * (1 + warm), o, o * (1 - warm * 0.5)]; });
       }
     }
-    return { leaves: c.geo(), wood: limbs(wood) };
+    return { leaves: c.geo(), wood: limbs(wood), at, dir: way };
   }
   function instanced(geo, mat, list, { shadow = true, tint } = {}) {
     if (!list.length) return new THREE.Group();

@@ -1,5 +1,5 @@
 // 의식주 — 지도 만들기 (순수). 칸 (cx, cz)는 [cx, cx+1) × [cz, cz+1) 영역, 중심은 +0.5.
-import { ORES, VEIN_CHANCE, CHEST_CHANCE, SMITHY, KILN, KITCHEN, YARD } from './data.mjs';
+import { ORES, VEIN_CHANCE, CHEST_CHANCE, SMITHY, KILN, WOOD, KITCHEN, YARD } from './data.mjs';
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -70,6 +70,8 @@ export const VILLAGE = (() => {
       { type: 'hearth',  ...SMITHY.hearth,  r: 0.38, name: '화덕' },
       { type: 'anvil',   ...SMITHY.anvil,   r: 0.2, name: '모루' },
       { type: 'kiln',    x: KILN.x, z: KILN.z, r: 0.9,  name: '숯가마' },
+      { type: 'buck',    x: WOOD.buck.x, z: WOOD.buck.z, r: 0.5, open: 1, name: '톱질대' },
+      { type: 'block',   ...WOOD.block, r: 0.2, name: '모탕' },
       { type: 'cook',    x: KITCHEN.at[0].x, z: KITCHEN.at[0].z, r: 0.5, name: '마당 솥' },
       // 길쌈 마당 (open = 걸음을 막지 않는다. 막는 것은 props, need = s.cloth에 그것이 있을 때만)
       { type: 'loom',    x: YARD.loom.x, z: YARD.loom.z, r: 0.55, open: 1, need: 'have', name: '베틀' },
@@ -94,6 +96,8 @@ export const VILLAGE = (() => {
       { kind: 'yard',  x: 28.2, z: 16.2, hw: 3.1, hd: 1.9 },
       { kind: 'hunt',  x: 10.72, z: 4.4, r: 0.4 },
       { kind: 'crane', x: 41.3, z: 13.65, r: 0.5 },
+      // 장작터: 톱질대, 장작더미와 부려 놓은 토막 자리
+      { kind: 'buck', x: WOOD.buck.x, z: WOOD.buck.z, hw: 0.68, hd: 0.2 }, { kind: 'firepile', ...WOOD.pile }, { kind: 'logpile', ...WOOD.logs },
       // 길쌈 마당: 헛간 기둥·베틀·평상·널대 기둥
       ...YARD.shed.posts.map(([x, z]) => ({ kind: 'post', x, z, r: 0.07 })),
       { kind: 'loom',  x: YARD.loom.x, z: YARD.loom.z + 0.10, hw: 0.30, hd: 0.72, need: 'have' },

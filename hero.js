@@ -48,9 +48,9 @@ export function createHero({ scene, T, lamp }) {
     if (A.busy && A.way) { mode = A.mode; kind = A.heldKind; lv = A.heldLv || 1; }
     else if (a && a.kind === 'gather') { mode = 'gather'; kind = a.tool; lv = a.lv || (s.tools && +s.tools.hoe) || 1; A.gat = a; if (a.glad || a.calm) { A.faceT.smile = A.glad = a.glad ? 0.9 : a.calm; A.faceT.brow = a.calm || 0; } }
     else if (a && a.kind === 'saw') { mode = 'saw'; kind = 'saw'; } else if (a && a.kind === 'heave') mode = 'heave'; else if (a && a.kind === 'pump') mode = 'pump'; else if (haul) mode = 'haul';
-    else if (tool) { kind = tool; lv = tool === 'axe' ? (s.tools && s.tools.axe) || 1 : tool === 'pick' ? ui.pick || 1 : 1; mode = tool === 'saw' ? 'trail' : still && WAY[tool] ? tool : 'trail'; if (o.bare) { mode = 'none'; kind = null; } }
+    else if (tool) { kind = tool; lv = tool === 'axe' ? (s.tools && s.tools.axe) || 1 : tool === 'pick' ? ui.pick || 1 : 1; const way = a.way && WAY[a.way] ? a.way : tool; mode = tool === 'saw' ? 'trail' : still && WAY[way] ? way : 'trail'; if (o.bare) { mode = 'none'; kind = null; } }
     else if (mine) { kind = 'pick'; lv = ui.pick || 1; mode = 'shoulder'; }
-    A.equip(kind, lv); A.heldLv = lv; A.setMode(mode); A.raiseTo = a && a.kind === 'ready' ? clamp(a.p ?? 1, 0, 1) : 0; A.sawAt = a && a.at ? a.at : null; if (a) { A.sawU = a.u ?? A.sawU; A.lift = a.kind === 'heave' ? a.p : a.kind === 'pump' ? a.p : 0; A.strain = a.strain || 0; }
+    A.equip(kind, lv); A.heldLv = lv; A.setMode(mode); A.raiseTo = a && a.kind === 'ready' ? clamp(a.p ?? 1, 0, 1) : 0; A.sawAt = a && a.at ? a.at : null; A.pumpAt = a && a.kind === 'pump' && a.at ? a.at : null; A.sawStand = !!(a && a.stand); if (a) { A.sawU = a.u ?? A.sawU; A.lift = a.kind === 'heave' ? a.p : a.kind === 'pump' ? a.p : 0; A.strain = a.strain || 0; }
     H.bare = !!(a && a.bare); dress(s, ui.pick || 1, !(mine && kind === 'pick') && !H.bare);
     // 등불: 굴속·밤에는 왼손에 든다 (두 손 일이면 허리에)
     const two = !['none', 'shoulder', 'trail'].includes(mode) || A.busy, lit = mine || (o.dark || 0) > 0.45, inHand = lit && !two && !s.dig; A.layer('lantern', inHand ? 1 : 0, 'armL'); wear.hand.visible = inHand; wear.belt.visible = !inHand; A.gripL = damp(A.gripL || 0, inHand ? 1 : 0, 8, dt);
