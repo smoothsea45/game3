@@ -78,4 +78,4 @@ export function yardTask(s) {
   return w.cut ? 'buck' : w.on || w.bolts.length ? 'split' : w.logs.length ? 'buck' : can;
 }
 /** 일하는 자리: 톱 자국 앞(남쪽) · 모탕 앞 · 가마 아궁이 앞(더미에서 한 아름 안는 자리는 arm) */
-export const YARD_AT = { buck: { x: WOOD.buck.x + WOOD.buck.cut, z: WOOD.buck.z + 0.54, face: Math.PI }, split: { x: WOOD.block.x, z: WOOD.block.z + 0.62, face: Math.PI }, stack: { x: KILN.x - 0.15, z: KILN.z + 1.3, face: Math.PI }, arm: { x: WOOD.pile.x + 0.42, z: WOOD.pile.z + 0.62, face: Math.PI } };
+export const YARD_AT = { buck: { x: WOOD.buck.x + WOOD.buck.cut, z: WOOD.buck.z + 0.48, face: Math.PI }, split: { x: WOOD.block.x, z: WOOD.block.z + 0.85, face: Math.PI }, stack: { x: KILN.x - 0.15, z: KILN.z + 1.3, face: Math.PI }, arm: { x: WOOD.pile.x + 0.42, z: WOOD.pile.z + 0.62, face: Math.PI } };

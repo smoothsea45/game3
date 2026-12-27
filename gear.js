@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { objTri, makePickModel } from './orekit.js';
 import { bake, foldShadow } from './merge.js';
+import { makePoker, makeLongTongs } from './forgekit.js';
 
 export function createGear(T) {
   const wood = (c = 0xb09070) => objTri(new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }), T.cutwood || T.planks, 5, { ns: 0.6 });
@@ -81,6 +82,20 @@ export function createGear(T) {
       const n = 34, wrap = new THREE.TorusGeometry(pr(1), 0.0075, 8, n * 4), q = wrap.attributes.position, col = []; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), h = Math.atan2(y, x), v = Math.atan2(z, Math.hypot(x, y) - pr(1)), s = Math.sin(h * n + v * 1.0), k = 1 + 0.10 * s; q.setXYZ(i, Math.cos(h) * (pr(1) + Math.cos(v) * 0.0075 * k), Math.sin(h) * (pr(1) + Math.cos(v) * 0.0075 * k), Math.sin(v) * 0.0075 * k); const c = s > -0.45 ? 0.9 + 0.1 * s : 0.5; col.push(0.46 * c, 0.25 * c, 0.095 * c); } wrap.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); wrap.computeVertexNormals();
       const vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), rim = put(g, wrap, vc, 0, 0.162, 0); rim.rotation.x = Math.PI / 2; put(g, new THREE.CylinderGeometry(pr(0) - 0.004, pr(0) - 0.004, 0.008, 24), M.dark, 0, 0.006, 0);
       const st = put(g, new THREE.TorusGeometry(pr(1) - 0.002, 0.0055, 6, 30, Math.PI), vc.clone(), 0, 0.160, 0); { const m = st.geometry.attributes.position.count, k = new Float32Array(m * 3); for (let i = 0; i < m; i++) k.set([0.27, 0.135, 0.052], i * 3); st.geometry.setAttribute('color', new THREE.BufferAttribute(k, 3)); } st.rotation.set(-1.05, 0.4, 0, 'YXZ'); return g;
+    },
+    // 가마 앞 연장: 쇠꼬챙이·긴 집게(forgekit.js), 불붙은 가지, 숯과 광석을 떠 넣는 삽
+    poker: () => makePoker(), ltongs: () => makeLongTongs(),
+    brand: () => { const g = new THREE.Group(), c = new THREE.CatmullRomCurve3([[0, -0.07, 0], [0.006, 0.12, 0.004], [-0.004, 0.30, -0.003], [0.007, 0.50, 0.002]].map((q) => new THREE.Vector3(...q))); put(g, new THREE.TubeGeometry(c, 14, 0.0125, 7), M.bark); const t = put(g, new THREE.CylinderGeometry(0.0085, 0.0135, 0.13, 7), new THREE.MeshStandardMaterial({ color: 0x17120f, roughness: 1, emissive: 0xff5a14, emissiveIntensity: 1.6 }), 0.004, 0.485, 0.001); t.rotation.z = -0.05; for (const [y, a] of [[0.17, 0.9], [0.33, -0.8]]) { const q = put(g, new THREE.CylinderGeometry(0.0035, 0.0060, 0.07, 5), M.bark, Math.sin(a) * 0.026, y + 0.02, 0); q.rotation.z = -a; } return g; },
+    // 숯삽: 나무 자루에 박은 오목한 쇠삽. 끝(+Y)의 -Z 쪽이 담는 면이다. fill(k) = 담긴 몫 (숯 사이로 붉은 광석이 섞였다)
+    shovel: () => {
+      const g = new THREE.Group(); put(g, ...haft(1.00, 0.0160, 0.006)); put(g, new THREE.CylinderGeometry(0.0225, 0.0200, 0.12, 12), M.iron, 0, 0.965, 0);
+      const A = 12, B = 9, P = [], I = [], w = (t) => 0.112 * (0.80 + 0.28 * Math.min(1, t * 3.2)) * (t > 0.86 ? 1 - ((t - 0.86) / 0.14) ** 2 * 0.16 : 1), dip = (x, t) => -0.034 * x * x * (1 - 0.45 * t) - 0.040 * Math.max(0, 1 - t * 3.4) ** 1.6 * (1 - 0.25 * x * x) + 0.014 * Math.sin(Math.PI * Math.min(1, t * 1.1));
+      for (const [o, sd] of [[0, 1], [0.0042, -1]]) { const b0 = P.length / 3; for (let i = 0; i <= B; i++) for (let j = 0; j <= A; j++) { const t = i / B, x = j / A * 2 - 1; P.push(x * w(t), 0.992 + t * 0.270, dip(x, t) + o); if (i < B && j < A) { const q = b0 + i * (A + 1) + j; sd > 0 ? I.push(q, q + A + 1, q + 1, q + 1, q + A + 1, q + A + 2) : I.push(q, q + 1, q + A + 1, q + 1, q + A + 2, q + A + 1); } } }
+      const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); ge.setIndex(I); ge.computeVertexNormals(); const mt = M.iron.clone(); mt.side = THREE.DoubleSide; put(g, ge, mt);
+      const load = new THREE.Group(), coal = new THREE.MeshStandardMaterial({ color: 0x24201e, roughness: 0.8 }), ore = new THREE.MeshStandardMaterial({ color: 0x8a4a34, roughness: 0.85 }), S = []; load.userData.live = true; let r = 11; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < 26; i++) { const up = i >= 15 ? 1 : 0, a = i * 2.39996, q = Math.sqrt(((up ? i - 15 : i) + 0.5) / (up ? 11 : 15)), o = i % 5 === 3, c = (o ? 0.021 : 0.026) * (0.82 + rnd() * 0.45), k = new THREE.DodecahedronGeometry(1, 0), p = k.attributes.position; for (let j = 0; j < p.count; j++) { const h = 0.78 + 0.42 * (Math.abs(Math.sin(p.getX(j) * 12.9 + p.getY(j) * 78.2 + p.getZ(j) * 37.7 + i) * 43758.5) % 1); p.setXYZ(j, p.getX(j) * h, p.getY(j) * h * (o ? 1 : 1.35), p.getZ(j) * h); } k.computeVertexNormals();
+        const m = put(load, k, o ? ore : coal, Math.sin(a) * q * 0.086 * (1 - up * 0.30), 1.128 + Math.cos(a) * q * 0.105 * (1 - up * 0.30), -0.016 - up * 0.034 - 0.016 * q * q); m.scale.setScalar(c); m.rotation.set(rnd() * 6, rnd() * 6, rnd() * 6); S.push(m); }
+      g.add(load); g.userData.fill = (k) => S.forEach((m, i) => { m.visible = i < Math.round(k * S.length); }); return g;
     },
     broom: () => { const g = new THREE.Group(); put(g, ...haft(1.05, 0.0135, 0)); for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 0.012 + 0.03 * Math.sqrt(i / 26), s = put(g, new THREE.CylinderGeometry(0.0022, 0.0045, 0.44, 4), M.straw, Math.cos(a) * r * 1.7, 1.22, Math.sin(a) * r); s.rotation.set(Math.sin(a) * r * 5, 0, -Math.cos(a) * r * 6); } put(g, new THREE.TorusGeometry(0.03, 0.007, 6, 12), M.leather, 0, 1.06, 0).rotation.x = Math.PI / 2; return g; },
     cane: () => { const g = new THREE.Group(); put(g, ...haft(0.92, 0.0135, 0.015, M.dark, 1.0)); const k = put(g, new THREE.SphereGeometry(0.027, 10, 8), M.dark, 0, -0.07, 0); k.scale.set(0.9, 0.8, 1.2); return g; },

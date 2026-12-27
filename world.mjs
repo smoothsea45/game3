@@ -52,9 +52,9 @@ export const VILLAGE = (() => {
   for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
     const edge = x === 0 || z === 0 || x === w - 1 || z === h - 1;
     const fence = x === VW - 1 && z < VH && !(z >= 10 && z <= 12);
-    // 남쪽 목책(z 19)에 남문(x 11~13), 그 밖은 숲 (채석장 남쪽은 막힘)
+    // 남쪽 목책(z 19)에 남문(x 11~13), 그 밖은 숲. 채석장 남쪽 들판은 숲까지 트여 있다
     const south = z === VH - 1 && x < VW && !(x >= 11 && x <= 13);
-    cells += edge || fence || south || (z >= VH - 1 && x >= VW - 1) || x >= 43 ? '#' : '.';
+    cells += edge || fence || south || x >= 43 ? '#' : '.';
   }
   return {
     map: { w, h, cells, kind: 'village' },
@@ -96,8 +96,11 @@ export const VILLAGE = (() => {
       { kind: 'yard',  x: 28.2, z: 16.2, hw: 3.1, hd: 1.9 },
       { kind: 'hunt',  x: 10.72, z: 4.4, r: 0.4 },
       { kind: 'crane', x: 41.3, z: 13.65, r: 0.5 },
+      // 채석장 남쪽 들판: 벼랑 끝의 큰 바위와 덤불 (s = 덤불 크기)
+      { kind: 'crag', x: 44.9, z: 24, r: 2.5 },
+      ...[[26.1, 21.4, 1.15], [27.0, 25.9, 1.3], [28.4, 21.0, 0.95], [30.7, 23.6, 1.25], [33.4, 27.4, 1.1], [25.6, 30.6, 1.2], [29.8, 31.3, 1.35], [36.9, 30.4, 1.0]].map(([x, z, s]) => ({ kind: 'bush', x, z, s, r: Math.round(s * 45) / 100 })),
       // 장작터: 톱질대, 장작더미와 부려 놓은 토막 자리
-      { kind: 'buck', x: WOOD.buck.x, z: WOOD.buck.z, hw: 0.68, hd: 0.2 }, { kind: 'firepile', ...WOOD.pile }, { kind: 'logpile', ...WOOD.logs },
+      { kind: 'buck', x: WOOD.buck.x, z: WOOD.buck.z, hw: 0.68, hd: 0.17 }, { kind: 'firepile', ...WOOD.pile }, { kind: 'logpile', ...WOOD.logs },
       // 길쌈 마당: 헛간 기둥·베틀·평상·널대 기둥
       ...YARD.shed.posts.map(([x, z]) => ({ kind: 'post', x, z, r: 0.07 })),
       { kind: 'loom',  x: YARD.loom.x, z: YARD.loom.z + 0.10, hw: 0.30, hd: 0.72, need: 'have' },

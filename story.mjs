@@ -1,7 +1,7 @@
 // story.mjs — 이야기·대화·일지·업적 (순수). 화면은 app.js·talk.js가 이 결과를 읽어 그린다
 import { FOOD, CLOCK, HOUSE, HUNGER, PANTRY, COOK, CLOTH, SKILLS } from './data.mjs';
 import { oreKg, takeOre, addLump } from './sim.mjs';
-import { FOLK, SPOT, present, whereIs } from './npc.mjs';
+import { FOLK, SPOT, present, whereIs, nextOut } from './npc.mjs';
 import { herbG } from './gather.mjs';
 import { tamed, packed, dishName } from './cook.mjs';
 import { wornOf } from './cloth.mjs';
@@ -74,7 +74,12 @@ export function tickStory(s) {
   for (const f of FEATS) if (!s.story.feats.includes(f.id) && f.ok(s)) { s.story.feats.push(f.id); ev.push({ type: 'feat', feat: f }); }
   return ev;
 }
-export const goalText = (s) => { if (!s.story) return null; const g = stepOf(s).goal; return typeof g === 'function' ? g(s) : g; };
+export const goalText = (s) => { if (!s.story) return null; const g = stepOf(s).goal, t = typeof g === 'function' ? g(s) : g, w = t && whenOf(s); return w ? `${t} (${w})` : t; };
+/** 찾아갈 사람이 집에 들었거나 마을을 떠났으면 언제 나오나: '아침 9시에 온다' */
+export function whenOf(s) {
+  const q = stepOf(s); if (!q.who || q.at || (typeof q.st === 'function' ? q.st(s) : q.st)) return ''; const n = nextOut(s, q.who); if (!n) return ''; const h = Math.ceil(n.h);
+  return `${h < 12 ? '아침' : h < 18 ? '낮' : '저녁'} ${h > 12 ? h - 12 : h}시에 ${n.away ? '온다' : '나온다'}`;
+}
 
 /** 일지: 이 장에서 한 일·지금 할 일·덤 이야기·업적 */
 export function journal(s) {
@@ -92,7 +97,7 @@ export function markOf(s) {
     if (q.ore) return near(s.nodes.filter((n) => n.type === q.ore)) || st('down'); const rel = st('relic'); if (rel) return rel; if (q.down) return st('down'); if (q.goal && (q.who || q.st || q.at)) return st('up'); return null;
   }
   const w = v(q.st); if (q.at) return { x: q.at[0], z: q.at[1] }; if (w) return s.stations.find((o) => o.type === w) || null;
-  if (q.who) { const p = whereIs(s, q.who); return p ? { x: p.x, z: p.z, who: q.who, in: p.in } : null; } return null;
+  if (q.who) { const p = whereIs(s, q.who), n = nextOut(s, q.who) || p; return p ? { x: n.x, z: n.z, who: q.who, in: p.in } : null; } return null;      // 만날 수 없는 때에는 다음에 만날 자리를 가리킨다
 }
 
 // ---- 덤 이야기 ----

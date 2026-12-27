@@ -19,7 +19,7 @@ export function createWoodKit(C) {
   function wedgeGeo(sp, ang, dia = 0.24) {
     const n = Math.round(ang * 4) + 1, P = [], N = [], T = [], I = [[], [], []], L = LEN / 2, k = Math.max(1, Math.round(ang * dia / 2 * (sp === 'oak' ? 3.2 : 1.7) * 2)) / ang, v = LEN * (sp === 'oak' ? 0.8 : 0.85), put = (x, y, z, nx, ny, nz, u, w) => { P.push(x, y, z); N.push(nx, ny, nz); T.push(u, w); return P.length / 3 - 1; };
     for (let i = 0; i <= n; i++) { const a = -ang / 2 + ang * i / n, c = Math.cos(a), s = Math.sin(a); put(c, -L, s, c, 0, s, a * k, 10); put(c, L, s, c, 0, s, a * k, 10 + v); if (i) { const q = i * 2; I[0].push(q - 2, q - 1, q, q, q - 1, q + 1); } }
-    for (const d of [-1, 1]) { const a = d * ang / 2, c = Math.cos(a), s = Math.sin(a), nx = -s * d, nz = c * d, b = put(0, -L, 0, nx, 0, nz, 0.1, 0); put(0, L, 0, nx, 0, nz, 0.1, 0.42); put(c, -L, s, nx, 0, nz, 0.1 + dia * 0.45, 0); put(c, L, s, nx, 0, nz, 0.1 + dia * 0.45, 0.42); d > 0 ? I[1].push(b, b + 1, b + 2, b + 2, b + 1, b + 3) : I[1].push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+    for (const d of [-1, 1]) { const a = d * ang / 2, c = Math.cos(a), s = Math.sin(a), nx = -s * d, nz = c * d, b = put(0, -L, 0, nx, 0, nz, 0.1, 0); put(0, L, 0, nx, 0, nz, 0.1, 0.42); put(c, -L, s, nx, 0, nz, 0.1 + dia * 0.45, 0); put(c, L, s, nx, 0, nz, 0.1 + dia * 0.45, 0.42); d > 0 ? I[1].push(b, b + 2, b + 1, b + 1, b + 2, b + 3) : I[1].push(b, b + 1, b + 2, b + 2, b + 1, b + 3); }
     for (const d of [-1, 1]) { const o = put(0, d * L, 0, 0, d, 0, 0.5, 0.5); for (let i = 0; i <= n; i++) { const a = -ang / 2 + ang * i / n; put(Math.cos(a), d * L, Math.sin(a), 0, d, 0, 0.5 + Math.cos(a) / 2, 0.5 + Math.sin(a) / 2); if (i) d > 0 ? I[2].push(o, o + i + 1, o + i) : I[2].push(o, o + i, o + i + 1); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setIndex([...I[0], ...I[1], ...I[2]]); let s = 0; I.forEach((q, i) => { g.addGroup(s, q.length, i); s += q.length; }); g.userData.keep = true; return g;
   }
@@ -170,7 +170,7 @@ export function createWoodKit(C) {
   }
   /** 연장이 닿을 자리: split = 모탕에 선 도막 위(through: 갈라져 지나가는 만큼 아래로), buck = 지금 켜는 톱 자국 바닥(top = 토막 윗면) */
   function at(k, through = 0) {
-    if (k === 'split') return { x: block.x, y: BH + LEN - through * 0.26, z: block.z + 0.03 }; if (!L) return null; const top = L.log.position.y + L.r; return { x: CX, y: top - 2 * L.r * Math.max(0, L.f), z: buck.z, top };
+    if (k === 'split') return { x: block.x, y: BH + LEN - through * 0.26, z: block.z + 0.03 }; if (!L) return null; const top = L.log.position.y + L.r; return { x: CX, y: top - 2 * L.r * Math.max(0, L.f), z: buck.z, top, r: L.r };
   }
   function reset() { for (const q of slots.values()) { root.remove(q.g); drop(q.g); } slots.clear(); clearPost(); if (L) { root.remove(L.g); drop(L.g); L = null; } if (heapG) { root.remove(heapG); drop(heapG); heapG = null; } heapKey = fixKey = ''; bits.length = 0; seenBolts = false; dirty = true; }
   return { root, sync, at, still, cargo, reset, get ready() { return !!L && L.in >= 1; }, fresh() { if (warmed || !on) return null; warmed = true; const g = new THREE.Group(); for (const sp of ['pine', 'oak']) g.add(mesh(half(sp), mats(sp))); const l = [pool.pine, pool.oak]; g.traverse((o) => o.isMesh && l.push(o)); return l; } };

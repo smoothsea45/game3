@@ -2,7 +2,7 @@
 import {
   ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, RUN, RUN_COST, REACH, RADIUS, NODE_RADIUS, CHECKPOINT, LIVING, FOOD, HUNGER, DEBT_RATE, START_MONEY, STONES, BLOCKS, QUARRY, SLED,
   xpNeed, levelBonus, depthScale, TREES, FOREST, AXES, TOOLS, SKILLS, skillNeed, skillBonus, HOUSE, SUPPLY,
-  BEAT, KILN, SMITHY, METALS, BELLOWS, SMELT, FORGE, QUALITY, IRONBAR, RECIPES, CHARCOAL, CLOCK } from './data.mjs';
+  BEAT, KILN, SMITHY, METALS, BELLOWS, SMELT, SMELT_HAND, FORGE, QUALITY, IRONBAR, RECIPES, CHARCOAL, CLOCK } from './data.mjs';
 import { newSaw, sawPress, sawRelease, sawStep } from './rhythm.mjs';
 import { VILLAGE, genFloor, hash, isWall, openDir, rng, oreTable } from './world.mjs';
 import * as FO from './forest.mjs';
@@ -1176,14 +1176,16 @@ export function nearTree(s, st = 'up') {
   }
   return best;
 }
+// 도끼를 휘두르는 거리: 팔을 뻗고 허리를 조금 굽혔을 때 날이 닿는 데 (사람 키에 맞춘 1.18m)
+const AXE_D = 0.745;
 // 도끼질하러 설 쪽(칸): 안 찍은 나무는 트인 쪽(선 나무·가마·숲 가장자리를 피해) 가운데 가까운 데, 홈이 알맞게 파였으면 그 반대쪽, 아니면 지금 선 쪽
 export function fellSide(s, t) {
-  const N = FOREST.sectors, i = FO.sectorOf(t, s.player.x, s.player.z), d = t.dia / 2 + 0.64, free = (k) => { const [ux, uz] = FO.sectorDir(k); return !blockedFor(s, t.x + ux * d, t.z + uz * d, RADIUS); }, back = (k) => [6, 5, 7, 4, 8].map((q) => (k + q) % N).find(free);
+  const N = FOREST.sectors, i = FO.sectorOf(t, s.player.x, s.player.z), d = t.dia / 2 + AXE_D, free = (k) => { const [ux, uz] = FO.sectorDir(k); return !blockedFor(s, t.x + ux * d, t.z + uz * d, RADIUS); }, back = (k) => [6, 5, 7, 4, 8].map((q) => (k + q) % N).find(free);
   if (t.notch < 0) { const ok = [...Array(N).keys()].map((k) => [k, FO.layCost(t, k, s.trees) * 2 + FO.angDiff(k, i)]).filter(([k]) => free(k) && back(k) != null).sort((a, b) => a[1] - b[1]); return ok.length ? ok[0][0] : i; }
   return FO.notchDepth(t) >= FOREST.notchMin * t.dia && FO.angDiff(i, t.notch) < 4 ? back(t.notch) ?? i : i;
 }
 // 도끼질하는 자세의 자리: 날이 줄기에 닿을 만큼 떨어져 선다 (side = 설 쪽, 안 주면 지금 선 쪽 그대로)
-export function fellStance(s, t, side = null) { const p = s.player, a = side == null || FO.sectorOf(t, p.x, p.z) === side ? Math.atan2(p.z - t.z, p.x - t.x) : side / FOREST.sectors * Math.PI * 2, d = t.dia / 2 + 0.64; return { x: t.x + Math.cos(a) * d, z: t.z + Math.sin(a) * d, face: Math.atan2(-Math.cos(a), -Math.sin(a)) }; }
+export function fellStance(s, t, side = null) { const p = s.player, a = side == null || FO.sectorOf(t, p.x, p.z) === side ? Math.atan2(p.z - t.z, p.x - t.x) : side / FOREST.sectors * Math.PI * 2, d = t.dia / 2 + AXE_D; return { x: t.x + Math.cos(a) * d, z: t.z + Math.sin(a) * d, face: Math.atan2(-Math.cos(a), -Math.sin(a)) }; }
 // 가락(run)이 붙은 만큼 조금 더 잘 먹힌다
 export const runK = (run) => 1 + BEAT.gain * Math.max(0, Math.min(BEAT.max, run || 0));
 // 도끼질: 선 쪽 줄기가 파인다. 힘은 0~1 (치켜든 만큼), run = 이어 친 가락
@@ -1240,7 +1242,7 @@ function besideTrunk(s, t, q, d) {
   const ux = Math.cos(t.dir), uz = Math.sin(t.dir), p = s.player, mine = (p.z - q.z) * ux - (p.x - q.x) * uz >= 0 ? 1 : -1, at = (side, a) => ({ x: q.x + ux * a - uz * side * d, z: q.z + uz * a + ux * side * d, face: Math.atan2(uz * side, -ux * side) });
   for (const a of [0, -0.35, 0.35, -0.7, -1.1, -1.6, -2.2, -3, -4, -5, -6, -7]) for (const side of [mine, -mine]) { const o = at(side, a); if (!blockedFor(s, o.x, o.z, RADIUS)) return o; } return at(mine, 0);
 }
-export const limbStance = (s, t) => besideTrunk(s, t, FO.limbPoint(t, t.limb || 0), FO.diaAt(t, FO.limbAt(t, t.limb || 0)) / 2 + 0.52);
+export const limbStance = (s, t) => besideTrunk(s, t, FO.limbPoint(t, t.limb || 0), FO.diaAt(t, FO.limbAt(t, t.limb || 0)) / 2 + 0.63);
 // 누운 나무에서 다음에 톱질할 자리
 export function sawSpot(s, t) {
   if (!t || t.st !== 'down') return null;
@@ -1252,7 +1254,7 @@ export function sawSpot(s, t) {
 export function sawStance(s, t) {
   const sp = sawSpot(s, t);
   if (!sp) return null;
-  return besideTrunk(s, t, sp, FO.diaAt(t, (t.next + 1) * FOREST.logLen) / 2 + 0.36);
+  return besideTrunk(s, t, sp, FO.diaAt(t, (t.next + 1) * FOREST.logLen) / 2 + 0.29);
 }
 // 일할 자리까지 가는 길: 곧장 못 가면 막는 것(나무·그루터기·바위·숲 가장자리)을 피해 0.25칸 격자에서 찾고, 곧은 데는 이어 붙인다
 const routeTo = (s, at) => searchWay(s, at, RADIUS + 0.05) || searchWay(s, at, RADIUS + 0.01) || [at];      // 모서리에 걸리지 않게 조금 넉넉히, 좁으면 빠듯하게
@@ -1494,7 +1496,7 @@ export function nearWork(s) {
 // 나가기: 하던 일을 그대로 두고 손을 뗀다. 불은 식지만 해 놓은 만큼은 남는다. 돌아와 이어 한다
 export function leaveWork(s) {
   if (!s.work) return { ok: false };
-  rested(s.work); s.work.away = true;
+  rested(s.work); dropHand(s.work); s.work.away = true;
   return { ok: true };
 }
 export function resumeWork(s) {
@@ -1504,7 +1506,8 @@ export function resumeWork(s) {
   return { ok: true };
 }
 // 일하는 자리에 선다. 가마에서는 풀무 뒤 ↔ 가마 앞을 저절로 한 걸음 옮긴다(workTick)
-const standOf = (w) => (w.kind !== 'smelt' ? SMITHY.forgeAt : w.stage === 'burn' ? SMITHY.bellowsAt : SMITHY.furnaceAt);
+const STAND = { cold: 'lightAt', burn: 'bellowsAt', charge: 'chargeAt', slag: 'furnaceAt', pull: 'furnaceAt' }, HAND = { cold: 'light', charge: 'charge', slag: 'slag', pull: 'pull' };
+const standOf = (w) => SMITHY[w.kind === 'smelt' ? STAND[w.stage] : 'forgeAt'];
 function settle(s) {
   const P = standOf(s.work), p = s.player;
   if (s.work.kind !== 'smelt' || Math.hypot(P.x - p.x, P.z - p.z) > 1.2) { p.x = P.x; p.z = P.z; } else s.work.step = true;
@@ -1539,24 +1542,32 @@ export function workPress(s) {
   if (!w) return { ok: false, why: 'none' };
   if (!atWork(s)) return { ok: false, why: 'far' };
   settle(s);
-  if (w.stage === 'cold') { w.stage = w.kind === 'smelt' ? 'burn' : 'heat'; w.step = w.kind === 'smelt'; w.T = Math.max(w.T, 0.3); w.F = 0.45; return { ok: true, did: 'light' }; }
+  if (w.hand) { if (w.hand.k !== 'pull') sawPress(w.bel ||= newSaw()); return { ok: true, did: 'wait' }; }      // 손이 바쁠 때 누른 것은 첫 풀무질로 이어진다
+  if (w.kind === 'smelt' && HAND[w.stage]) { w.hand = { k: HAND[w.stage], t: 0 }; return { ok: true, did: w.hand.k }; }
+  if (w.stage === 'cold') { w.stage = 'heat'; w.T = Math.max(w.T, 0.3); w.F = 0.45; return { ok: true, did: 'light' }; }
   if (w.stage === 'burn' || w.stage === 'heat') {
     if (s.stamina < BELLOWS.cost) return { ok: false, why: 'tired' };
     sawPress(w.bel ||= newSaw());
     return { ok: true, did: 'blow' };
   }
-  if (w.stage === 'charge') { w.stage = 'burn'; w.step = true; w.fed = true; w.T = r4(Math.max(0.3, w.T - 0.1)); return { ok: true, did: 'charge' }; }
-  if (w.stage === 'slag') { w.stage = 'burn'; w.step = true; w.tapped = true; return { ok: true, did: 'slag' }; }
-  if (w.stage === 'pull') {
-    const kg = kg1(w.out * (1 - Math.min(SMELT.lossMax, SMELT.loss * w.hot / w.need)));
-    s.metal[w.metal] = kg1((s.metal[w.metal] || 0) + kg);
-    s.work = null;
-    return { ok: true, did: 'pull', metal: w.metal, kg, lost: kg1(w.out - kg), levelUp: gainXp(s, Math.round(5 + w.w)), skillUp: gainSkill(s, 'smith', 1.5 + w.w * 0.08) };
-  }
   if (w.stage === 'strike') return hammerStrike(s);
   if (w.stage === 'quench') return finishForge(s, w.T >= FORGE.quench[0] && w.T <= FORGE.quench[1], 'quench');
   return { ok: false, why: 'none' };
 }
+// 가마 앞 손일(SMELT_HAND): 자리에 선 다음 몸을 움직이고, at에 그 일이 일어나고, 끝나면 풀무로 돌아간다. 꺼내기가 끝나면 쇳덩이를 얻는다
+function handTick(s, w, dt, ev) {
+  if (w.step) return;
+  const k = w.hand.k, H = SMELT_HAND[k], t = w.hand.t; w.hand.t = r4(t + dt);
+  if (t < H.at && w.hand.t >= H.at) { if (k === 'light') w.T = Math.max(w.T, 0.3); else if (k === 'charge') { w.fed = true; w.T = r4(Math.max(0.3, w.T - 0.1)); } else if (k === 'slag') w.tapped = true; ev.push({ type: 'workHand', k }); }
+  if (w.hand.t < H.T) return;
+  w.hand = null;
+  if (k !== 'pull') { w.stage = 'burn'; w.step = true; return; }
+  const kg = kg1(w.out * (1 - Math.min(SMELT.lossMax, SMELT.loss * w.hot / w.need)));
+  s.metal[w.metal] = kg1((s.metal[w.metal] || 0) + kg); s.work = null;
+  ev.push({ type: 'workDone', r: { ok: true, did: 'pull', metal: w.metal, kg, lost: kg1(w.out - kg), levelUp: gainXp(s, Math.round(5 + w.w)), skillUp: gainSkill(s, 'smith', 1.5 + w.w * 0.08) } });
+}
+// 하던 손일을 놓는다. 이미 넣었거나 뺐으면 그것은 된 것이다
+const dropHand = (w) => { if (w.hand && w.hand.k !== 'pull' && w.hand.t >= SMELT_HAND[w.hand.k].at) w.stage = 'burn'; w.hand = null; };
 // 손을 뗀다: 풀무 뚜껑이 들려 올라가며 바람을 머금는다
 export function workRelease(s) {
   const w = s.work;
@@ -1579,10 +1590,11 @@ function workTick(s, dt, ev) {
   const w = s.work;
   if (!w) return;
   const here = atWork(s);
-  if (!here) { rested(w); w.away = true; w.step = false; }   // 걸어서 떠나도 나간 것
+  if (!here) { rested(w); dropHand(w); w.away = true; w.step = false; }   // 걸어서 떠나도 나간 것
   if (w.step) { const P = standOf(w), p = s.player, d = Math.hypot(P.x - p.x, P.z - p.z), k = Math.min(1, (2.9 * dt) / Math.max(d, 1e-6)); p.x += (P.x - p.x) * k; p.z += (P.z - p.z) * k; if (k >= 1) w.step = false; faceWork(s); }
+  if (w.hand) return handTick(s, w, dt, ev);
   if (w.stage === 'cold') return;
-  const air = w.stage === 'burn' || w.stage === 'heat' ? blow(s, w, dt, ev) : 0;
+  const air = (w.stage === 'burn' || w.stage === 'heat') && !w.step ? blow(s, w, dt, ev) : 0;
   if (w.stage === 'burn') {
     const want = air * SMELT.rise * smithK(s) - SMELT.leak * (w.T - 0.2);
     w.v += (want - w.v) * Math.min(1, dt * SMELT.lag);
@@ -1759,7 +1771,7 @@ function fixWork(s) {
   if (s.fine) { s.qual = s.qual || {}; for (const [k, n] of Object.entries(s.fine)) s.qual[k] = [0, 0, n, 0]; delete s.fine; }
   const w = s.work;
   if (!w) return;
-  rested(w);
+  rested(w); dropHand(w);
   if (w.kind === 'forge') {
     if (w.cells) return;
     const k = w.bar ? 1 - sum(w.bar, (b) => b.left) / sum(w.bar, (b) => b.n) : Math.min(1, w.prog / w.work);

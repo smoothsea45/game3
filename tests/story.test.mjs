@@ -55,6 +55,16 @@ test('갈 곳 표시: 걸음마다 마을에서 찾아갈 자리가 있다', () 
   for (let i = 0; i < ST.STEPS.length - 1; i++) { s.story.step = i; s.story.ch = ST.STEPS[i].ch; s.story.garam = true; s.story.place = {}; const m = ST.markOf(s); assert.ok(m && Number.isFinite(m.x) && Number.isFinite(m.z), ST.STEPS[i].id); assert.equal(typeof ST.goalText(s), 'string'); }
 });
 
+test('찾아갈 사람이 마을에 없으면 다음에 만날 자리와 시각을 알린다', () => {
+  const s = fresh(), at = (id, h) => { s.story.step = ST.STEPS.findIndex((q) => q.id === id); s.story.garam = true; s.story.place = {}; s.clock = h; return { m: ST.markOf(s), g: ST.goalText(s) }; };
+  // 길드 서기는 저녁에 마을을 떠났다가 아침 9시에 게시판 앞으로 온다: 숲에서 사라진 자리가 아니라 게시판을 가리킨다
+  for (const h of [20.5, 23, 2, 8.8]) { const { m, g } = at('garam1', h); assert.ok(m.in, `${h}시`); assert.deepEqual([m.x, m.z], N.SPOT.ledger.slice(0, 2)); assert.match(g, /아침 9시에 온다/); }
+  // 나와 있을 때는 그 사람이 선 자리를 그대로 따라간다
+  for (const h of [9.05, 9.2, 12, 17]) { const { m, g } = at('garam1', h), p = N.whereIs(s, 'garam'); assert.ok(!m.in); assert.deepEqual([m.x, m.z], [p.x, p.z]); assert.doesNotMatch(g, /시에/); }
+  // 누구를 찾든, 없을 때 가리키는 곳은 만날 수 있는 자리이다
+  for (const q of ST.STEPS) if (q.who && !q.st && !q.at) for (let h = 0; h < 24; h += 0.5) { const { m, g } = at(q.id, h); if (m.in) { assert.ok(Object.values(N.SPOT).some((p) => p[0] === m.x && p[1] === m.z && p[3] !== 'in'), `${q.id} ${h}시`); assert.match(g, /(아침|낮|저녁) \d+시에 (온다|나온다)/); } }
+});
+
 test('잡담: 모두가 아침·저녁·비 오는 날 할 말이 있다', () => {
   const s = fresh(); s.story.step = ST.STEPS.length - 1; s.story.ch = 6; s.story.garam = true; Object.assign(s.story.side, { horse: 3, quartz: 3, mill: 3, herb: 3, loom: 3 });
   for (const id of N.present(s)) for (const h of [8, 15, 20]) for (const rain of [0, 0.6]) for (let i = 0; i < 6; i++) { s.clock = h; const t = ST.startTalk(s, id, { rain }); assert.equal(t.key, 'chat'); assert.ok(t.node.say.every((l) => typeof l === 'string' && l.length > 1), id); }

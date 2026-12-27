@@ -60,7 +60,7 @@ export function drawMap(cv, s, o = {}) {
   }
   // 산·벼랑
   for (let i = 0; i < 17; i++) { const x = -1 + i * 2.9 + rnd(i) * 1.2; if (Math.abs(x - 12) < 4.6) continue; const h = 1.5 + rnd(i + 40) * 1.2, b = 0.2 - rnd(i + 9) * 0.5; line([[x - 1.5, b], [x - 0.35, b - h], [x + 0.15, b - h * 0.86], [x + 1.6, b]], 1.4, PALE); for (let j = 0; j < 3; j++) line([[x + 0.1 + j * 0.3, b - h * (0.72 - j * 0.2)], [x + 0.32 + j * 0.42, b - h * (0.32 - j * 0.1)]], 0.8, PALE); }
-  for (let z = 2; z < 19; z += 1.5) line([[43.2 + rnd(z) * 0.4, z], [43.9, z + 0.6], [43.3, z + 1.5]], 1.5, PALE);
+  for (let z = 2; z < 23; z += 1.5) line([[43.2 + rnd(z) * 0.4, z], [43.9, z + 0.6], [43.3, z + 1.5]], 1.5, PALE);
   // 길·울타리
   for (const [a, b] of LINK) line([NET[a], NET[b]], 2.2, 'rgba(120,82,38,.34)');
   const F = 0.5, E = VW - 0.5, B = VH - 0.5; line([[11, B], [F, B], [F, F], [8.5, F]], 1.6); line([[15.5, F], [E, F], [E, 10]], 1.6); line([[E, 13], [E, B], [14, B]], 1.6); for (let i = 0; i < 38; i++) { const x = F + 0.6 + i * 0.6; if (x < 11 || (x > 14 && x < E)) line([[x, B - 0.22], [x, B + 0.2]], 0.9); }

@@ -124,20 +124,23 @@ export function logsOf(t) {
   }
   return out;
 }
-// 가지: 밑동 쪽부터 끝으로 차례로 친다 (현실의 가지치기 차례). k번째 가지가 난 높이는 그림(home-scene의 crown)과 같은 식
+// 가지: 밑동 쪽부터 끝으로 차례로 친다 (현실의 가지치기 차례). k번째 가지가 줄기에 붙은 높이는 그림(home-scene의 crown)과 같은 식·같은 씨앗
 export const LIMBS = { pine: 6, oak: 8 };
 export const limbsLeft = (t) => Math.max(0, LIMBS[t.sp] - (t.limb || 0));
-export const limbAt = (t, k) => { const y0 = t.h * (t.sp === 'pine' ? 0.6 : 0.38), n = LIMBS[t.sp]; return t.sp === 'pine' ? y0 + (t.h - y0) * (k / n) * 0.9 : y0 + (t.h * 1.02 - y0) * Math.min(1, k / (n - 2)) * 0.55; };
+const limbUp = (t, k) => { const y0 = t.h * (t.sp === 'pine' ? 0.6 : 0.38), n = LIMBS[t.sp]; return t.sp === 'pine' ? y0 + (t.h - y0) * (k / n) * 0.9 : y0 + (t.h * 1.02 - y0) * Math.min(1, k / (n - 2)) * 0.55; };
+export const limbAt = (t, k) => { if (t.sp !== 'pine') return limbUp(t, k); const r = rng(hash(t.id, 77)); for (let i = 0; i < k * 4; i++) r(); return limbUp(t, k) + r() * 0.3 - 0.6; };
+export const CUT_H = 0.42;      // 도끼로 벤 높이 (그루터기 높이)
 // 사람이 걸어 다닐 수 있는 숲. 넘어간 나무가 이 밖으로 나가면 가지도 못 치고 켜지도 못한다
 const OPEN = { x0: 1.25, x1: 22.75, z0: 20.25, z1: 34.75 };
 /** i쪽으로 넘기기 꺼려지는 정도 (나무꾼은 트인 쪽으로 넘긴다): 그 길에 선 나무 수. LAY_BAD 이상이면 숲 밖으로 나가 손이 안 닿거나 가마·장작터를 덮친다 */
 export const LAY_BAD = 50, outside = (x, z) => Math.hypot(Math.max(0, OPEN.x0 - x, x - OPEN.x1), Math.max(0, OPEN.z0 - z, z - OPEN.z1));
 export function layCost(t, i, trees = []) {
-  const [ux, uz] = sectorDir(i), L = limbAt(t, LIMBS[t.sp] - 1) + slip(t), out = outside(t.x + ux * L, t.z + uz * L), A = WOOD.area; if (out > 0.9) return LAY_BAD * (1 + out);
+  const [ux, uz] = sectorDir(i), L = limbUp(t, LIMBS[t.sp] - 1) + slip(t), out = outside(t.x + ux * L, t.z + uz * L), A = WOOD.area; if (out > 0.9) return LAY_BAD * (1 + out);
   for (let a = 0.6; a < L + 0.8; a += 0.4) { const x = t.x + ux * a, z = t.z + uz * a, m = a > L * 0.5 ? 0.8 : 0.35; if ((x > A.x0 - m && x < A.x1 + m && z > A.z0 - m && z < A.z1 + m) || Math.hypot(x - KILN.x, z - KILN.z) < 1.3 + m) return LAY_BAD; }
   let n = 0; for (const q of trees) { if (q.id === t.id || q.st !== 'up') continue; const vx = q.x - t.x, vz = q.z - t.z, a = vx * ux + vz * uz; if (a > 0.3 && a < L + 0.6 && Math.abs(vx * uz - vz * ux) < (q.dia + t.dia) / 2 + (a > L * 0.5 ? 0.45 : 0.2)) n++; } return n;
 }
-export const limbPoint = (t, k) => { const a = limbAt(t, k) + slip(t); return { x: t.x + Math.cos(t.dir) * a, z: t.z + Math.sin(t.dir) * a }; };
+// 누운 줄기에서 k번째 가지가 있는 데: 벤 자리부터 잰 길이 + 미끄러진 만큼
+export const limbPoint = (t, k) => { const a = limbAt(t, k) - CUT_H + slip(t); return { x: t.x + Math.cos(t.dir) * a, z: t.z + Math.sin(t.dir) * a }; };
 export const diaAt = (t, y) => r3(t.dia * Math.pow(Math.max(0, 1 - y / t.h), 0.8));
 // 넘어진 줄기는 밑동이 그루터기에서 미끄러져 그만큼 앞에 눕는다
 export const slip = (t) => r3(t.dia * 0.62 + 0.03);

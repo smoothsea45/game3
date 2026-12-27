@@ -49,7 +49,7 @@ export const SPOT = {
   gate: [11.25, 13.2, 0.3, 'lean'], fireW: [7.36, 13.75, 1.79, 'sit'], fireE: [9.50, 14.25, -2.33, 'sit'], fireN: [8.84, 12.35, -0.29, 'sit'], fireS: [8.0, 14.55, 2.75, 'stand'],
   pot: [7.95, 12.85, 0.7, 'stir'], board: [14.35, 15.35, N, 'read'], well: [15.05, 13.45, 2.6, 'water'], plaza: [12.9, 12.2, -2.4, 'arms'], plaza2: [12.22, 11.55, 0.8, 'arms'],
   shop: [12.0, 8.62, S0, 'trade'], smith: [19.12, 7.97, S0, 'hammer'], smithIdle: [18.0, 9.62, S0, 'arms'],
-  mineSeat: [14.05, 5.0, -1.15, 'sitlow'], chop: [15.75, 17.75, -0.6, 'split'], wood: [10.2, 25.0, 0.6, 'axe'], kiln: [9.55, 22.35, -1.9, 'arms'],
+  mineSeat: [14.05, 5.0, -1.15, 'sitlow'], chop: [15.86, 17.58, -0.6, 'split'], wood: [10.11, 24.87, 0.6, 'axe'], kiln: [9.55, 22.35, -1.9, 'arms'],
   stoneQ: [38.9, 9.1, 0.9, 'chisel'], stoneM: [4.95, 16.25, 0.25, 'chisel'], hoe: [27.2, 5.15, 0.5, 'hoe'], hoe2: [29.0, 4.7, -1.2, 'hoe'], wash: [7.9, 3.0, 2.4, 'hang'], herb: [22.05, 17.5, 0.85, 'kneel'], herb2: [8.7, 16.7, -2.5, 'kneel'], guard: [13.85, 18.2, -2.3, 'guard'], guardE: [22.7, 12.85, -2.1, 'guard'], ledger: [13.35, 13.0, -0.9, 'ledger'],
   mineL: [10.4, 5.6, 2.7, 'stand'], mineR: [13.5, 5.8, -2.6, 'stand'], lamp: [12.9, 4.35, -2.2, 'stand'],
   end1: [10.1, 6.1, 2.6, 'stand'], end2: [10.9, 6.6, 2.85, 'stand'], end3: [11.7, 6.95, 3.05, 'stand'], end4: [12.75, 6.9, -3.0, 'stand'], end5: [13.6, 6.5, -2.75, 'stand'], end6: [9.75, 5.2, 2.0, 'stand'], end7: [14.4, 5.9, -2.4, 'stand'], end8: [10.45, 5.3, 2.35, 'stand'], end9: [13.7, 5.35, -2.3, 'stand'], end10: [11.3, 6.0, 2.95, 'stand'],
@@ -93,14 +93,20 @@ export function present(s) {
 /** 이야기 때문에 다른 자리에 있어야 하는 사람 → 자리 이름 */
 export function placeOf(s, id) { const p = s.story && s.story.place; return p && p[id]; }
 
+const turnOf = (D, h) => { let i = D.length - 1; if (h >= D[0][0]) for (let k = 0; k < D.length; k++) if (h >= D[k][0]) i = k; return i; };      // 이 시각이 하루의 몇째 줄인가
 /** 지금 어디서 무엇을 하나: { x, z, face, act, v(걷는 빠르기), in(집 안) } */
 export function whereIs(s, id) {
   const fix = placeOf(s, id), h = s.clock;
   if (fix && SPOT[fix]) { const q = SPOT[fix]; return { x: q[0], z: q[1], face: q[2], act: q[3], v: 0, in: q[3] === 'in' }; }
-  const D = DAY[id]; if (!D) return null; let i = D.length - 1; for (let k = 0; k < D.length; k++) if (h >= D[k][0]) i = k; if (h < D[0][0]) i = D.length - 1;
+  const D = DAY[id]; if (!D) return null; const i = turnOf(D, h);
   const cur = SPOT[D[i][1]], prev = SPOT[D[(i + D.length - 1) % D.length][1]], t = h < D[0][0] ? 1e9 : (h - D[i][0]) * CLOCK.hour, P = route([prev[0], prev[1]], [cur[0], cur[1]]), L = pathLen(P), v = id === 'bori' ? JOG : WALK, d = t * v;
   if (d < L) { const q = along(P, d); return { ...q, act: id === 'bori' ? 'run' : 'walk', v, in: false }; }
   return { x: cur[0], z: cur[1], face: cur[2], act: cur[3], v: 0, in: cur[3] === 'in' };
+}
+/** 집 안에 있거나 마을을 떠나 만날 수 없을 때, 다음에 만날 자리와 시각: { x, z, h, away 마을 밖 } (나와 있으면 null) */
+export function nextOut(s, id) {
+  const q = whereIs(s, id), D = DAY[id]; if (!q || !q.in || !D || placeOf(s, id)) return null; const i = turnOf(D, s.clock);
+  for (let k = 1; k < D.length; k++) { const [h, key] = D[(i + k) % D.length], p = SPOT[key]; if (p[3] !== 'in') return { x: p[0], z: p[1], h, away: D[i][1] === 'out' }; } return null;
 }
 const OVER = ['trade', 'hammer'];   // 판매대·모루 너머에서도 말을 건다
 /** 이야기할 만큼 가까운 사람 (가장 가까운 한 사람) */

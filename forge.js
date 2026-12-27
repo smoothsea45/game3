@@ -8,6 +8,8 @@ import { ic } from './ui.js';
 
 const VERB = { cold: '불 지피기', burn: '풀무질', heat: '풀무질', charge: '숯·광석 넣기', slag: '쇠똥 빼기', pull: '꺼내기', strike: '망치질', quench: '담금질' };
 const ICON = { cold: '🔥', burn: '🔥', heat: '🔥', charge: '▪', slag: '⛏', pull: '⛏', strike: '🔨', quench: '⚒' };
+// 가마 앞에서 단계마다 하는 몸짓(stoke.js)과 손에 드는 연장. 누르기 전부터 쥐고 선다
+const HAND = { cold: 'light', burn: 'pump', charge: 'charge', slag: 'slag', pull: 'pull' }, TOOL = { light: 'brand', charge: 'shovel', slag: 'poker', pull: 'ltongs' };
 
 export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText, el, onDrop }) {
   let smith = false, linger = null, spark = 0, note = '', noteT = 0, shown = false, sureT = 0;
@@ -31,8 +33,7 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
     if (r.skillUp) toast(`대장일 ${s.skills.smith.lv}레벨`, 2000);
     onLevelUp(r.levelUp);
     if (r.did === 'pull') {
-      sfx.bloom(r.kg); scene.bloom(r.kg); scene.interact('open'); linger = { t: 2, x: s.player.x, z: s.player.z };
-      scene.sparks(SMITHY.furnace.x, 0.2, SMITHY.furnace.z + 0.5, 0xffb040, 36, 1);
+      linger = { t: 2, x: s.player.x, z: s.player.z };
       toast(`${METALS[r.metal].name} ${r.kg}kg을 꺼냈다${r.lost > 0 ? ` (${r.lost}kg 탔다)` : ' — 하나도 안 태웠다!'}`, 3200);
     } else if (r.done) {
       const R = RECIPES[r.done];
@@ -44,12 +45,10 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
   function down() {
     const s = get();
     if (!s.work || !active()) return false;
-    const r = S.workPress(s), F = SMITHY.furnace, A = SMITHY.anvil, H = SMITHY.hearth;
+    const r = S.workPress(s), H = SMITHY.hearth;
     if (!r.ok) { if (r.why === 'tired') { sfx.no(); toast('기력이 없다 — 쉬었다 하자. 하던 일은 그대로 있다'); } return true; }
-    const smelt = s.work ? s.work.kind === 'smelt' : r.did === 'pull', P = smelt ? F : H;
-    if (r.did === 'light') { sfx.kindle(); scene.interact(); scene.sparks(P.x, smelt ? 0.4 : 0.85, P.z + (smelt ? 0.5 : 0), 0xffa040, 26, 0.8); say('불이 붙었다'); save(); }
-    else if (r.did === 'charge') { sfx.pour(); scene.interact(); scene.sparks(F.x, 1.5, F.z, 0xff8030, 30, 0.9); say('숯과 광석을 켜켜이 넣었다'); save(); }
-    else if (r.did === 'slag') { sfx.kindle(); scene.interact(); scene.sparks(F.x, 0.25, F.z + 0.6, 0xff9030, 40, 0.7); say('쇠똥이 흘러나온다'); save(); }
+    if (s.work && s.work.kind === 'smelt') return true;      // 쇠부리: 몸이 먼저 움직이고, 일은 그다음에 된다 (events의 workHand)
+    if (r.did === 'light') { sfx.kindle(); scene.interact(); scene.sparks(H.x, 0.85, H.z, 0xffa040, 26, 0.8); say('불이 붙었다'); save(); }
     else if (r.did === 'back') { sfx.iron(); say('굳었다 — 다시 달구자', 1.4); }
     else if (r.did === 'strike') {
       const dull = r.cold || r.flat || r.same;
@@ -64,8 +63,17 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
       sfx.steam(); scene.smithQuench();
       if (!r.quench) floatText('빛깔이 안 맞았다', s.player.x, s.player.z, '#ffb080');
     }
-    if (r.done || r.did === 'pull') done(r);
+    if (r.done) done(r);
     return true;
+  }
+  /** 가마 앞 손일이 막 된 순간: 불이 옮는다·숯이 쏟아진다·쇠똥 길이 뚫린다·집게가 쇳덩이를 문다 */
+  function handDone(k) {
+    const w = get().work, at = scene.furnaceAt(); if (!w || !at) return; const M = at.mouth, R = at.rim;
+    if (k === 'light') { sfx.kindle(); scene.sparks(M.x, M.y + 0.05, M.z, 0xffa040, 22, 0.6); say('불이 붙었다', 1.6); }
+    else if (k === 'charge') { sfx.pour(); scene.sparks(R.x, R.y, R.z, 0xff8030, 26, 0.8); say('숯과 광석을 켜켜이 넣었다', 1.8); }
+    else if (k === 'slag') { sfx.slag(); scene.sparks(M.x, M.y, M.z, 0xff9030, 34, 0.7); say('쇠똥이 흘러나온다', 1.8); }
+    else if (k === 'pull') { sfx.bloom(w.out); scene.sparks(M.x, M.y + 0.05, M.z, 0xffb040, 30, 0.8); }
+    if (k !== 'pull') save();
   }
   function up() {
     S.workRelease(get());
@@ -83,6 +91,7 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
         const w = get().work; if (!w || !active()) continue; const smelt = w.kind === 'smelt', T = smelt ? w.T : w.F, P = smelt ? SMITHY.furnace : SMITHY.hearth;
         if (e.push) { sfx.bellows(Math.max(0, T - 0.4)); spark = 0.1; if (T > 0.5) scene.sparks(P.x, smelt ? 1.02 : 0.55, P.z, T > 0.9 ? 0xfff0c0 : 0xff9040, 3 + Math.round(9 * (T - 0.5)), 0.7); } else sfx.inhale();
       }
+      else if (e.type === 'workHand') handDone(e.k);
       else if (e.type === 'workDone') done(e.r);
       else if (e.type === 'workStage') sfx.iron();
     }
@@ -109,7 +118,7 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
     el.fprog.style.width = `${prog * 100}%`;
     const guide = { cold: '가마에 불부터 지피자', burn: hot ? '흰 불길 — 쇳물이 탄다. 쉬자' : w.T > band[1] - 0.05 ? '한 박자 쉬자' : w.T >= band[0] ? (w.metal === 'iron' ? '좋다 — 쉬지 말고 고르게' : '좋다 — 이 빛깔로 천천히') : w.bel ? '불이 오른다…' : '누르고 떼고, 고르게 풀무질하자',
       charge: '불이 가라앉는다 — 더 넣자', slag: '쇠똥이 찼다 — 빼내자', pull: '다 녹았다 — 쇳덩이를 꺼내자' }[st];
-    message(guide, ['charge', 'slag', 'pull'].includes(st) || hot);
+    message(guide, !w.hand && (['charge', 'slag', 'pull'].includes(st) || hot));
   }
   function message(guide, urgent) {
     el.fmsg.textContent = noteT > 0 && !urgent ? note : guide;
@@ -130,10 +139,10 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
       strike: cold ? '굳었다 — 화덕으로' : flipNow ? '이쪽은 됐다 — 뒤집자' : '자리를 옮겨 가며 두드리자', quench: w.T > FORGE.quench[1] ? '앵두빛까지 식기를…' : '지금! 물에 담그자' }[st];
     message(guide, burn && st === 'heat' || go || flipNow || (st === 'quench' && w.T <= FORGE.quench[1]));
   }
-  // 광부 자세
+  // 광부 자세. 풀무 뒤와 가마 앞을 오가는 한 걸음 동안에는 다음 연장을 들고 걷는다
   function act() {
     const w = get().work;
-    if (w.kind === 'smelt') return w.stage === 'burn' && !w.step ? { kind: 'pump', tool: 'none', p: w.bel ? w.bel.u : 0, at: scene.bellowsGrip() } : { kind: null, tool: 'none' };
+    if (w.kind === 'smelt') { const k = HAND[w.stage], tool = TOOL[k] || 'none'; return w.step ? { kind: null, tool } : { kind: 'stoke', k, tool, t: w.hand ? w.hand.t : null, at: scene.furnaceAt }; }
     return { kind: null, tool: 'hammer' };
   }
   /** 불이 얼마나 센가 (0~1): 타는 소리의 크기 */

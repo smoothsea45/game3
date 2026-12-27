@@ -1,6 +1,6 @@
 // 의식주 — 숲·통나무·집 짓기 3D (그리기만: 상태를 읽어 맞춘다)
 // scene.js가 재질·도형 도우미를 넘겨준다
-import { TREES, FOREST, HOUSE, SMITHY, KILN, METALS, heatColor } from './data.mjs';
+import { TREES, FOREST, HOUSE, SMITHY, KILN, METALS, SMELT_HAND, heatColor } from './data.mjs';
 import * as FO from './forest.mjs';
 import * as HO from './house.mjs';
 import { rng, hash } from './world.mjs';
@@ -12,7 +12,7 @@ export function createHomeScene(C) {
   const { THREE, mesh, W, B, U, lumpy } = C;
   const root = new THREE.Group();
   const N = FOREST.sectors;
-  const CUT_Y = 0.42;   // 도끼질 높이(땅에서 m)
+  const CUT_Y = FO.CUT_H;   // 도끼질 높이(땅에서 m)
 
   // ---- 재질 ----
   const barkMat = (sp) => C.Bark(sp === 'oak' ? 'oak' : 'pine');      // UV는 barkUV로 다시 준다
@@ -252,7 +252,7 @@ export function createHomeScene(C) {
   // 톱날이 닿을 자리: 지금까지 켠 깊이의 바닥, top = 줄기 윗면
   function sawPoint(id) {
     const g = trees.get(id), u = g && g.userData; if (!u || !u.cut) return null;
-    const q = u.cut, p = onTrunk(u.t, u, q.y, q.ox, q.oz), f = Math.min(1, (u.t.prog || 0) / FO.strokesFor(u.t, u.t.next)); p.top = p.y + q.r; p.y = p.top - 2 * q.r * f; return p;
+    const q = u.cut, p = onTrunk(u.t, u, q.y, q.ox, q.oz), f = Math.min(1, (u.t.prog || 0) / FO.strokesFor(u.t, u.t.next)); p.top = p.y + q.r; p.r = q.r; p.y = p.top - 2 * q.r * f; return p;
   }
   // 발밑: 누운 줄기와 토막은 밟고 넘는다
   function over(x, z) {
@@ -571,18 +571,17 @@ export function createHomeScene(C) {
       sm.fMouth = mesh(F.userData.mouth, glowM(), 0, 0.015, 0.462, false);
       { const uv = F.userData.mouth.attributes.uv, P = F.userData.mouth.attributes.position; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 0.25 + 0.5, P.getY(i) / 0.295); sm.fMouth.material.map = emberTex(); }
       g.add(sm.fTop, sm.fMouth);
-      { const f = C.makeFire(1.25, 1.1); f.position.y = 1.30; f.userData.on = (s) => !!(s.work && s.work.kind === 'smelt' && s.work.T > 0.42); f.userData.gust = 0; g.add(f); sm.fFire = f; }      // 불이 오르면 아가리로 불길이 솟는다
+      { const f = C.makeFire(1.25, 1.1); f.position.y = 1.30; f.userData.on = () => (sm.T || 0) > 0.42; f.userData.gust = 0; f.userData.low = 0; g.add(f); sm.fFire = f; }      // 불이 오르면 아가리로 불길이 솟는다
       sm.fGlow = C.glow(0xff7a30, 1.6, 0);
       sm.fGlow.position.set(0, 1.5, 0);
       g.add(sm.fGlow);
-      sm.fBel = bellowsMesh();
-      sm.fBel.position.set(-1.06, 0.06, 0.05);
-      { const q = new THREE.Group(); q.rotation.y = TURN; q.add(sm.fBel); g.add(q); }
+      // 풀무: 부리는 가마 옆구리의 바람구멍에 두고 뒤를 들어 세운다. 손잡이가 허리 높이라 서서 누른다
+      { const q = new THREE.Group(), tilt = 0.262; sm.fBel = makeBellows({ W, tilt, h: 0.228 }); sm.fBel.position.set(-1.077, 0.228, 0.05); sm.fBel.rotation.z = -tilt; q.rotation.y = TURN; q.add(sm.fBel); g.add(q); }
       // 쇠똥 빼기: 불구멍에서 앞으로 흘러 굳는 붉은 쇳물
       { const side = (e) => Array.from({ length: 15 }, (_, i) => { const t = i / 14, w = 0.055 + 0.15 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.10 + 0.88 * t)), 0.8) * (0.72 + 0.5 * hash3(i, e, 3)); return new THREE.Vector2(e * w + 0.05 * Math.sin(t * 4.2), -t * 0.62 - 0.05 * hash3(i, e, 8) * t); }), sh = new THREE.Shape([...side(-1), ...side(1).reverse()]), q = new THREE.ShapeGeometry(sh, 4), P = q.attributes.position, uv = q.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) * 3.2 + 0.5, P.getY(i) * 3.2);
         sm.fSlag = mesh(q, glowM(), 0, 0.02, 0.47, false); sm.fSlag.material.map = crustTex(12); sm.fSlag.rotation.x = -Math.PI / 2; sm.fSlag.visible = false; g.add(sm.fSlag); }
       // 꺼낸 쇳덩이: 불구멍에서 끌려 나와 겉부터 식는다
-      sm.fBloom = mesh(lumpy(0.13, 3, 77, 0.55), new THREE.MeshStandardMaterial({ color: 0x4a413a, roughness: 0.85, metalness: 0.2, emissive: 0x000000, emissiveMap: crustTex(31, 0.6) }), 0, 0.1, 0.5); sm.fBloom.scale.y = 0.72; sm.fBloom.visible = false; g.add(sm.fBloom);
+      sm.fBloom = mesh(lumpy(0.13, 3, 77, 0.55), new THREE.MeshStandardMaterial({ color: 0x4a413a, roughness: 0.85, metalness: 0.2, emissive: 0x000000, emissiveMap: crustTex(31, 0.6) }), 0, 0.1, 0.5); sm.fBloom.scale.y = 0.72; sm.fBloom.visible = false; g.add(sm.fBloom); sm.fSt = g; sm.fAt = {};
       // 쇠똥 더미
       for (let i = 0; i < 7; i++) g.add(mesh(lumpy(0.10 + (i % 3) * 0.025, 2, 600 + i, 0.4), W('rock', [0x6a5a4e, 0x57504c, 0x74584a][i % 3], 1.6), 0.60 + (i % 3) * 0.13 + (i > 3 ? 0.05 : 0), i > 4 ? 0.14 : 0.04, 0.38 - Math.floor(i / 2) * 0.17));
     } else if (st.type === 'hearth') {
@@ -639,6 +638,9 @@ export function createHomeScene(C) {
     return C.bake(foldShadow(g));
   }
   let smT = 0;
+  const ease01 = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  /** 집게가 문 쇳덩이가 끌려 나오는 길 (가마 안 → 가마 앞 땅). t = 꺼내기를 시작한 뒤 초 */
+  const bloomPath = (t, out) => { const k = ease01((t - 0.60) / 0.80); out.set(0.10 * k, 0.095 + 0.035 * Math.sin(k * Math.PI), 0.35 + 0.69 * k); return k; };
   function setHeat(m, T, k = 1) {
     const c = heatColor(T), on = T > 0.3;
     if (m.material.isMeshBasicMaterial) m.material.color.setHex(on ? c : 0x1a1210).multiplyScalar(on ? 1 + 1.5 * k * Math.max(0, T - 0.3) : 1);
@@ -648,9 +650,10 @@ export function createHomeScene(C) {
     smT += dt;
     const w = s.work;
     if (sm.fTop) {
-      const T = w && w.kind === 'smelt' ? w.T : 0;
-      setHeat(sm.fTop, T * (0.95 + Math.sin(smT * 7) * 0.05), 1.5);
-      setHeat(sm.fMouth, T * 0.9, 1.5);
+      // 보이는 불: 막 붙은 불은 쇠 빛깔로는 아직 검을 때라도 숯 사이에서 붉게 번지고, 쇳덩이를 꺼낸 뒤에는 천천히 잦아든다
+      const on = !!w && w.kind === 'smelt', lit = on && (w.stage !== 'cold' || !!(w.hand && w.hand.t >= SMELT_HAND.light.at)), T = sm.T = (sm.T || 0) + ((on ? w.T : 0) - (sm.T || 0)) * Math.min(1, dt * (on ? 10 : 0.6)); sm.lit = Math.max(0, Math.min(1, (sm.lit || 0) + (lit ? dt / 0.9 : -dt / 2.5)));
+      setHeat(sm.fTop, Math.max(T * (0.95 + Math.sin(smT * 7) * 0.05), sm.lit * 0.5), 1.5);
+      setHeat(sm.fMouth, Math.max(T * 0.9, sm.lit * (0.66 + 0.035 * Math.sin(smT * 9))), 1.5); sm.fFire.userData.low = ease01((T - 0.36) / 0.26);
       sm.fGlow.material.opacity = Math.max(0, T - 0.3) * 0.8;
       sm.fGlow.material.color.setHex(heatColor(T));
       // 쇠똥은 흘러나와 검게 굳고, 다음에 불을 지필 때까지 가마 앞에 남는다
@@ -658,7 +661,12 @@ export function createHomeScene(C) {
       sm.slagT = run || (idle && sm.slagT > 0) ? (sm.slagT || 0) + dt : 0;
       sm.fSlag.visible = sm.slagT > 0;
       if (sm.slagT > 0) { setHeat(sm.fSlag, Math.max(0.2, 0.98 - sm.slagT * 0.045), 1.2); const k = 1 - Math.exp(-sm.slagT * 1.5); sm.fSlag.scale.set(0.55 + 0.45 * k, 0.12 + 0.88 * k, 1); }
-      const B0 = sm.fBloom; if (B0.visible) { const t = (sm.bloomT += dt), k = Math.min(1, t / 0.75), e = 1 - (1 - k) ** 3; B0.position.set(0.10 * e, 0.10 + 0.05 * Math.sin(k * Math.PI), 0.42 + 0.62 * e); B0.rotation.set(e * 0.9, 0.4 + e * 0.7, e * 0.5); setHeat(B0, Math.max(0.2, 1.02 - Math.max(0, t - 0.6) * 0.045)); if (t > 24 || !idle) B0.visible = false; }
+      // 쇳덩이: 집게가 문 때부터 끌려 나와 가마 앞에 놓이고, 한동안 거기서 식는다
+      const B0 = sm.fBloom, h = w && w.hand && w.hand.k === 'pull' ? w.hand.t : null;
+      if (h != null && h >= SMELT_HAND.pull.at && !B0.visible) { const k = Math.cbrt(Math.max(0.4, w.out || 4) / 4); B0.scale.set(k, k * 0.72, k); B0.visible = true; sm.bloomT = 0; }
+      if (!idle && h == null) B0.visible = false;
+      const e = h != null ? bloomPath(h, B0.position) : B0.visible ? bloomPath(9, B0.position) : bloomPath(0, B0.position);
+      if (B0.visible) { const t = (sm.bloomT += dt); B0.rotation.set(e * 0.5, 0.4 + e * 0.5, e * 0.3); setHeat(B0, Math.max(0.2, 1.02 - Math.max(0, t - 0.6) * 0.045)); if (t > 24) B0.visible = false; }
     }
     if (sm.hCoal) {
       const T = w && w.kind === 'forge' ? w.T : 0.25;
@@ -681,9 +689,9 @@ export function createHomeScene(C) {
       } }
     }
     // 풀무: 누르는 만큼 뚜껑이 내려가고, 놓으면 들린다. 쉴 때는 반쯤 내려앉아 있다
-    for (const b of [sm.fBel, sm.hBel]) if (b) { const mine = w && !w.away && (w.kind === 'smelt' ? w.stage === 'burn' : w.stage === 'heat') && (w.kind === 'smelt') === (b === sm.fBel), to = mine ? 1 - (w.bel ? w.bel.u : 0) : 0.4, u = b.userData; u.k = (u.k ?? 0.4) + (to - (u.k ?? 0.4)) * Math.min(1, dt * (mine ? 24 : 4)); u.set(u.k); }
+    for (const b of [sm.fBel, sm.hBel]) if (b) { const mine = w && !w.away && (w.kind === 'smelt' ? w.stage === 'burn' : w.stage === 'heat') && (w.kind === 'smelt') === (b === sm.fBel), to = mine ? 1 - ease01(w.bel ? w.bel.u : 0) : 0.4, u = b.userData; u.k = (u.k ?? 0.4) + (to - (u.k ?? 0.4)) * Math.min(1, dt * (mine ? 24 : 4)); u.set(u.k); }
     // 바람을 밀 때마다 아가리의 불길이 치솟는다
-    if (sm.fFire) { const u = sm.fFire.userData, T = w && w.kind === 'smelt' ? w.T : 0, to = Math.max(0, T - 0.45) * 0.9 + (w && w.on && w.kind === 'smelt' ? 0.55 : 0); u.gust += (to - u.gust) * Math.min(1, dt * (to > u.gust ? 9 : 3.4)); }
+    if (sm.fFire) { const u = sm.fFire.userData, T = sm.T || 0, to = Math.max(0, T - 0.45) * 0.9 + (w && w.on && w.kind === 'smelt' ? 0.55 : 0); u.gust += (to - u.gust) * Math.min(1, dt * (to > u.gust ? 9 : 3.4)); }
     if (sm.kDoor) {
       const k = s.kiln, lit = k && k.lit != null, ready = lit && s.day > k.lit;
       setHeat(sm.kDoor, lit && !ready ? 0.75 + Math.sin(smT * 3) * 0.08 : 0, 1);
@@ -693,9 +701,9 @@ export function createHomeScene(C) {
   }
   litter(0, 0, 0);      // 도끼밥 그물을 미리 만들어 둔다 (처음 찍을 때 멈칫하지 않게)
   return {
-    /** 가마에서 쇳덩이를 끌어낸다 */
-    bloom(kg) { const B0 = sm.fBloom; if (!B0) return; const k = Math.cbrt(Math.max(0.4, kg) / 4); B0.scale.set(k, k * 0.72, k); B0.visible = true; sm.bloomT = 0; },
-    root, reset, sledLogs, logMesh, bellowsGrip: () => { const g = sm.fBel && sm.fBel.userData.grip; return g ? g.getWorldPosition(new THREE.Vector3()) : null; }, cutPoint, sawPoint, limbPoint, struck, litter, sawdust, over, undergrowth, station,
+    /** 가마 앞 일의 자리(장면 좌표): 아궁이 mouth·아가리 rim·쇳덩이 bloom·풀무 손잡이 grip과 그 방향 gripQ, press = 뚜껑이 눌린 만큼 */
+    furnaceAt() { const g = sm.fSt, o = sm.fAt; if (!g) return null; g.updateWorldMatrix(true, false); const at = (k, x, y, z) => g.localToWorld((o[k] ||= new THREE.Vector3()).set(x, y, z)), b = sm.fBloom.position, G = sm.fBel.userData.grip; at('mouth', 0, 0.13, 0.47); at('rim', 0, 1.42, 0); at('bloom', b.x, b.y, b.z); G.updateWorldMatrix(true, false); G.getWorldPosition(o.grip ||= new THREE.Vector3()); G.getWorldQuaternion(o.gripQ ||= new THREE.Quaternion()); o.press = 1 - (sm.fBel.userData.k ?? 1); return o; },
+    root, reset, sledLogs, logMesh, cutPoint, sawPoint, limbPoint, struck, litter, sawdust, over, undergrowth, station,
     sync(s, dt, cam, near) {
       syncTrees(s, dt, cam, s.player);
       syncLogs(s, dt); cutOff = null;

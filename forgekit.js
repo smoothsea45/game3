@@ -190,12 +190,18 @@ export function makeClutter({ T, W, coalGeo, cM }) {
 }
 
 // ---- 대장간 마당(걸어 다니며 보는 것) ----
-/** 손풀무: 배 모양 널 두 장 사이 주름 가죽, 쇠 부리(+x). set(k) 1 = 활짝, 0 = 다 눌림 */
-export function makeBellows({ W }) {
+/** 손풀무: 배 모양 널 두 장 사이 주름 가죽, 쇠 부리(+x), 두 손으로 누르는 가로 손잡이(grip). set(k) 1 = 활짝, 0 = 다 눌림. tilt = 부리 쪽으로 숙인 각, h = 원점의 높이(그만큼 다리를 세운다) */
+export function makeBellows({ W, tilt = 0, h = 0 }) {
   const G = new THREE.Group(), wood = W('planks', 0x9a7450, 1.6), hide = W('leather', 0x6e4c32, 2.2), fe = steelMat({ color: 0x57524d, rough: 0.6, rust: 0.45, dent: 30, dk: 0.4 }), HX = 0.34, A = 0.62;
   const out = (k = 1, n = 44) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2, c = Math.cos(a); return [c * 0.36 * (0.97 + 0.03 * k), Math.sin(a) * (0.050 + 0.165 * Math.pow((1 - c) / 2, 0.62)) * k]; });
   const board = () => { const s = new THREE.Shape(out(1.06).map(([x, z]) => new THREE.Vector2(x, z))), g = bevel(s, 0.030, 0.005, 2); g.rotateX(Math.PI / 2); g.translate(0, 0.015, 0); return g; };
-  hang(G, board(), wood, 0, 0.13, 0); for (const x of [-0.22, 0.12]) hang(G, bevel(box2(0.07, 0.115, 0.01), 0.40, 0.006, 2), W('cutwood', 0x8a6a48, 1.4), x, 0.0575, -0.20);
+  hang(G, board(), wood, 0, 0.13, 0); if (!tilt) for (const x of [-0.22, 0.12]) hang(G, bevel(box2(0.07, 0.115, 0.01), 0.40, 0.006, 2), W('cutwood', 0x8a6a48, 1.4), x, 0.0575, -0.20);
+  else {      // 받침 다리: 벌어진 두 틀과 그 사이 가로대. 서서 누를 만한 높이가 된다
+    const L = new THREE.Group(), c = Math.cos(tilt), n = Math.sin(tilt), wd = W('cutwood', 0x94714c, 1.4), bar = (p, q, w, d = w) => { const v = q.clone().sub(p), l = v.length(), m = hang(L, bevel(box2(w, d, 0.006), l, 0.005, 2), wd, p.x, p.y, p.z); m.quaternion.setFromUnitVectors(V(0, 0, 1), v.multiplyScalar(1 / l)); }; L.position.set(h * n, -h * c, 0); L.rotation.z = tilt; G.add(L);
+    const T = [-0.25, 0.17].map((x) => ({ x: x * c + 0.112 * n, y: h - x * n + 0.112 * c, d: x < 0 ? -0.075 : 0.045 })), at = (t, k, e) => V(t.x + t.d * k, t.y * (1 - k), e * (0.115 + 0.095 * k));
+    for (const t of T) { bar(V(t.x, t.y - 0.022, -0.175), V(t.x, t.y - 0.022, 0.175), 0.050, 0.044); for (const e of [-1, 1]) bar(at(t, 0.04, e), at(t, 1.0, e), 0.042); bar(at(t, 0.64, -1.12), at(t, 0.64, 1.12), 0.028); }
+    for (const e of [-1, 1]) bar(at(T[0], 0.70, e), at(T[1], 0.42, e), 0.026);
+  }
   // 주름: 부리 쪽 돌쩌귀에서 부챗살로 벌어진다
   // 골은 깊고 어둡게: 마디마다 꺾인 면을 따로 두고(꺾임이 뭉개지지 않게) 골의 정점 빛깔을 낮춘다
   const F = 12, ring = (i) => out(1.0).map(([x, z]) => { const l = Math.hypot(x, z * 1.6) || 1, q = (i % 2 ? 0.034 : 0) * Math.min(1, (HX - x) / 0.25); return V(x - (x / l) * q, (HX - Math.min(x, HX)) * A * (i / F), z - (z * 1.6 / l) * q); }), P = [], C = [];
@@ -203,11 +209,32 @@ export function makeBellows({ W }) {
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); lg.computeVertexNormals();
   { const N = lg.attributes.normal, n = 44; for (let i = 0; i < F; i++) for (let k = 0; k < n; k++) { const o = (i * n + k) * 6, q = (i * n + (k + 1) % n) * 6, m = V(0, 0, 0); for (const [u, v] of [[1, 0], [3, 0], [4, 2]]) { m.fromBufferAttribute(N, o + u).add(V(0, 0, 0).fromBufferAttribute(N, q + v)).normalize(); N.setXYZ(o + u, m.x, m.y, m.z); N.setXYZ(q + v, m.x, m.y, m.z); if (u === 4) N.setXYZ(q + 5, m.x, m.y, m.z); } } }      // 둘레로는 매끈하게, 위아래 꺾임은 그대로
   const bag = hang(G, lg, W('leather', 0xa8794e, 2.6, { side: THREE.DoubleSide, vertexColors: true }), 0, 0.145, 0);
-  const lid = new THREE.Group(); lid.position.set(HX, 0.145, 0); G.add(lid); hang(lid, board(), wood, -HX, 0.012, 0); { const h = hang(lid, new THREE.CylinderGeometry(0.017, 0.020, 0.34, 10), W('cutwood', 0x9a7a54, 1.6), -HX - 0.48, 0.02, 0); h.rotation.z = Math.PI / 2; const q = new THREE.Object3D(); q.position.set(-HX - 0.56, 0.02, 0); lid.add(q); G.userData.grip = q; } hang(lid, new THREE.CylinderGeometry(0.05, 0.05, 0.012, 16), hide, -HX - 0.05, 0.032, 0);
+  const lid = new THREE.Group(); lid.position.set(HX, 0.145, 0); G.add(lid); hang(lid, board(), wood, -HX, 0.012, 0); { const h = hang(lid, new THREE.CylinderGeometry(0.017, 0.020, 0.34, 10), W('cutwood', 0x9a7a54, 1.6), -HX - 0.48, 0.02, 0); h.rotation.z = Math.PI / 2; const t = hang(lid, new THREE.CylinderGeometry(0.0165, 0.0165, 0.32, 12, 6), W('cutwood', 0xa8875e, 1.6), -HX - 0.605, 0.02, 0); t.rotation.x = Math.PI / 2; { const p = t.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + 0.16 * Math.cos(p.getY(i) * 19.6) ** 2; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } t.geometry.computeVertexNormals(); } const q = new THREE.Object3D(); q.position.set(-HX - 0.605, 0.02, 0); lid.add(q); G.userData.grip = q; } hang(lid, new THREE.CylinderGeometry(0.05, 0.05, 0.012, 16), hide, -HX - 0.05, 0.032, 0);
   for (const x of [-0.30, 0.30]) for (const z of [-0.06, 0.06]) hang(lid, new THREE.SphereGeometry(0.008, 8, 6), fe, x - HX, 0.030, z);
   const nz = hang(G, new THREE.CylinderGeometry(0.020, 0.042, 0.30, 14), fe, HX + 0.14, 0.15, 0); nz.rotation.z = -Math.PI / 2; hang(G, bevel(box2(0.10, 0.10, 0.014), 0.09, 0.008, 2), wood, HX - 0.01, 0.155, -0.045);
   G.userData.set = (k) => { const q = 0.16 + 0.84 * k; bag.scale.y = q; lid.rotation.z = -Math.atan(A * q); }; G.userData.set(1);
   bake(foldShadow(lid)); lid.userData.live = bag.userData.live = true; return bake(foldShadow(G));
+}
+
+/** 쇠꼬챙이: 가마 속을 쑤셔 쇠똥 길을 내는 긴 쇠막대. 원점 = 뒤 손, +y = 끝(1.50m). heat(빛깔, 세기) = 불에 달아오른 끝 */
+export const POKER = 1.5;
+export function makePoker() {
+  const G = new THREE.Group(), fe = steelMat({ color: 0x57524d, rough: 0.6, rust: 0.4, dent: 30, dk: 0.4 }), tip = steelMat({ color: 0x4a4541, rough: 0.7, rust: 0.1, dent: 30, dk: 0.4 });
+  const rod = (y0, y1, r0, r1, m) => { const g = new THREE.CylinderGeometry(r1, r0, y1 - y0, 10, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) + (y0 + y1) / 2, w = 0.004 * Math.sin(y * 5.1) + 0.002 * Math.sin(y * 13); p.setXYZ(i, p.getX(i) + w, y, p.getZ(i)); } g.computeVertexNormals(); return hang(G, g, m); };
+  rod(-0.05, 1.30, 0.0105, 0.0095, fe); const t = rod(1.30, POKER, 0.0095, 0.0045, tip); t.userData.live = true; hang(G, new THREE.TorusGeometry(0.030, 0.0078, 8, 18, Math.PI * 1.75), fe, 0, -0.080, 0).rotation.z = 2.0;
+  G.userData.heat = (c, k) => { tip.emissive.setHex(c); tip.emissiveIntensity = k; }; return G;
+}
+/** 긴 집게: 가마 속 쇳덩이를 문다. 원점 = 손, +y = 입(1.16m). bite(k) 0 = 벌림, 1 = 꽉 묾 */
+export const LTONGS = 1.16;
+export function makeLongTongs() {
+  const G = new THREE.Group(), fe = steelMat({ color: 0x55504b, rough: 0.58, rust: 0.35, dent: 34, dk: 0.4 }), PV = 0.84, H = [];
+  for (const s of [-1, 1]) {
+    const q = new THREE.Group(); q.position.y = PV; q.userData.live = true; G.add(q); H.push(q);
+    const pts = [[s * 0.034, -0.92, 0], [s * 0.031, -0.60, 0.002 * s], [s * 0.019, -0.22, 0.005 * s], [0, 0, 0.0075 * s], [-s * 0.062, 0.10, 0.004 * s], [-s * 0.098, 0.19, 0], [-s * 0.086, 0.275, 0], [-s * 0.050, 0.322, 0]].map((p) => V(...p)), g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 52, 0.0085, 8); hang(q, g, fe);
+    const j = hang(q, bevel(box2(0.016, 0.050, 0.004), 0.030, 0.004, 2), fe, -s * 0.050, 0.318, -0.015); j.rotation.z = s * 0.72;
+  }
+  const n = hang(G, new THREE.CylinderGeometry(0.0125, 0.0140, 0.042, 14), fe, 0, PV, 0); n.rotation.x = Math.PI / 2;
+  G.userData.bite = (k) => { H[0].rotation.z = 0.075 * (1 - k); H[1].rotation.z = -0.075 * (1 - k); }; G.userData.bite(0); return G;
 }
 
 /** 쇠부리 가마(괴련로): 진흙을 감아 올린 굴뚝, 돌 두른 밑동, 아래 앞 불구멍(+z). 그을음·구워진 붉은 흙은 정점 빛깔로 */

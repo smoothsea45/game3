@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
-import { KILN, SMITHY, BELLOWS, FORGE, RECIPES, QUALITY } from '../data.mjs';
+import { KILN, SMITHY, BELLOWS, FORGE, RECIPES, QUALITY, SMELT_HAND } from '../data.mjs';
 
 const fresh = () => { const s = S.createState(4); s.money = 5000; return s; };
 const lump = (s, item, w, p) => s.ores.push({ id: s.nextId++, item, w, p });
+// 불을 지피고 풀무 뒤에 설 때까지
+const toBellows = (s) => { S.workPress(s); for (let i = 0; i < 200 && (s.work.hand || s.work.step || s.work.stage !== 'burn'); i++) S.tick(s, 0.02); assert.equal(s.work.stage, 'burn'); };
 // 사람처럼 하는 쇠부리·벼리기: 반응이 react초 늦다. 풀무는 1초에 한 번꼴로 고르게 밟고(rest = 뚜껑을 든 채 더 쉬는 초), 불이 너무 세면 한 박자 쉰다. over면 쉬지 않고 밟는다
 function play(s, { react = 0.2, over = 0, lazy = false, rest = 0, ready = FORGE.ready, dt = 1 / 30, max = 400 } = {}) {
   const log = { t: 0, did: {}, strikes: 0, heats: 0, blows: 0, hotT: 0 };
@@ -96,13 +98,25 @@ test('쇠부리: 30kg을 가득 넣어도 1분 안, 서툴러도 끝나고 태�
 });
 
 test('풀무질: 누르면 끝까지 밀고 놓으면 들린다. 바람은 밀 때만 나고, 눌러 둔 채로는 불이 식는다', () => {
-  const s = fresh(); lump(s, 'iron', 4, 0.7); s.charcoal = 20; S.startSmelt(s, 'iron'); S.workPress(s); s.work.need = 999;
+  const s = fresh(); lump(s, 'iron', 4, 0.7); s.charcoal = 20; S.startSmelt(s, 'iron'); toBellows(s); s.work.need = 999;
   const run = (sec) => { let n = 0, air = 0; for (let t = 0; t < sec; t += 0.02) { for (const e of S.tick(s, 0.02)) if (e.type === 'bellows' && e.push) n++; if (s.work.on) air += 0.02; } return { n, air }; };
   const tap = () => { S.workPress(s); const a = run(0.04); S.workRelease(s); const b = run(BELLOWS.push + BELLOWS.lift); return { n: a.n + b.n, air: a.air + b.air }; };
   const a = tap(); assert.equal(a.n, 1); assert.ok(Math.abs(a.air - BELLOWS.push) < 0.06, `살짝 눌러도 한 번은 끝까지 민다 (${a.air.toFixed(2)})`);
   for (let i = 0; i < 8; i++) tap(); const T = s.work.T; assert.ok(T > 0.6, `${T}`);
   S.workPress(s); const st = s.stamina, h = run(4); assert.equal(h.n, 1); assert.ok(h.air < BELLOWS.push + 0.06, '누르고만 있으면 한 번뿐');
   assert.ok(s.work.T < T, '바람이 끊기면 식는다'); assert.ok(st - s.stamina <= BELLOWS.cost + 0.01);
+});
+
+test('가마 앞 손일: 몸을 움직이는 동안 일이 되고, 그동안 누른 것은 첫 풀무질로 이어진다', () => {
+  const s = fresh(); lump(s, 'iron', 4, 0.7); s.charcoal = 20; S.startSmelt(s, 'iron'); const w = s.work, log = [];
+  const run = (sec) => { for (let t = 0; t < sec - 1e-6 && s.work; t += 0.02) for (const e of S.tick(s, 0.02)) log.push(e.type === 'bellows' ? (e.push ? 'push' : 'lift') : e.type + (e.k ? ':' + e.k : '')); };
+  run(0.5); assert.equal(S.workPress(s).did, 'light'); run(SMELT_HAND.light.at - 0.1); assert.ok(w.T < 0.3 && !log.length, '아직 불이 안 붙었다'); run(0.2); assert.ok(w.T >= 0.3); assert.deepEqual(log, ['workHand:light']); assert.equal(w.stage, 'cold');
+  assert.equal(S.workPress(s).did, 'wait'); S.workRelease(s); run(SMELT_HAND.light.T); assert.equal(w.stage, 'burn'); assert.ok(Math.hypot(s.player.x - SMITHY.bellowsAt.x, s.player.z - SMITHY.bellowsAt.z) < 0.02, '풀무 뒤에 섰다'); run(1); assert.deepEqual(log.slice(1), ['push', 'lift'], '손이 바쁠 때 누른 한 번이 첫 풀무질이 된다');
+  // 넣기 전에 떠나면 그 일부터 다시, 넣은 다음이면 풀무질부터
+  for (const [k, stage, part, next] of [['charge', 'charge', 0.5, 'charge'], ['charge', 'charge', 1.2, 'burn'], ['slag', 'slag', 0.5, 'slag'], ['slag', 'slag', 1.3, 'burn'], ['pull', 'pull', 1.5, 'pull']]) {
+    Object.assign(w, { stage, hand: null, fed: false, tapped: false, away: false, step: true, prog: 1 }); Object.assign(s.player, SMITHY.bellowsAt); run(0.6); assert.equal(S.workPress(s).did, k); run(SMELT_HAND[k].at * part); s.player.x = 5; run(0.1); assert.equal(w.stage, next, `${k} ${part}`); assert.ok(!w.hand && w.away); }
+  // 꺼내기: 다 끌어낸 다음에야 쇠가 생긴다. 하다가 닫았다 열어도 잃지 않는다
+  Object.assign(s.player, SMITHY.furnaceAt); w.away = false; w.stage = 'pull'; S.workPress(s); run(SMELT_HAND.pull.T - 0.3); assert.ok(s.work && !s.metal.iron); const t = S.deserialize(S.serialize(s)); assert.equal(t.work.stage, 'pull'); assert.ok(!t.work.hand); log.length = 0; run(0.6); assert.equal(s.work, null); assert.equal(s.metal.iron, w.out); assert.ok(log.includes('workDone'));
 });
 
 test('쇠는 쉬지 않고 밟고, 구리·금은 쉬엄쉬엄 밟아도 된다', () => {
@@ -126,7 +140,7 @@ test('안내가 뜨는 자리면 어디서든 풀무질이 되고, 멀어지면 
   s.player.x = 5; s.player.z = 12;
   assert.equal(S.workPress(s).why, 'far');
   Object.assign(s.player, SMITHY.furnaceAt);
-  S.workPress(s); assert.equal(S.workPress(s).did, 'blow');
+  toBellows(s); assert.equal(S.workPress(s).did, 'blow');
   for (let i = 0; i < 80; i++) { if (i % 9 === 0) S.workPress(s); if (i % 9 === 5) S.workRelease(s); S.tick(s, 0.1); }
   const T = s.work.T, prog = s.work.prog;
   assert.ok(T > 0.6);

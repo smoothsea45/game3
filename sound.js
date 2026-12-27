@@ -158,7 +158,9 @@ export const sfx = {
   /** 풀무: 누르면 바람이 숯 사이로 들어가 불이 으르렁대고(q = 불이 센 만큼), 들리면 가죽이 숨을 들이켠다 */
   bellows(q = 0.5) { play('bellows', 0.85 + 0.3 * q, { rate: 1.14 - 0.08 * q }); if (q > 0.12) play('kindle', 0.5 * q, { rate: 0.72, delay: 0.05 }); }, inhale() { play('bellows', 0.34, { rate: 1.34, cut: 900 }); play('creak', 0.07, { rate: rnd(1.4, 1.6), delay: 0.03 }); },
   /** 쇳덩이를 끌어낸다: 숯이 무너지고, 무른 덩이가 돌바닥에 털썩 */
-  bloom(kg = 3) { const m = clamp(kg / 12, 0, 1); play('kindle', 1); play('drag', 0.5, { rate: 1.1 }); play('stones', 0.4, { rate: 0.9, delay: 0.1 }); play('ram', 0.6 + 0.4 * m, { rate: 1.05 - 0.25 * m, delay: 0.5 }); play('metal', 0.35, { rate: 0.7, delay: 0.5 }); play('harp', 0.8, { delay: 0.75 }); },
+  bloom(kg = 3) { const m = clamp(kg / 12, 0, 1); play('kindle', 1); play('drag', 0.5, { rate: 1.1 }); play('stones', 0.4, { rate: 0.9, delay: 0.1 }); play('ram', 0.6 + 0.4 * m, { rate: 1.05 - 0.25 * m, delay: 0.88 }); play('metal', 0.35, { rate: 0.7, delay: 0.88 }); play('harp', 0.8, { delay: 1.15 }); },
+  /** 쇠꼬챙이로 쇠똥 길을 뚫는다: 쇠가 굳은 껍질을 깨고, 불이 훅 밀려 나온다 */
+  slag() { play('wedge', 0.7, { rate: 0.85 }); play('stones', 0.35, { rate: 0.95, delay: 0.05 }); play('kindle', 1.2, { delay: 0.10 }); },
   steam(v = 1) { play('quench', 1.2 * v); }, crack() { play('wedge', 0.9, { rate: 0.8 }); play('stones', 0.4, { delay: 0.05 }); }, kindle(v = 1) { play('kindle', 1.3 * v); },
   // ---- 손·물건
   swish() { play('whoosh', 0.8); }, coin() { play('coin', 0.9); }, page() { play('page', 0.9); }, eat() { play('eat', 0.9); play('eat', 0.8, { delay: 0.42 }); play('swallow', 0.7, { delay: 1.0 }); }, bowl() { play('bowl', 0.8); },

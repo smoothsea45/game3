@@ -8,8 +8,8 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => Math.atan2
 // 일 → 바탕 동작·연장·쥔 자세. every = 내려치는 사이(초), hit = [앞으로, 높이](칸)에 맞는다
 const ACT = {
   stand: { base: 'idle' }, lean: { base: 'idle' }, read: { base: 'idle' }, arms: { base: 'arms' }, trade: { base: 'idle', mix: ['idle', 'rail', 'arms'] }, sit: { base: 'sit', tool: 'mug', mode: 'cup' }, sitlow: { base: 'sit' }, stir: { base: 'idle', tool: 'ladle', mode: 'stir' }, sweep: { base: 'idle', tool: 'broom', mode: 'sweep' },
-  water: { base: 'idle', mode: 'pump', pump: 1 }, hammer: { base: 'idle', tool: 'hammer', mode: 'hammer', every: 1.05, hit: [0.55, 0.46], kind: 'anvil' }, chisel: { base: 'idle', tool: 'hammer', mode: 'chisel', every: 0.8, hit: [0.42, 0.62], kind: 'stone' }, split: { base: 'idle', tool: 'axe', mode: 'axe', every: 2.6, hit: [0.62, 0.40], kind: 'wood' }, axe: { base: 'idle', tool: 'axe', mode: 'axe', every: 2.3, hit: [0.60, 0.36], kind: 'wood' },
-  hoe: { base: 'idle', tool: 'hoe', mode: 'hoe', every: 1.9, hit: [0.62, 0.02], kind: 'soil' }, hang: { base: 'idle', mode: 'line' }, kneel: { base: 'harvest' }, guard: { base: 'idle', tool: 'spear', mode: 'staff' }, ledger: { base: 'idle', tool: 'book', mode: 'book' }, play: { base: 'idle', mix: ['crouch', 'dance', 'idle'] },
+  water: { base: 'idle', mode: 'pump', pump: 1 }, hammer: { base: 'idle', tool: 'hammer', mode: 'hammer', every: 1.05, hit: [0.55, 0.46], kind: 'anvil' }, chisel: { base: 'idle', tool: 'hammer', mode: 'chisel', every: 0.8, hit: [0.42, 0.62], kind: 'stone' }, split: { base: 'idle', tool: 'axe', mode: 'split', every: 2.6, hit: [0.82, 0.50], kind: 'wood' }, axe: { base: 'idle', tool: 'axe', mode: 'axe', every: 2.3, hit: [0.76, 0.36], kind: 'wood' },
+  hoe: { base: 'idle', tool: 'hoe', mode: 'hoe', every: 1.9, hit: [0.70, 0.02], kind: 'soil' }, hang: { base: 'idle', mode: 'line' }, kneel: { base: 'harvest' }, guard: { base: 'idle', tool: 'spear', mode: 'staff' }, ledger: { base: 'idle', tool: 'book', mode: 'book' }, play: { base: 'idle', mix: ['crouch', 'dance', 'idle'] },
 };
 const CANE = new Set(['beom']), SEAT = { sit: 'sit', sitlow: 'sit' };
 
