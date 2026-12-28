@@ -5,7 +5,7 @@
 const { chromium } = require('playwright');
 const URL0 = process.env.URL0 || 'http://localhost:8123/';
 const ZONES = process.argv.slice(2).length ? process.argv.slice(2) : ['마을:2,31,2,18,2.5:9', '마을밤:2,31,2,18,3:20.5', '숲:2,21,20,34,2.5:9.5', '숲밤:2,21,20,34,4:21', '채석장:32,42,4,18,2.5:13', '갱1:1,40,1,40,2:9:1', '갱5:1,40,1,40,2:9:5', '갱12:1,40,1,40,2:9:12', '갱17:1,40,1,40,2:9:17', '갱20:1,40,1,40,2:9:20', '@길쌈:10', '@요리:10', '@채집:10', '@채굴:10', '@대장:10', '@나무:10'];
-const WORKS = { 길쌈: ['reap', 'strip', 'split', 'weave', 'sew', 'dye', 'wear'], 요리: ['season', 'guk', 'toen', 'bap', 'gui', 'dora', 'blanch', 'gosa'], 채집: ['gosari', 'chwi', 'pyogo', 'deodeok', 'doraji'] };
+const WORKS = { 길쌈: ['reap', 'strip', 'split', 'weave', 'sew', 'dye', 'wear'], 요리: ['season', 'guk', 'toen', 'bap', 'gui', 'dora', 'gosa'], 채집: ['gosari', 'chwi', 'pyogo', 'deodeok', 'doraji'] };
 
 const STRICT = () => {
   const T = ['float', 'vec2', 'vec3', 'vec4'], C = { float: [''], vec2: ['.x', '.y'], vec3: ['.x', '.y', '.z'], vec4: ['.x', '.y', '.z', '.w'] }, D = ['float sN_() { return uintBitsToFloat(0x7fc00000u); }'];
