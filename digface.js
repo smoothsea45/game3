@@ -702,14 +702,14 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(out ? 9 : 4, 9), W('trail', out ? 0xb4a690 : 0x9a8a7a, 1.3, {}, 1.3));
     floor.rotation.x = -Math.PI / 2;
     // 벽 위쪽: 세로로 긴 화면에서 까맣게 비지 않게 앞으로 기운 천장 바위
-    const roof = new THREE.Mesh(new THREE.PlaneGeometry(9, 5, 1, 1), W('rockv', 0x9a8878, 0.4)); roof.position.set(0, Hd / 2 + M + 0.95, 1.7); roof.rotation.x = 0.95; root.add(roof);
+    const roof = new THREE.Mesh(new THREE.PlaneGeometry(9, 5, 1, 1), W('rockv', HOSTS[face.host].color, 0.4)); roof.position.set(0, Hd / 2 + M + 0.95, 1.7); roof.rotation.x = 0.95; root.add(roof);
     if (out) { roof.material = W('rockv', HOSTS[face.host].color, 0.6); roof.position.set(0, Hd / 2 + M + 2.2, -0.30); roof.rotation.x = -0.16; }      // 채석장: 천장이 아니라 뒤로 누운 벼랑
     floor.position.set(0, floorY, 4);
     floor.receiveShadow = true;
     root.add(floor);
     // 막장 아래 쌓인 부스러기
     rubble.length = 0;
-    const rubMat = out ? W('rockv', HOSTS[face.host].color, 1.2, {}, 1.5) : W('rockv', 0x5c544b, 0.9, {}, 1.0);
+    const rubMat = out ? W('rockv', HOSTS[face.host].color, 1.2, {}, 1.5) : W('rockv', new THREE.Color(HOSTS[face.host].color).multiplyScalar(0.36).getHex(), 0.9, {}, 1.0);
     for (let k = 0; k < 22; k++) {
       const rad = 0.04 + r() * 0.12;
       const m = new THREE.Mesh(shardGeos[k % 6], rubMat);
@@ -765,11 +765,11 @@ export function createDigFace({ renderer, T, W, glowSprite, GradeShader, MOBILE,
     root.add(rockMesh);
     // 광맥·모암·무른 광물을 셰이더에 넘긴다 (채석장은 둘레 벼랑까지 같은 돌)
     { const q = new THREE.Color(HOSTS[face.host].color), l = q.r * 0.2126 + q.g * 0.7152 + q.b * 0.0722; hostK = Math.min(1.12, Math.max(0.60, Math.pow(0.30 / l, 0.75))); }      // 눈이 밝기에 맞추듯: 흰 대리암은 등불을 줄여 하얗게 타지 않게
-    rockMatC.userData.face.uHostEdge.value = face.q ? 0 : 1;
+    rockMatC.userData.face.uHostEdge.value = 0;      // 둘레까지 같은 바위다
     setFace(rockMatC.userData.face, face, o, HOSTS, Wd, ORES[oreType] ? oreTex(oreType) : null, runs);
     void item;
     // 광맥 속 원석 덩이: 바위 속에 박혀 있어 깎아 들어갈수록 드러난다
-    grainMat = new THREE.MeshStandardMaterial({ color: o.speck, metalness: o.metal ? 0.95 : 0.2, roughness: 0.2, emissive: o.speck, emissiveIntensity: o.glow ? 0.7 : 0.3 });
+    grainMat = new THREE.MeshStandardMaterial({ color: o.speck, metalness: o.metal ? 0.95 : 0.2, roughness: 0.2, emissive: o.speck, emissiveIntensity: 0.3 });
     lumpMeshes = face.lumps.map((L, i) => (L.t ? null : makeLump(L, i, o)));
     grains = face.lumps.map((L, i) => (L.t ? null : makeGrains(L, i, o)));
     qv = null; slab = null; qpit = null;

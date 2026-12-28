@@ -1,6 +1,6 @@
 import { RUN } from './seam.mjs';
 
-// 광맥 겉모습(셰이더 조각): 광산 덩이와 채굴 화면이 같은 빛깔·결로 그리게 한 곳에 둔다
+// 광맥과 바위의 겉모습(셰이더 조각): 광산 덩이와 채굴 화면이 같은 빛깔·결로 그리게 한 곳에 둔다
 // 광맥은 광석마다 구운 질감(assets/tex/ore_*, tools/ore_tex.py: 빛깔 + 법선·광물 자리)을 띠에 입힌다
 export const VEIN_NOISE = `
   float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -10,6 +10,12 @@ export const VEIN_NOISE = `
   // 알갱이: 칸마다 한 점, 저마다 다른 쪽으로 기운 갸름한 얼룩 (네모난 잡음을 자르면 가까이서 톱니가 보인다)
   float grit(vec2 p) { vec2 i = floor(p), f = fract(p); float m = 0.0;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y); float h = h21(i + g + 3.7); vec2 d = g + vec2(h21(i + g), h21(i + g + 17.3)) - f; float a = h * 6.2832, c = cos(a), s = sin(a), R = 0.16 + 0.34 * fract(h * 7.13); d = vec2(c * d.x + s * d.y, (c * d.y - s * d.x) * 1.7); m = max(m, (1.0 - smoothstep(R * 0.55, R, length(d))) * step(0.42, fract(h * 3.7))); } return m; }
+  // 각력: 바탕에 박힌 딴 바위 조각. 조각마다 크기·기울기·빛깔이 다르고 모서리가 모나다 (p 한 칸에 조각 하나, w = 가장자리 번짐, s = 도드라진 정도)
+  vec3 chunks(vec3 c, vec2 p, float w, float s) { vec2 i = floor(p), f = fract(p); float m = 0.0, t = 0.0, rim = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y); float h = h21(i + g + 2.3), k = fract(h * 5.31), a = h * 6.2832; vec2 d = g + vec2(h21(i + g + 5.1), h21(i + g + 13.7)) - f, q = abs(vec2(cos(a) * d.x + sin(a) * d.y, (cos(a) * d.y - sin(a) * d.x) * (1.0 + 0.8 * k)));
+      float R = (0.09 + 0.36 * k * k) * step(0.22, fract(h * 3.17)), e = max(max(q.x, q.x * 0.5 + q.y * 0.866), dot(d, vec2(cos(a + 1.1), sin(a + 1.1))) * 1.3), n = 1.0 - smoothstep(R - w, R + w, e); rim = max(rim, (1.0 - smoothstep(R, R + 0.05 + w, e)) * step(0.02, R)); if (n > m) { m = n; t = fract(h * 9.73); } }
+    vec3 tone = t < 0.34 ? vec3(1.62, 1.48, 1.26) : t < 0.62 ? vec3(1.30, 1.27, 1.20) : t < 0.84 ? vec3(0.62, 0.70, 0.72) : vec3(1.36, 1.12, 0.94);
+    return mix(c * (1.0 - 0.30 * s * rim), c * (1.0 + (tone - 1.0) * s), m * 0.9); }
   float edgeDist(vec2 p) { vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y); vec2 o = vec2(h21(i + g), h21(i + g + 17.3));
       float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
@@ -22,13 +28,13 @@ const VEIN_BAND = `
         // 광맥 띠: 가장자리는 들쭉날쭉하고 곁가지(실맥)가 벽으로 뻗는다
         vec2 oq = fp + (vec2(vn(fp * 5.0), vn(fp * 5.0 + 9.0)) - 0.5) * 0.03;
         vec2 ouv = vec2(oq.x, -oq.y) * 2.5;
-        vec3 oreC = texture2D(uOre, ouv).rgb, oreN = texture2D(uOreN, ouv).rgb;
+        float oreB = uGlow > 0.5 ? -1.2 : 0.0; vec3 oreC = texture2D(uOre, ouv, oreB).rgb, oreN = texture2D(uOreN, ouv, oreB).rgb;      // 보석 알은 멀리서도 뭉개지지 않게 또렷한 그림을 쓴다
         float oreL = dot(oreC, vec3(0.3, 0.59, 0.11));
         float dd = dd0 + (fbm(fp * 11.0) - 0.5) * hw * 0.75 + (vn(fp * 60.0) - 0.5) * hw * 0.16 + (0.5 - texL) * hw * 0.25;
         float vm = smoothstep(-0.04, 0.10, (hw - dd) / hw);
         float rib = abs(fbm(fp * vec2(3.0, 4.5) + 11.0) - 0.5), reach = 1.0 - smoothstep(hw, hw * 2.6 + spread, dd);
         vm = max(vm, (1.0 - smoothstep(0.004, 0.010, rib)) * reach * 0.9) * vnK;
-        float oxk = uMetal * (1.0 - uGlow);
+        float oxk = uMetal;
         // 맥 둘레 모암: 어두운 접촉선과 열수에 물든 띠
         float halo = (1.0 - smoothstep(hw * 0.95, hw * 2.0, dd)) * (1.0 - vm) * vnK;
         diffuseColor.rgb *= 1.0 - 0.35 * halo * smoothstep(0.35, 0.7, fbm(fp * 14.0));
@@ -42,8 +48,7 @@ const VEIN_BAND = `
         // 겉(풍화)은 먼지와 녹이 앉아 칙칙하고, 깨진 속살은 제 빛깔이 난다
         float dust = (1.0 - fresh) * (0.30 + 0.45 * smoothstep(0.35, 0.7, fbm(fp * 9.0 + 2.0)));
         vec3 vc = oreC * (0.95 + 0.6 * texL);
-        vc = mix(vc, mix(uHost * 0.55, mix(vec3(0.27, 0.17, 0.10), uRust.rgb, uRust.w * 0.8), oxk * 0.7) * (0.5 + texL), dust * (uGlow > 1.5 ? 0.16 : uGlow > 0.5 ? 0.35 : 0.6));
-        if (uGlow > 1.5) vc *= vec3(0.62, 1.04, 1.16);
+        vc = mix(vc, mix(uHost * 0.55, mix(vec3(0.27, 0.17, 0.10), uRust.rgb, uRust.w * 0.8), oxk * 0.7) * (0.5 + texL), dust * (uGlow > 0.5 ? 0.35 : 0.6));
         float sp = oreN.b * (1.0 - dust * 0.8), vH = 1.0;
         diffuseColor.rgb = mix(diffuseColor.rgb, vc, vm);
 `;
@@ -53,12 +58,58 @@ const VEIN_ROUGH = `#include <metalnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.58, vm * 0.7);
         roughnessFactor = mix(roughnessFactor, uGlow > 0.5 ? 0.16 : 0.32, specM);`;
 const VEIN_GLOW = `#include <emissivemap_fragment>
-        totalEmissiveRadiance += uSpeck * specM * min(uGlow, 1.0) * 0.10;
-        if (uGlow > 1.5) totalEmissiveRadiance += vec3(0.05, 0.46, 0.62) * (vm * (0.09 + 0.08 * vn(fp * 7.0) + 0.55 * specM) * (1.0 - 0.60 * fresh) + halo * 0.07);`;
+        totalEmissiveRadiance += uSpeck * specM * uGlow * 0.05;`;      // 보석 알갱이에 등불이 비친 몫
+
+// ---- 굴 벽의 바위 결 ---- 층마다 다른 바위가 제 결로 보인다: 석회암 = 거의 누운 켜, 운모편암 = 비스듬히 물결치는 얇은 켜, 화강암 = 알갱이와 모난 틈, 대리암 = 흐린 결, 킴벌라이트 = 푸른 바탕의 돌 조각
+// q = 세계 자리(칸), n = 겉이 보는 쪽. 멀어서 뭉개질 잔결은 fwidth로 거둔다. uPipe = 킴벌라이트 기둥 x·z·반지름·있나
+const ROCK_LOOK = `
+  uniform float uRock; uniform vec4 uPipe; float rkSheen = 0.0;
+  vec3 rockLook(vec3 c, vec3 q, vec3 n) {
+    float look = uRock; vec2 g = abs(n.y) > 0.6 ? q.xz : abs(n.x) > abs(n.z) ? q.zy : q.xy; vec3 gq = fwidth(q); float gw = (gq.x + gq.y + gq.z) * 0.75;
+    if (uPipe.w > 0.5) { float d = length(q.xz - uPipe.xy) - uPipe.z + (vn(q.xz * 1.6 + q.y * 1.1) - 0.5) * 0.55; if (d < 0.0) look = 3.0; else c *= 1.0 - 0.40 * (1.0 - smoothstep(0.0, 0.16, d)); }
+    if (look < 0.5) {      // 석회암: 누운 켜. 켜마다 빛깔이 조금 다르고, 윗켜가 드리운 그늘 줄이 끊겼다 이어진다
+      float y = q.y + 0.07 * q.x - 0.05 * q.z + (vn(q.xz * 0.6) - 0.5) * 0.18, e = y * 2.5 + vn(vec2(y * 0.8, 3.0)) * 1.4, i = floor(e), f = e - i, u = q.x + q.z * 1.3;
+      float j = smoothstep(0.80 + 0.10 * vn(vec2(u * 2.1, i)), 1.0, f) * smoothstep(0.28, 0.66, vn(vec2(u * 0.75, i * 3.7))) + 0.5 * (1.0 - smoothstep(0.0, 0.03, f)) * smoothstep(0.40, 0.70, vn(vec2(u * 1.1, i * 5.3)));
+      c *= mix(vec3(0.94, 0.96, 1.00), vec3(1.07, 1.02, 0.94), h21(vec2(i, 7.0))) * (1.0 - 0.34 * j) * (0.97 + 0.06 * vn(vec2(y * 21.0, u * 0.6)));
+    } else if (look < 1.5) {      // 화강암: 살빛이 도는 얼룩, 가까이서만 보이는 잔 알갱이, 세 갈래로 갈라진 틈(절리)
+      float k = 1.0 - smoothstep(0.004, 0.013, gw); vec2 r = vec2(g.x * 0.82 - g.y * 0.57, g.x * 0.57 + g.y * 0.82) + (vn(g * 61.0) - 0.5) * 0.009; float m = vn(r * 164.0) * 0.55 + vn(r.yx * 251.0 + 9.0) * 0.45;
+      c *= mix(vec3(0.98, 0.99, 1.01), vec3(1.05, 0.98, 0.94), smoothstep(0.34, 0.68, vn(g * 3.1 + 4.0))) * (1.0 + k * (smoothstep(0.56, 0.72, m) * 0.12 - (1.0 - smoothstep(0.26, 0.42, m)) * 0.20));
+      vec3 w = vec3(vn(q.yz * 0.7), vn(q.zx * 0.7 + 5.0), vn(q.xy * 0.7 + 9.0)) * 0.30, p = vec3(dot(q, vec3(0.62, 0.08, 0.24)), dot(q, vec3(-0.21, 0.10, 0.60)) + 0.3, q.y * 0.74 + q.x * 0.08) + w, t = abs(fract(p) - 0.5);
+      vec3 l = (1.0 - smoothstep(vec3(0.0), vec3(0.012 + gw), t)) * vec3(smoothstep(0.36, 0.62, vn(q.yz * 0.9 + 2.0)), smoothstep(0.36, 0.62, vn(q.xy * 0.9 + 6.0)), smoothstep(0.40, 0.66, vn(q.xz * 0.8 + 1.0))); vec3 o = floor(p + 0.5);
+      c *= (0.955 + 0.09 * h21(vec2(o.x + o.y * 3.7, o.z + 2.0))) * (1.0 - 0.40 * max(l.x, max(l.y, l.z)));
+    } else if (look < 2.5) {      // 대리암: 흐릿한 잿빛 결
+      float s = dot(q, vec3(0.42, 1.30, 0.30)) * 2.1 + 2.8 * vn(q.xz * 0.9 + q.y * 0.7) + 1.4 * vn(g * 2.3 + 5.0), v = abs(sin(s));
+      c *= (1.04 - 0.28 * (1.0 - smoothstep(0.0, 0.24, v)) * smoothstep(0.32, 0.66, vn(g * 1.1 + 3.0))) * (0.97 + 0.06 * vn(g * 17.0));
+    } else if (look < 3.5) {      // 킴벌라이트: 푸르스름한 바탕에 박힌 딴 돌 조각과 감람석
+      float k = 1.0 - smoothstep(0.004, 0.014, gw); vec2 p = g + vec2(vn(g * 5.0), vn(g * 5.0 + 7.0)) * 0.05;
+      c = chunks(c * vec3(0.50, 0.59, 0.60) * (0.86 + 0.28 * vn(g * 8.0 + 2.0)), p * 7.0, 0.02 + gw * 7.0, 1.0);
+      c = mix(c, c * vec3(0.78, 0.92, 0.52), k * grit(g * 62.0) * 0.55);
+    } else {      // 운모편암: 비스듬히 포개진 얇은 켜가 물결친다. 켜마다 한쪽이 그늘지고, 흰 석영 줄이 드문드문 낀다
+      float u = dot(q, vec3(0.80, -0.30, 0.52)), s = dot(q, vec3(0.30, 0.86, 0.41)) + 0.050 * sin(u * 1.7 + 2.6 * vn(q.xz * 0.7)) + 0.012 * sin(u * 6.1 + 4.0 * vn(g * 0.9)), fs = fwidth(s);
+      float e = s * 5.2 + vn(vec2(u * 0.5, 2.0)) * 0.6, i = floor(e), f = e - i, e2 = s * 23.0 + vn(vec2(u * 0.8, 9.0)) * 0.9, i2 = floor(e2), f2 = e2 - i2, k = 1.0 - smoothstep(0.010, 0.034, fs), z = smoothstep(0.86, 0.93, h21(vec2(i2, 3.0)) + 0.10 * (vn(vec2(u * 1.3, i2)) - 0.5)) * smoothstep(0.42, 0.62, vn(vec2(u * 0.55, i2 * 1.7)));
+      c *= (0.93 + 0.14 * h21(vec2(i, 5.0))) * (1.04 - 0.16 * f * smoothstep(0.30, 0.60, vn(vec2(u * 0.6, i * 2.3)))) * (1.0 + k * ((h21(vec2(i2, 11.0)) - 0.5) * 0.13 - 0.10 * smoothstep(0.72, 1.0, f2)));
+      c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.40, 1.36, 1.28), z * k * 0.55); rkSheen = (0.30 + 0.70 * k * h21(vec2(i2, 23.0))) * (1.0 - z);
+    }
+    return c;
+  }`;
+const ROCK_SHEEN = '\n roughnessFactor = mix(roughnessFactor, 0.46, rkSheen * 0.55);';
+export const rockUniforms = (THREE) => ({ uRock: { value: 0 }, uPipe: { value: new THREE.Vector4() } });
+/** 이 층의 바위와 킴벌라이트 기둥 */
+export function setRock(u, look, pipe) { u.uRock.value = HOSTLOOK[look] ?? 0; if (pipe) u.uPipe.value.set(pipe.x, pipe.z, pipe.r, 1); else u.uPipe.value.set(0, 0, 0, 0); }
+/** 삼면 투영 바위 재질에 이 층의 바위 결을 입힌다 (굴 벽·천장) */
+export function rockShader(m, u, key = 'tprock') {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh) => {
+    prev(sh); Object.assign(sh.uniforms, u);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VEIN_NOISE + ROCK_LOOK)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = rockLook(diffuseColor.rgb, vTpPos, vTpN);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>' + ROCK_SHEEN);
+  };
+  m.customProgramCacheKey = () => key; return m;
+}
 
 // ---- 광맥이 드러난 통바위 면 재질 (채굴 화면과 광산 벽 광맥이 같이 쓴다) ----
 // 꼭짓점 속성: aFp(면 좌표 m) · aCut(깎인 정도) · aCrack(금) · aVein(광맥 남음)
-const HOSTLOOK = { bed: 0, grain: 1, marble: 2, breccia: 3 };
+const HOSTLOOK = { bed: 0, grain: 1, marble: 2, breccia: 3, schist: 4 };
 let blank = null;
 const blankTex = (THREE) => {
   if (!blank) { blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true; }
@@ -76,7 +127,7 @@ export function faceUniforms(THREE) {
 const setOre = (u, ore) => {
   if (u.uBand) { u.uBand.value.set(ore.band); u.uBand2.value.set(ore.band2); }
   u.uSpeck.value.set(ore.speck); if (ore.rust) { const c = u.uSpeck.value.clone().set(ore.rust[0]); u.uRust.value.set(c.r, c.g, c.b, ore.rust[1]); } else u.uRust.value.set(0.27, 0.17, 0.10, 0);
-  u.uMetal.value = ore.metal ? 1 : 0; u.uGlow.value = ore.lum ? 2 : ore.glow ? 1 : 0;      // 2 = 스스로 빛나는 루멘석
+  u.uMetal.value = ore.metal ? 1 : 0; u.uGlow.value = ore.glow ? 1 : 0;      // 1 = 보석
 };
 export function setFace(u, face, ore, hosts, fw, tex, run = null) {      // run = [왼쪽 띠 높이, 반폭, 오른쪽 높이, 반폭] (면 m, 반폭 0 = 이어지지 않음)
   if (tex) { u.uOre.value = tex.map; u.uOreN.value = tex.nor; }
@@ -88,12 +139,12 @@ export function setFace(u, face, ore, hosts, fw, tex, run = null) {      // run 
   u.uHost.value.set(h.color); u.uHostLook.value = HOSTLOOK[h.look] ?? 1;
   u.uFW.value = fw;
 }
-// 삼면 투영 바위 재질(onBeforeCompile 있음)에 광맥·모암·무른 광물·금·깎인 자리를 덧그린다
-export function faceShader(m, u, key = 'tpface') {
+// 삼면 투영 바위 재질(onBeforeCompile 있음)에 광맥·모암·무른 광물·금·깎인 자리를 덧그린다. rock을 주면 둘레는 굴 벽과 같은 바위 결로 이어진다
+export function faceShader(m, u, key = 'tpface', rock = null) {
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh) => {
     prev(sh);
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, u, rock || {});
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aFp; attribute float aCut; attribute float aCrack; attribute float aVein; varying vec2 vFp; varying float vCut; varying float vCrack; varying float vVein; varying vec3 vTx; varying vec3 vTy;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp = aFp; vCut = aCut; vCrack = aCrack; vVein = aVein; vTx = normalMatrix * vec3(1.0, 0.0, 0.0); vTy = normalMatrix * vec3(0.0, 1.0, 0.0);');
@@ -102,7 +153,7 @@ export function faceShader(m, u, key = 'tpface') {
         uniform vec4 uV1; uniform vec4 uV2; uniform vec2 uV3; uniform vec4 uRun; uniform vec3 uBand; uniform vec3 uBand2; uniform vec3 uSpeck; uniform float uMetal; uniform float uGlow; uniform vec4 uRust;
         uniform vec3 uHost; uniform float uHostLook; uniform float uFW; uniform float uFH; uniform vec3 uTint; uniform float uHostMix; uniform float uHostEdge; uniform float uCrackOn; uniform sampler2D uCrackTex; uniform sampler2D uOre; uniform sampler2D uOreN;
         varying vec2 vFp; varying float vCut; varying float vCrack; varying float vVein; varying vec3 vTx; varying vec3 vTy;
-        ` + VEIN_NOISE)
+        ` + VEIN_NOISE + (rock ? ROCK_LOOK : ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 fp = vFp;
         // 꼭짓점 색 = 그늘(판 깊이·틈·가장자리). 빛깔을 다 그린 뒤 곱한다
@@ -116,8 +167,9 @@ export function faceShader(m, u, key = 'tpface') {
         float dtl = fbm(dtu * vec2(7.0, 4.0) + (vn(dtu * 2.0) - 0.5) * 2.0);      // 그림을 잘게 되풀이하면 칸무늬가 진짜 금처럼 보여, 붓결 같은 얼룩으로 채운다
         float dtk = 0.86 + 0.28 * smoothstep(0.30, 0.70, dtl);
         diffuseColor.rgb *= dtk; texL = mix(texL, texL * dtk, 0.7);
-        // 모암 빛깔과 결: 석회암 = 켜(층리), 화강암 = 장석·흑운모 알갱이, 대리암 = 희끄무레한 결
-        vec3 hc = uHost * (0.5 + 1.0 * texL); float mica = 0.0;
+        ${rock ? 'diffuseColor.rgb = rockLook(diffuseColor.rgb, vTpPos, vTpN);' : ''}
+        // 모암 빛깔과 결: 석회암 = 켜(층리), 화강암 = 장석·흑운모 알갱이, 대리암 = 희끄무레한 결, 운모편암 = 물결치는 얇은 켜
+        vec3 hc = uHost * (0.5 + 1.0 * texL); float mica = 0.0, hostSh = 0.0;
         if (uHostLook < 0.5) {
           float bed = vn(vec2(fp.x * 1.3, fp.y * 10.0) + 3.0);
           hc *= 0.86 + 0.24 * bed;
@@ -125,11 +177,15 @@ export function faceShader(m, u, key = 'tpface') {
         } else if (uHostLook < 1.5) {
           hc = mix(hc, vec3(0.55, 0.47, 0.44) * (0.6 + 0.6 * texL), smoothstep(0.6, 0.75, vn(fp * 90.0)) * 0.35);
           mica = grit(fp * 78.0 + 7.0); hc = mix(hc, vec3(0.13, 0.12, 0.13), mica * 0.50);
+        } else if (uHostLook > 3.5) {
+          // 켜 사이에 흰 석영 띠가 드문드문 끼고, 운모가 은은하게 비친다
+          float su = fp.x * 0.94 + fp.y * 0.34, sf = fp.y * 0.94 - fp.x * 0.34 + 0.05 * sin(su * 3.1 + 2.0 * vn(fp * 1.3)) + 0.015 * sin(su * 11.0 + 5.0 * vn(fp * 2.1 + 4.0));
+          float sa = vn(vec2(sf * 78.0, su * 2.4)), sb = vn(vec2(sf * 18.0, su * 1.0 + 5.0)), sq = smoothstep(0.80, 0.88, vn(vec2(sf * 7.8 + 3.0, su * 0.7)));
+          hc *= mix(0.76, 1.18, sb) * (0.76 + 0.48 * sa); hc = mix(hc, vec3(0.62, 0.60, 0.55) * (0.5 + texL), sq * 0.62); hostSh = (0.25 + 0.75 * smoothstep(0.45, 0.80, sa)) * (1.0 - sq);
         } else if (uHostLook > 2.5) {
           // 킴벌라이트: 푸른 회색 바탕에 모난 돌 조각(각력)과 감람석 초록 점
-          vec2 bq = fp * 7.0 + (fbm(fp * 2.0) - 0.5) * 1.5;
-          hc *= 0.72 + 0.45 * vn(floor(bq)) * (1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.06, edgeDist(bq))));
-          hc = mix(hc, vec3(0.32, 0.4, 0.22) * (0.6 + 0.6 * texL), smoothstep(0.82, 0.9, vn(fp * 70.0 + 3.0)) * 0.6);
+          vec2 bq = fp + vec2(vn(fp * 8.0), vn(fp * 8.0 + 7.0)) * 0.03;
+          hc = chunks(hc * vec3(0.86, 0.98, 1.03) * (0.80 + 0.30 * vn(fp * 13.0 + 2.0)), bq * 4.6, 0.02, 1.6); hc = mix(hc, hc * vec3(0.78, 0.92, 0.52), grit(fp * 100.0) * 0.55);
         } else {
           float mv = abs(sin(fp.x * 2.2 + fp.y * 3.4 + fbm(fp * 1.6) * 3.4));
           hc *= 1.04 - 0.26 * (1.0 - smoothstep(0.0, 0.34, mv)) * smoothstep(0.35, 0.7, vn(fp * 2.3 + 11.0));   // 흐릿한 회색 결, 군데군데 끊긴다
@@ -170,7 +226,7 @@ export function faceShader(m, u, key = 'tpface') {
         }
         diffuseColor.rgb = (diffuseColor.rgb + crim * 0.16) * (1.0 - cr * 0.82) * ao;
         float specM = sp * vm;`)
-      .replace('#include <metalnessmap_fragment>', VEIN_ROUGH)
+      .replace('#include <metalnessmap_fragment>', VEIN_ROUGH + (rock ? ROCK_SHEEN : '\n roughnessFactor = mix(roughnessFactor, 0.46, hostSh * 0.55 * (1.0 - vm));'))
       .replace('#include <emissivemap_fragment>', `
         {
           vec2 on = (oreN.xy * 2.0 - 1.0) * (0.5 + 0.7 * fresh) * vm;
@@ -190,11 +246,11 @@ export function bandUniforms(THREE) {
 }
 /** 광석 빛깔·질감과 둘레 바위 빛깔을 넣는다 */
 export function setBand(u, ore, rock, tex) { setOre(u, ore); u.uHost.value.copy(rock); u.uTintL.value = rock.r * 0.3 + rock.g * 0.59 + rock.b * 0.11; u.uOre.value = tex.map; u.uOreN.value = tex.nor; }
-export function bandShader(m, u, key = 'tpband') {
+export function bandShader(m, u, rock, key = 'tpband') {
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh) => {
     prev(sh);
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, u, rock);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aBa; attribute vec4 aBb; attribute vec2 aBk; varying vec4 vBa; varying vec4 vBb; varying vec2 vBk; varying vec3 vTx; varying vec3 vTy;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBa = aBa; vBb = aBb; vBk = aBk; { vec3 tx = cross(vec3(0.0, 1.0, 0.0), objectNormal); vTx = normalMatrix * tx; vTy = normalMatrix * cross(objectNormal, tx); }');
@@ -202,7 +258,7 @@ export function bandShader(m, u, key = 'tpband') {
       .replace('#include <common>', `#include <common>
         uniform vec3 uSpeck; uniform float uMetal; uniform float uGlow; uniform vec4 uRust; uniform vec3 uHost; uniform float uTintL; uniform sampler2D uOre; uniform sampler2D uOreN;
         varying vec4 vBa; varying vec4 vBb; varying vec2 vBk; varying vec3 vTx; varying vec3 vTy;
-        ` + VEIN_NOISE + `
+        ` + VEIN_NOISE + ROCK_LOOK + `
         float zig(float x) { float i = floor(x); return mix(h21(vec2(i, 3.7)), h21(vec2(i + 1.0, 3.7)), x - i); }      // 꺾인 한 줄 잡음`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         bool ba = abs(vBa.x) - vBa.z < abs(vBb.x) - vBb.z; vec4 bv = ba ? vBa : vBb; float wild = 1.0 - smoothstep(0.0, 1.0, ba ? vBk.x : vBk.y);      // 갈라지는 자리에서는 가까운 띠. wild 0 = 막장과 만나는 데(면의 띠와 맞물리게 잔잔하다)
@@ -211,13 +267,13 @@ export function bandShader(m, u, key = 'tpband') {
         float cy = ((zig(fp.x * 2.4 + 5.0) - 0.5) * 0.09 + (zig(fp.x * 7.0) - 0.5) * 0.03) * wild, hw = max(0.004, bv.z * mix(1.0, 0.50 + vn(vec2(fp.x * 1.7, 21.0)), wild)), cy2 = cy + (zig(fp.x * 0.9 + 31.0) - 0.5) * 0.66, hw2 = mix(-0.03, hw * 0.36, smoothstep(0.36, 0.60, vn(vec2(fp.x * 0.7, 17.0))) * smoothstep(0.35, 0.9, wild));
         float dd0 = min(abs(fp.y - cy), abs(fp.y - cy2) + hw - hw2), spread = 0.02, vnK = smoothstep(0.0, 0.012, bv.z), fresh = 0.0, grav = bv.w < 0.0 ? -1.0 : 1.0, rustK = 1.0, dripL = 0.55;
         float dripK = smoothstep(0.45, 0.80, abs(bv.w)) * smoothstep(0.42, 0.64, vn(vec2(fp.x * 0.55, 8.0))) * smoothstep(0.014, 0.040, hw) * smoothstep(0.0, 0.05, (fp.y - cy) * grav);
-        diffuseColor.rgb /= ao;
+        diffuseColor.rgb = rockLook(diffuseColor.rgb, vTpPos, vTpN) / ao;
         ${VEIN_BAND}
         #ifdef VEIN_OVER
           if (max(vm, max(rk, halo * 0.6)) < 0.22) discard;      // 다른 광석의 띠를 자르고 지나가는 자리: 이 띠가 없는 데는 아래 띠가 보인다
         #endif
         diffuseColor.rgb *= ao; float specM = sp * vm;`)
-      .replace('#include <metalnessmap_fragment>', VEIN_ROUGH)
+      .replace('#include <metalnessmap_fragment>', VEIN_ROUGH + '\n roughnessFactor = mix(roughnessFactor, 0.46, rkSheen * 0.55 * (1.0 - vm));')
       .replace('#include <emissivemap_fragment>', `
         { vec2 on = (oreN.xy * 2.0 - 1.0) * 0.5 * vm; normal = normalize(normal + vTx * on.x + vTy * on.y); }
         ` + VEIN_GLOW);

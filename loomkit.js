@@ -15,8 +15,8 @@ const M4 = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), E1 = new THREE.Eule
 
 // ---- 빛깔 ----
 const WD = { dk: col(0x5e4430), mid: col(0x8a6846), lt: col(0xb48e62), edge: col(0xdcbb8a), end: col(0xc8a474) }, BB = { dk: col(0x9c7a50), mid: col(0xc4a274), lt: col(0xe4cba0) }, PT = { teal: col(0x2f6f78), teal2: col(0x4f97a0), gold: col(0xd6a23c), gold2: col(0xf2cf78), red: col(0xa8483a), cream: col(0xeadfc2), iron: col(0x4a4a50), iron2: col(0x767880) }, ST = { dk: col(0xa07a3c), mid: col(0xcfa95e), lt: col(0xecd08e) }, CO = { dk: col(0xb8a684), mid: col(0xe2d4b4), lt: col(0xf7eed8) };
-// 은쐐기풀: 달빛 도는 잎, 어린 순은 옅게 빛난다
-const RA = { leaf: col(0x4f8f84), leaf2: col(0x92c8bc), rib: [1.10, 1.26, 1.24], young: col(0xc8eee4), stem: col(0x9fc0b4), stem2: col(0x7f9a86), ripe: col(0x8a6236), cut: col(0xe6eedc) };
+// 쐐기풀: 짙은 풀빛 톱니 잎, 여문 밑동은 붉은 갈색
+const RA = { leaf: col(0x4a7a30), leaf2: col(0x7aa844), rib: col(0xa4c67c), young: col(0xa2cc6a), stem: col(0x86a05a), stem2: col(0x7c7c4c), ripe: col(0x845634), cut: col(0xe6e8c8), cat: col(0xbcc284) };
 /** 태모시·실·베의 바탕빛: 0 풀빛 도는 누런 → 1 눈처럼 흰 */
 const RAW = [[0, col(0xb9b266)], [0.35, col(0xd6cb94)], [0.7, col(0xeae3c6)], [1, col(0xfbf8ee)]];
 export function rawTone(w) { for (let i = 1; i < RAW.length; i++) if (w <= RAW[i][0]) { const [a, p] = RAW[i - 1], [b, q] = RAW[i]; return mixc(p, q, clamp((w - a) / (b - a), 0, 1)); } return RAW[RAW.length - 1][1]; }
@@ -47,16 +47,17 @@ function lash(g, p, d, r, w, c = ST.mid) { const n = Math.max(2, Math.round(w / 
 /** 굽은 널: 네모판 (모를 죽인) */
 function slab(g, x, y, z, w, h, d, o = {}) { return bar(g, V(x - w / 2, y + h / 2, z), V(x + w / 2, y + h / 2, z), d, h, { ...o, b: o.b ?? 0.007 }); }
 
-// ---- 은쐐기풀 ---- 곧은 대에 어긋나게 달린 톱니 잎. 잎 뒷면이 은빛으로 희다. 다 익으면 밑동이 갈색으로 여물고 아랫잎이 진다
+// ---- 쐐기풀 ---- 네모진 곧은 대에 톱니 잎이 둘씩 마주나고, 층마다 엇갈려 열십자로 돈다. 위쪽 잎겨드랑이에는 실 같은 꽃이 늘어진다. 다 익으면 밑동이 갈색으로 여물고 아랫잎이 진다
 const RH = 1.52;
 /** 한 대. ripe 0~1 = 밑동이 여문 만큼 (잎 진 자리는 마디로 남는다) */
 function stalkGeo(seed, lite = false) {
   const far = [], g = new Paint(), r = rng(seed * 131 + 7), bx = (r() - 0.5) * 0.10, bz = (r() - 0.5) * 0.10, at = (t) => V(bx * Math.sin(t * 2.6), RH * t, bz * Math.sin(t * 2.2)), pts = []; const N = lite ? 4 : 6;
   for (let i = 0; i <= N; i++) { const t = i / N; pts.push({ p: at(t), r: 0.0105 * (1 - 0.62 * t), c: mixc(mixc(RA.ripe, RA.stem2, ease((t - 0.10) / 0.30)), RA.stem, clamp((t - 0.45) * 2, 0, 1)), cap: RA.cut, w: t * t * 1.3 }); } g.tube(pts, lite ? 4 : 5);
-  const n = lite ? 8 : 10; for (let i = 0; i < n; i++) {
-    const t = 0.30 + 0.70 * Math.pow(i / (n - 1), 0.92), p = at(t), a = i * 2.40 + seed + (r() - 0.5) * 0.4, L = (0.175 - 0.085 * Math.pow(Math.max(0, t - 0.45) / 0.55, 1.6)) * (0.88 + 0.24 * r()), d = V(Math.cos(a), 0, Math.sin(a)), e = 0.55 + 0.35 * t, pe = 0.062 * (1.15 - 0.6 * t), q = p.clone().addScaledVector(d, pe * Math.cos(e)).addScaledVector(UP, pe * Math.sin(e)), top = clamp((t - 0.72) / 0.28, 0, 1), c0 = mixc(RA.leaf, RA.leaf2, 0.15 + 0.35 * r() + 0.4 * top), c1 = mixc(c0, RA.young, 0.25 + 0.5 * top);
+  const m = lite ? 5 : 6, n = m * 2; for (let i = 0; i < n; i++) {
+    const lv = i >> 1, t = 0.30 + 0.69 * Math.pow(lv / (m - 1), 0.90), p = at(t), a = seed + lv * Math.PI / 2 + (i % 2) * Math.PI + (r() - 0.5) * 0.24, L = (0.178 - 0.100 * Math.pow(Math.max(0, t - 0.40) / 0.60, 1.5)) * (0.90 + 0.20 * r()), d = V(Math.cos(a), 0, Math.sin(a)), e = 0.55 + 0.35 * t, pe = 0.062 * (1.15 - 0.6 * t), q = p.clone().addScaledVector(d, pe * Math.cos(e)).addScaledVector(UP, pe * Math.sin(e)), top = clamp((t - 0.72) / 0.28, 0, 1), c0 = mixc(RA.leaf, RA.leaf2, 0.10 + 0.30 * r() + 0.45 * top), c1 = mixc(c0, RA.young, 0.12 + 0.45 * top);
+    if (!lite && t > 0.5 && t < 0.97) for (const s of [-0.5, 0.5]) { const b = a + s, u = V(Math.cos(b), 0, Math.sin(b)), h = 0.050 + 0.030 * r(), w = t * t; g.tube([0, 1, 2, 3].map((k) => ({ p: p.clone().addScaledVector(u, 0.006 + 0.026 * Math.sqrt(k / 3)).add(V(0, 0.006 * k - h * (k / 3) ** 2, 0)), r: k === 0 ? 0.0012 : 0.0026, c: dim(RA.cat, k % 2 ? 0.86 : 1.08), w: w + k * 0.12 })), 3, false); }      // 늘어진 꽃
     g.tube([{ p, r: 0.0032, c: RA.stem, w: t * t }, { p: q, r: 0.0026, c: RA.rib, w: t * t + 0.1 }], 3, false);
-    g.leaf(q, d, e - 0.35 - 0.5 * (1 - t), L, (u) => L * 0.335 * Math.pow(Math.sin(Math.PI * clamp(Math.pow(u, 0.60) * 0.99 + 0.010, 0, 1)), 0.95) + 0.0010, { rows: lite ? 5 : 7, droop: 1.05, fold: 0.24, wave: 0.006, ph: i, c0, c1, edge: RA.young, edgeK: 0.42, rib: lite ? null : RA.rib, w0: t * t + 0.15, w1: t * t + 0.75 }); far.push([q, d, e - 0.35 - 0.5 * (1 - t), L, c0, mixc(c1, RA.young, 0.2), t * t]);
+    g.leaf(q, d, e - 0.35 - 0.5 * (1 - t), L, (u) => L * 0.330 * Math.pow(Math.sin(Math.PI * clamp(Math.pow(u, 0.54) * 0.99 + 0.010, 0, 1)), 0.92) + 0.0010, { rows: lite ? 6 : 9, serr: true, tooth: 0.17, lobe: 0.10, droop: 1.05, fold: 0.22, wave: 0.004, ph: i, c0, c1, edge: RA.young, edgeK: 0.22, rib: lite ? null : RA.rib, w0: t * t + 0.15, w1: t * t + 0.75 }); far.push([q, d, e - 0.35 - 0.5 * (1 - t), L, c0, mixc(c1, RA.young, 0.2), t * t]);
   }
   // 멀리서와 그림자에 쓰는 성긴 모습(번호 뒤쪽): 세모 대 + 잎마다 마름모 하나
   const main = g.I.length; g.tube([0, 2, 4].map((i) => pts[Math.round(i / 4 * N)]), 3, false);
@@ -156,7 +157,7 @@ function vatGeo() {
   for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + 0.3 * Math.sin(i * 5), s = 0.030 + 0.016 * Math.abs(Math.sin(i * 3.3)); geom(g, new THREE.SphereGeometry(1, 9, 6), mat(Math.cos(a) * 0.268, SUNK + s * 0.25, Math.sin(a) * 0.268, 0, i, 0, [s * 1.2, s * 0.72, s]), dim(col(0xa89c88), 0.82 + 0.24 * Math.abs(Math.sin(i * 2.1)))); } return g.geo();
 }
 export const VAT = { y: 0.465 - SUNK, r: 0.222 };
-/** 하늘잎 물 낯: 검푸른 물에 구릿빛 막과 푸른 거품 */
+/** 대청 물 낯: 검푸른 물에 구릿빛 막과 푸른 거품 */
 function inkGeo() { const g = new Paint(), D = col(0x0d1626), B = col(0x1d3058), K = col(0x7a4a66), F = col(0x7f8fd0), n = 14, id = new Map(), at = (i, j) => { const k = i * 64 + j; if (id.has(k)) return id.get(k); let x = i / n * VAT.r, z = j / n * VAT.r; const m = Math.max(Math.abs(x), Math.abs(z)), l = Math.hypot(x, z); if (l > 1e-6) { x *= m / l; z *= m / l; } const a = Math.sin(x * 26 + 2.2 * Math.sin(z * 17 + 1)) * Math.sin(z * 23 + 1.8 * Math.sin(x * 19)), f = clamp(0.5 + a * 1.3, 0, 1); g.v(x, 0, z, mixc(mixc(D, B, 0.5 + 0.4 * Math.sin(x * 31 + z * 12)), K, f * f * 0.62), 0); id.set(k, g.P.length / 3 - 1); return id.get(k); }; for (let i = -n; i < n; i++) for (let j = -n; j < n; j++) { const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1); g.I.push(a, c, b, b, c, d); }
   const r = rng(12); for (let i = 0; i < 44; i++) { const q = i % 11 < 7 ? 0 : 2.6, a = 2.5 + q + (r() - 0.5) * 1.5, d = 0.205 - 0.075 * r() * r() - 0.02 * r(), s = 0.005 + 0.013 * r() * r(); geom(g, new THREE.SphereGeometry(1, 9, 5, 0, TAU, 0, Math.PI / 2), mat(Math.cos(a) * d, 0.0005, Math.sin(a) * d, 0, 0, 0, [s, s * 0.62, s]), dim(F, 0.75 + 0.5 * r())); } return g.geo(); }
 /** 태모시 한 타래: 긴 가닥을 널대에 걸쳐 놓은 것 (흰 바탕, 빛깔은 따로) */
@@ -239,7 +240,7 @@ export const loomGeo = { frame: frameGeo, beam: beamGeo, roll: rollGeo, heddle: 
 
 export function createLoomScene(C) {
   const { kit, nearFade, track, groundY, MOBILE } = C, root = new THREE.Group(); root.visible = false;
-  const food = () => kit.herbMat(), leaf = () => kit.herbMat(false, 0.85), mesh = (g, m, sh = true) => { const o = new THREE.Mesh(g, m); o.castShadow = sh; o.receiveShadow = true; return o; };
+  const food = () => kit.herbMat(), leaf = () => kit.herbMat(false, 0.18), mesh = (g, m, sh = true) => { const o = new THREE.Mesh(g, m); o.castShadow = sh; o.receiveShadow = true; return o; };
   const wet = nearFade(track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0, side: THREE.DoubleSide }), 0.9));
   /** 짠 천: 올이 보이는 무늬 + 쪽물 얼룩(uBl) */
   function clothMat() {

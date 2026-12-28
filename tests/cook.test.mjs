@@ -27,7 +27,6 @@ function play(s, key, how, r) {
     else if (st.k === 'toen') { wood(C.P.T < 0.97 ? 4 : 2); if (!st.jang) tap(); else if (st.mix < 1) { if (!held) press(); } else if (!st.in) { if (held) rel(); if (C.P.T > 0.98) tap(); } else if (st.done > 0.95) K.cookAlt(s, I); }
     else if (st.k === 'blanch') { wood(C.P.T < 0.97 ? 4 : 3); if (!st.in) { if (C.P.T > 0.98) tap(); } else if (st.done > 1) tap(); }
     else if (st.k === 'bap') { if (st.open) { if (!held) press(); } else if (C.P.T < 0.985) wood(4); else if (st.ab < 1) wood(2); else if (!st.in) tap(); else if (st.stm < 1) wood(0); else tap(); }
-    else if (st.k === 'pound') { const p = st.P[st.j]; if (held) { if (holdT > 0.18) rel(); } else if (st.cd <= 0) { const i = p.t.indexOf(Math.max(...p.t)); I.x = ((i + 0.5) / 15 - 0.5) * p.L + jit(r, 0.004); press(); } }
     else if (st.k === 'grill') { if (held) rel(); if (think <= 0) { const p = st.P.find((q) => q.on && q.fl <= 0 && (q.c[q.dn] > 0.9 || (q.c[0] > 0.8 && q.c[1] > 0.8))); if (p) { I.x = p.x; I.y = p.y; press(); think = 0.30; } else if (st.P.some((q) => q.on && q.o < 1 && q.c[q.dn ^ 1] > 0.5) && st.cd <= 0) { K.cookAlt(s, I); think = 0.4; } } }
     else if (st.k === 'rub') { if (held) { if (st.g > 0.95) rel(); } else if (st.cd <= 0) press(); }
     else if (st.k === 'fry') { wood(2); if (!st.oil) { if (st.pt > 0.45) tap(); } else if (!st.in) tap(); else if (st.done > 1) K.cookAlt(s, I); else if (st.st > 0.62) tap(); }
@@ -43,12 +42,12 @@ test('녹슨 솥: 길들이기 전에는 음식을 못 짓고, 녹을 벗기고 
   assert.equal(s.kitchen.pot, 1); assert.equal(s.kitchen.on, null); assert.equal(K.canCook(s, 'season').why, 'done'); assert.ok(K.canCook(s, 'guk').ok); assert.equal(s.stats.meals || 0, 0, '솥 일은 밥상에 안 센다');
 });
 
-test('눈치 빠른 손: 일곱 가지가 모두 40초 안에 맛깔나게 된다', () => {
-  for (const key of K.MENU) for (let i = 0; i < 4; i++) { const s = kitchen(1, 7 + i); if (DISHES[key].soak) s.kitchen.soak = { q: 0.9, day: 0 }; const R = play(s, key, 'good', rng(i + 1)); assert.ok(R.res, key); assert.ok(R.t < 40, `${key} ${R.t.toFixed(0)}초`); assert.ok(R.res.q >= 2, `${key} ${R.res.q} ${JSON.stringify(R.C.sc)}`); }
+test('눈치 빠른 손: 여섯 가지가 모두 40초 안에 맛깔나게 된다', () => {
+  for (const key of K.MENU) for (let i = 0; i < 4; i++) { const s = kitchen(1, 7 + i), R = play(s, key, 'good', rng(i + 1)); assert.ok(R.res, key); assert.ok(R.t < 40, `${key} ${R.t.toFixed(0)}초`); assert.ok(R.res.q >= 2, `${key} ${R.res.q} ${JSON.stringify(R.C.sc)}`); }
 });
 
 test('서툰 손: 아무렇게나 눌러도 뒤로 가지 않고 끝까지 되고, 솜씨만 낮다', () => {
-  let low = 0, n = 0; for (const key of K.MENU) for (let i = 0; i < 6; i++) { const s = kitchen(1, 20 + i); if (DISHES[key].soak) s.kitchen.soak = { q: 0.6, day: 0 }; const R = play(s, key, 'lazy', rng(i * 7 + 3)); assert.ok(R.res, `${key} 안 끝남 ${JSON.stringify(R.C.st).slice(0, 160)}`); n++; if (R.res.q < 3) low++; }
+  let low = 0, n = 0; for (const key of K.MENU) for (let i = 0; i < 6; i++) { const s = kitchen(1, 20 + i), R = play(s, key, 'lazy', rng(i * 7 + 3)); assert.ok(R.res, `${key} 안 끝남 ${JSON.stringify(R.C.st).slice(0, 160)}`); n++; if (R.res.q < 3) low++; }
   assert.ok(low > n * 0.8);
 });
 
@@ -72,8 +71,8 @@ test('솥밥: 물이 잦은 뒤에도 불을 두면 바닥이 탄다. 빼면 누
   const a = cook(true), b = cook(false); assert.ok(a < 0.6, `${a}`); assert.ok(b > a + 0.3, `${a} ${b}`);
 });
 
-test('뿌리 두들기기: 한 데만 세게 치면 찢어지고, 그래도 끝까지 펴진다', () => {
-  const s = kitchen(), C = sit(s, 'gui'); let torn = 0, n = 0; while (C.st.k === 'pound' && n < 400) { K.cookPress(s, { x: 0 }); run(s, 0.55); const e = K.cookRelease(s, { x: 0 }); n += e.filter((q) => q.type === 'pound').length; torn += e.filter((q) => q.torn).length; run(s, 0.2); } assert.equal(C.st.k, 'grill'); assert.ok(torn > 0); assert.ok(n < 120, `${n}번`); assert.ok(C.sc[0].v < 0.8);
+test('파스닙: 길게 갈라 바로 굽는다. 굵기가 고르지 않아도 끝까지 된다', () => {
+  const s = kitchen(), C = sit(s, 'gui'); assert.equal(C.st.k, 'cut'); assert.equal(C.st.h, 'deodeok'); let t = 0; run(s, 30, () => { if ((t += dt) > 1.6) { t = 0; K.cookPress(s); } return C.st.k === 'cut'; }); assert.equal(C.st.k, 'grill'); assert.ok(C.sc[0].v < 0.6, `늦게 썰면 굵다 ${C.sc[0].v}`); assert.ok(C.cut.length >= COOK.cut.deodeok.n);
 });
 
 test('석쇠: 두 쪽을 다 익혀야 집히고, 두면 탄다', () => {
@@ -101,10 +100,16 @@ test('싸 두기: 세 그릇까지, 이틀이면 쉰다. 헤이젤이 사 준다
   const m = s.money, r = K.sellPacked(s, 0); assert.ok(r.gain > 0); assert.equal(s.money, m + r.gain); assert.ok(K.dishValue('bap', 3) > K.dishValue('bap', 0) * 2); assert.ok(K.eatPacked(s, 0).ok); s.day++; K.kitchenNight(s); assert.equal(K.packed(s).length, 1); s.day++; K.kitchenNight(s); assert.equal(K.packed(s).length, 0);
 });
 
-test('용꼬리순: 삶아서 하룻밤 우려야 먹는다', () => {
-  const s = kitchen(); assert.equal(K.needOf(s, 'gosa')[0].ok, false); play(s, 'blanch', 'good', rng(2)); const r = K.takeDish(s, 'eat'); assert.ok(r.soak); assert.equal(K.canCook(s, 'blanch').why, 'soak'); assert.ok(!K.soaked(s)); assert.equal(K.canCook(s, 'gosa').why, 'need'); s.day++; assert.ok(K.soaked(s)); assert.ok(K.canCook(s, 'gosa').ok); assert.ok(K.knows(s, 'gosa')); K.startCook(s, 'gosa', 0); assert.equal(s.kitchen.soak, null);
+test('아스파라거스: 펄펄 끓는 물에 잠깐 데쳐, 그 불에 바로 볶는다', () => {
+  const s = kitchen(), C = sit(s, 'gosa'); assert.equal(C.st.k, 'blanch'); K.cookPress(s); assert.ok(C.st.in && C.st.cold, '찬물에 넣으면 풋내'); run(s, 30, (st) => st.k === 'blanch' && st.done < 1); K.cookPress(s); run(s, 1); assert.equal(C.st.k, 'fry'); assert.ok(C.F.L.length > 0, '불은 이어진다'); assert.equal(K.cookVerb(s).main.t, '호두기름 두르기');
+  const soft = kitchen(), D = sit(soft, 'gosa'); D.P.T = 1; D.F.H = 0.8; K.cookPress(soft); run(soft, 40, (st) => { if (D.F.L.length < 4) K.addLog(soft); return st.done < 2; }); K.cookPress(soft); assert.ok(D.sc[0].v < 0.75, `오래 두면 무른다 ${D.sc[0].v}`);
 });
 
+test('옛 저장(20판): 우리던 순은 다래끼로 돌아오고, 없어진 요리는 남지 않는다', () => {
+  const s = S.createState(9), g = G.herbG(s, 'gosari'); s.kitchen.pot = 1; s.kitchen.soak = { q: 0.8, day: 1 }; s.kitchen.made = { blanch: 2, guk: 1 }; s.kitchen.on = { dish: 'gui', at: 0, i: 1, st: { k: 'pound' }, sc: [], cut: [], res: null }; s.v = 20;
+  const t = S.deserialize(JSON.stringify(s)); assert.equal(t.v, S.SAVE_V); assert.equal(t.kitchen.soak, undefined); assert.equal(t.kitchen.on, null); assert.deepEqual(t.kitchen.made, { guk: 1 }); assert.equal(G.herbG(t, 'gosari'), g + 80); assert.equal(G.herbG(t, 'deodeok'), 90);
+  assert.ok(t.herbs.length > 10 && t.herbs.every((h) => !S.blocked(t, h.x, h.z) || h.k === 'pyogo')); assert.deepEqual(S.deserialize(S.serialize(t)).herbs, t.herbs);
+});
 test('요리책: 캐 본 약초로 할 수 있는 것만 적힌다', () => {
   const s = ST.beginStory(S.createState(3)); s.kitchen.pot = 1; assert.equal(K.MENU.filter((k) => K.knows(s, k)).length, 0); s.stats.herbK = { chwi: 1 }; assert.deepEqual(K.MENU.filter((k) => K.knows(s, k)), ['toen', 'bap']);
 });

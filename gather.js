@@ -12,7 +12,7 @@ const FULL = 0.72, HIT = 0.10, DRAG = 0.21, SWING = 0.51;      // 힘이 다 차
 // 화면 잡기: pitch 내려다보는 각, w·h 다 보여야 할 반폭·반높이(칸), y 보는 높이, in 몸 쪽으로 당겨 보기, off 옆으로 비킨 각
 const VIEW = { gosari: { pitch: 0.34, w: 0.23, h: 0.29, y: 0.20, in: 0.07, off: 0.70 }, chwi: { pitch: 0.62, w: 0.21, h: 0.215, y: 0.085, in: 0.06, off: 0.62 }, pyogo: { pitch: 0.56, w: 0.36, h: 0.25, y: 0.15, in: 0.05, off: 0.42 }, deodeok: { pitch: 0.88, w: 0.235, h: 0.200, y: -0.01, in: 0.035, off: 0.50 }, doraji: { pitch: 0.88, w: 0.235, h: 0.200, y: -0.01, in: 0.035, off: 0.50 } };
 const FIRST = {
-  gosari: '연한 데를 쥐고 누르고 있으면 똑 꺾인다 · 질긴 밑동은 휘기만 한다', chwi: '잎을 누르고 있으면 떨어진다 · 가운데 속잎은 남겨야 또 난다', pyogo: '누르고 있으면 밑동이 비틀려 떨어진다 · 갓이 덜 핀 것이 좋다',
+  gosari: '연한 데를 쥐고 누르고 있으면 똑 꺾인다 · 질긴 밑동은 휘기만 한다', chwi: '잎을 누르고 있으면 떨어진다 · 가운데 꽃대는 남겨야 또 난다', pyogo: '누르고 있으면 밑동이 비틀려 떨어진다 · 갓이 덜 핀 것이 좋다',
   dig: '줄기 둘레부터 · 오래 누르면 깊이 박힌다 · 세면 뿌리가 다친다',
 };
 
@@ -104,7 +104,7 @@ export function createGather({ get, scene, sfx, toast, teach, untip, save, onLev
   }
   function got(h, e) {
     untip(); H().off(h, e.i, e.u, get().gather.at); if (h.k === 'gosari') sfx.snap(e.q > 0.9 ? 1.1 : 0.8); else if (h.k === 'chwi') sfx.pluck(); else sfx.twist(); buzz(10, 0.3); H().gripPoint(h, e.i, e.u, p2); floatText(`${e.g}g`, p2.x, p2.z, e.q > 0.85 ? '#f4f0d0' : '#d8c8a0', false, p2.y + 0.10); if (e.skillUp) skillUp();
-    if (h.k === 'gosari' && e.q < 0.75) say('질긴 밑동이 섞였다 · 조금 더 위를 쥐자', 2); else if (h.k === 'gosari' && e.u > 0.74) say('너무 끝만 꺾었다', 1.6); else if (e.bud) say('속잎까지 땄다 · 여기는 한참 안 난다', 2.4); else if (h.k === 'chwi' && e.q < 0.75) say('억센 잎이다', 1.4); else if (h.k === 'pyogo' && e.q < 0.6) say('갓이 다 피어 버렸다', 1.6); V.hot = null; if (e.full) { say('약초 바구니가 가득 찼다', 2); V.end = 1.2; return; } if (HB.left(h) <= 0) V.end = 0.9;
+    if (h.k === 'gosari' && e.q < 0.75) say('질긴 밑동이 섞였다 · 조금 더 위를 쥐자', 2); else if (h.k === 'gosari' && e.u > 0.74) say('너무 끝만 꺾었다', 1.6); else if (e.bud) say('꽃대까지 땄다 · 여기는 한참 안 난다', 2.4); else if (h.k === 'chwi' && e.q < 0.75) say('억센 잎이다', 1.4); else if (h.k === 'pyogo' && e.q < 0.6) say('갓이 다 피어 버렸다', 1.6); V.hot = null; if (e.full) { say('약초 바구니가 가득 찼다', 2); V.end = 1.2; return; } if (HB.left(h) <= 0) V.end = 0.9;
   }
   function lifted(h, e) {
     V.pull = false; V.good = e.type === 'out'; H().pulled(h, get().gather.at, e.at, e.type === 'out'); V.out = 1; V.end = 2.3; if (e.type === 'out') { sfx.uproot(); buzz(60, 0.7); } else { sfx.snap(0.62); sfx.uproot(0.5); buzz(30, 0.5); }
@@ -112,7 +112,7 @@ export function createGather({ get, scene, sfx, toast, teach, untip, save, onLev
   }
   let uiKey = '';
   /** 겨눈 낱개의 생김새 (따기 전에 눈으로 가린다) */
-  function look4(h, i) { const p = HB.piecesOf(h)[i]; if (!p) return ''; if (h.k === 'chwi') return p.bud ? '속잎이다 · 남겨 두자' : p.old > 0.78 ? '억센 잎이다' : ''; if (h.k === 'pyogo') return p.open > 1 ? '갓이 다 피었다' : p.open < 0.34 ? '아직 어리다' : ''; return ''; }
+  function look4(h, i) { const p = HB.piecesOf(h)[i]; if (!p) return ''; if (h.k === 'chwi') return p.bud ? '꽃대다 · 남겨 두자' : p.old > 0.78 ? '억센 잎이다' : ''; if (h.k === 'pyogo') return p.open > 1 ? '갓이 다 피었다' : p.open < 0.34 ? '아직 어리다' : ''; return ''; }
   function ui(s, h) {
     const r = HB.isRoot(h), L = HB.left(h), sum = s.gather.got.reduce((a, b) => a + b.g, 0), hold = r && !V.out ? G.holdOf(s) : 9, ready = hold <= HERB.loose, tell = V.hot && !r ? look4(h, V.hot.i) : '', key = [tell, h.k, L, sum, Math.max(0, V.noteT) > 0 ? V.note : '', ready, r, V.out].join(); if (key === uiKey) return; uiKey = key;
     el.gaName.textContent = HERBS[h.k].name; el.gaSub.textContent = r ? (sum ? `${sum}g` : '') : `${L}${h.k === 'chwi' ? '장' : '개'}${sum ? ` · ${sum}g` : ''}`; el.gaMsg.textContent = V.noteT > 0 ? V.note : ready && !V.out ? '흙이 헐거워졌다 · 뽑자' : tell; el.gaPull.hidden = !r || !!V.out; if (r && V.pk !== h.k) { V.pk = h.k; el.gaPull.querySelector('span').innerHTML = ic(h.k); } el.gaPull.classList.toggle('rdy', ready);

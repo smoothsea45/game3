@@ -30,9 +30,9 @@ export function nearHerb(s) {
 export function stanceOf(s, h) {
   const p = s.player, a0 = Math.atan2(p.z - h.z, p.x - h.x), d = (HB.isRoot(h) ? HERB.standDig : HERB.stand) * U, L = [];
   if (h.k === 'pyogo') L.push(h.ry + Math.PI / 2, h.ry - Math.PI / 2); else for (let i = 0; i < 24; i++) L.push((i / 24) * TAU);
-  let best = null, bw = Infinity;
+  let best = null, bw = Infinity; const m = HB.mateOf(h);
   for (const a of L) {
-    const ca = Math.cos(a), sa = Math.sin(a), x = h.x + ca * d, z = h.z + sa * d; let w = turn(a, a0);
+    const ca = Math.cos(a), sa = Math.sin(a), x = h.x + ca * d, z = h.z + sa * d; let w = turn(a, a0); if (m) w += 1.8 * Math.cos(a - m.a) ** 2;      // 곁의 꽃대가 몸에도 눈앞에도 걸리지 않게 옆으로 비켜 앉는다
     for (const t of s.trees) { const vx = t.x - h.x, vz = t.z - h.z, k = t.dia / 2; if (t.st === 'down') continue; const n = clamp(-(vx * ca + vz * sa), 0, 1.9), off = Math.hypot(vx + ca * n, vz + sa * n); if (off < k + 0.26) w += t.st === 'up' ? 3 : 1; if (Math.hypot(t.x - x, t.z - z) < k + 0.2) w += 7; }
     for (const q of [0.9, 1.7]) if (blockedFor({ ...s, trees: [], herbs: [] }, h.x - ca * q, h.z - sa * q, 0.12)) w += 3;
     if (blockedFor({ ...s, trees: [], herbs: [] }, x, z, 0.16)) w += 7;

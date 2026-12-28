@@ -34,7 +34,7 @@ test('약초 자리: 같은 씨앗은 같은 자리, 다섯 가지가 다 나고
   }
 });
 
-test('용꼬리순: 연한 데는 똑 꺾이고, 질긴 밑동은 오래 버티고 맛도 덜하다', () => {
+test('야생 아스파라거스: 연한 데는 똑 꺾이고, 질긴 밑동은 오래 버티고 맛도 덜하다', () => {
   const s = fresh(), h = kneel(s, plant(s, 'gosari')), P = HB.piecesOf(h);
   const soft = take(s, 0, P[0].tough + 0.06), tough = take(s, 1, P[1].tough * 0.3), tip = take(s, 2, 0.95);
   assert.ok(soft.t < 0.8, `연한 데 ${soft.t}`); assert.ok(tough.t > soft.t * 1.8, `질긴 데 ${tough.t}`);
@@ -44,7 +44,7 @@ test('용꼬리순: 연한 데는 똑 꺾이고, 질긴 밑동은 오래 버티�
   assert.ok(!G.grip(s, 0, 0.6).ok, '이미 꺾은 것'); assert.ok(G.herbG(s, 'gosari') > 0);
 });
 
-test('실버리프: 속잎을 남기면 빨리, 다 뜯으면 늦게 난다', () => {
+test('마늘냉이: 꽃대를 남기면 빨리, 다 뜯으면 늦게 난다', () => {
   const s = fresh(), a = kneel(s, plant(s, 'chwi')), P = HB.piecesOf(a); for (let i = 1; i < P.length; i++) take(s, i, 0.6); G.endGather(s); const slow0 = a.wait;
   const b = kneel(s, plant(s, 'chwi')); take(s, 1, 0.6); take(s, 2, 0.6); G.endGather(s); assert.equal(b.wait, HERBS.chwi.wait[0]); assert.ok(slow0 >= b.wait);
   const c = kneel(s, plant(s, 'chwi')), r = take(s, 0, 0.6); assert.ok(r.e.bud); G.endGather(s); assert.equal(c.wait, HERBS.chwi.wait[1]);
@@ -53,7 +53,7 @@ test('실버리프: 속잎을 남기면 빨리, 다 뜯으면 늦게 난다', ()
   const old = P.findIndex((p) => p.old > 0.85), young = P.findIndex((p, i) => i && p.old < 0.3), t = { ...a, wait: 0, got: [] }; assert.ok(HB.pickPiece(t, young).q > HB.pickPiece(t, old).q);
 });
 
-test('등불버섯: 비 온 뒤에 돋고, 날마다 피다가 스러진다', () => {
+test('느타리버섯: 비 온 뒤에 돋고, 날마다 피다가 스러진다', () => {
   const h = { id: 1, k: 'pyogo', x: 0, z: 0, ry: 0, seed: 77, gen: 0, got: [], wait: 1, age: 0 }; HB.nightOver(h, false); assert.ok(!HB.ready(h)); HB.nightOver(h, true); assert.ok(HB.ready(h));
   const mean = () => { const P = HB.piecesOf(h); return P.reduce((a, p) => a + p.open, 0) / P.length; }, d1 = mean(); HB.nightOver(h, false); const d2 = mean(); assert.ok(d2 > d1 + 0.15);
   for (let i = 0; i < HERB.rainFor; i++) HB.nightOver(h, false); assert.ok(!HB.ready(h), '며칠 지나면 스러진다');
@@ -93,7 +93,7 @@ test('벼린 괭이: 쥔 것보다 나을 때만 바꿔 쥔다', () => {
   assert.ok(G.hoeOf(s) > HERB.hoeK[1]); s.tools.hoe = true; assert.equal(G.hoeOf(s), HERB.hoeK[1], '상점에서 산 괭이');
 });
 
-test('아이다의 부탁: 용꼬리순 한 줌 → 약초괭이 → 뿌리 하나', () => {
+test('아이다의 부탁: 야생 아스파라거스 한 줌 → 약초괭이 → 뿌리 하나', () => {
   const s = fresh(), say = (id) => { const t = ST.startTalk(s, id); let n = t.node; while (n) { for (const l of n.say) assert.equal(typeof ST.lineOf(s, l), 'string'); const r = ST.endNode(s, n, n.opt ? 0 : -1); n = r.next ? ST.nodeOf(r.next) : null; } return t.key; };
   assert.equal(say('f2'), 'herb1'); assert.equal(s.story.side.herb, 1); assert.equal(say('f2'), 'chat'); G.addHerb(s, 'gosari', 70, 0.95); assert.equal(say('f2'), 'herb2'); assert.equal(+s.tools.hoe, 1); assert.equal(G.herbG(s, 'gosari'), 70, '보여 줄 뿐 빼앗지 않는다');
   assert.equal(say('f2'), 'chat'); G.addHerb(s, 'doraji', 60, 0.9); assert.equal(say('f2'), 'herb3'); assert.equal(s.story.side.herb, 3); assert.ok(ST.journal(s).sides.some((q) => q.key === 'herb' && q.done));

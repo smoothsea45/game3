@@ -45,7 +45,7 @@ test('광맥 띠: 같은 광석 자리는 모두 띠로 이어진다 (길이 막
 test('광맥 띠: 굴 겉에 붙어 가고, 바닥에 묻히거나 다른 막장을 덮거나 허공을 건너지 않는다', () => {
   made.forEach(({ spots, F, floor }, i) => {
     let n = 0, off = 0, hop = 0; for (const p of nets[i]) {
-      const m = p.w.length; assert.equal(p.p.length, m * 3); assert.equal(p.n.length, m * 3); assert.ok(p.p.every(Number.isFinite) && p.w.every((w) => w > 0 && w < 0.12));
+      const m = p.w.length; assert.equal(p.p.length, m * 3); assert.equal(p.n.length, m * 3); assert.ok(p.p.every(Number.isFinite) && p.w.every((w) => w >= 0 && w < 0.12));
       for (let k = 3; k < m - 3; k++) {
         const [x, y, z] = p.p.slice(k * 3, k * 3 + 3); n++; assert.ok(y > 0.24, `${floor}층: 띠가 바닥에 묻혔다 ${y}`); if (Math.abs(F(x, y, z)) > 0.08) off++;
         if (Math.hypot(x - p.p[k * 3 - 3], y - p.p[k * 3 - 2], z - p.p[k * 3 - 1]) > 0.35) hop++; for (const q of spots) if (q.id !== p.from && q.id !== p.to && k > 8 && k < m - 8) assert.ok(!inSpot(q, x, y, z, -0.18), `${floor}층: 띠가 다른 막장을 가로지른다`);

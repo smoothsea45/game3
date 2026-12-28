@@ -1,4 +1,4 @@
-// 의식주 — 솥 요리 규칙 (순수). 한자리에서 불을 보며 썰고, 끓이고, 잦히고, 두들기고, 굽고, 볶는다
+// 의식주 — 솥 요리 규칙 (순수). 한자리에서 불을 보며 썰고, 데치고, 끓이고, 잦히고, 굽고, 볶는다
 // 하던 요리 C = s.kitchen.on (그대로 저장된다). 치수는 미터, 시간은 초
 //   불기운 H = 장작 하나에 0.31 · 솥물 T 0(찬물)~1(끓음) · 끓는 세기 b 0(잔잔)·0.4(은근히)·0.9(팔팔)·1.2(넘칠 듯)
 //   일 하나(STEP)는 상태 st를 만들고(make) 시간이 흐르고(tick) 누르고 놓고(press·release) 둘째 단추(alt)로 넘어간다. 솜씨는 0~1로 C.sc에 쌓인다
@@ -11,7 +11,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + 
 /** 0~1 점수: lo~hi 안이면 1, 벗어나면 soft만큼에 걸쳐 0으로 */
 const win = (x, lo, hi, soft) => (x < lo ? clamp(1 - (lo - x) / soft, 0, 1) : x > hi ? clamp(1 - (x - hi) / soft, 0, 1) : 1);
 const zone = (s) => skillOf(s, 'cook').zone, hand = (s) => skillOf(s, 'cook').hand;
-const mainHerb = (C) => Object.keys(DISHES[C.dish].herb || {})[0] || 'gosari';
+const mainHerb = (C) => Object.keys(DISHES[C.dish].herb || {})[0] || 'chwi';
 
 // ---- 자리 ----
 export const kitchens = () => KITCHEN.at;
@@ -27,23 +27,20 @@ export function buyPantry(s, k, n = 1) {
   const cost = PANTRY[k].cost * n; if (holdN(s, k) + n > COOK.hold) return { ok: false, why: 'full' }; if (s.money < cost) return { ok: false, why: 'money' };
   s.money -= cost; s.kitchen.hold[k] = holdN(s, k) + n; return { ok: true, cost };
 }
-/** 우리는 용꼬리순: 하룻밤 지났나 */
-export const soaked = (s) => !!(s.kitchen.soak && s.day > s.kitchen.soak.day);
 
 // ---- 요리책 ----
 /** 솥이 길들었나 (처음에는 아버지가 비워 둔 녹슨 솥이다) */
 export const tamed = (s) => !!s.kitchen.pot;
 /** 먹는 음식들 (솥 일은 뺀다) */
 export const MENU = Object.keys(DISHES).filter((k) => !DISHES[k].tame);
-/** 드는 것 [{ kind:'herb'|'hold'|'soak', k, name, have, want, unit, ok }] */
+/** 드는 것 [{ kind:'herb'|'hold', k, name, have, want, unit, ok }] */
 export function needOf(s, key) {
   const D = DISHES[key], out = []; for (const [k, g] of Object.entries(D.herb || {})) out.push({ kind: 'herb', k, name: HERBS[k].name, have: Math.floor(herbG(s, k)), want: g, unit: 'g', ok: herbG(s, k) >= g });
-  if (D.soak) out.push({ kind: 'soak', k: 'gosari', name: s.kitchen.soak && !soaked(s) ? '우리는 용꼬리순' : '우린 용꼬리순', have: soaked(s) ? 1 : 0, want: 1, unit: '', ok: soaked(s) });
   for (const [k, n] of Object.entries(D.use || {})) out.push({ kind: 'hold', k, name: PANTRY[k].name, have: holdN(s, k), want: n, unit: PANTRY[k].unit, ok: holdN(s, k) >= n }); return out;
 }
 /** 요리책에 적혔나: 그 약초를 한 번이라도 캐 봤으면 안다 */
-export const knows = (s, key) => { const D = DISHES[key], K = s.stats.herbK || {}; if (D.tame) return !tamed(s); if (D.soak) return !!(s.kitchen.soak || s.kitchen.made.blanch); return Object.keys(D.herb).every((k) => K[k] || herbG(s, k) > 0); };
-export function canCook(s, key) { if (s.kitchen.on) return { ok: false, why: 'busy' }; if (!DISHES[key].tame !== tamed(s)) return { ok: false, why: tamed(s) ? 'done' : 'rust' }; if (key === 'blanch' && s.kitchen.soak) return { ok: false, why: 'soak' }; return needOf(s, key).every((n) => n.ok) ? { ok: true } : { ok: false, why: 'need' }; }
+export const knows = (s, key) => { const D = DISHES[key], K = s.stats.herbK || {}; if (D.tame) return !tamed(s); return Object.keys(D.herb).every((k) => K[k] || herbG(s, k) > 0); };
+export function canCook(s, key) { if (s.kitchen.on) return { ok: false, why: 'busy' }; if (!DISHES[key].tame !== tamed(s)) return { ok: false, why: tamed(s) ? 'done' : 'rust' }; return needOf(s, key).every((n) => n.ok) ? { ok: true } : { ok: false, why: 'need' }; }
 
 // ---- 하던 요리 ----
 export const cooking = (s) => (s.kitchen && s.kitchen.on) || null;
@@ -54,7 +51,7 @@ const usesPot = (C) => DISHES[C.dish].steps.some((k) => STEP[k].at === 0);
 /** 요리를 벌인다: 드는 것을 꺼내 놓고 앉는다 */
 export function startCook(s, key, at = Math.max(0, nearKitchen(s))) {
   const c = canCook(s, key); if (!c.ok) return c; const D = DISHES[key]; let q = 0, n = 0;
-  for (const [k, g] of Object.entries(D.herb || {})) { const t = takeHerb(s, k, g); q += t.q; n++; } if (D.soak) { q += s.kitchen.soak.q; n++; s.kitchen.soak = null; }
+  for (const [k, g] of Object.entries(D.herb || {})) { const t = takeHerb(s, k, g); q += t.q; n++; }
   for (const [k, m] of Object.entries(D.use || {})) { s.kitchen.hold[k] -= m; if (s.kitchen.hold[k] <= 0) delete s.kitchen.hold[k]; }
   const C = s.kitchen.on = { dish: key, at, i: 0, st: null, F: newFire(D.tame ? 0 : 2), P: newPot(), iq: r3(n ? q / n : 0.8), sc: [], cut: [], t: 0, wait: 0, there: false, away: false, seed: hash(s.seed, s.day, (s.stats.meals || 0) + 31), res: null };
   if (s.gather) s.gather = null; begin(C); return { ok: true, C };
@@ -161,19 +158,6 @@ export const STEP = {
     },
     release(s, C, st) { st.on = 0; }, alt2(s, C, st, I, ev) { if (st.in && !st.open) { st.open = 1; C.P.lid = 0; ev.push({ type: 'open' }); } },
   },
-  // 두들기기: 겨눈 데를 방망이로 눌러 편다. 세게 치면 얇은 데가 찢어진다
-  pound: {
-    at: 1, aim: 'line', verb: () => ({ t: '두들기기' }), make: () => ({ k: 'pound', P: Array.from({ length: 3 }, () => ({ L: 0.15, t: Array(15).fill(1), tear: 0, n: 0 })), j: 0, wait: 0.3, cd: 0, pw: 0, on: 0 }),
-    tick(s, C, st, dt, I) { st.cd = Math.max(0, st.cd - dt); if (st.wait > 0) st.wait -= dt; if (st.on) st.pw = Math.min(1, st.pw + dt / 0.5); },
-    press(s, C, st) { st.on = 1; st.pw = 0; },
-    release(s, C, st, I, ev) {
-      if (!st.on) return; st.on = 0; if (st.wait > 0 || st.cd > 0) return; const p = st.P[st.j], pw = Math.max(0.3, st.pw), x = slip(p, clamp(I.x || 0, -p.L / 2, p.L / 2)); let near = 1;
-      p.t = p.t.map((t, i) => { const d = ((i + 0.5) / 15 - 0.5) * p.L - x, g = Math.exp(-(d * d) / 0.00062); if (Math.abs(d) < 0.008) near = Math.min(near, t); return r3(t - (0.20 + 0.34 * pw) * g * Math.max(0, t - 0.14) / 0.86); });
-      p.n++; st.cd = 0.16; const torn = pw > 0.82 && near < 0.42 + 0.1 * (1 - zone(s)); if (torn) p.tear++; ev.push({ type: 'pound', j: st.j, x, pw, torn }); if (Math.max(...p.t) > 0.52) return;
-      if (st.j + 1 < st.P.length) { st.j++; st.wait = 0.45; ev.push({ type: 'item', j: st.j }); return; } const v = st.P.map((q) => { const m = avg(q.t), sd = Math.sqrt(avg(q.t.map((a) => (a - m) ** 2))); return clamp(1.12 - sd / 0.22 - q.tear * 0.22 - Math.max(0, 0.26 - m) * 2, 0, 1); }), tr = st.P.reduce((a, q) => a + q.tear, 0);
-      done(s, C, ev, avg(v), say(avg(v) > 0.85, '결대로 고르게 폈다', tr > 1, '두들기다 찢어졌다'));
-    },
-  },
   // 굽기: 자리마다 불이 다르다. 익은 빛을 보고 뒤집고, 다 익은 것은 집어낸다
   grill: {
     at: -1, aim: 'plane', verb: (s, C, st) => ({ t: st.P.some((p) => p.on && p.c[0] > 0.72 && p.c[1] > 0.72) ? '집기·뒤집기' : '뒤집기' }), alt: () => '꿀 바르기',
@@ -207,11 +191,11 @@ export const STEP = {
     },
     alt2(s, C, st, I, ev) { if (!st.in || st.done <= 0.5) return; const w = win(st.done, 0.85 - zone(s) * 0.5, 1.25 + zone(s), 0.6), t = st.q.length ? avg(st.q) : 0.2; done(s, C, ev, 0.45 * w + 0.40 * t + 0.15 * (st.cold ? 0.4 : 1) - 0.45 * st.burn, st.burn > 0.3 ? '바닥이 눌어붙었다' : st.done < 0.7 ? '덜 볶였다' : say(t > 0.8 && w > 0.9, '윤이 나게 볶았다', false, '')); },
   },
-  // 삶기: 끓는 물에 넣어 무르기 전에 건진다
+  // 데치기: 펄펄 끓는 물에 잠깐 넣었다가, 무르기 전에 건져 찬물에 식힌다 (빛깔이 산다)
   blanch: {
-    at: 0, make: () => ({ k: 'blanch', in: 0, done: 0, cold: 0, sp: 0 }), verb: (s, C, st) => ({ t: st.in ? '건지기' : '순 넣기' }),
-    tick(s, C, st, dt, I, ev) { boilOver(s, C, st, dt, ev); if (st.in) { const a = st.done, { T, b } = C.P; st.done += dt / 8 * (T > 0.97 ? 0.6 + 0.4 * Math.min(1, b / 0.5) : T > 0.8 ? 0.35 : 0.08); if (a < 0.85 && st.done >= 0.85) ev.push({ type: 'ready' }); } },
-    press(s, C, st, I, ev) { if (!st.in) { st.in = 1; st.cold = C.P.T < 0.9 ? 1 : 0; C.P.T = Math.max(0, C.P.T - 0.10); ev.push({ type: 'drop', k: 'gosari' }); return; } if (st.done < 0.15) return; const w = win(st.done, 0.82 - zone(s) * 0.5, 1.25 + zone(s), 0.7); done(s, C, ev, w * (st.cold ? 0.85 : 1), st.done < 0.6 ? '덜 삶겨 질기다' : st.done > 1.6 ? '너무 물렀다' : w > 0.95 ? '알맞게 삶았다' : ''); },
+    at: 0, make: () => ({ k: 'blanch', in: 0, done: 0, cold: 0, sp: 0 }), verb: (s, C, st) => ({ t: st.in ? '건져서 찬물에' : '순 넣기' }),
+    tick(s, C, st, dt, I, ev) { boilOver(s, C, st, dt, ev); if (st.in) { const a = st.done, { T, b } = C.P; st.done += dt / 6.5 * (T > 0.97 ? 0.6 + 0.4 * Math.min(1, b / 0.5) : T > 0.8 ? 0.35 : 0.08); if (a < 0.85 && st.done >= 0.85) ev.push({ type: 'ready' }); } },
+    press(s, C, st, I, ev) { if (!st.in) { st.in = 1; st.cold = C.P.T < 0.9 ? 1 : 0; C.P.T = Math.max(0, C.P.T - 0.10); ev.push({ type: 'drop', k: 'gosari' }); return; } if (st.done < 0.15) return; const w = win(st.done, 0.82 - zone(s) * 0.5, 1.25 + zone(s), 0.7); done(s, C, ev, w * (st.cold ? 0.85 : 1), st.done < 0.6 ? '덜 데쳐 뻣뻣하다' : st.done > 1.6 ? '너무 물렀다' : w > 0.95 ? '푸른 빛이 살아 있다' : ''); },
   },
   // 녹 벗기기: 짚수세미로 솥 안팎을 문지른다
   scrub: {
@@ -230,15 +214,13 @@ export const STEP = {
     press(s, C, st, I, ev) { const v = STEP.season.verb(s, C, st).t; if (!v) return; if (v === '장작 넣기') { const r = addLog(s); if (r.ok) ev.push({ type: 'log', s: r.s }); } else if (v === '불 뒤적이기') ev.push({ type: 'poke' }); else st.on = 1; }, release(s, C, st) { st.on = 0; },
   },
 };
-/** 겨눈 데가 벌써 얇으면 가까운 두꺼운 데로 최대 4cm 비켜 친다 (서툴러도 끝까지 펴진다) */
-function slip(p, x) { const at = (i) => ((i + 0.5) / 15 - 0.5) * p.L, j = clamp(Math.floor((x / p.L + 0.5) * 15), 0, 14); if (p.t[j] > 0.50) return x; let b = -1, bd = 9; p.t.forEach((t, i) => { const d = Math.abs(at(i) - x); if (t > 0.50 && d < bd) { bd = d; b = i; } }); return b < 0 ? x : x + clamp(at(b) - x, -0.04, 0.04); }
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 function fin(s, C, st, ev) {      // 필라프를 다 뒤적였다
   const sc = st.sc, a = win(sc, 0.05, 0.60, 0.7), over = st.over || 0; done(s, C, ev, 0.30 * (1 - 0.45 * Math.min(2, over)) + 0.40 * a + 0.30 * st.stm, over ? '넘쳐서 물이 줄었다' : st.stm < 0.8 ? '뜸이 덜 들었다' : '고슬고슬하다', sc > 0.95 ? '바닥이 탔다' : sc > 0.12 ? '바닥이 노릇하게 눌었다' : '');
 }
 /** 한 가지 일이 끝났다: 솜씨 v(0~1)와 한마디들 */
 function done(s, C, ev, v, ...t) { v = r3(clamp(v, 0, 1)); C.sc.push({ k: C.st.k, v, t: t.filter(Boolean) }); C.st.on = 0; C.st.end = 1; ev.push({ type: 'done', k: C.st.k, v }); next(s, C, ev); }
-const HEAVY = { cut: 0.6, rub: 0.6, pound: 0.7 };      // 솜씨를 어림할 때 덜 치는 일
+const HEAVY = { cut: 0.6, rub: 0.6, blanch: 0.8 };      // 솜씨를 어림할 때 덜 치는 일
 function finish(s, C, ev) {
   if (DISHES[C.dish].tame) { s.kitchen.pot = 1; s.kitchen.on = null; ev.push({ type: 'tamed', skillUp: gainSkill(s, 'cook', 1.5) }); return; }
   let a = 0, n = 0; for (const q of C.sc) { const w = HEAVY[q.k] || 1; a += q.v * w; n += w; } const v = a / n * (0.74 + 0.26 * C.iq), q = COOK.grade.filter((g) => v >= g).length, best = s.kitchen.made[C.dish] || 0;
@@ -247,7 +229,7 @@ function finish(s, C, ev) {
 }
 
 // ---- 흐르기 ----
-/** 시간이 흐른다. I = { x, y } 겨눈 자리(도마·석쇠 가운데에서 m) → 일어난 일들 */
+/** 시간이 흐른다. I = { x, y } 겨눈 자리(석쇠 가운데에서 m) → 일어난 일들 */
 export function cookTick(s, dt, I = {}) {
   const C = cooking(s), ev = []; if (!C || C.away) return ev; C.t += dt; const at = seatOf(KITCHEN.at[C.at] || KITCHEN.at[0], sideOf(C));
   if (!C.there) { C.wt = (C.wt || 0) + dt; if (stepTo(s, at, dt * 1.2) || C.wt > 1.8) { C.there = true; C.wt = 0; s.player.x = at.x; s.player.z = at.z; ev.push({ type: 'there' }); } }
@@ -264,7 +246,7 @@ export function cookVerb(s) { const C = cooking(s); if (!C || C.away || C.res ||
 /** 지금 모습 한마디 (숫자 대신 눈과 귀로) */
 export function cookSay(s) {
   const C = cooking(s); if (!C || C.res || !C.st) return ''; const { T, b } = C.P, st = C.st, water = T < 0.35 ? '물이 차다' : T < 0.7 ? '물이 미지근하다' : T < 0.985 ? '잔거품이 인다' : b < 0.10 ? '김만 오른다' : b < 0.62 ? '보글보글 끓는다' : b < 1.05 ? '팔팔 끓는다' : '넘칠 듯 끓는다';
-  if (st.k === 'soup') return st.in && st.done >= 1 && b < 1.05 ? '국물이 우러났다' : water; if (st.k === 'toen') return st.in ? (st.done < 0.85 ? water : st.done < 1.4 ? '잎이 파랗다' : '잎이 누레진다') : water; if (st.k === 'blanch') return st.in ? (st.done < 0.85 ? '아직 뻣뻣하다' : st.done < 1.4 ? '알맞게 물렀다' : '너무 무른다') : water;
+  if (st.k === 'soup') return st.in && st.done >= 1 && b < 1.05 ? '국물이 우러났다' : water; if (st.k === 'toen') return st.in ? (st.done < 0.85 ? water : st.done < 1.4 ? '잎이 파랗다' : '잎이 누레진다') : water; if (st.k === 'blanch') return st.in ? (st.done < 0.85 ? '아직 뻣뻣하다' : st.done < 1.4 ? '푸른 빛이 짙어졌다' : '너무 무른다') : water;
   if (st.k === 'bap') return st.open ? '' : st.sc > 0.95 ? '탄내가 난다' : st.in ? (st.stm < 1 ? '뜸이 든다' : '구수한 냄새가 난다') : st.ab >= 1 ? '타닥타닥 물이 다 잦았다' : st.ab > 0.8 ? '보글대는 소리가 잦아든다' : st.sp > 0.25 ? '거품이 비어져 나온다' : b > 0.4 ? '뚜껑이 달그락거린다' : T > 0.9 ? '김이 새어 나온다' : '솥이 조용하다';
   if (st.k === 'scrub') return st.rust > 0.7 ? '붉은 녹이 두껍다' : st.rust > 0.3 ? '검은 쇠가 드러난다' : '거의 다 벗겼다'; if (st.k === 'season') return st.pt < 0.22 ? '솥이 차다' : st.pt < 0.42 ? '솥이 달아오른다' : st.pt > 1.1 ? '연기가 맵다 · 너무 뜨겁다' : st.coat < 0.5 ? '솥이 달았다' : '검게 윤이 난다';
   if (st.k === 'fry') return !st.oil ? (st.pt < 0.35 ? '솥이 아직 차다' : '솥이 달았다') : !st.in ? '' : st.st > 0.9 ? '눌어붙는다' : st.st > 0.45 ? '지글지글 익는다' : '';
@@ -280,16 +262,16 @@ export function eatDish(s, k, q) {
   const D = DISHES[k], f = MEAL_FX[D.fx], v = f.v[q], full = fullOf(k, q); s.full = Math.min(100, s.full + full); let gain = 0;
   if (D.fx === 'vigor') { const m = maxStamina(s), a = s.stamina; s.stamina = Math.min(m, Math.round(s.stamina + m * v)); gain = s.stamina - a; s.buff = null; } else s.buff = { k, fx: D.fx, v, q }; s.stats.ate = (s.stats.ate || 0) + 1; return { ok: true, full, gain, fx: D.fx };
 }
-/** 다 된 음식을 어떻게 할까: 'eat' 먹기 · 'pack' 싸 두기 (삶은 용꼬리순은 물에 담근다) */
+/** 다 된 음식을 어떻게 할까: 'eat' 먹기 · 'pack' 싸 두기 */
 export function takeDish(s, how) {
-  const C = cooking(s); if (!C || !C.res) return { ok: false }; const { dish, q, v } = C.res; if (DISHES[dish].pre) { s.kitchen.soak = { q: r3(0.35 + 0.65 * v), day: s.day }; s.kitchen.on = null; return { ok: true, soak: true }; }
+  const C = cooking(s); if (!C || !C.res) return { ok: false }; const { dish, q } = C.res;
   if (how === 'pack') { const L = s.kitchen.pack ||= []; if (L.length >= COOK.pack) return { ok: false, why: 'full' }; L.push({ k: dish, q, d: s.day }); s.kitchen.on = null; return { ok: true, pack: true }; }
   s.kitchen.on = null; return eatDish(s, dish, q);
 }
 export const packed = (s) => s.kitchen.pack || [];
 export function eatPacked(s, i) { const e = packed(s)[i]; if (!e) return { ok: false }; s.kitchen.pack.splice(i, 1); return { ...eatDish(s, e.k, e.q), k: e.k, q: e.q }; }
 /** 헤이젤이 사는 값 */
-export const dishValue = (k, q) => { const D = DISHES[k]; let v = 6; for (const [h, g] of Object.entries(D.herb || { gosari: 80 })) v += HERBS[h].value * g / 100; for (const [p, n] of Object.entries(D.use || {})) v += PANTRY[p].cost * n; return Math.round(v * [1.0, 1.35, 1.75, 2.3][q]); };
+export const dishValue = (k, q) => { const D = DISHES[k]; let v = 6; for (const [h, g] of Object.entries(D.herb || {})) v += HERBS[h].value * g / 100; for (const [p, n] of Object.entries(D.use || {})) v += PANTRY[p].cost * n; return Math.round(v * [1.0, 1.35, 1.75, 2.3][q]); };
 export function sellPacked(s, i) { const e = packed(s)[i]; if (!e) return { ok: false }; const gain = dishValue(e.k, e.q); s.kitchen.pack.splice(i, 1); s.money += gain; s.stats.earned = (s.stats.earned || 0) + gain; return { ok: true, gain, ...e }; }
 /** 하룻밤: 싸 둔 음식은 이틀이면 쉰다 */
 export function kitchenNight(s) { if (s.kitchen.pack) s.kitchen.pack = s.kitchen.pack.filter((e) => s.day - e.d < 2); s.buff = null; }

@@ -669,7 +669,7 @@ export function createHomeScene(C) {
       if (B0.visible) { const t = (sm.bloomT += dt); B0.rotation.set(e * 0.5, 0.4 + e * 0.5, e * 0.3); setHeat(B0, Math.max(0.2, 1.02 - Math.max(0, t - 0.6) * 0.045)); if (t > 24) B0.visible = false; }
     }
     if (sm.hCoal) {
-      const T = w && w.kind === 'forge' ? w.T : 0.25;
+      const melt = w && w.kind === 'cast' && ['melt', 'skim'].includes(w.stage), T = w && w.kind === 'forge' ? w.T : melt ? w.F : 0.25;
       setHeat(sm.hCoal, Math.max(0.45, T) * (0.95 + Math.sin(smT * 5) * 0.05), 1);
       sm.hGlow.material.opacity = 0.2 + Math.max(0, T - 0.4) * 0.6;
       // 달군 쇠: 화덕 곁에 서 있으면 불 속, 아니면 모루 위 (집게로 들고 다닌다)
@@ -689,7 +689,7 @@ export function createHomeScene(C) {
       } }
     }
     // 풀무: 누르는 만큼 뚜껑이 내려가고, 놓으면 들린다. 쉴 때는 반쯤 내려앉아 있다
-    for (const b of [sm.fBel, sm.hBel]) if (b) { const mine = w && !w.away && (w.kind === 'smelt' ? w.stage === 'burn' : w.stage === 'heat') && (w.kind === 'smelt') === (b === sm.fBel), to = mine ? 1 - ease01(w.bel ? w.bel.u : 0) : 0.4, u = b.userData; u.k = (u.k ?? 0.4) + (to - (u.k ?? 0.4)) * Math.min(1, dt * (mine ? 24 : 4)); u.set(u.k); }
+    for (const b of [sm.fBel, sm.hBel]) if (b) { const mine = w && !w.away && (w.kind === 'smelt' ? w.stage === 'burn' : w.stage === 'heat' || w.stage === 'melt') && (w.kind === 'smelt') === (b === sm.fBel), to = mine ? 1 - ease01(w.bel ? w.bel.u : 0) : 0.4, u = b.userData; u.k = (u.k ?? 0.4) + (to - (u.k ?? 0.4)) * Math.min(1, dt * (mine ? 24 : 4)); u.set(u.k); }
     // 바람을 밀 때마다 아가리의 불길이 치솟는다
     if (sm.fFire) { const u = sm.fFire.userData, T = sm.T || 0, to = Math.max(0, T - 0.45) * 0.9 + (w && w.on && w.kind === 'smelt' ? 0.55 : 0); u.gust += (to - u.gust) * Math.min(1, dt * (to > u.gust ? 9 : 3.4)); }
     if (sm.kDoor) {

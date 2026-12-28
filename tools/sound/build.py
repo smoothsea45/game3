@@ -1,6 +1,6 @@
 """녹음(모두 CC0, 출처는 assets/CREDITS.txt)을 다듬어 게임 소리로 묶는다.
 쓰기: python tools/sound/build.py <녹음 폴더> <assets/snd> [fx|loops|music|kitchen ...]  (녹음 폴더 = CREDITS의 주소 끝 이름마다 한 폴더, 묶음은 그 안의 x/)
-fx.mp3 = 짧은 소리를 한 줄로 이어 붙인 것, fx.json = 이름 → [[시작, 길이], ...]. 맨 앞 딸깍 하나로 해독기마다 다른 앞 여백을 맞춘다. fx2 = 부엌 소리(kitchen)."""
+fx.mp3 = 짧은 소리를 한 줄로 이어 붙인 것, fx.json = 이름 → [[시작, 길이], ...]. 맨 앞 딸깍 하나로 해독기마다 다른 앞 여백을 맞춘다. fx2 = 부엌 소리(kitchen), fx3 = 보석 갈기·종(craft)."""
 import glob, json, os, subprocess, sys
 import numpy as np
 from scipy import signal as sg
@@ -136,6 +136,14 @@ def kitchen():
     pack(F, 'fx2')
     b = lambda f, ss=0, t=None: load(f, 2, ss, t); loop(hp(b('boiling-water-loops/cooking_without*.ogg'), 70), 7.4, 'amb_boil', .07, 2.4); loop(hp(b('boiling-water-loops/cooking_with_cover*.ogg'), 60), 3.6, 'amb_boilLid', .06, 1.2)
     loop(lp(b(H + 'fryingpan01.wav', 8, 16), 9000, 1), 13, 'amb_fry', .05, 2.5); print(LOOPS)
+def craft():
+    """보석 가는 소리(돌에 돌 긁기)와 청동 종"""
+    F = {}; n = int(.46 * SR); e = np.sin(np.linspace(0, np.pi, n)) ** .8
+    F['grind'] = [rmsn(lp(hp(load(f'scrapes/x/scrape-{i}.wav')[int(.25 * SR):int(.25 * SR) + n], 260), 7500, 1) * e, .10) for i in (4, 5, 6, 8)]
+    def ring(i, r, up):   # 음을 올리면 울림이 짧아진다: 잦아드는 만큼 도로 키워 길이를 되찾는다
+        a = trim(load(f'bell-dingschimes/bell_ding{i}.wav')); a = a * 10 ** (np.minimum(np.arange(len(a)) / SR, 1.7) * up / 20); return fade(pitch(a, r), .001, .55)
+    F['bell'] = [rmsn(ring(4, 1.75, 17), .13), rmsn(ring(3, 1.75, 11), .13)]
+    pack(F, 'fx3')
 def tune(bpm, secs, parts):
     import tempfile
     with tempfile.TemporaryDirectory() as d:

@@ -1,12 +1,13 @@
 # 광맥 질감 굽기: 광석마다 이어 붙는(타일) 그림 두 장 — ore_<이름>.webp(빛깔), ore_<이름>_n.webp(R·G 법선, B 광물 자리)
 # 한 장 = 실제 0.4m. 현실의 광석 모습을 따라 직접 그린다(외부 그림 없음):
 #   구리 = 석영 속 황동광(놋쇠빛)·반동광(자줏빛 녹) 덩이, 철 = 쇳빛 적철석 띠와 붉은 흙빛, 금 = 젖빛 석영 틈을 따라 낀 자연금,
-#   석영 = 뾰족한 결정 무더기, 에메랄드 = 석영·흑운모 속 육각 기둥, 루비·사파이어 = 대리암 속 강옥, 다이아몬드 = 킴벌라이트 속 팔면체
+#   수정 = 뾰족한 석영 결정 무더기, 석류석 = 물결치는 운모편암에 박힌 둥근 알(편암의 켜가 알을 비켜 휜다), 은 = 흰 방해석 틈의 은실과 검은 녹,
+#   주석 = 젖빛 석영과 운모 속 검은 석석 결정, 에메랄드 = 석영·흑운모 속 육각 기둥, 루비·사파이어 = 대리암 속 강옥, 다이아몬드 = 킴벌라이트 속 팔면체
 # 쓰기: python3 tools/ore_tex.py assets/tex [이름…]
 import sys
 import numpy as np
 from scipy.spatial import cKDTree
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 N = 1024
 yy, xx = np.mgrid[0:N, 0:N] / N
@@ -17,6 +18,13 @@ def spec(seed, lo, hi, beta=1.6):   # 이어 붙는 잡음(주파수 lo~hi), 0~1
     k = np.hypot(*np.meshgrid(np.fft.fftfreq(N) * N, np.fft.fftfreq(N) * N))
     a = np.where((k >= lo) & (k <= hi), np.maximum(k, 1) ** -beta, 0)
     v = np.real(np.fft.ifft2(f * a))
+    return np.clip(0.5 + (v - v.mean()) / (v.std() * 5), 0, 1)
+
+def aspec(seed, lo, hi, beta=1.6, ax=1.0, ay=1.0):   # 한쪽으로 늘어진 잡음: ax가 크면 가로로 짧고, ay가 크면 세로로 짧다
+    r = np.random.default_rng(seed)
+    f = np.fft.fft2(r.normal(size=(N, N)))
+    kx, ky = np.meshgrid(np.fft.fftfreq(N) * N, np.fft.fftfreq(N) * N); k = np.hypot(kx / ax, ky / ay)
+    v = np.real(np.fft.ifft2(f * np.where((k >= lo) & (k <= hi), np.maximum(k, 1) ** -beta, 0)))
     return np.clip(0.5 + (v - v.mean()) / (v.std() * 5), 0, 1)
 
 def warp(seed, amp, lo=3, hi=24):
@@ -172,10 +180,15 @@ def emerald():
     q = mix(q, C(.09, .085, .08) * 1.0, bi * .92)
     c, h, m = prisms(140, 26, .11, .026, C(.01, .22, .11), C(.12, .62, .36), q, h + bi * (r.normal(size=900)[i] * dx) * .8)
     return c, h, m
+def flecks(b, h, seed, cA, cB, gem, k=.5):      # 대리암 속 보석 띠에는 금운모·흑연과 자잘한 보석 알이 켜를 따라 낀다: 멀리서도 흰 바위에서 띠의 빛깔이 드러나게
+    d1, e, i, dx, dy, r = voro(5200, seed, *warp(seed + 1, .03)); a = r.random(5200)[i]; bed = ss(.40, .66, aspec(seed + 2, 2, 60, 1.3, 1.0, 3.2))
+    m = (a < .10 + k * bed) * ss(.0010, .0024, e); lit = (.62 + .62 * r.random(5200))[i]
+    g = (r.random(5200) < .46)[i][..., None]; c = np.where(g, mix(flat(gem * .45), gem, r.random(5200)[i]), mix(flat(cA), cB, r.random(5200)[i]))
+    return mix(b * .62, c * lit[..., None], m * .88), h + m * (.0022 + (r.normal(size=5200)[i] * dx) * .7)
 def ruby():
-    b, h = marble(150); return prisms(151, 30, .05, .030, C(.32, .01, .04), C(.72, .10, .17), b, h, .5)
+    b, h = marble(150); b, h = flecks(b, h, 152, C(.30, .20, .13), C(.55, .41, .27), C(.80, .10, .20)); c, h, m = prisms(151, 46, .062, .040, C(.34, .01, .04), C(.78, .10, .18), b, h, .55); return c, h, m
 def sapphire():
-    b, h = marble(170); return prisms(171, 28, .065, .026, C(.02, .05, .30), C(.16, .30, .70), b, h, .4)
+    b, h = marble(170); b, h = flecks(b, h, 172, C(.20, .20, .20), C(.45, .42, .36), C(.18, .34, .84)); c, h, m = prisms(171, 48, .080, .036, C(.02, .06, .34), C(.17, .33, .78), b, h, .45); return c, h, m
 
 def diamond():
     X, Y = warp(190, .04, 3, 30); g, v, e = facets(260, 191, .5, X, Y); g2, v2, e2 = facets(6000, 192, .7); fine = spec(193, 50, 500, .5)
@@ -192,13 +205,83 @@ def diamond():
         col = np.where(M[..., None], C(.80, .88, .93) * sh[..., None], col); h = np.where(M, .02 - (np.abs(u) + np.abs(t)) * .9, h); m = np.where(M, 1., m)
     return col, h, m
 
-ALL = dict(copper=copper, iron=iron, gold=gold, crystal=crystal, emerald=emerald, ruby=ruby, sapphire=sapphire, diamond=diamond)
+def tin():      # 석석: 젖빛 석영맥을 따라 뭉친 검은 결정. 얇은 데는 꿀빛으로 비치고, 갓 깨진 면은 금강석처럼 번쩍인다
+    col, h, ck = quartz(210, 1.0, .45)
+    X, Y = warp(240, .05, 4, 40)
+    mi = ss(.60, .72, spec(241, 3, 60, 1.4)) * ss(.2, .5, spec(242, 60, 400, .5))      # 흰 운모(그라이젠)
+    col = mix(col, C(.62, .60, .50) * (.8 + .5 * spec(243, 100, 500, .3))[..., None], mi * .7)
+    f = aspec(244, 2, 70, 1.5, .8, 1.5) + .05 * (spec(245, 30, 200, 1) - .5)
+    m = ss(.565, .578, f); dis = voro(300, 246); m = np.maximum(m, (dis[0] < .007 + .010 * dis[5].random(300)[dis[2]]) * ss(.42, .54, f))
+    g, v, e = facets(1100, 247, 1.0, X, Y); g2, v2, e2 = facets(7000, 248, .7, X, Y)
+    dark = mix(flat(C(.075, .060, .055)), C(.25, .165, .105), ss(.45, .95, v) * .9)
+    dark = mix(dark, C(.52, .33, .15), ss(.86, .95, v2) * .55)      # 꿀빛
+    dark = dark * (.7 + .5 * v2)[..., None] + (ss(.90, .97, v) * .34)[..., None] * C(1.0, .97, .92)      # 번쩍이는 면
+    dark *= (.55 + .45 * e)[..., None]
+    rim = ss(.52, .565, f) * (1 - m); col = mix(col, C(.36, .25, .16), rim * .45)
+    return mix(col, dark, m), h * (1 - m) + m * (g * 1.0 + g2 * .5 + .007), m * (.55 + .45 * v2)
+
+def strands(seed, n, L, w0, w1, curl=.06, steps=46):      # 구불구불한 실: (덮인 정도, 높이). 가장자리를 넘어 이어진다
+    r = np.random.default_rng(seed); S = 2; im = Image.new('L', (N * S, N * S), 0); d = ImageDraw.Draw(im)
+    for q in range(n):
+        x, y, a = r.random() * N * S, r.random() * N * S, r.random() * 6.283; k = r.normal() * curl; h0 = a; l = L * (.5 + r.random()) * N * S / steps; w = (w0 + (w1 - w0) * r.random() ** 2) * N * S; b = int(150 + 105 * r.random())
+        for i in range(steps):
+            x2, y2 = x + np.cos(a) * l, y + np.sin(a) * l; ww = max(1, int(w * (1 - .75 * (i / steps) ** 2)))
+            for ox in (-N * S, 0, N * S):
+                for oy in (-N * S, 0, N * S):
+                    if -40 < x + ox < N * S + 40 and -40 < y + oy < N * S + 40: d.line([x + ox, y + oy, x2 + ox, y2 + oy], fill=b, width=ww); d.ellipse([x2 + ox - ww / 2, y2 + oy - ww / 2, x2 + ox + ww / 2, y2 + oy + ww / 2], fill=b)
+            x, y = x2 % (N * S), y2 % (N * S); k += r.normal() * curl; k *= .90; a += k - (a - h0) * .012
+    im = im.resize((N, N), 3); big = Image.new('L', (N * 3, N * 3)); [big.paste(im, (i * N, j * N)) for i in range(3) for j in range(3)]
+    soft = lambda s: np.asarray(big.filter(ImageFilter.GaussianBlur(s)).crop((N, N, 2 * N, 2 * N))) / 255.
+    return np.asarray(im) / 255., soft(2.2), soft(7)
+
+def silver():      # 자연은: 흰 방해석(마름모 쪼개짐) 틈에서 자란 은실과 은 이끼, 둘레는 검게 녹슨 휘은석
+    d1, e, i, dx, dy, r = voro(150, 260, *warp(261, .04)); an = r.random(150) * np.pi; a = an[i]; b = a + 1.31
+    u, w = dx * np.cos(a) + dy * np.sin(a), dx * np.cos(b) + dy * np.sin(b); v = r.random(150)[i]
+    cl = np.maximum(ss(.80, .98, np.abs(np.sin(u * 190 + v * 9))), ss(.86, .99, np.abs(np.sin(w * 150 + v * 5)))) * ss(.35, .65, spec(262, 4, 50)); fine = spec(263, 60, 500, .5)
+    col = flat(C(.88, .85, .80)) * (.80 + .20 * v + .10 * (fine - .5))[..., None]; col = mix(col, C(.60, .56, .52), cl * .38); col *= (.84 + .16 * np.clip(e / .008, 0, 1))[..., None]
+    col = mix(col, col * C(.96, .84, .74), ss(.55, .8, spec(264, 2, 24)) * .5)
+    f = aspec(265, 2, 80, 1.45, .8, 1.4); g, gv, ge = facets(5200, 266, .9)
+    st, s1, s2 = strands(267, 150, .20, .0028, .0088); near = ss(.10, .50, s2 * 2.0)
+    tar = np.clip(np.maximum(ss(.54, .62, f), near * ss(.42, .66, spec(268, 5, 90, 1.2)) * .7), 0, 1)
+    col = mix(col, flat(C(.20, .185, .19)) * (.70 + .7 * gv)[..., None], tar * .82)
+    moss = ss(.615, .640, f + .16 * (spec(269, 30, 300, .8) - .5)); wire = ss(.18, .42, st); m = np.maximum(moss, wire)
+    ag = flat(C(.84, .86, .87)) * (.50 + .42 * gv + .30 * np.where(wire > .5, st, .6))[..., None]; ag = mix(ag, C(.40, .36, .34), ss(.58, .82, spec(270, 6, 90, 1.1)) * .60)
+    h = (r.normal(size=150)[i] * dx + r.normal(size=150)[i] * dy) * .25 - cl * .0014 + tar * .002
+    return mix(col, ag, m), h * (1 - m) + m * (.005 + g * .7) + s1 * .012, m
+
+def garnet():      # 운모편암 속 석류석: 켜가 알 둘레를 비켜 물결친다. 알은 마름모 열둘로 된 덩이(위에서 보면 여섯모)
+    r = np.random.default_rng(280); G = []
+    for q in range(400):
+        s = .013 + .030 * r.random() ** 1.7; c = r.random(2)
+        if len(G) < 46 and all(np.hypot(*((c - o[0] + .5) % 1 - .5)) > (s + o[1]) * 1.25 for o in G): G.append((c, s, r.random() * np.pi, r.random()))
+    psi = yy.copy(); shade = np.zeros((N, N))
+    for c, s, a, v in G:
+        dx = (xx - c[0] + .5) % 1 - .5; dy = (yy - c[1] + .5) % 1 - .5; d = np.hypot(dx, dy) + 1e-6
+        psi -= dy * np.minimum(1, (s * 1.02 / d) ** 2) * (1 - ss(.14, .34, d)); shade = np.maximum(shade, (1 - ss(1.0, 1.9, np.hypot(dx * .55, dy) / s)))      # 알 옆 그늘진 자리에 석영이 고인다
+    wv = (spec(281, 2, 14, 1.8) - .5) * .10; t = psi + wv; col0 = lambda fr, sd: .5 + .5 * np.sin((t * fr + (spec(sd, 3, 40, 1.5) - .5) * 1.3) * 2 * np.pi)
+    b1, b2 = col0(16, 282), col0(47, 283); fine = aspec(284, 20, 400, .6, .5, 2.2); sp = spec(285, 120, 500, .2)
+    col = mix(flat(C(.33, .325, .30)), C(.56, .55, .51), ss(.20, .9, b1 * .30 + b2 * .40 + fine * .42)); col = mix(col, C(.12, .105, .09), ss(.66, .95, b2) * ss(.42, .68, spec(286, 3, 40)) * .70)      # 흑운모 띠
+    ql = ss(.80, .90, b1 * .6 + .5 * spec(287, 3, 24, 1.7)); col = mix(col, C(.76, .73, .67) * (.85 + .2 * fine)[..., None], np.maximum(ql * .7, shade * .30 * ss(.4, .6, spec(288, 6, 80))))
+    col = col * (.86 + .28 * fine)[..., None] + (ss(.72, .84, sp) * .20)[..., None]      # 운모 반짝임
+    h = (b1 * .0035 + b2 * .0016 + fine * .0012); m = np.zeros((N, N)); k3 = spec(289, 6, 120, 1.0)
+    for c, s, a, v in G:
+        dx = (xx - c[0] + .5) % 1 - .5; dy = (yy - c[1] + .5) % 1 - .5
+        P = np.stack([dx * np.cos(a + k * np.pi / 3) + dy * np.sin(a + k * np.pi / 3) for k in range(6)]); hx = P.max(0); M = hx < s * .92; top = np.stack([P[k] for k in (0, 2, 4)]); f = top.argmax(0)
+        sh = np.array([1.10, .62, .84])[f] * (.82 + .36 * k3) * (1 - .30 * ss(.78, .92, hx / s)); e = np.sort(top, 0); ed = 1 - ss(0, .06, (e[2] - e[1]) / s)
+        cc = mix(flat(C(.27, .035, .045)), C(.60, .10, .10), np.clip(v * .5 + k3 * .6 - .1, 0, 1)) * sh[..., None] + (ed * .10)[..., None]
+        ck = ss(.86, .97, np.abs(np.sin((dx * np.cos(a * 3) + dy * np.sin(a * 3)) / s * 5 + k3 * 9))); cc = cc * (1 - .35 * ck)[..., None]      # 속 금
+        rim = ss(.92, .98, hx / s) * (1 - ss(1.0, 1.18, hx / s)); col = mix(col, C(.12, .10, .085), rim * .75)
+        col = np.where(M[..., None], cc, col); h = np.where(M, .016 - top.max(0) * .62, h); m = np.where(M, 1., m)
+    return col, h, m
+
+ALL = dict(copper=copper, iron=iron, tin=tin, silver=silver, gold=gold, garnet=garnet, crystal=crystal, emerald=emerald, ruby=ruby, sapphire=sapphire, diamond=diamond)
+Q = dict(garnet=70, silver=78)      # 결이 자잘한 것은 더 눌러 담는다
 def bake(k, out):
     col, h, m = ALL[k]()
     dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * N / 2; dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * N / 2
     dx, dy = np.clip(dx, -2.5, 2.5), np.clip(dy, -2.5, 2.5); l = np.sqrt(dx * dx + dy * dy + 1)
     n = np.stack([-dx / l * .5 + .5, dy / l * .5 + .5, m], -1)   # G는 위쪽(+v)이 양
-    Image.fromarray((np.clip(col, 0, 1) * 255).astype('uint8')).save(f'{out}/ore_{k}.webp', quality=84, method=6)
+    Image.fromarray((np.clip(col, 0, 1) * 255).astype('uint8')).save(f'{out}/ore_{k}.webp', quality=Q.get(k, 84), method=6)
     Image.fromarray((np.clip(n, 0, 1) * 255).astype('uint8')).resize((768, 768), 3).save(f'{out}/ore_{k}_n.webp', quality=72, method=6)
 if __name__ == '__main__':
     from multiprocessing import Pool

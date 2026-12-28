@@ -61,7 +61,7 @@ export function createVillageKit(C) {
     return panes[paneN++ % panes.length];
   }
   // 시각에 맞춰 창·길등을 켠다 (h 시각 6~30, dark 어둠)
-  const uGlowN = { value: 0 };      // 밤에 빛나는 풀·버섯 (정점 빛깔이 1을 넘는 몫)
+  const uGlowN = { value: 0 };      // 스스로 빛나는 몫: 정점 빛깔이 1을 넘는 만큼 (숯불 같은 것, 밤에 더 환하다)
   function setHour(h, dark) { uGlowN.value = dark; for (const m of panes) { const [a, b] = m.userData.span, k = Math.min(1, Math.max(0, (h - a) / 0.25)) * (1 - Math.min(1, Math.max(0, (h - b) / 0.2))); m.emissiveIntensity = k * (0.9 + dark * 0.7); } }
 
   // ---- 도형 도우미 ----
@@ -127,13 +127,13 @@ export function createVillageKit(C) {
   // 광산 앞 무사등 기둥: 굵은 각재에 쇠 고리. 등(userData.lamp)은 따로 걸고 내린다
   function liftPost(h = 2.15) {
     const g = new THREE.Group(), b = M.beam(), ir = M.iron();
-    { const S = new THREE.CylinderGeometry(0.155, 0.215, 0.62, 6), st = W('rockv', 0xa89a84, 0.8, {}, 1.1); g.add(mesh(S, st, 0, 0.29, 0), mesh(new THREE.CylinderGeometry(0.185, 0.165, 0.07, 6), st, 0, 0.625, 0)); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + Math.PI / 6, q = FB.runes(1, 0.17, i * 3 + 2, 0xf8c060, 0.9); q.position.set(Math.sin(a) * 0.166, 0.36, Math.cos(a) * 0.166); q.rotation.set(-0.085, a, 0, 'YXZ'); g.add(q); } }
+    { const S = new THREE.CylinderGeometry(0.155, 0.215, 0.62, 6), st = W('rockv', 0xa89a84, 0.8, {}, 1.1); g.add(mesh(S, st, 0, 0.29, 0), mesh(new THREE.CylinderGeometry(0.185, 0.165, 0.07, 6), st, 0, 0.625, 0)); }
     sweep(g, [V3(0, 0.6, 0), V3(0.012, h * 0.55, 0), V3(-0.008, h * 0.8, 0), V3(0, h, 0)], 0.115, 0.115, b, V3(0, 0, 1), 0.15); sweep(g, [V3(0, h - 0.50, 0), V3(0.16, h - 0.27, 0), V3(0.34, h - 0.155, 0), V3(0.47, h - 0.165, 0), V3(0.54, h - 0.10, 0), V3(0.50, h - 0.045, 0)], 0.062, 0.062, b, V3(0, 0, 1), 0.45); sweep(g, [V3(0, h - 0.12, 0), V3(0.20, h - 0.10, 0), V3(0.42, h - 0.155, 0)], 0.045, 0.045, b, V3(0, 0, 1), 0.3); { const t = spindle(0.40, 0x6a4a34, true); t.position.y = h; g.add(t); }
     for (let i = 0; i < 7; i++) { const q = mesh(pebble(20 + i), M.wall(0xb0a28a), Math.cos(i * 0.9) * 0.25, 0.02, Math.sin(i * 0.9) * 0.25); q.scale.setScalar(0.09 + (i % 3) * 0.02); g.add(q); }
     const hook = mesh(new THREE.TorusGeometry(0.030, 0.007, 6, 12, Math.PI * 1.5), ir, 0.42, h - 0.235, 0); hook.rotation.z = 0.8; g.add(hook); box(g, 0.012, 0.05, 0.012, ir, 0.42, h - 0.195, 0);
-    // 귀환등: 브리타가 다시 짠 등 (루멘석 창)
+    // 귀환등: 브리타가 다시 짠 등 (수정 창)
     const L = new THREE.Group(), body = model('homelamp', 0.92); L.userData.live = true; body.position.y = -0.14; L.add(body);
-    const f = makeFire(0.55, 2.6); f.position.y = -0.085; f.userData.on = (s) => !!(s.story && s.story.flags.lit); L.add(f); foldShadow(L); g.userData.lamp = L;
+    const f = makeFire(0.40, 3.6); f.position.y = -0.056; f.userData.on = (s) => !!(s.story && s.story.flags.lit); L.add(f); foldShadow(L); g.userData.lamp = L;
     return g;
   }
   function well() {
@@ -858,7 +858,7 @@ bloomG = { g, m: bloomMat() };
   }
 
   // 산나물 재질: 정점 빛깔 + 바람(aW: 흔들리는 몫). 얇은 잎이라 그늘 쪽도 빛이 비친다
-  function herbMat(hot = false, back = 0) {      // hot: 지금 겨눈 낱개 (살짝 밝다), back: 잎 뒷면이 은빛으로 흰 정도(모시)
+  function herbMat(hot = false, back = 0) {      // hot: 지금 겨눈 낱개 (살짝 밝다), back: 잎 뒷면이 희끗한 정도(쐐기풀)
     return track0(back ? 'herbBack' : hot ? 'herbHot' : 'herb', () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide }); if (hot) { m.color.setScalar(1.22); m.emissive.setRGB(0.20, 0.17, 0.07); m.emissiveIntensity = 0.55; }
       m.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; attribute float aW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec3 go = modelMatrix[3].xyz;\n#ifdef USE_INSTANCING\n go = (modelMatrix * instanceMatrix[3]).xyz;\n#endif\n transformed.x += (sin(uTime * 2.1 + go.x * 2.1 + go.z + position.y * 3.0) * 0.010 + (sin(uTime * 1.25 + go.x * 0.55 + go.z * 0.4) * 0.5 + 0.5) * 0.022) * aW; transformed.z += cos(uTime * 1.7 + go.z * 1.9 + position.x * 5.0) * 0.008 * aW; }');
         sh.uniforms.uGlowN = uGlowN; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlowN;').replace('#include <color_fragment>', 'float gm = max(1.0, max(vColor.r, max(vColor.g, vColor.b))); vec3 gc = vColor.rgb / gm; diffuseColor.rgb *= gc;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gc * (gm - 1.0) * (0.22 + 1.35 * uGlowN);').replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT).replace('#include <lights_physical_fragment>', dull('0.45')).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;'); };
