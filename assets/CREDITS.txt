@@ -9,13 +9,15 @@ HDRI: kloppenheim_06_puresky (1k)
 assets/tex/p_*.webp (ground, stone, wood, bark, log ends, scales, thatch, leaves, ivy, clouds): tools/paint_tex.py
 assets/tex/ore_*.webp: tools/ore_tex.py
 assets/icon-192.png, icon-512.png: a picture of the hero taken in the game itself
-assets/ui/items.webp, items2.webp: the game's own models photographed with tools/icons.html, tools/icons2.html
+assets/ui/items.webp, items2.webp, items3.webp: the game's own models photographed with tools/icons.html, tools/icons2.html, tools/icons3.html
 
 == People (assets/people) ==
 Heads and hair: started from the sample models of VRoid Studio (pixiv Inc., VRoid Project), CC0 1.0,
   https://opengameart.org/content/vroid-studio-cc0-models — reshaped into our own faces, recoloured, repainted eyes, brows and skin,
   hair cut and rebuilt strand by strand, ears, horns, scars, hats and beards added (tools/people/heads.py, cast.py, vroid.py).
 Body: MakeHuman base mesh and morph targets, CC0 1.0 (as packaged in "anny" 0.6.2, data/mpfb2). Clothes, skin and textures: made here (tools/people).
+Family of four in the new story (kin_young, kin_weaver, kin_carver, kin_elder): supplied for this game with docs/handoff/S-004.md ("family v2"),
+  repacked with tools/people/pack.py. Author, tools and licence were not stated there: TO BE CONFIRMED.
 Motion (moves.*): Universal Animation Library 1 and 2 by Quaternius (https://quaternius.com), CC0 1.0, converted with tools/people/moves.py.
 
 == Sounds (assets/snd, built with tools/sound/build.py), CC0 1.0 ==
@@ -31,6 +33,7 @@ From OpenGameArt.org:
   "AMB Rain Loop 1" — Kresiek The Furry, https://opengameart.org/content/amb-rain-loop-1
   "Bird,cricket,frog and mosquito sounds" — Aj_, https://opengameart.org/content/birdcricketfrog-and-mosquito-sounds
   "Blacksmith's Hammer" — VishwaJai, https://opengameart.org/content/blacksmiths-hammer
+  "Bell dings/chimes" — PWL, https://opengameart.org/content/bell-dingschimes
   "boiling water loops" — TinyWorlds, https://opengameart.org/content/boiling-water-loops
   "Breaking Rock" — themightyglider, https://opengameart.org/content/breaking-rock
   "Cave In" — StarNinjas, https://opengameart.org/content/cave-in
@@ -54,6 +57,7 @@ From OpenGameArt.org:
   "Medieval: The Old Tower Inn" — RandomMind, https://opengameart.org/content/medieval-the-old-tower-inn
   "Moving Boulder" — themightyglider, https://opengameart.org/content/moving-boulder
   "Park ambiences" — Thimras, https://opengameart.org/content/park-ambiences
+  "Scrapes" — AntumDeluge, https://opengameart.org/content/scrapes
   "Shovel Sound" — themightyglider, https://opengameart.org/content/shovel-sound
   "Steam release sounds" — bart, https://opengameart.org/content/steam-release-sounds
   "tree chop fall thud" — kheetor, https://opengameart.org/content/tree-chop-fall-thud

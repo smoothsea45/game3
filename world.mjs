@@ -1,5 +1,5 @@
 // 의식주 — 지도 만들기 (순수). 칸 (cx, cz)는 [cx, cx+1) × [cz, cz+1) 영역, 중심은 +0.5.
-import { ORES, VEIN_CHANCE, CHEST_CHANCE, SMITHY, KILN, WOOD, KITCHEN, YARD } from './data.mjs';
+import { ITEMS, ORES, PIPE, rockOf, VEIN_CHANCE, CHEST_CHANCE, SMITHY, KILN, WOOD, KITCHEN, YARD } from './data.mjs';
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -69,6 +69,7 @@ export const VILLAGE = (() => {
       { type: 'furnace', ...SMITHY.furnace, r: 0.34, name: '제련로' },
       { type: 'hearth',  ...SMITHY.hearth,  r: 0.38, name: '화덕' },
       { type: 'anvil',   ...SMITHY.anvil,   r: 0.2, name: '모루' },
+      { type: 'lap',     ...SMITHY.lap,     r: 0.3, open: 1, name: '보석 작업대' },
       { type: 'kiln',    x: KILN.x, z: KILN.z, r: 0.9,  name: '숯가마' },
       { type: 'buck',    x: WOOD.buck.x, z: WOOD.buck.z, r: 0.5, open: 1, name: '톱질대' },
       { type: 'block',   ...WOOD.block, r: 0.2, name: '모탕' },
@@ -78,7 +79,7 @@ export const VILLAGE = (() => {
       { type: 'bench',   x: YARD.bench.x, z: YARD.bench.z, r: 0.42, open: 1, name: '작업대' },
       { type: 'rack',    x: YARD.rack.x, z: YARD.rack.z, r: 0.35, open: 1, name: '건조대' },
       { type: 'vat',     x: YARD.vat.x, z: YARD.vat.z, r: 0.24, need: 'vat', name: '염색통' },
-      { type: 'patch',   x: 2.4, z: 6.3, r: 1.0, open: 1, name: '은쐐기밭' },
+      { type: 'patch',   x: 2.4, z: 6.3, r: 1.0, open: 1, name: '쐐기풀밭' },
       { type: 'bed', key: 'limestone', x: 41.8, z: 5.5, r: 0.8, name: '석회암 채석 면' },
       { type: 'bed', key: 'granite',   x: 41.8, z: 11,  r: 0.8, name: '화강암 채석 면' },
       { type: 'bed', key: 'marble',    x: 41.8, z: 16.2, r: 0.8, name: '대리석 채석 면' },
@@ -87,9 +88,10 @@ export const VILLAGE = (() => {
     props: [
       { kind: 'house', x: 4.1,  z: 3.1, hw: 1.9, hd: 1.4 },
       { kind: 'house', x: 19.9, z: 3.1, hw: 1.85, hd: 1.4 },
-      // 숲가의 룬돌 (ry = 바라보는 쪽)
-      { kind: 'rune', x: 22.3, z: 23.2, r: 0.32, h: 1.55, seed: 1, ry: -1.35 }, { kind: 'rune', x: 22.4, z: 28.8, r: 0.30, h: 1.25, seed: 2, ry: -1.7 }, { kind: 'rune', x: 1.1, z: 25.2, r: 0.30, h: 1.40, seed: 3, ry: 1.4 }, { kind: 'rune', x: 1.2, z: 31.0, r: 0.32, h: 1.65, seed: 4, ry: 1.75 },
+      // 숲가의 선돌 (ry = 바라보는 쪽)
+      { kind: 'menhir', x: 22.3, z: 23.2, r: 0.32, h: 1.55, seed: 1, ry: -1.35 }, { kind: 'menhir', x: 22.4, z: 28.8, r: 0.30, h: 1.25, seed: 2, ry: -1.7 }, { kind: 'menhir', x: 1.1, z: 25.2, r: 0.30, h: 1.40, seed: 3, ry: 1.4 }, { kind: 'menhir', x: 1.2, z: 31.0, r: 0.32, h: 1.65, seed: 4, ry: 1.75 },
       { kind: 'well',  x: 15.5, z: 12.7, r: 0.44 },
+      { kind: 'lap',   ...SMITHY.lap, hw: 0.2, hd: 0.38 },
       { kind: 'cart',  x: 8.3,  z: 5.0, r: 0.75 },
       { kind: 'lamp',  x: 13.1, z: 4.3, r: 0.12 },
       { kind: 'field', x: 28.2, z: 4.9, hw: 3.1, hd: 2.7 },
@@ -139,11 +141,15 @@ function bfs(open, w, h, start) {
   return dist;
 }
 
+/** 그 층의 바위에서 나는 광석 [[열쇠, 비율], …] (킴벌라이트 기둥의 다이아몬드는 빼고) */
 export function oreTable(floor) {
-  return Object.entries(ORES)
-    .filter(([, o]) => floor >= o.floor)
-    .map(([type, o]) => [type, o.weight]);
+  const rock = rockOf(floor);
+  return Object.entries(ORES).filter(([, o]) => o.host === rock && floor >= o.floor).map(([type, o]) => [type, o.weight]);
 }
+/** 그 층에서 볼 수 있는 광석 전부 (다이아몬드까지) */
+export const oresAt = (floor) => [...oreTable(floor).map(([t]) => t), ...(floor >= PIPE.from ? ['diamond'] : [])];
+/** (x, z)가 킴벌라이트 기둥 속인가 */
+export const inPipe = (map, x, z) => !!map.pipe && Math.hypot(x - map.pipe.x, z - map.pipe.z) < map.pipe.r;
 
 function pick(table, r) {
   const total = table.reduce((s, [, w]) => s + w, 0);
@@ -211,11 +217,19 @@ export function genFloor(seed, floor) {
       nodes.push({ type, x: (c % w) + 0.5, z: ((c / w) | 0) + 0.5 });
     }
 
-    // 광맥: 그 층에서 가장 귀한 광석이 크게
+    // 깊은 층: 대리암 속에 킴벌라이트 기둥이 하나. 그 둘레 막장은 모두 다이아몬드
+    const map = { w, h, cells: '', kind: 'mine' };
+    if (floor >= PIPE.from && nodes.length) {
+      const n = nodes.reduce((a, q) => (r() < 1 / (nodes.indexOf(q) + 1) ? q : a), nodes[0]), a = r() * 6.283;
+      map.pipe = { x: Math.round((n.x + Math.cos(a) * 0.9) * 100) / 100, z: Math.round((n.z + Math.sin(a) * 0.9) * 100) / 100, r: Math.round((PIPE.r[0] + r() * (PIPE.r[1] - PIPE.r[0])) * 100) / 100 };
+      for (const q of nodes) if (inPipe(map, q.x, q.z)) q.type = 'diamond';
+    }
+
+    // 큰 광맥: 그 층에서 가장 귀한 광석이 크게
     if (floor >= 3 && nodes.length && r() < VEIN_CHANCE) {
-      const best = table[table.length - 1][0];
+      const best = table.reduce((a, [t]) => (ITEMS[ORES[t].item].value > ITEMS[ORES[a].item].value ? t : a), table[0][0]);
       const n = nodes[Math.floor(r() * nodes.length)];
-      Object.assign(n, { type: best, big: true });
+      Object.assign(n, { type: n.type === 'diamond' ? n.type : best, big: true });
     }
 
     // 보물상자: 입구에서 먼 곳
@@ -237,9 +251,10 @@ export function genFloor(seed, floor) {
 
     let cells = '';
     for (let c = 0; c < w * h; c++) cells += g[c] ? '#' : '.';
+    map.cells = cells;
     const cx = (c) => (c % w) + 0.5, cz = (c) => ((c / w) | 0) + 0.5;
     return {
-      map: { w, h, cells, kind: 'mine' },
+      map,
       spawn: { x: cx(spawnC), z: cz(spawnC) + 0.8 },
       stations: [
         { type: 'up', x: cx(spawnC), z: cz(spawnC) - 0.2, r: 0, name: '밧줄 사다리' },

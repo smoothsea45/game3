@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
 import * as F from '../frag.mjs';
 import * as R from '../rhythm.mjs';
-import { genFloor, isWall, oreTable } from '../world.mjs';
-import { ITEMS, ORES, HOSTS, PICKS, FACE, DIG, STAMINA_MAX, xpNeed } from '../data.mjs';
+import { genFloor, isWall, oreTable, oresAt, inPipe } from '../world.mjs';
+import { ITEMS, ORES, HOSTS, ROCKS, rockOf, PIPE, CHECKPOINT, PICKS, RECIPES, FACE, DIG, STAMINA_MAX, xpNeed } from '../data.mjs';
 import * as D from '../data.mjs';
 
 // 광부를 덩이 바로 앞에 세운다
@@ -76,7 +76,8 @@ test('층은 같은 씨앗이면 같고, 입구에서 모든 빈칸과 구멍까
     const free = [...map.cells].filter((c) => c === '.').length - nodes.length;
     assert.equal(seen.size, free, `${floor}층 빈칸이 모두 이어짐`);
     assert.ok(nodes.length >= 5);
-    for (const n of nodes) assert.ok(floor >= ORES[n.type].floor);
+    // 그 층의 바위에서 나는 것만 있다 (다이아몬드는 킴벌라이트 기둥 속에만)
+    for (const n of nodes) { assert.ok(floor >= ORES[n.type].floor); assert.equal(ORES[n.type].host, n.type === 'diamond' ? 'kimberlite' : rockOf(floor)); assert.equal(n.type === 'diamond', inPipe(map, n.x, n.z)); }
     for (const n of nodes) {
       const x = Math.floor(n.x), z = Math.floor(n.z);
       assert.ok([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => isWall(map, x + dx, z + dz)), '광맥은 벽에 붙어 있다');
@@ -84,17 +85,32 @@ test('층은 같은 씨앗이면 같고, 입구에서 모든 빈칸과 구멍까
   }
 });
 
-test('깊을수록 귀한 광석이 섞인다', () => {
-  const kinds = (f) => oreTable(f).map(([t]) => t);
-  assert.deepEqual(kinds(1), ['copper']);
-  assert.ok(kinds(10).includes('gold'));
-  assert.ok(kinds(18).includes('diamond'));
-  // 귀한 것일수록 깊고 단단하고 드물다
-  const ord = ['copper', 'iron', 'crystal', 'gold', 'emerald', 'ruby', 'sapphire', 'diamond'];
-  for (let k = 1; k < ord.length; k++) {
-    const a = ORES[ord[k - 1]], b = ORES[ord[k]];
-    assert.ok(b.floor > a.floor && b.hard > a.hard && b.weight <= a.weight && ITEMS[b.item].value > ITEMS[a.item].value, ord[k]);
+test('바위가 바뀌면 나는 것도 바뀐다: 승강기가 서는 층에서 갈리고, 층마다 그 바위의 것만 난다', () => {
+  const kinds = (f) => oresAt(f).sort();
+  assert.deepEqual(kinds(1), ['copper']); assert.deepEqual(kinds(4), ['copper', 'iron']);
+  assert.deepEqual(kinds(5), ['crystal', 'garnet']); assert.deepEqual(kinds(9), ['crystal', 'garnet', 'silver']);
+  assert.deepEqual(kinds(10), ['tin']); assert.deepEqual(kinds(14), ['emerald', 'gold', 'tin']);
+  assert.deepEqual(kinds(15), ['sapphire']); assert.deepEqual(kinds(19), ['ruby', 'sapphire']); assert.deepEqual(kinds(24), ['diamond', 'ruby', 'sapphire']);
+  for (const r of ROCKS.slice(1)) assert.equal(r.from % CHECKPOINT, 0, r.rock);
+  for (const o of Object.values(ORES)) assert.ok(HOSTS[o.host], o.item);
+  // 어느 광석이든 처음 드는 곡괭이부터 차례로 캘 수 있다: 깊을수록 좋은 곡괭이가 든다
+  const T = Object.values(ORES).sort((a, b) => a.floor - b.floor); for (let k = 1; k < T.length; k++) assert.ok(T[k].tier >= T[k - 1].tier, T[k].item);
+});
+test('값의 순서: 철 < 구리 < 주석 < 은 < 금, 석류석·수정 < 에메랄드 < 사파이어 < 루비. 귀한 보석은 덩이가 작고, 값질수록 깊은 데서 난다', () => {
+  const v = (...a) => { for (let k = 1; k < a.length; k++) assert.ok(ITEMS[a[k]].value > ITEMS[a[k - 1]].value, `${a[k - 1]} < ${a[k]}`); };
+  v('iron', 'copper', 'tin', 'silver', 'gold'); v('garnet', 'crystal', 'emerald', 'sapphire', 'ruby', 'diamond'); assert.ok(ITEMS.gold.value / ITEMS.iron.value > 12 && ITEMS.ruby.value / ITEMS.garnet.value > 15);
+  const worth = (o) => (o.yield[0] + o.yield[1]) / 2 * ITEMS[o.item].value, G = ['copper', 'silver', 'gold', 'emerald', 'sapphire', 'ruby'].map((k) => ORES[k]); for (const [a, b] of [[0, 1], [1, 2], [3, 4], [4, 5]]) assert.ok(worth(G[b]) > worth(G[a]) && G[b].floor >= G[a].floor, G[b].item);
+  for (const k of ['emerald', 'sapphire', 'ruby', 'diamond']) assert.ok(ORES[k].yield[1] < 1, `${k}: 한 막장에 1kg이 안 된다`);
+});
+test('킴벌라이트 기둥: 20층부터 층마다 하나 서고, 그 둘레 막장은 다이아몬드다. 다이아몬드는 다른 데서 나지 않는다', () => {
+  let far = 0; for (let seed = 1; seed <= 12; seed++) {
+    for (const f of [15, 19]) { const F = genFloor(seed, f); assert.ok(!F.map.pipe); assert.ok(F.nodes.every((n) => n.type !== 'diamond')); }
+    for (const f of [20, 23, 31]) {
+      const F = genFloor(seed, f), D = F.nodes.filter((n) => n.type === 'diamond'); assert.ok(F.map.pipe && F.map.pipe.r >= PIPE.r[0] && F.map.pipe.r <= PIPE.r[1]); assert.ok(D.length >= 1 && D.length <= 6, `${f}층 다이아몬드 ${D.length}`);
+      for (const n of F.nodes) { assert.equal(n.type === 'diamond', inPipe(F.map, n.x, n.z)); assert.equal(S.previewFace({ ...n, id: 5 }).host, n.type === 'diamond' ? 'kimberlite' : 'marble'); } if (D.length < F.nodes.length) far++;
+    }
   }
+  assert.ok(far >= 34, '기둥 밖에는 대리암의 보석이 남는다');
 });
 
 test('마을에서 시작하고 벽을 뚫고 지나가지 못한다', () => {
@@ -452,6 +468,14 @@ test('원석 덩이 시절(6판) 저장은 깎던 면을 버린다', () => {
   const t = S.deserialize(JSON.stringify(old));
   assert.equal(t.v, S.SAVE_V);
   assert.equal(t.nodes[0].face, undefined);
+});
+
+test('옛 저장(20판): 값이 바뀌어도 지닌 원석은 옛 값만큼 남고, 금덩이는 g으로 줄고, 갱 안이었으면 그 층을 새로 판다', () => {
+  const s = S.createState(7); S.enterMine(s, 1); s.deepest = 12; S.enterFloor(s, 7); s.v = 20; s.orders = [{ item: 'iron', n: 8, reward: 900, xp: 5 }]; s.metal = { gold: 2, iron: 3 }; s.goods = { nails: 2, hoe: 1 }; s.money = 100;
+  const OLD = { iron: 165, copper: 75, gold: 600, emerald: 1200, sapphire: 1600, crystal: 220 }; s.ores = [['iron', 3, 0.6], ['copper', 2, 0.5], ['gold', 1.5, 0.7], ['emerald', 0.6, 1], ['sapphire', 0.4, 1], ['crystal', 1, 1]].map(([item, w, p], i) => ({ id: 9000 + i, item, w, p })); s.store = [{ id: 9100, item: 'iron', w: 5, p: 0.8 }]; s.nodes[0].type = 'copper';
+  const was = [...s.ores, ...s.store].reduce((a, L) => a + L.w * L.p * OLD[L.item], 0) + 100 + 2 * 150 + 200; const t = S.deserialize(JSON.stringify(s)); assert.equal(t.v, S.SAVE_V);
+  const now = [...t.ores, ...t.store].reduce((a, L) => a + L.w * L.p * ITEMS[L.item].value, 0) + t.money + 2 * RECIPES.nails.sell + RECIPES.hoe.sell; assert.ok(now >= was - 2 && now < was * 1.25, `${Math.round(was)} → ${Math.round(now)}`);
+  assert.equal(t.metal.iron, 3); assert.equal(t.metal.gold, 0.048); assert.equal(t.where, 'mine'); assert.equal(t.floor, 7); for (const n of t.nodes) assert.equal(ORES[n.type].host, 'schist'); assert.ok(t.orders.length && t.orders.every((o) => ITEMS[o.item])); assert.ok(!S.blocked || !S.blocked(t, t.player.x, t.player.z));
 });
 
 test('모암에 맞는 연장: 무른 석회암은 곡괭이로 크게 파이고 정은 소용없다, 화강암은 곡괭이가 덜 먹힌다', () => {

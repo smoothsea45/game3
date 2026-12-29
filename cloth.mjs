@@ -1,7 +1,8 @@
-// 의식주 — 직조·옷 규칙 (순수). 은쐐기풀 베기 → 훑기 → 바래기 → 가르고 잇기 → 짜기 → (하늘잎 물) → 바느질 → 입기
+// 의식주 — 직조·옷 규칙 (순수). 쐐기풀 베기 → 훑기 → 바래기 → 가르고 잇기 → 짜기 → (대청 물) → 바느질 → 입기
 // 하던 일 C = s.cloth.on = { k: 일, st: 그 일의 상태, there, away, wait, sc: 솜씨들, res: 다 된 것 }. 누름 하나로 한다: 누르기(press)·놓기(release), 둘째 단추(alt)
 //   reap 누르는 동안 줄기를 그러쥐고 놓으면 낫을 당긴다 · strip 누르는 동안 가닥을 당기고 마디 앞에서 늦춘다 · split 누르고 놓아 갈라지는 자리를 가운데로 → 무릎에 비벼 잇기
 //   weave 누르면 발판을 밟아 날실이 벌어지고 놓으면 되돌아간다: 그때마다 북이 건너간다 · sew 누르면 바늘이 내려가고 놓으면 올라온다 · dye 누르는 동안 물감 통에 담근다
+import { coin } from './book.mjs';
 import { YARD, SAE, CLOTH, DYE, WEAR, CLOTH_Q } from './data.mjs';
 import { rng, hash } from './world.mjs';
 import { skillOf, gainSkill, stepTo, spend } from './sim.mjs';
@@ -21,10 +22,10 @@ const AT = { strip: 'bench', split: 'bench', sew: 'bench', weave: 'loom', dye: '
 export function seatOf(k, st) {
   if (k === 'reap') return reapAt(st.i); const K = YARD[AT[k]], back = AT[k] === 'bench' ? K.seat : -K.seat; return { ...placeOf(K, 0, back), face: K.ry };
 }
-/** 은쐐기풀 앞에 서는 자리: 남쪽에서 북쪽을 본다 (포기가 카메라와 몸 사이에 끼지 않게 조금 비켜) */
+/** 쐐기풀 앞에 서는 자리: 남쪽에서 북쪽을 본다 (포기가 카메라와 몸 사이에 끼지 않게 조금 비켜) */
 export const reapAt = (i) => { const [x, z] = YARD.patch[i]; return { x: x + 0.10, z: z + 0.44, face: Math.PI }; };
 
-// ---- 은쐐기밭 ----
+// ---- 쐐기풀밭 ----
 /** 익은 정도 0(아직 어리다)~1. 밑동이 갈색으로 여문다 */
 export const ripeOf = (c) => (c.age < CLOTH.young ? 0 : clamp(0.4 + 0.6 * (c.age - CLOTH.young) / (CLOTH.ripe - CLOTH.young), 0, 1));
 export const growOf = (c) => clamp(0.12 + 0.88 * c.age / CLOTH.ripe, 0.12, 1);
@@ -49,7 +50,7 @@ export const boltValue = (b) => Math.round(CLOTH.value.bolt * SAE[b.sae].k * [1,
 export const wearValue = (w) => Math.round(CLOTH.value.wear * SAE[w.sae].k * [1, 1.35, 1.75, 2.3][w.q] * dyeK(w));
 const LISTS = { tae: taeValue, yarn: yarnValue, bolt: boltValue, wear: wearValue };
 export const clothValue = (k, e) => LISTS[k](e);
-export function sellCloth(s, k, i) { const L = s.cloth[k], e = L && L[i]; if (!e || e.mom || (k === 'tae' && e.hang)) return { ok: false }; const gain = clothValue(k, e); L.splice(i, 1); if (k === 'wear' && s.cloth.worn === e.id) { s.cloth.worn = 0; s.cool = 0; } s.money += gain; s.stats.earned = (s.stats.earned || 0) + gain; return { ok: true, gain, e }; }
+export function sellCloth(s, k, i) { const L = s.cloth[k], e = L && L[i]; if (!e || e.mom || (k === 'tae' && e.hang)) return { ok: false }; const gain = clothValue(k, e); L.splice(i, 1); if (k === 'wear' && s.cloth.worn === e.id) { s.cloth.worn = 0; s.cool = 0; } coin(s, gain, 'cloth'); s.stats.earned = (s.stats.earned || 0) + gain; return { ok: true, gain, e }; }
 
 // ---- 널기·걷기 ----
 export function hangTae(s) { const L = s.cloth.tae.filter((t) => !t.hang && t.w < 0.97); if (!L.length) return { ok: false, why: 'none' }; for (const t of L) { t.hang = 1; t.wet = 1; } return { ok: true, n: L.length }; }
@@ -155,7 +156,7 @@ export const STEP = {
     },
     press(s, C, st, ev) { if (st.on) { st.au = 0; return; } if (st.x - st.last >= 0.2) stitch(s, C, st, ev, 1); }, release(s, C, st, ev) { if (!st.on || st.au) return; if (st.x - st.last < 0.2) st.x = Math.min(CLOTH.stitch, st.last + 0.2); stitch(s, C, st, ev, 0); },
   },
-  // 하늘잎 물: 누르는 동안 담가 주무르고, 놓으면 건져 바람을 쐰다. 누런 풀빛이던 천이 푸르러진 다음에 다시 담가야 얼룩지지 않는다
+  // 대청 물: 누르는 동안 담가 주무르고, 놓으면 건져 바람을 쐰다. 누런 풀빛이던 천이 푸르러진 다음에 다시 담가야 얼룩지지 않는다
   dye: {
     verb: () => ({ t: '담그기', hold: true }), alt: (s, C, st) => (st.dips && !st.on ? '헹구기' : ''), make: (s, C) => ({ k: 'dye', on: 0, y: 0, m: 0, ox: 1, c: C.bolt.c || 0, c0: C.bolt.c || 0, u: C.bolt.u || 0, dips: 0 }),
     tick(s, C, st, dt, ev) {
@@ -224,10 +225,10 @@ export function clothSay(s) {
 
 // ---- 입기 ----
 export const coolOf = (w) => r3(CLOTH.cool[w.q] + 0.015 * w.sae);
-/** 입거나 벗는다. 은쐐기 옷 덕에 한낮 바깥일에 기력이 덜 든다 (s.cool: sim의 spend가 읽는다) */
+/** 입거나 벗는다. 쐐기풀 옷 덕에 한낮 바깥일에 기력이 덜 든다 (s.cool: sim의 spend가 읽는다) */
 export function wearIt(s, id) { const w = s.cloth.wear.find((e) => e.id === id); if (!w) return { ok: false }; s.cloth.worn = s.cloth.worn === id ? 0 : id; s.cool = s.cloth.worn ? coolOf(w) : 0; return { ok: true, on: !!s.cloth.worn, w }; }
 
-/** 하룻밤: 은쐐기풀이 자라고, 널어 둔 속껍질이 볕에 바랜다. sun = 그날 맑았나 */
+/** 하룻밤: 쐐기풀이 자라고, 널어 둔 속껍질이 볕에 바랜다. sun = 그날 맑았나 */
 export function clothNight(s, sun) {
   const c = s.cloth; if (!c) return; for (const p of c.stand) { p.age++; if (p.n ? p.n < CLOTH.stalks : p.age >= CLOTH.young) p.n = p.n ? p.n + 1 : CLOTH.stalks; } for (const t of hung(s)) { t.w = r3(Math.min(1, t.w + (sun ? (t.wet ? CLOTH.sun.wet : CLOTH.sun.dry) : CLOTH.sun.dull))); t.wet = 0; }
 }

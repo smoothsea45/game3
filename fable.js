@@ -2,8 +2,6 @@
 // village.js가 재질·도형 도우미를 넘겨준다. 앞면은 늘 +z, 바닥은 y = 0
 import { rng } from './world.mjs';
 
-/** 룬 열여섯 자: 획마다 [x0, y0, x1, y1] (너비 5, 높이 10) */
-export const RUNE = [[[0, 0, 0, 10], [0, 1, 5, 4], [0, 5, 5, 8]], [[0, 0, 0, 10], [0, 0, 5, 3], [5, 3, 5, 10]], [[0, 0, 0, 10], [0, 3, 5, 5], [5, 5, 0, 7]], [[2.5, 0, 2.5, 10], [0, 3, 2.5, 0], [2.5, 0, 5, 3]], [[0, 0, 0, 10], [0, 0, 5, 3], [5, 3, 0, 5], [0, 5, 5, 10]], [[5, 1, 0, 5], [0, 5, 5, 9]], [[0, 0, 5, 10], [5, 0, 0, 10]], [[0, 0, 0, 10], [5, 0, 5, 10], [0, 3, 5, 6]], [[2.5, 0, 2.5, 10], [0, 4, 5, 6]], [[2.5, 0, 2.5, 10]], [[0, 0, 2.5, 3], [2.5, 3, 2.5, 7], [2.5, 7, 5, 10]], [[2.5, 0, 2.5, 10], [2.5, 4, 0, 1], [2.5, 4, 5, 1]], [[0, 0, 0, 10], [0, 0, 5, 2], [5, 2, 0, 5], [0, 5, 5, 7], [5, 7, 0, 10]], [[0, 10, 0, 1], [0, 1, 5, 6], [5, 10, 5, 1], [5, 1, 0, 6]], [[2.5, 0, 5, 4], [5, 4, 2.5, 8], [2.5, 8, 0, 4], [0, 4, 2.5, 0], [2.5, 8, 0, 10], [2.5, 8, 5, 10]], [[2.5, 0, 5, 5], [5, 5, 2.5, 10], [2.5, 10, 0, 5], [0, 5, 2.5, 0]]];
 export function createFable(C) {
   const { THREE, mesh, W, B, U, lumpy, noise2, M, box, cyl, strut, geoFrom, pane, clothMat, blossoms, lathe, track0, model, makeFire, Cards, folMat, banner } = C;
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -216,7 +214,7 @@ export function createFable(C) {
     return g;
   }
 
-  // ---- 간판: 글자 대신 그림 (그림 열두 가지와 룬 두 줄을 한 장에 담아 간판 전부가 한 번에 그려진다) ----
+  // ---- 간판: 글자 대신 그림 (그림 열두 가지를 한 장에 담아 간판 전부가 한 번에 그려진다) ----
   const ICON = ['pick', 'gem', 'anvil', 'tree', 'block', 'log', 'mug', 'star', 'spool', 'potion', 'shroom', 'coin'];
   function atlas() {
     const S = 1024, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), poly = (P, f) => { x.fillStyle = f; x.beginPath(); P.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fill(); }, line = (P, w, f) => { x.strokeStyle = f; x.lineWidth = w; x.lineCap = x.lineJoin = 'round'; x.beginPath(); P.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke(); }, disc = (a, b, r0, f) => { x.fillStyle = f; x.beginPath(); x.arc(a, b, r0, 0, 7); x.fill(); };
@@ -236,32 +234,28 @@ export function createFable(C) {
       coin() { disc(0, 0, 84, '#b87a20'); disc(0, 0, 74, '#f0bc48'); disc(0, 0, 60, '#d89a30'); star(50, '#ffe8a0', 0.30); },
     };
     ICON.forEach((k, i) => { x.save(); x.translate((i % 4) * 256 + 128, Math.floor(i / 4) * 256 + 128); x.scale(1.16, 1.16); D[k](); x.restore(); });
-    // 룬 열여섯 자 두 줄: 곧은 획으로만 된 새김글자 (빛깔은 재질이 준다)
-    for (let j = 0; j < 2; j++) for (let i = 0; i < 16; i++) { const q = RUNE[(i * (j ? 7 : 1) + j * 3) % 16]; for (const [a, b, d, e] of q) line([[i * 64 + 14 + a * 7.2, 768 + j * 128 + 18 + b * 9.2], [i * 64 + 14 + d * 7.2, 768 + j * 128 + 18 + e * 9.2]], 10, '#ffffff'); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
   }
-  let atlasT = null; const decal = () => track0('decal', () => new THREE.MeshStandardMaterial({ map: (atlasT ||= atlas()), alphaTest: 0.45, roughness: 0.75, side: THREE.DoubleSide })), runeGlow = (c = 0x58e0e8, k = 1.5) => track0(`rune${c}${k}`, () => new THREE.MeshStandardMaterial({ map: (atlasT ||= atlas()), color: 0x0a2024, emissive: c, emissiveMap: atlasT, emissiveIntensity: k, alphaTest: 0.45, roughness: 0.6, side: THREE.DoubleSide }));
+  let atlasT = null; const decal = () => track0('decal', () => new THREE.MeshStandardMaterial({ map: (atlasT ||= atlas()), alphaTest: 0.45, roughness: 0.75, side: THREE.DoubleSide }));
   const quad = (w, h, u0, v0, u1, v1) => { const g = new THREE.PlaneGeometry(w, h), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setXY(i, mix(u0, u1, u.getX(i)), mix(v0, v1, u.getY(i))); return g; };
   /** 그림 한 칸 (가운데가 원점, +z를 본다) */
   const icon = (k, s) => { const i = ICON.indexOf(k), a = (i % 4) / 4, b = 1 - Math.floor(i / 4) / 4; return mesh(quad(s, s, a, b - 0.25, a + 0.25, b), decal(), 0, 0, 0, false); };
-  /** 룬 n자 (from부터, 높이 h). glow: 빛나는 빛깔 */
-  const runes = (n, h, from = 0, glow = null, k = 1.5) => { const j = Math.floor(from / 16) % 2, i = from % 16, m = Math.min(n, 16 - i); return mesh(quad(h * 0.5 * m, h, i / 16, 0.125 * (1 - j), (i + m) / 16, 0.125 * (2 - j)), glow == null ? decal() : runeGlow(glow, k), 0, 0, 0, false); };
   /** 걸이 간판: 굽은 쇠가지에 매단 방패 꼴 널, 앞뒤에 그림. 벽이 -x */
   function hangSign(kind, w = 0.44) {
     const g = new THREE.Group(), ir = M.iron(), h = w * 1.05, x0 = 0.12 + w / 2, sh = new THREE.Shape(); sweep(g, [V3(-0.04, 0, 0), V3(0.16, 0.05, 0), V3(x0, 0.055, 0), V3(x0 + w * 0.42, 0.02, 0), V3(x0 + w * 0.60, 0.06, 0), V3(x0 + w * 0.56, 0.12, 0), V3(x0 + w * 0.46, 0.10, 0)], 0.026, 0.026, ir, V3(0, 0, 1)); sweep(g, [V3(0, -0.22, 0), V3(0.10, -0.13, 0), V3(0.17, 0.03, 0)], 0.022, 0.022, ir, V3(0, 0, 1));
     sh.moveTo(-w / 2, h / 2); sh.quadraticCurveTo(0, h / 2 - 0.05, w / 2, h / 2); sh.quadraticCurveTo(w / 2 - 0.02, -h * 0.05, w * 0.40, -h * 0.26); sh.quadraticCurveTo(w * 0.22, -h * 0.46, 0, -h * 0.56); sh.quadraticCurveTo(-w * 0.22, -h * 0.46, -w * 0.40, -h * 0.26); sh.quadraticCurveTo(-w / 2 + 0.02, -h * 0.05, -w / 2, h / 2); const G = new THREE.ExtrudeGeometry(sh, { depth: 0.030, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.012, bevelSegments: 1 }); G.translate(0, 0, -0.015); const y = -0.05 - h / 2;
     g.add(mesh(G, M.plank(0x7a5232), x0, y, 0)); for (const s of [-1, 1]) { cyl(g, 0.005, 0.005, 0.09, 5, ir, x0 + s * w * 0.32, -0.005, 0); const q = icon(kind, w * 0.80); q.position.set(x0, y - 0.005, s * 0.0255); if (s < 0) q.rotation.y = Math.PI; g.add(q); } return g;
   }
-  /** 말뚝 팻말: 널 하나에 그림과 룬 */
-  function stakeSign(kinds, w = 0.56, seed = 1) {
-    const g = new THREE.Group(), K = [].concat(kinds), h = 0.185; cyl(g, 0.026, 0.036, 0.84, 7, M.bark(0xa08868), 0, 0.42, -0.034); const sh = new THREE.Shape(), r = rng(seed * 13 + 1), j = () => (r() - 0.5) * 0.018; sh.moveTo(-w / 2, -h / 2 + j()); sh.lineTo(-w / 6, -h / 2 + j()); sh.lineTo(w / 2 + j(), -h / 2); sh.lineTo(w / 2 + 0.02, 0); sh.lineTo(w / 2 + j(), h / 2); sh.lineTo(0, h / 2 + j()); sh.lineTo(-w / 2, h / 2 + j()); sh.lineTo(-w / 2 - 0.015, 0); sh.closePath(); const G = new THREE.ExtrudeGeometry(sh, { depth: 0.026, bevelEnabled: false }); g.add(mesh(G, M.plank(0x84603c), 0, 0.68, -0.013));
-    const n = Math.max(2, Math.floor((w - 0.06 - K.length * 0.165) / 0.045)); K.forEach((k, i) => { const q = icon(k, 0.155); q.position.set(-w / 2 + 0.095 + i * 0.165, 0.68, 0.0155); g.add(q); }); if (n > 1) { const q = runes(n, 0.085, seed * 5); q.position.set(-w / 2 + 0.02 + K.length * 0.165 + n * 0.0215 + 0.01, 0.675, 0.0155); g.add(q); } g.rotation.z = 0.03; return g;
+  /** 말뚝 팻말: 널 하나에 그림 */
+  function stakeSign(kinds, seed = 1) {
+    const g = new THREE.Group(), K = [].concat(kinds), h = 0.185, w = K.length * 0.175 + 0.10; cyl(g, 0.026, 0.036, 0.84, 7, M.bark(0xa08868), 0, 0.42, -0.034); const sh = new THREE.Shape(), r = rng(seed * 13 + 1), j = () => (r() - 0.5) * 0.018; sh.moveTo(-w / 2, -h / 2 + j()); sh.lineTo(-w / 6, -h / 2 + j()); sh.lineTo(w / 2 + j(), -h / 2); sh.lineTo(w / 2 + 0.02, 0); sh.lineTo(w / 2 + j(), h / 2); sh.lineTo(0, h / 2 + j()); sh.lineTo(-w / 2, h / 2 + j()); sh.lineTo(-w / 2 - 0.015, 0); sh.closePath(); const G = new THREE.ExtrudeGeometry(sh, { depth: 0.026, bevelEnabled: false }); g.add(mesh(G, M.plank(0x84603c), 0, 0.68, -0.013));
+    K.forEach((k, i) => { const q = icon(k, 0.160); q.position.set((i - (K.length - 1) / 2) * 0.175, 0.68, 0.0155); g.add(q); }); g.rotation.z = 0.03; return g;
   }
   /** 갈림길 팻말: 굽은 나무 기둥에 화살표 널. arms = [[그림, 방향각(월드 +x에서 반시계), 높이]] */
   function fingerPost(arms) {
     const g = new THREE.Group(); sweep(g, [V3(0, -0.05, 0), V3(0.03, 0.45, 0.01), V3(-0.015, 0.95, 0), V3(0.01, 1.44, 0)], 0.075, 0.075, M.bark(0xa08868), V3(0, 0, 1), 0.25); const top = spindle(0.26, 0x6a4a34, false); top.position.set(0.01, 1.44, 0); g.add(top); for (let i = 0; i < 5; i++) { const q = mesh(pebble(40 + i), W('rockv', 0xa89c86, 0.7, {}, 1.1), Math.cos(i * 1.7) * 0.09, 0.01, Math.sin(i * 1.7) * 0.09); q.scale.setScalar(0.06 + (i % 3) * 0.012); g.add(q); }
     arms.forEach(([kind, a, y], i) => { const w = 0.54, h = 0.165, n = new THREE.Group(); n.position.y = y; n.rotation.y = a; n.rotation.z = (i % 2 ? 1 : -1) * 0.03; g.add(n); const sh = new THREE.Shape(); sh.moveTo(-0.09, -h / 2); sh.lineTo(w, -h / 2 + 0.008); sh.lineTo(w + 0.10, 0); sh.lineTo(w, h / 2); sh.lineTo(-0.09, h / 2 - 0.006); sh.lineTo(-0.06, 0); sh.closePath(); const e = new THREE.ExtrudeGeometry(sh, { depth: 0.026, bevelEnabled: false }); e.translate(0, 0, 0.034); n.add(mesh(e, M.plank([0x84603c, 0x7a5636, 0x8e6a44][i % 3])));
-      for (const s of [1, -1]) { const q = icon(kind, 0.15), t = runes(6, 0.082, i * 6 + 1), z = s > 0 ? 0.0635 : 0.0305; q.position.set(s > 0 ? 0.075 : 0.44, 0, z); t.position.set(s > 0 ? 0.315 : 0.20, 0, z); if (s < 0) q.rotation.y = t.rotation.y = Math.PI; n.add(q, t); } });
+      for (const s of [1, -1]) { const q = icon(kind, 0.155); q.position.set(0.27, 0, s > 0 ? 0.0635 : 0.0305); if (s < 0) q.rotation.y = Math.PI; n.add(q); } });
     return g;
   }
 
@@ -295,5 +289,13 @@ export function createFable(C) {
     return g;
   }
 
-  return { icon, runes, runeGlow, decal, hangSign, stakeSign, fingerPost, dryWall, gatehouse, pebble, sweep, arc, prof, roof, spindle, starGeo, windowAt, doorAt, chimney, ivy, house, cone, tower, gilt, brass, shadeOf, archShape };
+  /** 선돌: 이끼 앉은 큰 돌 하나를 세워 놓은 것. h 키 */
+  function menhir(seed, h = 1.4) {
+    const G = new THREE.Group(), r = rng(seed * 91 + 7), q = new THREE.IcosahedronGeometry(1, 5), p = q.attributes.position, v = V3(), w = h * (0.21 + r() * 0.05), d = w * 0.62, lean = (r() - 0.5) * 0.10, tilt = (r() - 0.5) * 0.35, K = (i) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); v.multiplyScalar(Math.pow(Math.pow(Math.abs(v.x), 7) + Math.pow(Math.abs(v.y), 7) + Math.pow(Math.abs(v.z), 7), -1 / 7)); const y = v.y, t = y * 0.5 + 0.5, n = Math.sin(v.x * 3.1 + y * 5.3 + seed) * 0.035 + Math.sin(v.z * 4.7 - y * 7.9 + seed * 2) * 0.025, s = (1.04 - 0.26 * t) * (1 + n); p.setXYZ(i, v.x * w * s + lean * h * t, (t + v.x * tilt * 0.12 * t + n * 0.4) * h - 0.05, v.z * d * s); }
+    q.computeVertexNormals(); { const N = q.attributes.normal, S = new Map(); for (let i = 0; i < p.count; i++) { const k = K(i), a = S.get(k) || S.set(k, V3()).get(k); a.x += N.getX(i); a.y += N.getY(i); a.z += N.getZ(i); } for (let i = 0; i < p.count; i++) { const a = S.get(K(i)).clone().normalize(); N.setXYZ(i, a.x, a.y, a.z); } }
+    G.add(mesh(q, W('rockv', 0xa8a094, 0.42, { moss: 1 }, 0.9))); return G;
+  }
+
+  return { icon, menhir, decal, hangSign, stakeSign, fingerPost, dryWall, gatehouse, pebble, sweep, arc, prof, roof, spindle, starGeo, windowAt, doorAt, chimney, ivy, house, cone, tower, gilt, brass, shadeOf, archShape };
 }

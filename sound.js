@@ -13,7 +13,7 @@ function gain(v, to) { const g = ctx.createGain(); g.gain.value = v; if (to) g.c
 
 let pre = null;
 /** 불러오는 동안 미리 받아 둔다 (풀기는 첫 손짓 뒤에) */
-export function preload() { if (AC && !pre) pre = Promise.all(['fx', 'fx2'].map((k) => Promise.all([fetch(at(`${DIR}${k}.json`)).then((r) => r.json()), grab(`${k}.mp3`)]))).catch(() => (pre = null)); }
+export function preload() { if (AC && !pre) pre = Promise.all(['fx', 'fx2', 'fx3'].map((k) => Promise.all([fetch(at(`${DIR}${k}.json`)).then((r) => r.json()), grab(`${k}.mp3`)]))).catch(() => (pre = null)); }
 /** 첫 손짓에 부른다 (브라우저는 그 전에 소리를 못 내게 한다) */
 export function unlock() {
   if (!AC) return;
@@ -148,7 +148,7 @@ export const sfx = {
   needle(u) { play('cloth', 0.13, { rate: rnd(2.0, 2.4) }); play('tick', 0.10, { rate: u ? 1.7 : 1.95 }); }, dip() { play('plop', 0.9, { rate: 0.8 }); play('squish', 0.35, { delay: 0.08, rate: 0.85 }); }, drip() { play('trickle', 0.85); play('squish', 0.25, { rate: 0.9 }); },
   // ---- 부엌 (fx2: 도마·솥·지글거림)
   log() { play('woodSet', 0.5, { rate: 1.45 }); play('kindle', 0.7, { delay: 0.25, rate: 1.1 }); }, unlog() { play('woodSet', 0.35, { rate: 1.7 }); play('stones', 0.12, { rate: 1.5, delay: 0.06 }); },
-  slice(t = 0.012) { play('slice', 0.9, { rate: rnd(0.96, 1.08) - Math.min(0.12, t * 2) }); }, pound(p = 0.5) { play('knock2', 0.6 + 0.5 * p, { rate: 0.92 - 0.16 * p }); play('squish', 0.30 + 0.3 * p, { rate: 0.8, delay: 0.01 }); },
+  slice(t = 0.012) { play('slice', 0.9, { rate: rnd(0.96, 1.08) - Math.min(0.12, t * 2) }); },
   plop() { play('plop', 0.9); play('plop', 0.6, { delay: 0.12, rate: 1.2 }); }, trickle() { play('trickle', 0.8); }, squish(v = 0.5) { play('squish', 0.5 + 0.4 * v, { rate: rnd(0.9, 1.1) }); }, sip() { play('swallow', 0.55, { delay: 0.45 }); play('bowl', 0.25, { rate: 1.3 }); },
   sizzle(v = 0.5) { play('sizzle', 0.8 * v); }, toss(v = 1) { play('drag', 0.26, { rate: rnd(1.9, 2.2) }); play('sizzle', 0.40 + 0.40 * v, { delay: 0.10, rate: 1.1 }); }, brush() { play('thatch', 0.30, { rate: 2.0 }); play('thatch', 0.22, { rate: 2.3, delay: 0.28 }); }, scrub() { play('thatch', 0.75, { rate: rnd(1.05, 1.25) }); play('drag', 0.15, { rate: rnd(1.7, 2.0) }); },
   lid(v = 1) { play('lid', 0.9 * v); }, rattle(v = 0.3) { play('lid', 0.35 * v, { rate: rnd(1.15, 1.4) }); }, crackle() { play('kindle', 0.6, { rate: 1.3 }); }, hiss() { play('quench', 0.9, { rate: 1.1 }); }, dish(q = 1) { play('bowl', 0.8); if (q > 1) play('harp', 0.55, { delay: 0.12 }); },
@@ -162,6 +162,14 @@ export const sfx = {
   /** 쇠꼬챙이로 쇠똥 길을 뚫는다: 쇠가 굳은 껍질을 깨고, 불이 훅 밀려 나온다 */
   slag() { play('wedge', 0.7, { rate: 0.85 }); play('stones', 0.35, { rate: 0.95, delay: 0.05 }); play('kindle', 1.2, { delay: 0.10 }); },
   steam(v = 1) { play('quench', 1.2 * v); }, crack() { play('wedge', 0.9, { rate: 0.8 }); play('stones', 0.4, { delay: 0.05 }); }, kindle(v = 1) { play('kindle', 1.3 * v); },
+  // ---- 붓기·보석 갈기 (fx3)
+  /** 판에 문지르는 한 번: 사암은 굵게, 금강사는 잘게, 가죽은 부드럽게. 물이 마르면 높고 날카롭게 긁힌다 */
+  grind(push, st = 'rough', dry = false, k = 0) { const v = (push ? 1 : 0.72) * (0.85 + 0.15 * Math.min(1, k / 4)); if (st === 'polish') { play('cloth', 0.95 * v, { rate: push ? 1.1 : 0.95 }); play('grind', (dry ? 0.36 : 0.12) * v, { rate: 1.5, cut: 2600 }); } else play('grind', (st === 'rough' ? 1.05 : 0.68) * v * (dry ? 1.15 : 1), { rate: (st === 'rough' ? 0.92 : 1.3) * (dry ? 1.22 : 1) * (push ? 1 : 0.92), cut: dry ? 0 : st === 'rough' ? 5200 : 4200 }); },
+  wetten(powder) { if (powder) { play('cloth', 0.6, { rate: 1.35 }); play('put', 0.18, { i: 1, rate: 1.4, delay: 0.12 }); } else { play('trickle', 0.65, { rate: 1.3 }); play('plop', 0.35, { rate: 1.3, delay: 0.12 }); } },
+  /** 찌꺼기 걷기 · 쇳물 붓기(걸쭉하게 흐르고 흙이 지글거린다) · 거푸집 두드리기(마지막에 무너진다) · 테두리 눌러 접기 */
+  dross() { play('grind', 0.34, { rate: 1.6, cut: 3000, delay: 0.08 }); play('stones', 0.14, { rate: 1.5, delay: 0.3 }); }, melt() { play('trickle', 0.8, { rate: 0.6 }); play('kindle', 0.7, { rate: 0.85 }); play('quench', 0.14, { rate: 0.8, delay: 0.1 }); },
+  clay(open) { play('put', 0.75, { i: 0, rate: 0.8 }); play('stones', open ? 0.8 : 0.32, { rate: open ? 0.95 : 1.25, delay: 0.04 }); if (open) play('rock', 0.5, { rate: 1.15, delay: 0.05 }); }, press() { play('tick', 0.5, { rate: 0.8, delay: 0.04 }); play('clink', 0.14, { rate: 1.5, delay: 0.1 }); },
+  bell() { play('bell', 1); play('bell', 0.6, { delay: 1.0 }); },
   // ---- 손·물건
   swish() { play('whoosh', 0.8); }, coin() { play('coin', 0.9); }, page() { play('page', 0.9); }, eat() { play('eat', 0.9); play('eat', 0.8, { delay: 0.42 }); play('swallow', 0.7, { delay: 1.0 }); }, bowl() { play('bowl', 0.8); },
   put(wood) { play('put', 0.9, { i: wood ? 1 : 0 }); }, cloth() { play('cloth', 0.9); }, door(open = true) { play(open ? 'doorOpen' : 'doorClose', 1); }, shake() { play('clink', 0.4); },

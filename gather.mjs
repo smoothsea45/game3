@@ -1,4 +1,5 @@
 // 의식주 — 채집 (순수: 상태를 바꾼다. 포기 하나하나의 규칙은 herbs.mjs)
+import { coin } from './book.mjs';
 import { HERBS, HERB } from './data.mjs';
 import * as HB from './herbs.mjs';
 import { spend, gainSkill, skillOf, hungerK, blockedFor, stepTo } from './sim.mjs';
@@ -30,9 +31,9 @@ export function nearHerb(s) {
 export function stanceOf(s, h) {
   const p = s.player, a0 = Math.atan2(p.z - h.z, p.x - h.x), d = (HB.isRoot(h) ? HERB.standDig : HERB.stand) * U, L = [];
   if (h.k === 'pyogo') L.push(h.ry + Math.PI / 2, h.ry - Math.PI / 2); else for (let i = 0; i < 24; i++) L.push((i / 24) * TAU);
-  let best = null, bw = Infinity;
+  let best = null, bw = Infinity; const m = HB.mateOf(h);
   for (const a of L) {
-    const ca = Math.cos(a), sa = Math.sin(a), x = h.x + ca * d, z = h.z + sa * d; let w = turn(a, a0);
+    const ca = Math.cos(a), sa = Math.sin(a), x = h.x + ca * d, z = h.z + sa * d; let w = turn(a, a0); if (m) w += 1.8 * Math.cos(a - m.a) ** 2;      // 곁의 꽃대가 몸에도 눈앞에도 걸리지 않게 옆으로 비켜 앉는다
     for (const t of s.trees) { const vx = t.x - h.x, vz = t.z - h.z, k = t.dia / 2; if (t.st === 'down') continue; const n = clamp(-(vx * ca + vz * sa), 0, 1.9), off = Math.hypot(vx + ca * n, vz + sa * n); if (off < k + 0.26) w += t.st === 'up' ? 3 : 1; if (Math.hypot(t.x - x, t.z - z) < k + 0.2) w += 7; }
     for (const q of [0.9, 1.7]) if (blockedFor({ ...s, trees: [], herbs: [] }, h.x - ca * q, h.z - sa * q, 0.12)) w += 3;
     if (blockedFor({ ...s, trees: [], herbs: [] }, x, z, 0.16)) w += 7;
@@ -103,6 +104,6 @@ export function takeHerb(s, k, g) {
   s.basket = s.basket.filter((e) => e.g > 0.5); const got = g - left; return { g: got, q: got ? r2(sum / got) : 0 };
 }
 export const herbValue = (s, k) => Math.round(s.basket.reduce((a, e) => a + (k && e.k !== k ? 0 : (HERBS[e.k].value * e.g) / 100 * (0.35 + 0.65 * e.q) * freshOf(s, e)), 0));
-export function sellHerbs(s, k) { const gain = herbValue(s, k), g = k ? herbG(s, k) : basketG(s); if (!g) return { ok: false }; s.basket = k ? s.basket.filter((e) => e.k !== k) : []; s.money += gain; s.stats.earned = (s.stats.earned || 0) + gain; return { ok: true, gain, g }; }
+export function sellHerbs(s, k) { const gain = herbValue(s, k), g = k ? herbG(s, k) : basketG(s); if (!g) return { ok: false }; s.basket = k ? s.basket.filter((e) => e.k !== k) : []; coin(s, gain, 'herb'); s.stats.earned = (s.stats.earned || 0) + gain; return { ok: true, gain, g }; }
 /** 하룻밤: 다 시든 것은 버린다 */
 export function basketNight(s) { s.basket = s.basket.filter((e) => freshOf(s, e) > 0.05); }

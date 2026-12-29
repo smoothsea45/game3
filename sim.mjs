@@ -2,7 +2,7 @@
 import {
   ITEMS, ORES, HOSTS, PICKS, BAGS, FACE, DIG, SPEED, RUN, RUN_COST, REACH, RADIUS, NODE_RADIUS, CHECKPOINT, LIVING, FOOD, HUNGER, DEBT_RATE, START_MONEY, STONES, BLOCKS, QUARRY, SLED,
   xpNeed, levelBonus, depthScale, TREES, FOREST, AXES, TOOLS, SKILLS, skillNeed, skillBonus, HOUSE, SUPPLY,
-  BEAT, KILN, SMITHY, METALS, BELLOWS, SMELT, SMELT_HAND, FORGE, QUALITY, IRONBAR, RECIPES, CHARCOAL, CLOCK } from './data.mjs';
+  BEAT, KILN, SMITHY, METALS, metalKg, BELLOWS, SMELT, SMELT_HAND, FORGE, QUALITY, IRONBAR, RECIPES, CHARCOAL, CLOCK } from './data.mjs';
 import { newSaw, sawPress, sawRelease, sawStep } from './rhythm.mjs';
 import { VILLAGE, genFloor, hash, isWall, openDir, rng, oreTable } from './world.mjs';
 import * as FO from './forest.mjs';
@@ -10,9 +10,11 @@ import * as HO from './house.mjs';
 import * as HB from './herbs.mjs';
 import { newCloth } from './cloth.mjs';
 import { newWood } from './woodyard.mjs';
+import { newCraft, craftProg, craftPress, craftRelease, craftRest, craftTick, craftQuality } from './craft.mjs';
+import { coin, uncoin } from './book.mjs';
 import { LZ, NL, layerT, layerG, fragKey, cellOf, fragState, layerAt, fragDepth, fragPoly, fragTough } from './frag.mjs';
 
-export const SAVE_V = 20;   // 저장 판
+export const SAVE_V = 23;   // 저장 판
 export function createState(seed = 1) {
   const s = {
     v: SAVE_V,
@@ -36,16 +38,21 @@ export function createState(seed = 1) {
     herbs: [],            // 숲과 풀밭에 난 산나물·버섯·뿌리 (herbs.mjs)
     basket: [],           // 다래끼에 든 것 [{ k 종류, g 무게, q 상태 0~1, d 딴 날 }]
     gather: null,         // 지금 뜯고 캐는 포기 (gather.mjs)
-    kitchen: { pot: 0, hold: {}, soak: null, on: null, made: {}, pack: [] },   // 부엌(cook.mjs): 길든 솥 pot, 양념·쌀 hold, 물에 우리는 고사리 soak, 하던 요리 on, 해 본 요리 made, 싸 둔 음식 pack
+    kitchen: { pot: 0, hold: {}, on: null, made: {}, pack: [] },   // 부엌(cook.mjs): 길든 솥 pot, 양념·보리 hold, 하던 요리 on, 해 본 요리 made, 싸 둔 음식 pack
     buff: null,           // 오늘 먹은 솥 음식의 기운 { k 음식, fx, v, q }
     cloth: null,          // 길쌈·옷 (cloth.mjs): 모시밭 stand, 벤 모시 cut, 태모시 tae, 실 yarn, 베틀 loom, 베 bolt, 옷 wear, 입은 옷 worn, 하던 일 on
     cool: 0,              // 입은 모시옷 덕에 한낮 바깥에서 덜 드는 기력
     charcoal: 0,          // 숯(kg) — 숯 자루에 따로 든다
     kiln: null,           // 숯가마 { kg: 쌓은 장작, lit: 불 지핀 날 | null }
     wood: newWood(),      // 장작터 (woodyard.mjs): 부려 놓은 토막 logs, 톱질대에 얹은 것 cut, 켠 도막 bolts, 모탕에 세운 것 on, 장작더미 fire
-    metal: {},            // 제련한 금속 덩이(kg): copper·iron·gold
-    goods: {},            // 벼려 만든 팔 물건 (RECIPES 열쇠 → 개수)
-    work: null,           // 대장간 일: { kind:'smelt', stage, metal, out, T, v, prog, need, hot } | { kind:'forge', stage, key, T, v, bar, ph }
+    metal: {},            // 제련한 금속 덩이(kg, 은·금은 1g까지): iron·copper·tin·silver·gold
+    goods: {},            // 만든 팔 물건 (RECIPES 열쇠 → 개수)
+    work: null,           // 대장간 일: { kind:'smelt', stage, metal, out, T, v, prog, need, hot } | { kind:'forge', stage, key, seg, cells… } | 붓기 { kind:'cast' }·보석 갈기 { kind:'grind' } (craft.mjs)
+    book: [],             // 돈 장부 (book.mjs): 날마다 갈래별로 들어오고 나간 돈
+    stocks: {},           // 주인마다의 재고 선반 (stock.mjs): home = 가족
+    family: null,         // 가족 살림 (family.mjs)
+    life: null,           // 누나의 집 이야기 (life.mjs). 없으면 옛 이야기 story
+    job: null,            // 고용 (job.mjs)
     ores: [],   // 가방 속 원석 덩이: { id, item, w(덩이 전체 kg), p(순도: 광물 비율, 나머지는 잡석) }
     pick: 1,
     bag: 1,
@@ -80,7 +87,7 @@ export const pickOf = (s) => { const P = PICKS[s.pick - 1]; return s.pickQ ? { .
 export const bagOf = (s) => BAGS[s.bag - 1];
 // 무게는 0.1kg 단위
 export const kg1 = (x) => Math.round(x * 10) / 10;
-export const bagCount = (s) => kg1(s.ores.reduce((a, L) => a + L.w, 0));
+export const bagCount = (s) => kg1(s.ores.reduce((a, L) => a + L.w, 0) + (s.job ? s.job.load.reduce((a, L) => a + L.w, 0) : 0));      // 광산의 광석을 지고 있으면 그것까지
 export const bagSpace = (s) => kg1(bagOf(s).size - bagCount(s));
 export const maxStamina = (s) => levelBonus(s.level).stamina;
 
@@ -91,7 +98,7 @@ export const lumpValue = (L) => Math.round(pure(L) * ITEMS[L.item].value);
 // 덩이는 쪼개지 않고 통째로 넣는다 (가방이 넘치면 더 캐지 못한다)
 export function addLump(s, item, w, p) {
   const L = { id: s.nextId++, item, w: kg1(Math.max(0.1, w)), p: Math.round(Math.max(0.05, Math.min(1, p)) * 1e4) / 1e4 };
-  s.ores.push(L);
+  (s.job && s.job.in && s.where === 'mine' ? s.job.load : s.ores).push(L);      // 고용되어 캔 것은 광산 것이다 (job.mjs)
   return L;
 }
 // 광물 kg만큼 덩이에서 떼어 쓴다: 순도 높은 덩이부터, 마지막 덩이는 쓴 만큼 줄어든다
@@ -271,7 +278,7 @@ export function sellStone(s) {
   const sl = s.sled, st = s.stations.find((q) => q.type === 'mason');
   if (!sl || !st) return { ok: false, why: 'none' };
   if (Math.hypot(sl.x - st.x, sl.z - st.z) > st.r + SLED.rope + 1.2) return { ok: false, why: 'far' };
-  s.money += sl.value;
+  coin(s, sl.value, 'stone');
   s.stats.earned += sl.value;
   if (sl.kind === 'logs') s.stats.logs = (s.stats.logs || 0) + sl.logs.length;
   else if (sl.kind === 'fire') s.stats.firesold = kg1((s.stats.firesold || 0) + sl.w);
@@ -352,19 +359,18 @@ export function previewFace(n) {
     hw: range(o.vein) + (n.big ? 0.03 : 0), wa: 0.2 + rr() * 0.25, wf: 2 + rr() * 3, wp: rr() * 6.28,
   };
   const bumps = Array.from({ length: 5 }, () => ({ x: r4(rr() * FACE.w), y: r4(rr() * FACE.h), a: r4((rr() - 0.5) * 0.12), r: r4(0.4 + rr() * 0.6) }));
-  // 모암: 광석마다 나오는 바위가 다르다
-  let host = 'granite', roll = rr();
-  for (const [k, w] of Object.entries(o.host || { granite: 1 })) { if (roll < w) { host = k; break; } roll -= w; }
+  // 모암: 광석마다 나는 바위가 정해져 있다 (그 층의 바위와 같다)
+  const host = o.host; rr();
   const N = FACE.gw * FACE.gh;
   const f = { vein, vd: r4(range(o.depth)), bumps, host, d: new Array(N).fill(0), c: new Array(N).fill(0), taken: 0 };
   f.v0 = veinLeft(f);
   const ds = depthScale(Math.max(0, (n.fl ?? o.floor) - o.floor));
   f.hm = r4(ds.hard);
-  f.n = Math.max(1, Math.round(range(o.yield) * ds.yield * (n.big ? 1.4 : 1)));
+  { const w = range(o.yield) * ds.yield * (n.big ? 1.4 : 1); f.n = w < 1.5 ? Math.max(0.2, kg1(w)) : Math.round(w); }
   f.rem = f.v0;
   // 원석 덩이: 광맥 띠 속에 크기가 제각각(무게 w kg)으로 박혀 있다. 크기(반지름)는 무게의 세제곱근에 비례.
   // 모두 바위 속(겉에서 3cm 이상)에 묻혀 있어 깨 들어가야 보인다. 보석·석영은 작은 결정이 많다
-  const r1kg = Math.max(0.03, Math.min(0.045, vein.hw * 0.6)), avg = o.glow ? 0.35 : 1;
+  const r1kg = Math.max(0.03, Math.min(0.045, vein.hw * 0.6)), avg = o.lump || (o.glow ? 0.35 : 1);
   const ws = [];
   let sum = 0;
   while (sum < f.n - 0.05) { const w = kg1(Math.min(f.n - sum, Math.max(0.1, avg * Math.exp((rr() - 0.5) * 1.8)))); ws.push(w); sum += w; }
@@ -400,7 +406,7 @@ export function lumpExposure(f, L) {
   return cnt ? sum / cnt : 0;
 }
 // 광맥이 단단한 정도: 귀한 광석일수록 가파르게 단단하다 (연장·숙련도가 같으면 다이아몬드는 구리보다 몇 배 더 든다)
-const veinHard = (o, f) => Math.pow(o.hard * (f.hm || 1), 1.6);
+const veinHard = (o, f) => Math.pow(o.hard * (o.bond || 1) * (f.hm || 1), 1.6);
 const FREE_AT = 0.75;   // 이만큼 드러나면 덩이가 빠져나온다
 const CHISEL = 0.026;   // 정 한 번에 파이는 깊이(m) 계수
 const PICK_DIG = 0.16;   // 곡괭이 한 번에 광맥이 파이는 깊이 계수 (금 간 자리 한가운데 1~3cm)
@@ -598,7 +604,7 @@ export function digStrike(s, x, y, power, run = 0) {
   // 좋은 곡괭이일수록, 팔 힘(숙련도)이 셀수록 광맥에 금이 빨리 가고 깊이 파인다
   const lb = levelBonus(s.level), pk = pickOf(s), arm = lb.arm * hungerK(s), sw = 0.085 * pickWork(power, lb.sweet) * runK(run);
   const D0 = 0.85 * sw * Math.pow(pk.power, 0.9) * arm / veinHard(o, f);
-  const P0 = PICK_DIG * sw * Math.pow(pk.power, 0.7) * arm / Math.pow(o.hard * (f.hm || 1), 1.2);
+  const P0 = PICK_DIG * sw * Math.pow(pk.power, 0.7) * arm / Math.pow(o.hard * (o.bond || 1) * (f.hm || 1), 1.2);
   const DH = sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) / HOSTS[f.host].hard;
   let removed = 0, cracked = 0, veinHit = false, loose = 0;
   const chunks = [];
@@ -669,7 +675,7 @@ export function digChisel(s, x, y) {
   const R = 0.07;
   // 정 한 번에 몇 mm씩: 금 간 자리라야 깎인다
   // 정은 날 끝에 힘이 모여 단단한 광맥일수록 곡괭이보다 낫다 (단단함에 덜 휘둘림)
-  const C1 = CHISEL * lb.chisel * hungerK(s), C0 = C1 / Math.pow(o.hard * (f.hm || 1), 0.9), host = HOSTS[f.host];
+  const C1 = CHISEL * lb.chisel * hungerK(s), C0 = C1 / Math.pow(o.hard * (o.bond || 1) * (f.hm || 1), 0.9), host = HOSTS[f.host];
   let removed = 0, veinHit = false, cmax = 0, softHost = false;
   for (let i = 0; i < f.d.length; i++) {
     const dd = Math.hypot(gx(i) - x, gy(i) - y);
@@ -954,7 +960,7 @@ export function eatHome(s) {
   const F = homeMeal(s);
   if (s.full >= 100) return { ok: false, why: 'full' };
   if (s.money < F.price) return { ok: false, why: 'money' };
-  s.money -= F.price;
+  coin(s, -F.price, 'food');
   s.full = Math.min(100, s.full + F.full);
   return { ok: true, full: s.full };
 }
@@ -962,7 +968,7 @@ export function eatHome(s) {
 export function buyRice(s) {
   if (s.rice >= HUNGER.carry) return { ok: false, why: 'carry' };
   if (s.money < FOOD.rice.price) return { ok: false, why: 'money' };
-  s.money -= FOOD.rice.price;
+  coin(s, -FOOD.rice.price, 'food');
   s.rice += 1;
   return { ok: true };
 }
@@ -981,15 +987,15 @@ export function rest(s) {
   r.rest = restK(s);
   r.hungry = r.rest < 1;
   // 내 집이 있으면 방세가 없다
-  for (const k of s.house && s.house.done ? ['oil'] : ['rent', 'oil']) {
+  for (const k of s.family ? [] : s.house && s.house.done ? ['oil'] : ['rent', 'oil']) {      // 가족과 살면 세와 기름은 집안 살림에서 낸다
     const pay = Math.min(s.money, LIVING[k]);
-    s.money -= pay; r.paid += pay;
+    coin(s, -pay, 'live'); r.paid += pay;
     r.unpaid += LIVING[k] - pay;
   }
   s.debt += r.unpaid;
   // 돈이 남으면 빚부터 갚는다
   r.repaid = Math.min(s.money, s.debt);
-  s.money -= r.repaid; s.debt -= r.repaid;
+  coin(s, -r.repaid, 'debt'); s.debt -= r.repaid;
   r.debt = s.debt;
   s.day += 1;
   s.clock = CLOCK.wake;
@@ -1030,14 +1036,13 @@ export function openChest(s, st) {
   st.opened = true;
   s.stats.chests += 1;
   const money = 40 * s.floor + Math.floor(rand(s) * 30 * s.floor);
-  s.money += money;
-  const table = oreTable(s.floor).filter(([t]) => t !== 'stone');
+  coin(s, money, 'find');
+  const table = oreTable(s.floor);
   const items = {};
   for (let i = 0; i < 2; i++) {
-    const t = table[Math.floor(rand(s) * table.length)][0];
-    const item = ORES[t].item;
-    // 상자 속 원석 덩이: 누가 대충 떼어 둔 것이라 잡석이 섞여 있다
-    const B = addLump(s, item, 1 + Math.floor(rand(s) * 3), 0.55 + rand(s) * 0.35);
+    const o = ORES[table[Math.floor(rand(s) * table.length)][0]], item = o.item;
+    // 상자 속 원석 덩이: 누가 대충 떼어 둔 것이라 광석에는 잡석이 섞여 있다. 귀한 것일수록 작다
+    const p = o.glow ? 1 : 0.55 + rand(s) * 0.35, B = addLump(s, item, Math.min(3, (60 + 24 * s.floor) * (0.6 + rand(s) * 0.8) / (ITEMS[item].value * p)), p);
     items[item] = kg1((items[item] || 0) + B.w);
   }
   const levelUp = gainXp(s, 5);
@@ -1046,15 +1051,15 @@ export function openChest(s, st) {
 
 // ---- 의뢰 ----
 function makeOrder(s) {
-  const pool = Object.values(ORES).filter((o) => o.item !== 'stone' && o.floor <= s.deepest).map((o) => o.item);
-  const item = pool[Math.floor(rand(s) * pool.length)];
-  const v = ITEMS[item].value;
-  const n = Math.max(2, Math.min(15, Math.round(40 / v) + Math.floor(rand(s) * 4)));
+  const pool = Object.values(ORES).filter((o) => o.floor <= s.deepest);
+  const o = pool[Math.floor(rand(s) * pool.length)], item = o.item, v = ITEMS[item].value;
+  // 한 막장에서 나오는 만큼 안팎
+  const w = (o.yield[0] + o.yield[1]) / 2 * (o.glow ? 1 : 0.75) * (0.55 + rand(s) * 0.85), n = w < 2 ? Math.max(0.2, kg1(w)) : Math.round(w);
   return { item, n, reward: Math.ceil((v * n * 1.6) / 5) * 5, xp: Math.ceil((v * n) / 10) + 2 };
 }
 
 export function fillOrders(s) {
-  while (s.orders.length < 3) s.orders.push(makeOrder(s));
+  while (!s.life && s.orders.length < 3) s.orders.push(makeOrder(s));      // 누나의 집 이야기에는 옛 의뢰가 없다
 }
 
 export function deliver(s, i) {
@@ -1062,7 +1067,7 @@ export function deliver(s, i) {
   if (!o) return { ok: false, reason: '의뢰 없음' };
   if (oreKg(s, o.item) < o.n) return { ok: false, reason: `${ITEMS[o.item].name}이(가) 모자람` };
   takeOre(s, o.item, o.n);
-  s.money += o.reward;
+  coin(s, o.reward, 'ask');
   s.stats.earned += o.reward;
   s.stats.orders += 1;
   const levelUp = gainXp(s, o.xp);
@@ -1074,7 +1079,7 @@ export function deliver(s, i) {
 export const REROLL_COST = 10;
 export function rerollOrders(s) {
   if (s.money < REROLL_COST) return { ok: false, reason: '돈이 모자람' };
-  s.money -= REROLL_COST;
+  coin(s, -REROLL_COST, 'etc');
   s.orders = [];
   fillOrders(s);
   return { ok: true };
@@ -1087,7 +1092,7 @@ export function sell(s, id) {
   if (!L) return { ok: false, reason: '팔 것이 없음' };
   const gain = lumpValue(L);
   s.ores = s.ores.filter((q) => q !== L);
-  s.money += gain;
+  coin(s, gain, 'ore');
   s.stats.earned += gain;
   return { ok: true, gain };
 }
@@ -1104,7 +1109,7 @@ export function afford(s, cost) {
 
 function pay(s, cost) {
   for (const [k, v] of Object.entries(cost)) {
-    if (k === 'money') s.money -= v;
+    if (k === 'money') coin(s, -v, 'tool');
     else takeOre(s, k, v);
   }
 }
@@ -1347,7 +1352,7 @@ export function dropLogs(s) {
 export function buyPlot(s) {
   if (s.house) return { ok: false, reason: '이미 내 땅' };
   if (s.money < HOUSE.price) return { ok: false, reason: '돈이 모자람' };
-  s.money -= HOUSE.price;
+  coin(s, -HOUSE.price, 'build');
   s.house = { stage: 0, started: false, prog: [], mats: { stone: 0, logs: [], thatch: 0, clay: 0 }, done: false };
   return { ok: true };
 }
@@ -1370,7 +1375,7 @@ export function buySupply(s, key) {
   if (!S0 || !s.house) return { ok: false, reason: '집터가 없다' };
   const cost = S0.price * S0.pack;
   if (s.money < cost) return { ok: false, reason: '돈이 모자람' };
-  s.money -= cost;
+  coin(s, -cost, 'build');
   s.house.mats[key] = (s.house.mats[key] || 0) + S0.pack;
   return { ok: true };
 }
@@ -1470,7 +1475,7 @@ export function smeltPlan(s, metal) {
   let w = 0;
   for (const L of list) if (w + L.w <= SMELT.cap) { take.push(L); w += L.w; }
   const pureKg = take.reduce((a, L) => a + pure(L), 0);
-  return { metal, take, w: kg1(w), out: kg1(pureKg * M.frac), char: kg1(w * M.char), need: Math.round(SMELT.need(w)) };
+  return { metal, take, w: kg1(w), out: metalKg(metal, pureKg * M.frac), char: kg1(w * M.char), need: Math.round(SMELT.need(w)) };
 }
 export function startSmelt(s, metal) {
   if (s.work) return { ok: false, why: 'busy' };
@@ -1478,7 +1483,7 @@ export function startSmelt(s, metal) {
   if (!P || !P.take.length) return { ok: false, why: 'none' };
   if (s.charcoal < P.char) return { ok: false, why: 'char', need: P.char };
   if (s.money < SMITHY.fee) return { ok: false, why: 'money' };
-  s.money -= SMITHY.fee;
+  coin(s, -SMITHY.fee, 'smith');
   s.charcoal = kg1(s.charcoal - P.char);
   const ids = new Set(P.take.map((L) => L.id));
   s.ores = s.ores.filter((L) => !ids.has(L.id));
@@ -1486,12 +1491,12 @@ export function startSmelt(s, metal) {
   settle(s);
   return { ok: true, plan: P };
 }
-// 하던 일의 자리에 있나 (가마 둘레 / 화덕·모루 둘레). 장소 안내가 뜨는 거리와 같게 잡는다
+// 하던 일의 자리에 있나 (가마 둘레 / 화덕·모루 둘레 / 보석 작업대). 장소 안내가 뜨는 거리와 같게 잡는다
 export const atWork = (s) => !!(s.work && !s.work.away && nearWork(s));
 export function nearWork(s) {
   const w = s.work;
   if (!w || s.where !== 'village' || s.dig) return false;
-  return w.kind === 'smelt' ? dist(s, SMITHY.furnace) <= 1.8 : dist(s, SMITHY.hearth) <= 1.85 || dist(s, SMITHY.anvil) <= 1.6;
+  return w.kind === 'smelt' ? dist(s, SMITHY.furnace) <= 1.8 : w.kind === 'grind' ? dist(s, SMITHY.lap) <= 1.6 : dist(s, SMITHY.hearth) <= 1.85 || dist(s, SMITHY.anvil) <= 1.6;
 }
 // 나가기: 하던 일을 그대로 두고 손을 뗀다. 불은 식지만 해 놓은 만큼은 남는다. 돌아와 이어 한다
 export function leaveWork(s) {
@@ -1507,41 +1512,43 @@ export function resumeWork(s) {
 }
 // 일하는 자리에 선다. 가마에서는 풀무 뒤 ↔ 가마 앞을 저절로 한 걸음 옮긴다(workTick)
 const STAND = { cold: 'lightAt', burn: 'bellowsAt', charge: 'chargeAt', slag: 'furnaceAt', pull: 'furnaceAt' }, HAND = { cold: 'light', charge: 'charge', slag: 'slag', pull: 'pull' };
-const standOf = (w) => SMITHY[w.kind === 'smelt' ? STAND[w.stage] : 'forgeAt'];
+const standOf = (w) => SMITHY[w.kind === 'smelt' ? STAND[w.stage] : w.kind === 'grind' ? 'lapAt' : 'forgeAt'];
 function settle(s) {
   const P = standOf(s.work), p = s.player;
   if (s.work.kind !== 'smelt' || Math.hypot(P.x - p.x, P.z - p.z) > 1.2) { p.x = P.x; p.z = P.z; } else s.work.step = true;
   faceWork(s);
 }
 function faceWork(s) {
-  const w = s.work, P = w.kind === 'smelt' ? SMITHY.furnace : w.stage === 'strike' || w.stage === 'quench' ? SMITHY.anvil : SMITHY.hearth;
+  const w = s.work, P = w.kind === 'smelt' ? SMITHY.furnace : w.kind === 'grind' ? SMITHY.lap : w.stage === 'strike' || w.stage === 'quench' ? SMITHY.anvil : SMITHY.hearth;
   s.player.face = Math.atan2(P.x - s.player.x, P.z - s.player.z);
 }
 export const smeltBand = (w) => METALS[w.metal].band;
-const smithK = (s) => (0.9 + 0.1 * skillOf(s, 'smith').work) * hungerK(s);
+export const smithK = (s) => (0.9 + 0.1 * skillOf(s, 'smith').work) * hungerK(s);
 export function buyIron(s) {
   if (s.money < IRONBAR.price) return { ok: false, why: 'money' };
-  s.money -= IRONBAR.price;
-  s.metal.iron = kg1((s.metal.iron || 0) + IRONBAR.kg);
+  coin(s, -IRONBAR.price, 'smith');
+  s.metal.iron = metalKg('iron', (s.metal.iron || 0) + IRONBAR.kg);
   return { ok: true };
 }
 /** 남는 숯 팔기: 한 번에 CHARCOAL.out kg */
 export function sellCharcoal(s) {
   if (s.charcoal < CHARCOAL.out) return { ok: false, why: 'few' };
-  s.charcoal = kg1(s.charcoal - CHARCOAL.out); s.money += CHARCOAL.sell; s.stats.earned += CHARCOAL.sell; return { ok: true, n: CHARCOAL.out, gain: CHARCOAL.sell };
+  s.charcoal = kg1(s.charcoal - CHARCOAL.out); coin(s, CHARCOAL.sell, 'char'); s.stats.earned += CHARCOAL.sell; return { ok: true, n: CHARCOAL.out, gain: CHARCOAL.sell };
 }
 export function buyCharcoal(s) {
   if (s.money < CHARCOAL.price) return { ok: false, why: 'money' };
-  s.money -= CHARCOAL.price;
+  coin(s, -CHARCOAL.price, 'char');
   s.charcoal = kg1(s.charcoal + CHARCOAL.pack);
   return { ok: true };
 }
+const isCraft = (w) => w.kind === 'cast' || w.kind === 'grind';
 // 누름 하나로 다 한다: 단계마다 하는 일이 다르다 (did = 한 일)
 export function workPress(s) {
   const w = s.work;
   if (!w) return { ok: false, why: 'none' };
   if (!atWork(s)) return { ok: false, why: 'far' };
   settle(s);
+  if (isCraft(w)) return craftPress(s, w);
   if (w.hand) { if (w.hand.k !== 'pull') sawPress(w.bel ||= newSaw()); return { ok: true, did: 'wait' }; }      // 손이 바쁠 때 누른 것은 첫 풀무질로 이어진다
   if (w.kind === 'smelt' && HAND[w.stage]) { w.hand = { k: HAND[w.stage], t: 0 }; return { ok: true, did: w.hand.k }; }
   if (w.stage === 'cold') { w.stage = 'heat'; w.T = Math.max(w.T, 0.3); w.F = 0.45; return { ok: true, did: 'light' }; }
@@ -1562,23 +1569,24 @@ function handTick(s, w, dt, ev) {
   if (w.hand.t < H.T) return;
   w.hand = null;
   if (k !== 'pull') { w.stage = 'burn'; w.step = true; return; }
-  const kg = kg1(w.out * (1 - Math.min(SMELT.lossMax, SMELT.loss * w.hot / w.need)));
-  s.metal[w.metal] = kg1((s.metal[w.metal] || 0) + kg); s.work = null;
-  ev.push({ type: 'workDone', r: { ok: true, did: 'pull', metal: w.metal, kg, lost: kg1(w.out - kg), levelUp: gainXp(s, Math.round(5 + w.w)), skillUp: gainSkill(s, 'smith', 1.5 + w.w * 0.08) } });
+  const kg = metalKg(w.metal, w.out * (1 - Math.min(SMELT.lossMax, SMELT.loss * w.hot / w.need)));
+  s.metal[w.metal] = metalKg(w.metal, (s.metal[w.metal] || 0) + kg); s.work = null;
+  ev.push({ type: 'workDone', r: { ok: true, did: 'pull', metal: w.metal, kg, lost: metalKg(w.metal, w.out - kg), levelUp: gainXp(s, Math.round(5 + w.w)), skillUp: gainSkill(s, 'smith', 1.5 + w.w * 0.08) } });
 }
 // 하던 손일을 놓는다. 이미 넣었거나 뺐으면 그것은 된 것이다
 const dropHand = (w) => { if (w.hand && w.hand.k !== 'pull' && w.hand.t >= SMELT_HAND[w.hand.k].at) w.stage = 'burn'; w.hand = null; };
 // 손을 뗀다: 풀무 뚜껑이 들려 올라가며 바람을 머금는다
 export function workRelease(s) {
   const w = s.work;
+  if (w && isCraft(w)) return craftRelease(w);
   if (!w || !w.bel || !w.bel.held) return { ok: false };
   sawRelease(w.bel);
   return { ok: true, did: 'lift' };
 }
 // 풀무에서 손을 놓았다. on = 지금 바람이 나가나
-const rested = (w) => { w.on = false; w.bel = null; };
+const rested = (w) => { w.on = false; w.bel = null; if (isCraft(w)) craftRest(w); };
 /** 풀무질: 톱질처럼 오간다. dt 가운데 바람이 나간 몫(0~1)을 돌려준다 */
-function blow(s, w, dt, ev) {
+export function blow(s, w, dt, ev) {
   if (!w.bel) { w.on = false; return 0; }
   const r = sawStep(w.bel, dt, BELLOWS.push, BELLOWS.lift); w.on = r.fwd > 0;
   if (r.turn) ev.push({ type: 'bellows', push: r.turn > 0 });
@@ -1592,6 +1600,7 @@ function workTick(s, dt, ev) {
   const here = atWork(s);
   if (!here) { rested(w); dropHand(w); w.away = true; w.step = false; }   // 걸어서 떠나도 나간 것
   if (w.step) { const P = standOf(w), p = s.player, d = Math.hypot(P.x - p.x, P.z - p.z), k = Math.min(1, (2.9 * dt) / Math.max(d, 1e-6)); p.x += (P.x - p.x) * k; p.z += (P.z - p.z) * k; if (k >= 1) w.step = false; faceWork(s); }
+  if (isCraft(w)) { if (here && craftTick(s, w, dt, ev)) ev.push({ type: 'workDone', r: finishMake(s, craftQuality(w, s.skills.smith.lv), w.kind) }); return; }
   if (w.hand) return handTick(s, w, dt, ev);
   if (w.stage === 'cold') return;
   const air = (w.stage === 'burn' || w.stage === 'heat') && !w.step ? blow(s, w, dt, ev) : 0;
@@ -1614,7 +1623,7 @@ function workTick(s, dt, ev) {
       const side = ((was[i - 1] ?? T) + (was[i + 1] ?? T)) / 2 - T;
       return r4(Math.max(0.2, T + ((w.F * 1.05 - T) * FORGE.soak * g * (w.F * 1.05 > T ? 1 : 0.15) + side * 0.35) * dt));
     });
-    if (w.seg.some((T) => T > FORGE.burn)) w.over = r4(w.over + dt);
+    if (w.seg.some((T) => T > warmOf(w).burn)) w.over = r4(w.over + dt);
     w.T = segMean(w);
   } else if (w.stage === 'strike') {
     w.clock = r4(w.clock + dt);
@@ -1626,7 +1635,10 @@ function workTick(s, dt, ev) {
   }
 }
 
-// ---- 대장간: 단조 ----
+// ---- 대장간: 단조·붓기·보석 갈기 (만드는 길은 RECIPES의 how) ----
+const IRON = { min: FORGE.min, good: FORGE.good, ready: FORGE.ready, burn: FORGE.burn };
+/** 이 일감의 쇠가 굳는 데·제대로 먹히는 데·모루로 가져갈 때·타거나 녹는 데 */
+export const warmOf = (w) => { const m = Object.keys(RECIPES[w.key].metal)[0], a = METALS[m].warm; return a ? { min: a[0], good: a[1], ready: a[2], burn: a[3] } : IRON; };
 export const canForge = (s, key) => {
   const R = RECIPES[key];
   if (!R) return { ok: false, why: 'none' };
@@ -1636,7 +1648,9 @@ export const canForge = (s, key) => {
   if (R.smith && s.skills.smith.lv < R.smith) return { ok: false, why: 'smith', need: R.smith };
   if (g.axe && s.tools.axe >= g.axe) return { ok: false, why: 'have' };
   if (g.axe && s.level < AXES[g.axe - 1].need) return { ok: false, why: 'weak', need: AXES[g.axe - 1].need };
-  for (const [m, kg] of Object.entries(R.metal)) if ((s.metal[m] || 0) < kg) return { ok: false, why: 'metal', metal: m };
+  for (const [m, kg] of Object.entries(R.metal || {})) if ((s.metal[m] || 0) < kg - 1e-9) return { ok: false, why: 'metal', metal: m };
+  for (const [m, kg] of Object.entries(R.gem || {})) if (oreKg(s, m) < kg - 1e-9) return { ok: false, why: 'gem', item: m, need: kg };
+  if (R.base && !(s.goods[R.base] > 0)) return { ok: false, why: 'base', need: R.base };
   if (R.char && s.charcoal < R.char) return { ok: false, why: 'char', need: R.char };
   if (s.money < SMITHY.fee) return { ok: false, why: 'money' };
   return { ok: true };
@@ -1646,10 +1660,11 @@ export function startForge(s, key) {
   const c = canForge(s, key);
   if (!c.ok) return c;
   const R = RECIPES[key];
-  s.money -= SMITHY.fee;
-  for (const [m, kg] of Object.entries(R.metal)) s.metal[m] = kg1(s.metal[m] - kg);
+  coin(s, -SMITHY.fee, 'smith');
+  for (const [m, kg] of Object.entries(R.metal || {})) s.metal[m] = metalKg(m, s.metal[m] - kg);
+  for (const [m, kg] of Object.entries(R.gem || {})) takeOre(s, m, kg);
   if (R.char) s.charcoal = kg1(s.charcoal - R.char);
-  s.work = newForge(key);
+  s.work = R.how ? newCraft(key, R.base ? takeGood(s, R.base) : null) : newForge(key);
   settle(s);
   return { ok: true };
 }
@@ -1661,9 +1676,9 @@ const newForge = (key) => {
 };
 const segMean = (w) => r4(w.seg.reduce((a, b) => a + b, 0) / w.seg.length);
 const sum = (a, f) => a.reduce((q, c) => q + f(c), 0);
-export const forgeProg = (w) => 1 - sum(w.cells.flat(), (c) => c.left) / sum(w.cells.flat(), (c) => c.n);
+export const forgeProg = (w) => (isCraft(w) ? craftProg(w) : 1 - sum(w.cells.flat(), (c) => c.left) / sum(w.cells.flat(), (c) => c.n));
 export const sideDone = (w, k = w.side) => w.cells[k].every((c) => c.left === 0);
-export const forgeCold = (w) => Math.max(...w.seg) < FORGE.min;   // 다 굳었다
+export const forgeCold = (w) => Math.max(...w.seg) < warmOf(w).min;   // 다 굳었다
 // 망치 자리(모루)·쇠 놓는 자리(화덕)를 옮긴다: dx = -1~1
 export function workSlide(s, dx, dt) { const w = s.work; if (w && w.kind === 'forge') workAimAt(s, w.hx + dx * FORGE.slide * dt); }
 export function workAimAt(s, x) { const w = s.work; if (w && w.kind === 'forge') w.hx = r4(Math.max(0.02, Math.min(0.98, x))); }
@@ -1690,11 +1705,11 @@ function hammerStrike(s) {
   if (s.stamina < FORGE.cost) return { ok: false, why: 'tired' };
   spend(s, FORGE.cost);
   s.player.cool = FORGE.strikeCool;
-  const N = w.seg.length, row = w.cells[w.side], i = Math.min(N - 1, Math.floor(w.hx * N)), b = row[i], T = w.seg[i], L = w.last;
-  const cold = T < FORGE.min, flat = b.left <= 0;
+  const N = w.seg.length, row = w.cells[w.side], i = Math.min(N - 1, Math.floor(w.hx * N)), b = row[i], T = w.seg[i], L = w.last, H = warmOf(w);
+  const cold = T < H.min, flat = b.left <= 0;
   const only = row.every((c, j) => j === i || c.left === 0);   // 이 마디만 남았으면 거푸 쳐도 된다
   const same = !flat && !only && !!L && Math.abs(L.x - w.hx) * N < FORGE.same;
-  const good = !cold && !flat && !same && T >= FORGE.good && T <= FORGE.burn;
+  const good = !cold && !flat && !same && T >= H.good && T <= H.burn;
   const gap = L ? w.clock - L.t : 0;
   w.run = good && gap >= FORGE.beat[0] && gap <= FORGE.beat[1] ? Math.min(6, w.run + 1) : 0;
   w.last = { x: w.hx, t: w.clock };
@@ -1702,7 +1717,7 @@ function hammerStrike(s) {
   const res = { ok: true, did: 'strike', T, i, x: w.hx, good, cold, flat, same, run: w.run };
   w.seg[i] = r4(T - 0.012);
   if (!cold && !flat) {
-    const gain = (good ? 1.25 + 0.06 * w.run : 0.6) * (0.5 + 0.55 * T) * (0.8 + 0.3 * skillOf(s, 'smith').power) * hungerK(s);
+    const gain = (good ? 1.25 + 0.06 * w.run : 0.6) * (0.5 + 0.55 * (T + FORGE.good - H.good)) * (0.8 + 0.3 * skillOf(s, 'smith').power) * hungerK(s);
     const hitCell = (c, g) => { if (!c || c.left <= 0) return; c.left = r4(Math.max(0, c.left - g)); if (c.left < 0.2) c.left = 0; };
     hitCell(b, gain);
     // 망치 면이 넓어 옆 마디도 조금 눌린다
@@ -1712,7 +1727,7 @@ function hammerStrike(s) {
   res.skillUp = gainSkill(s, 'smith', good ? 0.2 : 0.06);
   if (sideDone(w)) {
     if (sideDone(w, 1 - w.side)) {
-      if (RECIPES[w.key].metal.iron) { w.stage = 'quench'; w.T = Math.max(w.T, 0.88); w.seg.fill(w.T); res.shaped = true; }
+      if (RECIPES[w.key].metal.iron && !RECIPES[w.key].soft) { w.stage = 'quench'; w.T = Math.max(w.T, 0.88); w.seg.fill(w.T); res.shaped = true; }
       else Object.assign(res, finishForge(s, true, 'strike'));
     } else res.sideDone = true;
   }
@@ -1725,24 +1740,33 @@ export function forgeQuality(w, lv, quench = true) {
   while (q > 0 && lv < QUALITY[q].lv) q--;
   return Math.max(0, q);
 }
-function finishForge(s, quench, did) {
-  const w = s.work, R = RECIPES[w.key], g = R.gives || {}, q = forgeQuality(w, s.skills.smith.lv, quench);
+const finishForge = (s, quench, did) => ({ ...finishMake(s, forgeQuality(s.work, s.skills.smith.lv, quench), did), quench });
+/** 다 만들었다: 품질 q로 물건이나 내 연장이 된다 */
+function finishMake(s, q, did) {
+  const w = s.work, R = RECIPES[w.key], g = R.gives || {};
   if (g.pick) { s.pickQ = g.pick >= s.pick ? q : s.pickQ; s.pick = Math.max(s.pick, g.pick); }
   if (g.axe) s.tools.axe = Math.max(s.tools.axe, g.axe);
-  if (R.sell) { s.goods[w.key] = (s.goods[w.key] || 0) + 1; s.qual = s.qual || {}; (s.qual[w.key] = s.qual[w.key] || [0, 0, 0, 0])[q]++; }
-  s.stats.forged = (s.stats.forged || 0) + 1;
+  if (R.sell) addGood(s, w.key, q);
+  s.stats.forged = (s.stats.forged || 0) + 1; (s.stats.made ||= {})[w.key] = (s.stats.made[w.key] || 0) + 1;
   s.work = null;
-  return { ok: true, did, done: w.key, q, quench, levelUp: gainXp(s, Math.round(4 + R.hits / 2)), skillUp: gainSkill(s, 'smith', (1 + R.hits * 0.12) * (1 + q * 0.2)) };
+  return { ok: true, did, done: w.key, q, levelUp: gainXp(s, Math.round(4 + R.hits / 2)), skillUp: gainSkill(s, 'smith', (1 + R.hits * 0.12) * (1 + q * 0.2)) };
 }
-// 하던 일 그만두기: 벼리던 쇠는 도로 덩이로. 가마는 불을 지피기 전이면 넣은 것을 다 돌려받고, 지핀 뒤면 광석을 잃는다
+/** 물건 넣고 꺼내기 (꺼낼 때는 가장 잘된 것부터, 그 품질을 돌려준다) */
+export function addGood(s, key, q) { s.goods[key] = (s.goods[key] || 0) + 1; s.qual ||= {}; (s.qual[key] ||= [0, 0, 0, 0])[q]++; }
+export function takeGood(s, key) {
+  const Q = (s.qual && s.qual[key]) || []; let q = 3; while (q > 0 && !(Q[q] > 0)) q--; if (Q[q] > 0) Q[q]--;
+  if (--s.goods[key] <= 0) { delete s.goods[key]; if (s.qual) delete s.qual[key]; } return q;
+}
+// 하던 일 그만두기: 벼리거나 붓던 쇠는 도로 덩이로, 물리려던 반지도 돌아온다. 갈던 돌은 잃는다(한 번도 안 갈았으면 돌아온다). 가마는 불을 지피기 전이면 넣은 것을 다 돌려받고, 지핀 뒤면 광석을 잃는다
 export function abandonWork(s) {
   const w = s.work;
   if (!w) return { ok: false };
-  if (w.kind === 'forge') for (const [m, kg] of Object.entries(RECIPES[w.key].metal)) s.metal[m] = kg1((s.metal[m] || 0) + kg);
-  const back = w.stage === 'cold';
+  const R = w.key ? RECIPES[w.key] : {}, back = w.kind === 'grind' ? !w.all && !w.taps : w.stage === 'cold';
+  for (const [m, kg] of Object.entries(R.metal || {})) s.metal[m] = metalKg(m, (s.metal[m] || 0) + kg);
+  if (R.base) addGood(s, R.base, w.base || 0); if (back) for (const [m, kg] of Object.entries(R.gem || {})) addLump(s, m, kg, 1);
   if (back) {
-    s.money += SMITHY.fee;
-    if (w.kind === 'forge' && RECIPES[w.key].char) s.charcoal = kg1(s.charcoal + RECIPES[w.key].char);
+    uncoin(s, SMITHY.fee, 'smith');
+    if (R.char) s.charcoal = kg1(s.charcoal + R.char);
     if (w.lumps) { s.ores.push(...w.lumps); s.charcoal = kg1(s.charcoal + w.char); }
   }
   s.work = null;
@@ -1759,7 +1783,7 @@ export function sellGoods(s, key) {
   const n = s.goods[key] || 0, R = RECIPES[key];
   if (!n || !R || !R.sell) return { ok: false };
   const gain = goodsValue(s, key);
-  s.money += gain;
+  coin(s, gain, 'goods');
   s.stats.earned = (s.stats.earned || 0) + gain;
   delete s.goods[key];
   if (s.qual) delete s.qual[key];
@@ -1772,6 +1796,7 @@ function fixWork(s) {
   const w = s.work;
   if (!w) return;
   rested(w); dropHand(w);
+  if (isCraft(w)) return;
   if (w.kind === 'forge') {
     if (w.cells) return;
     const k = w.bar ? 1 - sum(w.bar, (b) => b.left) / sum(w.bar, (b) => b.n) : Math.min(1, w.prog / w.work);
@@ -1889,7 +1914,7 @@ export function deserialize(text) {
   }
   if (s.v === 17) {
     // 18판: 산나물·버섯·뿌리 채집과 부엌
-    Object.assign(s, { herbs: HB.genHerbs(s.seed, s.trees), basket: [], gather: null, kitchen: { pot: 0, hold: {}, soak: null, on: null, made: {}, pack: [] }, buff: null });
+    Object.assign(s, { herbs: HB.genHerbs(s.seed, s.trees), basket: [], gather: null, kitchen: { pot: 0, hold: {}, on: null, made: {}, pack: [] }, buff: null });
     s.tools.hoe = 0; s.skills.herb = { lv: 1, xp: 0 }; s.skills.cook = { lv: 1, xp: 0 };
     s.v = 18;
   }
@@ -1906,6 +1931,34 @@ export function deserialize(text) {
     for (const L of s.logs) if (FO.nearYard(L.x, L.z)) { L.x = r4(9.9 + (L.id % 5) * 0.5); L.z = 24.3; }
     HB.moveAside(s.herbs, s.trees);
     s.v = 20;
+  }
+  if (s.v === 20) {
+    // 21판: 층마다 바위와 나는 것이 바뀌고(주석·은·석류석이 생겼다) 값도 바뀌었다. 지닌 원석·금덩이·벼린 물건은 옛 값만큼 남긴다: 싸진 것은 모자란 만큼 돈으로, 비싸진 것은 무게를 줄인다
+    const OLD = { iron: 165, crystal: 220, gold: 600, emerald: 1200, ruby: 1400, sapphire: 1600, diamond: 3600 }, MADE = { nails: 150, hoe: 200, sickle: 250 };
+    for (const L of [...s.ores, ...s.store]) {
+      const a = OLD[L.item], b = ITEMS[L.item].value; if (!a) continue;
+      const v = pure(L) * a; if (b > a) L.w = Math.max(0.1, kg1(L.w * a / b)); s.money += Math.max(0, Math.round(v - pure(L) * b));
+    }
+    for (const [k, v] of Object.entries(MADE)) s.money += (s.goods[k] || 0) * Math.max(0, v - RECIPES[k].sell);
+    // 금은 이제 원석에서 아주 조금 나와 g으로 센다
+    if (s.metal.gold) s.metal.gold = metalKg('gold', s.metal.gold * 0.024); if (s.work && s.work.metal === 'gold') s.work.out = metalKg('gold', s.work.out * 0.024);
+    s.orders = [];
+    // 순은 이제 우리지 않고 데쳐서 볶는다: 우리던 것과 하던 옛 요리는 다래끼로 돌려준다
+    { const k = s.kitchen, back = (h, g) => s.basket.push({ k: h, g, q: 0.7, d: s.day }); if (k.soak) back('gosari', 80); delete k.soak; delete k.made.blanch;
+      if (k.on && ['blanch', 'gosa', 'gui'].includes(k.on.dish)) { back(k.on.dish === 'gui' ? 'deodeok' : 'gosari', k.on.dish === 'gui' ? 90 : 80); k.on = null; } }
+    s.herbs = HB.genHerbs(s.seed, s.trees);      // 파스닙은 볕 드는 빈터에 난다: 들풀이 제자리에 새로 돋는다
+    if (s.where === 'mine') enterFloor(s, s.floor);      // 갱 안에서 저장했으면 그 층을 새로 판다
+    s.v = 21;
+  }
+  if (s.v === 21) {
+    // 22판: 돈 장부·재고 선반·가족 살림. 지닌 물건은 그대로 제자리에 둔다
+    Object.assign(s, { book: [], stocks: {}, family: null });
+    s.v = 22;
+  }
+  if (s.v === 22) {
+    // 23판: 누나의 집 이야기와 고용. 옛 이야기를 하던 저장은 옛 이야기를 잇는다
+    Object.assign(s, { life: null, job: null });
+    s.v = 23;
   }
   // 나무꾼 자리에 나 있던 나무는 치운다 (예전 숲에는 그 자리를 비우는 규칙이 없었다)
   s.trees = s.trees.filter((t) => !((t.st === 'up' || t.st === 'stump') && FO.nearWork(t.x, t.z)));

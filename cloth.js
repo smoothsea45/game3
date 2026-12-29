@@ -8,12 +8,12 @@ import { ic } from './ui.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, near = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-dt * r)), V3 = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 export const JOB = {
-  reap: { name: '은쐐기풀 베기', icon: 'sickle', first: '누르고 있으면 줄기를 그러쥔다 · 한 손에 찰 만큼 쥐고 놓는다' },
-  strip: { name: '은쐐기 훑기', icon: 'mosi', first: '누르고 있으면 가닥을 당긴다 · 거무스름한 마디 앞에서는 놓아 늦춘다' },
+  reap: { name: '쐐기풀 베기', icon: 'sickle', first: '누르고 있으면 줄기를 그러쥔다 · 한 손에 찰 만큼 쥐고 놓는다' },
+  strip: { name: '쐐기풀 훑기', icon: 'mosi', first: '누르고 있으면 가닥을 당긴다 · 거무스름한 마디 앞에서는 놓아 늦춘다' },
   split: { name: '가르기·잇기', icon: 'yarn', first: '누르면 틈이 오른쪽으로, 놓으면 왼쪽으로 흐른다 · 가운데를 지킨다' },
   weave: { name: '천 짜기', icon: 'loom', first: '누르면 발판을 밟고, 놓으면 되돌린다 · 북이 다 건너간 다음에 바꾼다' },
   sew: { name: '바느질', icon: 'needle', first: '누르면 바늘이 밑으로, 놓으면 위로 · 점 하나에 한 번씩' },
-  dye: { name: '하늘잎 물들이기', icon: 'indigo', first: '누르는 동안 담근다 · 건져서 다 푸르러지면 다시 담근다' },
+  dye: { name: '대청 물들이기', icon: 'indigo', first: '누르는 동안 담근다 · 건져서 다 푸르러지면 다시 담근다' },
 };
 const SEAM = ['옆선', '소매', '깃'];
 // 화면 잡기 (앉은이 틀, m): p 보는 자리, az 앞에서 왼쪽으로 돌아선 각, pitch 내려다보는 각, w·h 다 보여야 할 반폭·반높이
@@ -36,7 +36,7 @@ export function createCloth({ get, scene, sfx, toast, teach, untip, save, floatT
   const off = () => { scene.rig.shot && scene.rig.shot.cook && (scene.rig.shot = null); V.hold = false; el.ckDish.hidden = true; save(); onEnd && onEnd(); };
   function quit() { const C = job(); if (!C || !active()) return; if (C.res) { take('keep'); return; } const k = C.k, ev = CL.leaveCloth(get()), d = ev.find((e) => e.type === 'done'); if (d && k === 'reap') reaped(d); else if (d && k === 'dye') toast(`${CL.boltName(d.res)} · 헹궈 두었다`, 2200); if (d && d.skillUp) skillUp(); off(); }
   function drop() { const C = job(); if (!C || !active() || C.res) return; CL.dropCloth(get()); sfx.thud(); toast(C.bolt ? '천을 도로 개어 두었다' : '하던 일감을 버렸다'); off(); }
-  const reaped = (e) => { if (e.res && e.res.n) { sfx.rustle(1); toast(`은쐐기풀 ${e.res.n}대를 베었다`, 2400); } };
+  const reaped = (e) => { if (e.res && e.res.n) { sfx.rustle(1); toast(`쐐기풀 ${e.res.n}대를 베었다`, 2400); } };
   const skillUp = () => setTimeout(() => toast(`직조 ${get().skills.weave.lv}레벨`, 2000), 1200);
   /** 다 된 것을 거둔다: keep 두기 · again 이어서 · wear 입기 */
   function take(how) {

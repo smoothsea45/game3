@@ -162,6 +162,7 @@ export class Person {
       if (k === 'eyes' && t.over) { const o = this.brows = new THREE.SkinnedMesh(g.G, t.over); o.bind(this.skel, new THREE.Matrix4()); o.morphTargetInfluences = this.infl; o.receiveShadow = true; o.boundingSphere = m.boundingSphere; o.boundingBox = m.boundingBox; o.renderOrder = 1; o.onBeforeRender = m.onBeforeRender; this.fit.add(o); }
     }
     for (const k of ['far', 'hairfar', 'headfar']) if (this.mesh[k]) this.mesh[k].visible = false; this.lod = lod; this.far = false; this.gz = [0, 0];
+    { const u = H.face ? H.face[1] - H.bones[this.bi.head].at[1] - .085 : 0; this.up = u > .03 ? u : 0; this.big = 1 + this.up * 2.8; }      // 머리가 크고 머리뼈가 목에 있는 모형(kin_*): 뼈에서 눈까지 높이(m), 얼굴을 볼 때 카메라가 물러설 몫. 다른 모형은 0과 1
     this.hip = H.bones[0].at[1]; this.pose = newPose(); this.tmp = newPose(); this.tmp2 = newPose(); this.phase = Math.random(); this.t0 = Math.random() * 20; this.time = this.t0; this.speed = 0; this.turn = 0; this.yaw = 0; this.lean = 0;
     this.layers = [];        // 겹치는 동작 {clip, w, mask, t, rate}
     this.shot = null;        // 한 번 하는 동작
@@ -178,6 +179,8 @@ export class Person {
   /** 겹침 동작 켜고 끄기 (이야기 손짓·등불 들기 …) */
   layer(k, w, mask = 'upper', rate = 1) { let l = this.layers.find(x => x.k === k); if (!l) { if (!w) return; this.layers.push(l = { k, c: M.clips[k], w: 0, mask, t: Math.random() * 3, rate }); } l.to = w; }
   bone(n) { return this.bones[this.bi[n]]; }
+  /** 얼굴 자리 (장면 좌표): 바라보고 비추는 곳 */
+  faceAt(out) { const b = this.bone('head'); if (!this.up) return b.getWorldPosition(out); b.updateWorldMatrix(true, false); return out.set(0, this.up, 0).applyMatrix4(b.matrixWorld); }
   /** 발이 땅에서 뜨거나 파묻히지 않게: 동작마다 프레임별 골반 높이 보정을 재 둔다 */
   dropOf(c) {
     let d = this.drops.get(c); if (d) return d; const n = Math.min(c.n, 24), H = this.t.H; d = new Float32Array(n); const w = [], names = ['pelvis', 'thigh_l', 'calf_l', 'foot_l', 'ball_l', 'thigh_r', 'calf_r', 'foot_r', 'ball_r'], sole = { foot_l: this.sole('foot_l'), foot_r: this.sole('foot_r') };
@@ -234,7 +237,7 @@ export class Person {
     this.root.updateMatrixWorld(true);
     if (this.seat || this.seatK > 0) this.sitOn(dt);
     if (this.ik) this.ik(dt);
-    if (this.seatK > 0) this.onLap();
+    if (this.seatK > 0) { this.onLap(); this.onDesk(dt); }
     if (this.skirt && !this.far) { this.skirt.step(dt); }
     if (this.skirt) this.legPos();
   }
@@ -250,7 +253,7 @@ export class Person {
   gaze(dt) {
     let yaw = 0, pitch = 0, w = 0;
     if (this.look) {
-      const hd = this.bones[this.bi.head]; hd.getWorldPosition(T1); T2.copy(this.look).sub(T1); const L = T2.length(); if (L > .05) { yaw = Math.atan2(T2.x, T2.z) - this.root.rotation.y; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); pitch = -Math.asin(clamp(T2.y / L, -1, 1)); w = Math.abs(yaw) < 1.9 ? 1 : 0; }
+      this.faceAt(T1); T2.copy(this.look).sub(T1); const L = T2.length(); if (L > .05) { yaw = Math.atan2(T2.x, T2.z) - this.root.rotation.y; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); pitch = -Math.asin(clamp(T2.y / L, -1, 1)); w = Math.abs(yaw) < 1.9 ? 1 : 0; }
     }
     this.lookW += clamp(w - this.lookW, -dt * 2, dt * 2); const k = Math.min(1, dt * 5), sway = Math.sin(this.time * .43 + this.t0) * .05, sac = this.sac || (this.sac = { t: 0, x: 0, y: 0 });
     sac.t -= dt; if (sac.t < 0) { sac.t = .6 + Math.random() * 2.4; sac.x = (Math.random() - .5) * (w ? .10 : .36); sac.y = (Math.random() - .5) * .10; }
@@ -283,6 +286,15 @@ export class Person {
       for (const n of cup ? ['', 'pinky_01', 'pinky_02'] : ['hand', 'middle_01', 'middle_03']) { const q = (n ? at(`${n}_${s}`, T2) : this.held.localToWorld(T2.set(0, -.03, -.055))).sub(a), t = q.dot(d) / len; if (t < -.2 || t > 1.05) continue; const y = q.addScaledVector(d, -t * len).dot(up), x2 = q.lengthSq() - y * y, R = (lerp(Math.max(.108, r[0] + .006), .098, clamp(t, 0, 1)) + .038) * S; if (x2 < R * R) h = Math.max(h, Math.sqrt(R * R - x2) - y); }
       if (cup) { L[s] = clamp(L[s] + clamp(h * .25, -.006 * S, .012 * S), 0, .16 * S); continue; }
       L[s] += (Math.min(h, .10 * S) - L[s]) * .25; if (L[s] > .002 * S) this.reach(s, at(`hand_${s}`, V()).addScaledVector(up, L[s]), k, null, this.bones[this.bi[`hand_${s}`]].getWorldQuaternion(Q()));
+    }
+  }
+  /** 상 앞에 앉아 말하는 손: 상판과 그 위의 사발보다 높이 든다. desk = { y 손끝이 지나갈 높이, e 몸에서 상 끝까지(칸, 앞이 +) } */
+  onDesk(dt) {
+    const D = this.desk, L = this.deskUp ||= { l: 0, r: 0 }, on = D && this.base === 'sittalk' && !(this.prevW > .6); if (!on && L.l < .002 && L.r < .002) return;
+    const at = (n, v) => v.setFromMatrixPosition(this.bones[this.bi[n]].matrixWorld), a = this.root.rotation.y, R = this.root.position, k = ease(this.seatK);
+    for (const s of 'lr') {
+      let h = 0; if (on) for (const n of ['hand', 'middle_01', 'middle_03', 'index_03', 'pinky_03', 'thumb_03']) { const q = at(`${n}_${s}`, T2); if ((q.x - R.x) * Math.sin(a) + (q.z - R.z) * Math.cos(a) > D.e) h = Math.max(h, R.y + D.y - q.y); }
+      L[s] += (Math.min(h, .13) - L[s]) * (1 - Math.exp(-dt * (h > L[s] ? 18 : 5))); if (L[s] > .002) { const p = at(`hand_${s}`, V()); p.y += L[s]; this.reach(s, p, k, null, this.bones[this.bi[`hand_${s}`]].getWorldQuaternion(Q())); }
     }
   }
   setFar(f) { if (f === this.far || !this.mesh.far) return; this.far = f; for (const [k, m] of Object.entries(this.mesh)) m.visible = k === 'eyes' || k.endsWith('far') === f; if (this.brows) this.brows.visible = !f; }

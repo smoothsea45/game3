@@ -9,31 +9,30 @@ import { ic } from './ui.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, U = 0.62;
 // 화면 잡기 (m): x·z 솥에서 잰 보는 자리, y 높이, w·h 다 보여야 할 반폭·반높이, pitch 내려다보는 각, turn 앉은이 쪽으로 돌아선 몫
 const VIEW = { pot: { x: 0, y: 0.52, z: -0.14, w: 0.47, h: 0.66, pitch: 0.46, turn: 0 }, bap: { x: 0.05, y: 0.50, z: -0.12, w: 0.50, h: 0.66, pitch: 0.40, turn: 0 }, pan: { x: 0.02, y: 0.47, z: -0.14, w: 0.44, h: 0.62, pitch: 0.56, turn: 0, near: 0.86 }, board: { x: 0.42, y: 0.52, z: -0.44, w: 0.36, h: 0.54, pitch: 0.58, turn: 0.70, near: 0.84 }, grill: { x: -0.42, y: 0.50, z: -0.44, w: 0.37, h: 0.54, pitch: 0.64, turn: 0.70, near: 0.84 } };
-const VIEWOF = { cut: 'board', pound: 'board', rub: 'board', grill: 'grill', soup: 'pot', toen: 'pot', blanch: 'pot', bap: 'bap', fry: 'pan', scrub: 'pan', season: 'pan' };
-const STEP_NAME = { cut: '썰기', soup: '끓이기', toen: '끓이기', bap: '필라프 짓기', pound: '두들기기', grill: '굽기', rub: '주무르기', fry: '볶기', blanch: '삶기', scrub: '녹 벗기기', season: '기름 먹이기' };
-const ICON = { cut: 'knife', pound: 'club', grill: 'sticks', rub: 'salt', fry: 'paddle', scrub: 'wisp', season: 'oil' };
+const VIEWOF = { cut: 'board', rub: 'board', grill: 'grill', soup: 'pot', toen: 'pot', blanch: 'pot', bap: 'bap', fry: 'pan', scrub: 'pan', season: 'pan' };
+const STEP_NAME = { cut: '썰기', soup: '끓이기', toen: '끓이기', bap: '필라프 짓기', grill: '굽기', rub: '주무르기', fry: '볶기', blanch: '데치기', scrub: '녹 벗기기', season: '기름 먹이기' };
+const ICON = { cut: 'knife', grill: 'sticks', rub: 'salt', fry: 'paddle', scrub: 'wisp', season: 'oil' };
 const FIRST = {
   cut: '칼은 저 혼자 나아간다 · 같은 굵기마다 누른다', soup: '은근히 끓여야 맑다 · 우러나면 소금을 쳐 가며 맛을 본다', toen: '치즈를 녹이고, 끓을 때 잎을 넣는다 · 파랄 때 푼다', bap: '센불로 끓이다가, 거품이 비어져 나오면 장작을 뺀다',
-  pound: '겨누고 두들겨 고르게 편다 · 너무 세면 찢어진다', grill: '노릇해지면 뒤집고, 두 쪽 다 익으면 집어낸다', rub: '꾹 눌러 쥐어짜고, 놓는다', fry: '지글거림이 오르면 뒤적인다 · 두면 눌어붙는다', blanch: '펄펄 끓을 때 넣고, 부드러워지면 건진다', scrub: '꾹 누른 채 짚으로 녹을 벗긴다', season: '솥을 달구고, 뜨거울 때 호두기름을 먹인다',
+  grill: '노릇해지면 뒤집고, 두 쪽 다 익으면 집어낸다', rub: '꾹 눌러 쥐어짜고, 놓는다', fry: '지글거림이 오르면 뒤적인다 · 두면 눌어붙는다', blanch: '펄펄 끓을 때 넣고, 푸른 빛이 짙어지면 바로 건진다', scrub: '꾹 누른 채 짚으로 녹을 벗긴다', season: '솥을 달구고, 뜨거울 때 호두기름을 먹인다',
 };
 const KNEE_L = { l: [0.17, 0.42, 0.29], fist: 0.16, f: [-0.05, -0.42, 0.90], z: [-0.9, 0.25, 0.15] }, KNEE_R = { l: [-0.17, 0.42, 0.29], fist: 0.16, f: [0.05, -0.42, 0.90], z: [0.9, 0.25, 0.15] };
 
 export function createCook({ get, scene, sfx, toast, teach, untip, save, floatText, touch, buzz, el, onEnd }) {
-  const V = { x: 0, y: 0, hold: false, zoom: 1, t: 0, T: {}, note: '', noteT: 0, stir: 0, th: 0, raise: 0, gulp: 0, eat: 0, fire: null, sizT: 0, lastSay: '' }; let shown = false; const H = () => scene.cook, p1 = new Vector3(), p2 = new Vector3(), look = new Vector3();
+  const V = { x: 0, y: 0, hold: false, zoom: 1, t: 0, T: {}, note: '', noteT: 0, stir: 0, th: 0, gulp: 0, eat: 0, fire: null, sizT: 0, lastSay: '' }; let shown = false; const H = () => scene.cook, p1 = new Vector3(), p2 = new Vector3(), look = new Vector3();
   const C = () => CK.cooking(get()), active = () => CK.atCook(get()), st = () => { const c = C(); return c && !c.res ? c.st : null; }, say = (t, sec = 1.8) => { V.note = t; V.noteT = sec; }, on = (k) => V.T[k] > 0, go = (k, sec) => { V.T[k] = V['_' + k] = sec; }, prog = (k) => (V.T[k] > 0 ? 1 - V.T[k] / V['_' + k] : 1);
 
   function start(key) {
     const s = get(), r = CK.startCook(s, key); if (!r.ok) { sfx.no(); return false; } reset(); sfx.cloth(); sfx.kindle(); save(); return true;
   }
   function resume() { if (!CK.resumeCook(get())) return false; reset(); sfx.cloth(); return true; }
-  const reset = () => Object.assign(V, { x: 0, y: 0, hold: false, zoom: 1, T: {}, noteT: 0, stir: 0, raise: 0, eat: 0, fire: null, lastSay: '' });
+  const reset = () => Object.assign(V, { x: 0, y: 0, hold: false, zoom: 1, T: {}, noteT: 0, stir: 0, eat: 0, fire: null, lastSay: '' });
   const off = () => { scene.rig.shot && scene.rig.shot.cook && (scene.rig.shot = null); V.hold = false; save(); onEnd && onEnd(); };
   function quit() { const c = C(); if (!c) return; if (c.res) { take('pack'); return; } CK.leaveCook(get()); off(); }
   function drop() { if (!C()) return; CK.dropCook(get()); sfx.thud(); toast('하던 요리를 버렸다'); off(); }
   /** 다 된 것: 먹거나 싸 둔다 */
   function take(how) {
     const s = get(), c = C(); if (!c || !c.res || V.eat > 0) return; const k = c.res.dish, q = c.res.q;
-    if (DISHES[k].pre) { CK.takeDish(s, 'eat'); sfx.plop(); toast('용꼬리순을 찬물에 담갔다 · 하룻밤 우린다', 2600); off(); return; }
     if (how === 'pack') { const r = CK.takeDish(s, 'pack'); if (!r.ok) { sfx.no(); toast(`싸 둔 음식이 ${COOK.pack}그릇이다 · 먹거나 팔고 오자`, 2400); return; } sfx.cloth(); toast(`${CK.dishName(k, q)} · 싸 두었다`); off(); return; }
     V.eat = 1.9; el.ckDish.hidden = true; sfx.eat(); buzz(12, 0.25);
   }
@@ -55,9 +54,9 @@ export function createCook({ get, scene, sfx, toast, teach, untip, save, floatTe
   }
 
   // ---- 겨누기·누르기 ----
-  const lim = () => { const s = st(); return s && s.k === 'pound' ? [0.078, 0] : [0.15, 0.10]; };
-  function aimAt(px, py) { const s = st(); if (!s || !CK.STEP[s.k].aim) return; const [x, z] = H().under(scene.rayAt(px, py), CK.STEP[s.k].at), k = s.k === 'pound' ? SV.pound : SV.grill, L = lim(); V.x = clamp(x / k, -L[0], L[0]); V.y = clamp(z / k, -L[1], L[1]); }
-  function slide(ix, iy, dt) { const s = st(); if (!s || !CK.STEP[s.k].aim || (!ix && !iy)) return; const L = lim(), v = s.k === 'pound' ? 0.16 : 0.24; V.x = clamp(V.x + ix * v * dt, -L[0], L[0]); V.y = clamp(V.y + iy * v * dt, -L[1], L[1]); }      // 카메라가 앉은이를 마주 보니 +x가 화면 오른쪽, +y가 아래쪽
+  const LIM = [0.15, 0.10];
+  function aimAt(px, py) { const s = st(); if (!s || !CK.STEP[s.k].aim) return; const [x, z] = H().under(scene.rayAt(px, py), CK.STEP[s.k].at); V.x = clamp(x / SV.grill, -LIM[0], LIM[0]); V.y = clamp(z / SV.grill, -LIM[1], LIM[1]); }
+  function slide(ix, iy, dt) { const s = st(); if (!s || !CK.STEP[s.k].aim || (!ix && !iy)) return; V.x = clamp(V.x + ix * 0.24 * dt, -LIM[0], LIM[0]); V.y = clamp(V.y + iy * 0.24 * dt, -LIM[1], LIM[1]); }      // 카메라가 앉은이를 마주 보니 +x가 화면 오른쪽, +y가 아래쪽
   const I = () => ({ x: V.x, y: V.y });
   function down() { const c = C(); if (!active()) return false; if (c.res) { if (V.rest <= 0) take('eat'); return true; } if (V.hold) return true; V.hold = true; run(CK.cookPress(get(), I())); return true; }
   function up() { if (!V.hold) return; V.hold = false; if (active()) run(CK.cookRelease(get(), I())); }
@@ -75,7 +74,7 @@ export function createCook({ get, scene, sfx, toast, teach, untip, save, floatTe
       if (e.type === 'there') { if (c) { const k = c.st.k; teach(`ck_${k}`, FIRST[k], 9); } }
       else if (e.type === 'letters') say('긁힌 글자가 드러난다', 2.6);
       else if (e.type === 'tamed') { sfx.ok(); sfx.steam(0.5); buzz(40, 0.5); toast('솥이 길들었다', 2600); if (e.skillUp) skillUp(); off(); return; }
-      else if (e.type === 'step') { if (e.k === 'season') say(`“${WORD}” · 아버지 글씨다`, 4.5); V.hold = false; V.x = V.y = 0; V.raise = 0; teach(`ck_${e.k}`, FIRST[e.k], 9); }
+      else if (e.type === 'step') { if (e.k === 'season') say(`“${WORD}” · 아버지 글씨다`, 4.5); V.hold = false; V.x = V.y = 0; teach(`ck_${e.k}`, FIRST[e.k], 9); }
       else if (e.type === 'slice') { go('chop', 0.17); sfx.slice(e.t); buzz(9, 0.22); if (e.v < 0.45) say(e.t > COOK.cut[c.st.h || 'pyogo']?.w ? '굵다' : '얇다', 0.9); }
       else if (e.type === 'item') sfx.rustle(0.3);
       else if (e.type === 'drop') { go('drop', 0.75); setTimeout(() => (c && c.st.k === 'fry' ? sfx.sizzle(1) : sfx.plop()), 300); untip(); }
@@ -88,7 +87,6 @@ export function createCook({ get, scene, sfx, toast, teach, untip, save, floatTe
       else if (e.type === 'open') { go('lid', 0.7); sfx.lid(1); sfx.steam(0.7); }
       else if (e.type === 'log') feed(e.s, 1); else if (e.type === 'pull') feed(e.s, -1); else if (e.type === 'poke') { V.fire = { s: 2, k: 1 }; go('fire', 0.5); sfx.kindle(); const p = H().spot('log', 2, 0, p1); scene.burst(p.x, p.y + 0.03, p.z, 0xffa040, 5, 0.18, 'crumb'); }
       else if (e.type === 'catch') sfx.kindle(0.4);
-      else if (e.type === 'pound') { go('hit', 0.16); V.raise = 0; sfx.pound(e.pw); buzz(14 + 22 * e.pw, 0.3 + 0.3 * e.pw); scene.rig.shake = Math.max(scene.rig.shake, 0.08 + 0.16 * e.pw); const p = H().bd(e.x * SV.pound, 0.03, 0); scene.burst(p.x, p.y, p.z, 0xf0dcae, 2 + Math.round(e.pw * 3), 0.10, 'crumb'); if (e.torn) { sfx.snap(0.5); say('찢어졌다 · 얇은 데는 살살', 1.6); } }
       else if (e.type === 'flip') { go('flip', 0.28); sfx.sizzle(0.55); buzz(8, 0.2); if (e.c < 0.55) say('아직 허옇다', 1); else if (e.c > 1.3) say('탔다', 1.1); }
       else if (e.type === 'take') { go('take', 0.4); sfx.pluck(); buzz(10, 0.25); }
       else if (e.type === 'burn') { say('탄내가 난다', 1.3); }
@@ -106,8 +104,8 @@ export function createCook({ get, scene, sfx, toast, teach, untip, save, floatTe
   function tick(dt, ix = 0, iy = 0) {
     const s = get(), is = active(); if (is !== shown) { shown = is; document.body.classList.toggle('cooking', is); el.ck.hidden = el.ckPad.hidden = !is; if (!is) { el.ckDish.hidden = true; el.ckAlt.hidden = true; document.body.classList.remove('cookaim', 'cookfire', 'cookdone'); scene.rig.shot && scene.rig.shot.cook && (scene.rig.shot = null); } uiKey = ''; } if (!is || dt <= 0) return;
     V.t += dt; V.noteT -= dt; V.rest = (V.rest || 0) - dt; for (const k in V.T) V.T[k] = Math.max(0, V.T[k] - dt); slide(ix, iy, dt); run(CK.cookTick(s, dt, I())); const c = C(); if (!c || !active()) return; if (V.hold && !c.res && c.st.k === 'season' && !c.st.on && verb().main.hold) run(CK.cookPress(s, I())); const S = c.res ? null : c.st;
-    // 젓는 빠르기·주무르는 손·치켜든 방망이
-    const stir = S && ((S.on && (S.k === 'toen' || (S.k === 'bap' && S.open))) ? 1 : S.on && S.k === 'scrub' ? 1 : S.on && S.k === 'season' ? 0.8 : S.k === 'soup' && S.in && !S.on ? 0.16 : S.k === 'toen' && S.in ? 0.10 : 0); V.stir += ((stir || 0) - V.stir) * Math.min(1, dt * 5); V.th += dt * (0.8 + 5.6 * V.stir) * (V.stir > 0.02 ? 1 : 0); if (S && S.k === 'pound') V.raise += ((S.on ? 0.42 + 0.58 * S.pw : 0.34) - V.raise) * (1 - Math.exp(-dt * (S.on ? 16 : 10)));
+    // 젓는 빠르기
+    const stir = S && ((S.on && (S.k === 'toen' || (S.k === 'bap' && S.open))) ? 1 : S.on && S.k === 'scrub' ? 1 : S.on && S.k === 'season' ? 0.8 : S.k === 'soup' && S.in && !S.on ? 0.16 : S.k === 'toen' && S.in ? 0.10 : 0); V.stir += ((stir || 0) - V.stir) * Math.min(1, dt * 5); V.th += dt * (0.8 + 5.6 * V.stir) * (V.stir > 0.02 ? 1 : 0);
     if (S && S.k === 'soup' && S.on) { V.pin = (V.pin || 0) - dt; if (V.pin <= 0) { V.pin = 0.07; const p = H().pt(-0.02 + Math.random() * 0.04, 0.60, -0.03 + Math.random() * 0.04); scene.burst(p.x, p.y, p.z, 0xffffff, 1, 0.03, 'crumb'); } }
     if (S && S.on && (S.k === 'scrub' || S.k === 'season')) { V.pin = (V.pin || 0) - dt; if (V.pin <= 0) { V.pin = 0.13; const a = V.th, p = H().pt(Math.cos(a) * 0.125, 0.37, Math.sin(a) * 0.095 - 0.02); if (S.k === 'scrub') { scene.burst(p.x, p.y, p.z, 0x8a4422, 2, 0.10, 'crumb'); V.scr = !V.scr; if (V.scr) sfx.scrub(); buzz(5, 0.1); } } }
     sound(s, c, S, dt); if (c.res) { if (V.eat > 0) { V.eat -= dt; if (V.eat <= 0) { ate(); return; } } } frameShot(dt); ui(s, c, S);
@@ -123,8 +121,8 @@ export function createCook({ get, scene, sfx, toast, teach, untip, save, floatTe
     document.body.classList.toggle('cookaim', !!v.aim); document.body.classList.toggle('cookfire', !!v.fire); document.body.classList.toggle('cookdone', !!c.res);
   }
   function card(e) {
-    const s = get(), pre = DISHES[e.dish].pre, L = [...new Set(e.t)].slice(0, 3); el.ckDish.hidden = false;
-    el.ckDish.innerHTML = `<h3>${pre ? DISHES[e.dish].got : CK.dishName(e.dish, e.q)}${e.first ? '<i>처음</i>' : e.best ? '<i>가장 잘된 솜씨</i>' : ''}</h3><p>${L.join(' · ')}</p>${pre ? '<p class="fx">찬물에 하룻밤 담가 쓴맛을 뺀다</p>' : `<p class="fx">배 +${CK.fullOf(e.dish, e.q)} · ${CK.fxText(e.dish, e.q)}</p>`}<div>${pre ? `<button data-h="eat" class="main">${touch() ? '' : '<kbd>Space</kbd>'}찬물에 담그기</button>` : `<button data-h="eat" class="main">${touch() ? '' : '<kbd>Space</kbd>'}먹기</button><button data-h="pack">${touch() ? '' : '<kbd>F</kbd>'}싸 두기 <small>${CK.packed(s).length}/${COOK.pack}</small></button>`}</div>`;
+    const s = get(), L = [...new Set(e.t)].slice(0, 3); el.ckDish.hidden = false;
+    el.ckDish.innerHTML = `<h3>${CK.dishName(e.dish, e.q)}${e.first ? '<i>처음</i>' : e.best ? '<i>가장 잘된 솜씨</i>' : ''}</h3><p>${L.join(' · ')}</p><p class="fx">배 +${CK.fullOf(e.dish, e.q)} · ${CK.fxText(e.dish, e.q)}</p><div><button data-h="eat" class="main">${touch() ? '' : '<kbd>Space</kbd>'}먹기</button><button data-h="pack">${touch() ? '' : '<kbd>F</kbd>'}싸 두기 <small>${CK.packed(s).length}/${COOK.pack}</small></button></div>`;
   }
   el.ckDish.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) take(b.dataset.h); });
 
@@ -145,11 +143,8 @@ export function createCook({ get, scene, sfx, toast, teach, untip, save, floatTe
     let fire = null; if (on('fire') && V.fire) { const k = prog('fire'), p = K.spot('log', V.fire.s, 0, new Vector3()), a = V.fire.s === 0 || V.fire.s === 2 || V.fire.s === 4 ? 'left' : 'right', q = V.fire.k > 0 ? ease(k * 1.6) : 1 - ease(k * 1.4), c0 = K.pt(0, 0.08, 0); p.lerp(c0, 0.18 * q); p.y += 0.03; fire = { a, h: { p, fist: 0.75, fast: 26 } }; }
     const fin = (r) => { if (fire) { r[fire.a] = fire.h; if (fire.a === 'right') { r.pose = null; r.tool = null; } r.reach = Math.max(r.reach, 0.56); } return r; };
     if (S.k === 'cut') {
-      const it = S.it[S.j], s = SV.cut, x = (-it.L / 2 + S.x) * s, k = on('chop') ? Math.sin(Math.PI * Math.pow(prog('chop'), 0.55)) : 0, wait = S.wait > 0 ? 0.05 : 0, h = (S.h === 'pyogo' ? 0.060 : 0.036) + wait, lx = clamp(x + 0.040, -0.10, it.L / 2 * s + 0.01);
-      return { ...o, reach: 0.48, side: 0.06, tool: 'knife', right: null, pose: { tip: K.bd(x, lerp(h, 0.002, k), 0.012), u: [0.02, lerp(0.10, -0.03, k), 1], b: [0, -1, 0], len: 0.158, bl: 0.036, k: 34 }, left: { p: K.bd(lx + 0.012, S.h === 'pyogo' ? 0.040 : 0.026, -0.012), fist: 0.62, fast: 22, f: [-0.62, -0.62, 0.42], z: [-0.55, 0.45, 0.70], pinch: 0.035 } };
-    }
-    if (S.k === 'pound') {
-      const hit = on('hit') ? 1 - prog('hit') : 0, r = V.raise * (1 - hit), al = lerp(-0.02, 1.05, r), x = V.x * SV.pound; return { ...o, reach: 0.50, side: 0.02, tool: 'club', right: null, pose: { tip: K.bd(x, 0.030 + 0.24 * r, 0.004 - 0.05 * r), u: [0.10, Math.sin(al), Math.cos(al)], b: [0, -1, 0.1], len: 0.215, bl: 0, k: hit ? 60 : 24 }, left: { p: K.bd(0.142, 0.020, -0.012), fist: 0.5, fast: 14, f: [-0.70, -0.52, 0.50], z: [-0.5, 0.5, 0.65], pinch: 0.035 } };
+      const it = S.it[S.j], s = SV.cut, x = (-it.L / 2 + S.x) * s, k = on('chop') ? Math.sin(Math.PI * Math.pow(prog('chop'), 0.55)) : 0, wait = S.wait > 0 ? 0.05 : 0, h = (S.h === 'pyogo' ? 0.060 : S.h === 'deodeok' ? 0.096 : 0.036) + wait, lx = clamp(x + 0.040, -0.10, it.L / 2 * s + 0.01);
+      return { ...o, reach: 0.48, side: 0.06, tool: 'knife', right: null, pose: { tip: K.bd(x, lerp(h, 0.002, k), 0.012), u: [0.02, lerp(0.10, -0.03, k), 1], b: [0, -1, 0], len: 0.158, bl: 0.036, k: 34 }, left: { p: K.bd(lx + 0.012, S.h === 'pyogo' ? 0.040 : S.h === 'deodeok' ? 0.066 : 0.026, -0.012), fist: 0.62, fast: 22, f: [-0.62, -0.62, 0.42], z: [-0.55, 0.45, 0.70], pinch: 0.035 } };
     }
     if (S.k === 'rub') { const g = ease(S.g), w = Math.sin(V.t * 3.2) * 0.012 * (1 - g), h = (e) => ({ p: K.bd(e * lerp(0.070, 0.038, g) + w, lerp(0.110, 0.070, g), 0.004 + e * w), fist: lerp(0.30, 0.98, g), fast: 26, f: [-e * 0.34, -0.86, 0.38], z: [-e * 0.75, 0.10, 0.60], pinch: 0.045 }); return { ...o, reach: 0.48, left: h(1), right: h(-1) }; }
     if (S.k === 'grill') {
@@ -167,7 +162,7 @@ export function createCook({ get, scene, sfx, toast, teach, untip, save, floatTe
       if (S.lift > 0 || on('lid')) { const p = K.knob(); return fin({ ...o, reach: 0.52, side: 0.12, left: { p, fist: 0.9, fast: 40, f: [0.05, -0.80, 0.58], z: [-0.85, 0.25, 0.30] }, right: on('drop') ? pourHands(o).right : KNEE_R }); }
       if (S.open) { const a = V.th * 0.8, r = 0.085; return fin({ ...o, reach: 0.48, tool: 'paddle', right: null, pose: { tip: K.pt(Math.cos(a) * r, 0.385 + 0.02 * Math.sin(a * 2), Math.sin(a) * r * 0.8), u: [0.22, -0.82, 0.46], b: [0.5, 0.6, 0.5], len: 0.255, k: 22 } }); } return fin(o);
     }
-    // 국·된장국·삶기: 국자
+    // 수프·데치기: 국자
     if (on('drop')) return fin(pourHands(o));
     if (S.k === 'soup' && S.on) return fin({ ...o, reach: 0.52, right: { p: K.pt(-0.01, 0.62 + 0.006 * Math.sin(V.t * 22), -0.02), fist: 0.78, fast: 14, f: [0.10, -0.62, 0.70], z: [0.80, 0.30, 0.45], pinch: 0.02 } });
     if (on('taste') && scene.hero.actor) { const k = prog('taste'), a = ease(k / 0.35) * ease((1 - k) / 0.25), h = scene.hero.actor.bone('head').getWorldPosition(p2), f = CK.seatOf(KITCHEN.at[c.at] || KITCHEN.at[0]).face, m = new Vector3(h.x + Math.sin(f) * 0.150 * U, h.y - 0.02 * U, h.z + Math.cos(f) * 0.150 * U), t = K.pt(0.03, 0.40, -0.05).lerp(m, a); return fin({ ...o, reach: 0.52, tool: 'ladle', right: null, pose: { tip: t, u: [lerp(0.26, 0.60, a), lerp(-0.85, 0.10, a), lerp(0.45, -0.62, a)], b: [0, lerp(0.2, 0.95, a), lerp(1, 0.2, a)], len: 0.525, r: lerp(0.06, 0.24, a), k: 18 } }); }
@@ -178,9 +173,9 @@ export function createCook({ get, scene, sfx, toast, teach, untip, save, floatTe
   /** 도마나 그릇의 것을 솥에 붓는 두 손 */
   function pourHands(o) { const k = prog('drop'), a = ease(k / 0.4), K = H(), p = K.pt(lerp(0.30, 0.03, a), lerp(0.42, 0.62, a), lerp(-0.20, -0.06, a)), h = (e) => ({ p: p.clone().add(p2.set(e * 0.06 * U, 0, 0)), fist: 0.35, fast: 22, f: [-e * 0.2, -0.55 - 0.3 * a, 0.75], z: [-e * 0.7, 0.55, 0.2] }); return { ...o, reach: 0.48, tool: null, left: h(1), right: h(-1) }; }
   const lookPt = () => { const c = C(); if (!c) return null; if (c.res) return V.rest > 0 && V.eat <= 0 ? bowl(look) : null; const sd = CK.sideOf(c); return look.copy(sd > 0 ? H().bd(0, 0.34, 0.45) : sd < 0 ? H().gr(V.x * 0.6, 0.34, 0.45) : H().pt(0, 0.66, 0.40)); };
-  const icon = () => { const c = C(), S = st(); if (!c) return ''; if (!S) return ic('bowl'); const v = verb().main.t; return v.includes('장작') || v.includes('불') ? ic('log') : v.includes('소금') ? ic('salt') : v.includes('치즈') ? ic('jang') : v.includes('기름') ? ic('oil') : v.includes('넣기') || v.includes('얹기') ? ic(c.dish === 'gosa' || c.dish === 'blanch' ? 'gosari' : Object.keys(DISHES[c.dish].herb)[0]) : v.includes('뚜껑') ? ic('pot') : v.includes('젓기') || v.includes('건지') ? ic('ladle') : v.includes('문지') ? ic('wisp') : v.includes('보리') ? ic('paddle') : ic(ICON[S.k] || 'pot'); };
+  const icon = () => { const c = C(), S = st(); if (!c) return ''; if (!S) return ic('bowl'); const v = verb().main.t; return v.includes('장작') || v.includes('불') ? ic('log') : v.includes('소금') ? ic('salt') : v.includes('치즈') ? ic('jang') : v.includes('기름') ? ic('oil') : v.includes('넣기') || v.includes('얹기') ? ic(Object.keys(DISHES[c.dish].herb)[0]) : v.includes('뚜껑') ? ic('pot') : v.includes('젓기') || v.includes('건지') ? ic('ladle') : v.includes('문지') ? ic('wisp') : v.includes('보리') ? ic('paddle') : ic(ICON[S.k] || 'pot'); };
   for (const [k, f] of [['ckAdd', log], ['ckPull', pull], ['ckAlt', alt]]) el[k].addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); f(); el[k].classList.add('on'); setTimeout(() => el[k].classList.remove('on'), 140); });
   el.ckQuit.onclick = quit; { let armed = 0; el.ckDrop.onclick = () => { if (performance.now() - armed < 2600) { armed = 0; el.ckDrop.textContent = '버리기'; drop(); } else { armed = performance.now(); el.ckDrop.textContent = '정말 버릴까'; setTimeout(() => { if (performance.now() - armed >= 2500) el.ckDrop.textContent = '버리기'; }, 2650); } }; }
-  return { start, resume, quit, drop, active, tick, view, act, down, up, alt, log, pull, aimAt, lookPt, zoom: (k) => { V.zoom = clamp(V.zoom * k, 0.72, 1.45); }, verb: () => { const c = C(); return c && c.res ? '' : verb().main.t; }, hold: () => !!verb().main.hold || (st() && st().k === 'pound'), icon, aims: () => !!verb().aim, V };
+  return { start, resume, quit, drop, active, tick, view, act, down, up, alt, log, pull, aimAt, lookPt, zoom: (k) => { V.zoom = clamp(V.zoom * k, 0.72, 1.45); }, verb: () => { const c = C(); return c && c.res ? '' : verb().main.t; }, hold: () => !!verb().main.hold, icon, aims: () => !!verb().aim, V };
 }
 void HERBS;

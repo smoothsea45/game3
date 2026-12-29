@@ -15,7 +15,25 @@ export const FOLK = {
   m1:     { name: '테오', role: '농부', voice: 'mid' },
   f1:     { name: '네리아', role: '빨래하는 이', voice: 'woman' },
   m2:     { name: '콘라드', role: '문지기', voice: 'low' },
+  // ---- 누나의 집 이야기 (life.mjs) ---- 새 인물은 제 ID를 갖고 모형만 빌린다(model). 이름은 원고를 기다린다: 지금은 호칭과 하는 일로 부른다
+  sister:          { name: '누나', role: '', model: 'kin_weaver' },
+  husband:         { name: '매형', role: '', model: 'kin_carver' },
+  husbands_mother: { name: '시어머니', role: '', model: 'kin_elder' },
+  mine_foreman:    { name: '반장', role: '광산', model: 'beom' },
+  shopkeeper:      { name: '상인', role: '상점', model: 'nuri' },
+  blacksmith:      { name: '대장장이', role: '대장간', model: 'dodam' },
+  gatekeeper:      { name: '문지기', role: '', model: 'm2' },
+  farmer:          { name: '농부', role: '', model: 'm1' },
+  woodcutter:      { name: '나무꾼', role: '', model: 'hansol' },
+  village_child:   { name: '아이', role: '', model: 'bori' },
+  old_man:         { name: '노인', role: '', model: 'maro' },
 };
+/** 이 사람이 쓰는 모형 (assets/people) */
+export const modelOf = (id) => (FOLK[id] && FOLK[id].model) || id;
+/** 주인공의 모형: 누나의 집은 제 모형, 옛 이야기는 옛 모형 */
+export const heroModel = (s) => (s && s.life ? 'kin_young' : 'hero');
+/** 지금 하는 이야기의 상태: 누나의 집(life) 또는 옛 이야기(story) */
+const tale = (s) => s.life || s.story;
 
 // ---- 길목 ---- (돌길·흙길 위의 점과 이어진 곳)
 export const NET = {
@@ -44,6 +62,10 @@ export function route(a, b) {
 
 // ---- 하는 일 자리 ---- [x, z, 보는 각(0 = 남쪽 +z), 몸짓]
 const N = Math.PI, E = Math.PI / 2, W = -Math.PI / 2, S0 = 0;
+// 누나의 집 안: 마을 지도에서 멀리 떨어진 한 칸(room.js가 짓는다). at = 걸상 가운데(t 식탁·w2 작업대)나 서는 자리(w0·w1) [x, z, 보는 각] (방 가운데에서 칸)
+export const ROOM = { x: -34, z: 8, w: 3.1, d: 2.4, at: { t0: [-1.20, 0.10, E], t1: [-0.55, -0.34, S0], t2: [0.10, 0.10, W], t3: [-0.55, 0.54, N], w0: [0.30, 0.86, 2.50], w1: [0.86, -0.52, 0.10], w2: [1.34, 0.14, W] } };
+export const inRoom = (x, z) => Math.abs(x - ROOM.x) < ROOM.w / 2 + 0.3 && Math.abs(z - ROOM.z) < ROOM.d / 2 + 0.3;
+const inside = (k, act) => { const [x, z, f] = ROOM.at[k], go = act === 'stand' ? 0 : 0.21; return [ROOM.x + x + Math.sin(f) * go, ROOM.z + z + Math.cos(f) * go, f, act]; };      // 앉는 사람은 걸상 가운데에서 0.21칸 앞에 선다 (people.js의 sitOn과 짝)
 export const SPOT = {
   h1: [4.6, 4.7, N, 'in'], h2: [19.0, 4.8, N, 'in'], out: [12.5, 27.5, S0, 'in'], hmIn: [4.4, 9.4, N, 'in'], hOut: [12.0, -0.6, N, 'in'],
   gate: [11.25, 13.2, 0.3, 'lean'], fireW: [7.36, 13.75, 1.79, 'sit'], fireE: [9.50, 14.25, -2.33, 'sit'], fireN: [8.84, 12.35, -0.29, 'sit'], fireS: [8.0, 14.55, 2.75, 'stand'],
@@ -51,6 +73,10 @@ export const SPOT = {
   shop: [12.0, 8.62, S0, 'trade'], smith: [19.12, 7.97, S0, 'hammer'], smithIdle: [18.0, 9.62, S0, 'arms'],
   mineSeat: [14.05, 5.0, -1.15, 'sitlow'], chop: [15.86, 17.58, -0.6, 'split'], wood: [10.11, 24.87, 0.6, 'axe'], kiln: [9.55, 22.35, -1.9, 'arms'],
   stoneQ: [38.9, 9.1, 0.9, 'chisel'], stoneM: [4.95, 16.25, 0.25, 'chisel'], hoe: [27.2, 5.15, 0.5, 'hoe'], hoe2: [29.0, 4.7, -1.2, 'hoe'], wash: [7.9, 3.0, 2.4, 'hang'], herb: [22.05, 17.5, 0.85, 'kneel'], herb2: [8.7, 16.7, -2.5, 'kneel'], guard: [13.85, 18.2, -2.3, 'guard'], guardE: [22.7, 12.85, -2.1, 'guard'], ledger: [13.35, 13.0, -0.9, 'ledger'],
+  // 누나의 집 안: t0~t3 식탁(나·누나·매형·시어머니), w0~w2 작업대(나·누나·매형)
+  t0: inside('t0', 'dine'), t1: inside('t1', 'dine'), t2: inside('t2', 'dine'), t3: inside('t3', 'dine'), w0: inside('w0', 'stand'), w1: inside('w1', 'stand'), w2: inside('w2', 'carve'),
+  // 누나의 집 마당: 문 앞·베틀·작업대·솥·빗자루질
+  doorS: [5.95, 10.0, 0.35, 'stand'], loomS: [2.02, 11.84, S0, 'weave'], benchS: [2.05, 14.32, S0, 'carve'], potH: [2.1, 8.74, S0, 'stir'], yardH: [4.35, 11.1, 0.9, 'sweep'], hangS: [1.72, 13.3, W, 'hang'],
   mineL: [10.4, 5.6, 2.7, 'stand'], mineR: [13.5, 5.8, -2.6, 'stand'], lamp: [12.9, 4.35, -2.2, 'stand'],
   end1: [10.1, 6.1, 2.6, 'stand'], end2: [10.9, 6.6, 2.85, 'stand'], end3: [11.7, 6.95, 3.05, 'stand'], end4: [12.75, 6.9, -3.0, 'stand'], end5: [13.6, 6.5, -2.75, 'stand'], end6: [9.75, 5.2, 2.0, 'stand'], end7: [14.4, 5.9, -2.4, 'stand'], end8: [10.45, 5.3, 2.35, 'stand'], end9: [13.7, 5.35, -2.3, 'stand'], end10: [11.3, 6.0, 2.95, 'stand'],
 };
@@ -68,12 +94,19 @@ export const DAY = {
   f1:     [[7.2, 'well'], [8.6, 'wash'], [11.7, 'well'], [12.4, 'fireS'], [13.6, 'wash'], [17.0, 'well'], [18.4, 'h1']],
   m2:     [[6.0, 'guard'], [14.0, 'guardE'], [20.0, 'guard'], [23.5, 'out']],
   garam:  [[9.0, 'ledger'], [17.5, 'out']],
+  sister:          [[6.5, 'loomS'], [12.1, 'hangS'], [13.0, 'loomS'], [17.8, 'hmIn']],
+  husband:         [[7.0, 'benchS'], [17.6, 'hmIn']],
+  husbands_mother: [[6.3, 'potH'], [8.8, 'yardH'], [11.0, 'potH'], [13.2, 'yardH'], [15.8, 'potH'], [18.0, 'hmIn']],
+  mine_foreman:    [[6.0, 'mineR'], [20.6, 'h2']],
+  shopkeeper:      [[5.8, 'shop'], [22.0, 'h1']],
+  old_man:         [[7.6, 'fireW'], [9.2, 'plaza'], [12.6, 'fireW'], [15.0, 'plaza'], [17.6, 'fireW'], [20.6, 'h2']],
 };
+Object.assign(DAY, { blacksmith: DAY.dodam, gatekeeper: DAY.m2, farmer: DAY.m1, woodcutter: DAY.hansol });
 // 피프: 마당 이곳저곳을 뛰어다닌다
 {
   const B = [[10.7, 12.4, 2.2], [13.7, 11.0, -1.0], [9.4, 10.6, 1.2], [6.5, 11.9, 0.4], [11.4, 16.2, 3.0], [13.4, 13.8, -2.0], [14.9, 11.9, 2.4], [10.2, 7.3, 0.6], [12.6, 12.9, -2.6]];
   B.forEach(([x, z, f], i) => { SPOT['b' + i] = [x, z, f, 'play']; }); SPOT.bEat = [9.11, 14.66, -2.33, 'sit'];
-  const D = DAY.bori = []; for (let h = 7.8, i = 0; h < 19.3; h += 0.26, i++) { if (h > 12.1 && h < 13.0) { if (D[D.length - 1][1] !== 'bEat') D.push([h, 'bEat']); continue; } D.push([Math.round(h * 100) / 100, 'b' + (i * 4) % B.length]); } D.push([19.4, 'h1']);
+  const D = DAY.bori = []; for (let h = 7.8, i = 0; h < 19.3; h += 0.26, i++) { if (h > 12.1 && h < 13.0) { if (D[D.length - 1][1] !== 'bEat') D.push([h, 'bEat']); continue; } D.push([Math.round(h * 100) / 100, 'b' + (i * 4) % B.length]); } D.push([19.4, 'h1']); DAY.village_child = D;
 }
 export const WALK = 1.05, JOG = 2.6;   // 걷기·뛰기 빠르기(칸/초)
 
@@ -85,13 +118,16 @@ export const pathLen = (P) => { let L = 0; for (let i = 0; i + 1 < P.length; i++
 
 /** 마을에 있는 사람들 (이야기가 나아갈수록 떠났던 이웃이 돌아온다) */
 export function present(s) {
+  if (s.life) return LIFE;
   const ch = s.story ? s.story.ch : 1, L = ['maro', 'beom', 'nuri', 'haemi', 'dodam', 'hansol', 'dolmi', 'bori', 'f2'];
   if (ch >= 2) L.push('f1'); if (ch >= 3) L.push('m1'); if (ch >= 4) L.push('m2');
   if (s.story && (s.story.garam || (ch >= 3 && s.day % 5 === 0))) L.push('garam');
   return L;
 }
+const LIFE = ['sister', 'husband', 'husbands_mother', 'mine_foreman', 'shopkeeper', 'blacksmith', 'gatekeeper', 'farmer', 'woodcutter', 'village_child', 'old_man'];
 /** 이야기 때문에 다른 자리에 있어야 하는 사람 → 자리 이름 */
-export function placeOf(s, id) { const p = s.story && s.story.place; return p && p[id]; }
+export function placeOf(s, id) { const q = tale(s), p = q && q.place; return p && p[id]; }
+export const placed = (s, id) => !!placeOf(s, id);
 
 const turnOf = (D, h) => { let i = D.length - 1; if (h >= D[0][0]) for (let k = 0; k < D.length; k++) if (h >= D[k][0]) i = k; return i; };      // 이 시각이 하루의 몇째 줄인가
 /** 지금 어디서 무엇을 하나: { x, z, face, act, v(걷는 빠르기), in(집 안) } */
@@ -99,8 +135,8 @@ export function whereIs(s, id) {
   const fix = placeOf(s, id), h = s.clock;
   if (fix && SPOT[fix]) { const q = SPOT[fix]; return { x: q[0], z: q[1], face: q[2], act: q[3], v: 0, in: q[3] === 'in' }; }
   const D = DAY[id]; if (!D) return null; const i = turnOf(D, h);
-  const cur = SPOT[D[i][1]], prev = SPOT[D[(i + D.length - 1) % D.length][1]], t = h < D[0][0] ? 1e9 : (h - D[i][0]) * CLOCK.hour, P = route([prev[0], prev[1]], [cur[0], cur[1]]), L = pathLen(P), v = id === 'bori' ? JOG : WALK, d = t * v;
-  if (d < L) { const q = along(P, d); return { ...q, act: id === 'bori' ? 'run' : 'walk', v, in: false }; }
+  const cur = SPOT[D[i][1]], prev = SPOT[D[(i + D.length - 1) % D.length][1]], t = h < D[0][0] ? 1e9 : (h - D[i][0]) * CLOCK.hour, P = route([prev[0], prev[1]], [cur[0], cur[1]]), L = pathLen(P), kid = modelOf(id) === 'bori', v = kid ? JOG : WALK, d = t * v;
+  if (d < L) { const q = along(P, d); return { ...q, act: kid ? 'run' : 'walk', v, in: false }; }
   return { x: cur[0], z: cur[1], face: cur[2], act: cur[3], v: 0, in: cur[3] === 'in' };
 }
 /** 집 안에 있거나 마을을 떠나 만날 수 없을 때, 다음에 만날 자리와 시각: { x, z, h, away 마을 밖 } (나와 있으면 null) */

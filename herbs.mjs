@@ -1,4 +1,4 @@
-// 의식주 — 약초·버섯·뿌리 규칙 (순수: 한 포기씩 다룬다. 기력·숙련·바구니는 gather.mjs)
+// 의식주 — 들나물·버섯·뿌리 규칙 (순수: 한 포기씩 다룬다. 기력·숙련·바구니는 gather.mjs)
 // 포기 자리 x·z는 마을 칸 좌표, 포기 안의 치수는 미터(x 동쪽, y 위, z 남쪽). 생김새는 씨앗에서 늘 같게 나온다
 //   포기 h = { id, k: 종류, x, z, ry, seed, gen: 몇 번째로 난 것, got: 딴 낱개 번호들, wait: 다시 나기까지(일) | 0, age: 버섯이 돋은 지(일) }
 import { HERBS, HERB, KILN } from './data.mjs';
@@ -22,7 +22,7 @@ export function genHerbs(seed, trees) {
   strew('pyogo', 3, 0.95, 9, 3.2);
   strew('gosari', 2, 1.05, 9, 1.7, 6); strew('gosari', 3, 1.0, 9, 1.8);
   strew('chwi', 4, 0.5, 1.25, 1.6);
-  strew('deodeok', 3, 0.5, 1.4, 1.9);
+  strew('deodeok', 3, 0.95, 9, 1.7);      // 파스닙은 볕을 좋아한다: 나무 그늘에서 떨어진 빈터
   const M = MEADOW.map((p) => [r(), p]).sort((a, b) => a[0] - b[0]).slice(0, 4); for (const [, [x, z]] of M) add('doraji', x + (r() - 0.5) * 0.3, z + (r() - 0.5) * 0.3);
   // 버섯은 비가 와야 돋는다. 첫날은 며칠 전 비로 한 곳에 나 있다
   let first = true; for (const h of out) if (h.k === 'pyogo') { h.wait = first ? 0 : 1; h.age = first ? 1 : 0; first = false; }
@@ -42,7 +42,7 @@ export const left = (h) => (isRoot(h) ? 1 : piecesOf(h).filter((p) => !p.bud).le
 // ---- 생김새 ----
 const memo = new Map();
 const recall = (h, f) => { const key = `${h.k}:${h.seed}:${h.gen}:${h.age || 0}`; let v = memo.get(key); if (!v) { if (memo.size > 200) memo.clear(); memo.set(key, v = f(rng(hash(h.seed, h.gen, 7)))); } return v; };
-/** 낱개(순·잎·갓). 용꼬리순 gosari {x,z,h 키,la 기운 쪽,lm 기운 정도,tough 질긴 밑동 비율} · 실버리프 chwi {a 돌려난 각,len 잎자루,size 잎,up 선 정도,old 0 어림~1 쇰} · 등불버섯 pyogo {u 통나무 따라,th 둘레 각,size 갓 지름,open 핀 정도} */
+/** 낱개(순·잎·갓). 아스파라거스 gosari {x,z,h 키,la 기운 쪽,lm 기운 정도,tough 질긴 밑동 비율} · 마늘냉이 chwi {a 돌려난 각,len 잎자루,size 잎,up 선 정도,old 0 어림~1 쇰} · 느타리 pyogo {u 통나무 따라,th 둘레 각,size 갓 지름,open 핀 정도} */
 export function piecesOf(h) {
   return recall(h, (r) => {
     const out = [];
@@ -50,15 +50,20 @@ export function piecesOf(h) {
       const n = 5 + Math.floor(r() * 3);
       for (let i = 0; i < n; i++) { const a = i * 2.4 + r() * 0.8, d = 0.04 + 0.15 * Math.sqrt((i + r() * 0.6) / n), H = 0.20 + 0.17 * r(); out.push({ x: r3(Math.cos(a) * d), z: r3(Math.sin(a) * d), h: r3(H), la: r3(a + (r() - 0.5)), lm: r3(0.05 + r() * 0.12), tough: r3(clamp(0.14 + (H - 0.20) * 1.5 + r() * 0.12, 0.12, 0.52)), tw: r3(r() * 6.28) }); }
     } else if (h.k === 'chwi') {
-      const n = 8 + Math.floor(r() * 3); out.push({ bud: true, a: 0, len: 0.05, size: 0.03, up: 1.3, old: 0 });      // 가운데 새순: 남겨야 또 난다
+      const n = 8 + Math.floor(r() * 3); out.push({ bud: true, a: r3(r() * 6.283), len: 0.05, size: 0.03, up: 1.3, old: 0 });      // 가운데 꽃대: 남겨야 씨가 앉아 또 난다
       for (let i = 0; i < n; i++) { const k = i / (n - 1), old = clamp(k * 0.95 + (r() - 0.5) * 0.25, 0, 1); out.push({ a: r3(i * 2.4 + r() * 0.5), len: r3(0.07 + 0.075 * k + r() * 0.02), size: r3(0.048 + 0.045 * k + r() * 0.012), up: r3(1.15 - 0.75 * k + r() * 0.12), old: r3(old) }); }
     } else if (h.k === 'pyogo') {
-      const n = 5 + Math.floor(r() * 4), age = h.age || 1;
-      for (let i = 0; i < n; i++) { const big = 0.75 + 0.5 * r(), open = clamp(0.10 + age * 0.30 + (r() - 0.5) * 0.28, 0.08, 1.15); out.push({ u: r3(-0.42 + 0.84 * (i + 0.2 + r() * 0.6) / n), th: r3((r() - 0.5) * 2.0), size: r3(0.085 * big * (0.42 + 0.62 * Math.min(1, open))), open: r3(open), tw: r3(r() * 6.28) }); }
+      // 느타리: 두 무리가 통나무의 두 옆으로 켜켜이 포개진다 (t = 위에서 몇 번째 켜)
+      const n = 5 + Math.floor(r() * 4), age = h.age || 1, sd = r() < 0.5 ? -1 : 1, c = [-0.24 + (r() - 0.5) * 0.14, 0.24 + (r() - 0.5) * 0.14];
+      for (let i = 0; i < n; i++) { const w = i % 2, t = i >> 1, big = 0.75 + 0.5 * r(), open = clamp(0.10 + age * 0.30 + (r() - 0.5) * 0.28, 0.08, 1.15); out.push({ u: r3(c[w] + (t % 2 ? 0.046 : -0.040) + (r() - 0.5) * 0.024), th: r3((w ? sd : -sd) * (0.30 + 0.29 * t + (r() - 0.5) * 0.08)), size: r3(0.085 * big * (0.42 + 0.62 * Math.min(1, open))), open: r3(open), tw: r3(r() * 6.28) }); }
     }
     return out;
   });
 }
+/** 느타리 무리 사이에 갓 돋은 어린 것: 너무 잘아 두고 온다 (그리기용) */
+export function budsOf(h) { const P = piecesOf(h), r = rng(hash(h.seed, h.gen, 31)), out = []; for (const w of [0, 1]) { const Q = P.filter((_, i) => i % 2 === w), c = Q.reduce((a, p) => a + p.u, 0) / Q.length, s = Q[0].th < 0 ? -1 : 1; for (let i = 0; i < 4; i++) out.push({ u: r3(c + (i % 2 ? 1 : -1) * (0.075 + 0.035 * r())), th: r3(s * (0.24 + 0.24 * i + 0.1 * r())), size: r3(0.014 + 0.012 * r()), open: 0.10, tw: r3(r() * 6.28) }); } return out; }
+/** 곁에 남은 것이 선 자리(m, 포기 가운데에서): 아스파라거스의 지난해 마른 줄기 · 꽃 핀 이태째 파스닙. 없으면 null */
+export function mateOf(h) { if (h.k !== 'gosari' && h.k !== 'deodeok') return null; const a = (hash(h.seed, 29) % 6283) / 1000, d = h.k === 'gosari' ? 0.20 : 0.44; return { x: r3(Math.cos(a) * d), z: r3(Math.sin(a) * d), a }; }
 /** 뿌리 {L 길이, R 굵기, pts: [{x,y,z,r}] (머리부터 끝까지), hair: 잔뿌리} */
 export const NP = 18;
 export function rootOf(h) {
@@ -74,7 +79,7 @@ export function rootOf(h) {
 
 // ---- 손으로 따기 ----
 // 누르고 있으면 힘이 1초에 1씩(손놀림만큼 빠르게) 는다. need를 넘기면 떨어진다. 다 안 됐을 때 놓으면 도로 돌아간다(벌 없음)
-/** 낱개 i를 u(용꼬리순: 쥔 높이 0 밑동~1 끝)에서 떼는 데 드는 힘 */
+/** 낱개 i를 u(아스파라거스: 쥔 높이 0 밑동~1 끝)에서 떼는 데 드는 힘 */
 export function pickNeed(h, i, u = 0.6) {
   const p = piecesOf(h)[i]; if (!p) return Infinity; const how = HERBS[h.k].how;
   if (how === 'snap') return u >= p.tough ? 0.30 + 0.22 * (1 - u) : 0.62 + 2.1 * (p.tough - u) / p.tough;      // 연한 데는 똑, 질긴 밑동은 휘기만 한다

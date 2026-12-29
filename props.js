@@ -68,9 +68,18 @@ export function createProps({ mesh, W, B, track, kit, MOBILE }) {
       const G = new Geo(); for (const z of [-1, 1]) for (const x of [-1, 1]) for (const y of [e / 2, h - e / 2]) { const X = x * (w - e) / 2, Z = z * (d / 2 + 0.004), c = G.v(X, y, Z + z * 0.003, 0, 0, [0, 0, z]); for (let i = 0; i <= 5; i++) { const t = i / 5 * TAU; G.v(X + Math.cos(t) * 0.011, y + Math.sin(t) * 0.011, Z - z * 0.004, 0, 0, [Math.cos(t) * 0.7, Math.sin(t) * 0.7, z * 0.7]); } for (let i = 0; i < 5; i++) z > 0 ? G.I.push(c, c + 1 + i, c + 2 + i) : G.I.push(c, c + 2 + i, c + 1 + i); } put(g, G.geo(), iron()); return g;
     },
     lantern: () => lamp(),
-    // 귀환등: 같은 등불의 옛 모습. relic = 무너진 갱에서 찾은 것(식은 루멘석, 한쪽 유리가 없고 지붕이 찌그러졌다), homelamp = 브리타가 다시 짠 것(얇게 간 루멘석 창)
-    relic: () => lamp({ ir: W('metal', 0x57524e, 1.6, { metalness: 0.25, roughness: 0.8 }), br: W('metal', 0x8a6c38, 1.6, { metalness: 0.30, roughness: 0.62 }), clear: B(0xb9c4c2, { transparent: true, opacity: 0.30, depthWrite: false, roughness: 0.4, side: THREE.DoubleSide }), stone: true, worn: true }),
-    homelamp: () => lamp({ ir: W('metal', 0x9a948c, 1.6, { metalness: 0.30, roughness: 0.55 }), clear: lumen(), bare: true }),
+    // 쇠기름 등잔: 부리 하나 달린 얕은 쇠접시에 굳기름과 심지. 뒤에서 넘어온 손잡이 끝의 갈고리로 바위틈에 박은 못에 건다 (16세기 광부의 등). 불꽃 자리 = [0, 0.040, 0.082]
+    tallow() {
+      const g = new THREE.Group(), S = MOBILE ? 14 : 20, ir = iron(), out = (a) => 0.060 * (1 + 0.62 * Math.pow(Math.max(0, Math.cos(a)), 9)), G = new Geo(), rows = [[0, 0], [0.70, 0], [0.97, 0.022], [1.03, 0.031], [0.95, 0.031], [0.86, 0.018]];
+      for (const [q, y] of rows) for (let i = 0; i <= S; i++) { const a = i / S * TAU, R = out(a) * q; G.v(Math.sin(a) * R, y, Math.cos(a) * R); } G.grid(0, S, rows.length - 1); put(g, G.geo(), ir);
+      const F = new Geo(), c = F.v(0, 0.0225, 0, 0, 0, [0, 1, 0]); for (let i = 0; i <= S; i++) { const a = i / S * TAU, R = out(a) * 0.90; F.v(Math.sin(a) * R, 0.0215, Math.cos(a) * R, 0, 0, [0, 1, 0]); } for (let i = 0; i < S; i++) F.I.push(c, c + 1 + i, c + 2 + i); put(g, F.geo(), B(0xe6d8b2, { roughness: 0.55 }), 0, 0, 0, false);
+      const wick = put(g, new THREE.CylinderGeometry(0.0034, 0.0044, 0.030, 5), B(0x1c1510), 0, 0.030, 0.076, false); wick.rotation.x = 0.5;
+      const V = (y, z) => new THREE.Vector3(0, y, z), tube = (P, n, k) => put(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), n, k, 5), ir);
+      tube([V(0.026, -0.056), V(0.075, -0.080), V(0.135, -0.058), V(0.166, -0.004)], 9, 0.0052); tube([V(0.160, 0), V(0.200, 0.004), V(0.236, -0.004), V(0.246, -0.026), V(0.226, -0.042)], 9, 0.0040); return g;
+    },
+    // 귀환등: 같은 등불의 옛 모습. relic = 무너진 갱에서 찾은 것(초가 밑동까지 탔고, 한쪽 유리가 없고 지붕이 찌그러졌다), homelamp = 브리타가 다시 짠 것(얇게 간 수정 창)
+    relic: () => lamp({ ir: W('metal', 0x57524e, 1.6, { metalness: 0.25, roughness: 0.8 }), br: W('metal', 0x8a6c38, 1.6, { metalness: 0.30, roughness: 0.62 }), clear: B(0xb9c4c2, { transparent: true, opacity: 0.30, depthWrite: false, roughness: 0.4, side: THREE.DoubleSide }), stub: true, worn: true }),
+    homelamp: () => lamp({ ir: W('metal', 0x9a948c, 1.6, { metalness: 0.30, roughness: 0.55 }), clear: crystal(), wax: 0.050 }),
     // 화톳불 자리: 둥글게 두른 돌과 재
     firepit() {
       const g = new THREE.Group(), r = rng(77), n = 11; for (let i = 0; i < n; i++) { const a = i / n * TAU + (r() - 0.5) * 0.12, k = 0.155 + r() * 0.055, q = put(g, pebble(20 + i), W('rockv', [0xa89c86, 0xb8aa92, 0x988c7c][i % 3], 0.7, {}, 1.1), Math.cos(a) * 0.60, 0.035 + k * 0.18, Math.sin(a) * 0.60); q.scale.set(k * 1.15, k * (0.85 + r() * 0.3), k); q.rotation.y = -a + (r() - 0.5) * 0.5; }
@@ -78,8 +87,8 @@ export function createProps({ mesh, W, B, track, kit, MOBILE }) {
     },
   };
   // 등불: 여섯 모 쇠틀에 유리, 유리마다 네 갈래 별(등불별). 고깔 지붕과 고리
-  // stone: 초 대신 식은 루멘석, worn: 유리 한 장이 없고 지붕이 찌그러졌다, bare: 속을 비운다
-  function lamp({ ir = iron(), br = gilt(), clear = glass(), stone = false, worn = false, bare = false } = {}) {
+  // wax: 초의 길이, stub: 초가 밑동까지 탔다, worn: 유리 한 장이 없고 지붕이 찌그러졌다
+  function lamp({ ir = iron(), br = gilt(), clear = glass(), wax = 0.085, stub = false, worn = false } = {}) {
     const g = new THREE.Group(), top = new THREE.Group(), hex = (o, r1, r0, h, y, m, open = false) => { const q = new THREE.CylinderGeometry(r1, r0, h, 6, 1, open).toNonIndexed(); q.computeVertexNormals(); return put(o, q, m, 0, y + h / 2, 0); };
     hex(g, 0.096, 0.106, 0.020, 0, ir); hex(g, 0.112, 0.118, 0.013, 0.020, br); hex(g, 0.100, 0.100, 0.020, 0.033, ir, true); hex(g, 0.115, 0.113, 0.020, 0.282, ir, true); hex(g, 0.120, 0.124, 0.010, 0.300, br);
     hex(top, 0.128, 0.142, 0.014, 0, ir); hex(top, 0.074, 0.128, 0.062, 0.014, ir, true); hex(top, 0.026, 0.074, 0.044, 0.076, ir, true); hex(top, 0.030, 0.030, 0.012, 0.120, br); hex(top, 0.008, 0.024, 0.018, 0.132, ir); put(top, new THREE.TorusGeometry(0.033, 0.0058, 5, 12), ir, 0, 0.174, 0);
@@ -97,15 +106,15 @@ export function createProps({ mesh, W, B, track, kit, MOBILE }) {
       for (let e = 0; e < 8; e++) star.I.push(f, f + 2 + e, f + 1 + e);
     }
     put(g, post.geo(), ir); put(g, star.geo(), ir, 0, 0, 0, false); put(g, pane.geo(), clear, 0, 0, 0, false);
-    if (stone) for (const [x, z, k, rx, rz] of [[0, 0, 1, 0.05, -0.06], [0.034, 0.012, 0.62, 0.30, -0.42], [-0.028, 0.022, 0.55, 0.36, 0.40], [-0.006, -0.032, 0.50, -0.5, 0.1]]) { const q = new THREE.Group(), m = B(0x8d999e, { roughness: 0.6, flatShading: true }); hex(q, 0.021 * k, 0.026 * k, 0.110 * k, 0, m, true); hex(q, 0.0008, 0.021 * k, 0.034 * k, 0.110 * k, m, true); q.position.set(x, 0.034, z); q.rotation.set(rx, x * 9, rz); g.add(q); }
-    else if (!bare) put(g, new THREE.CylinderGeometry(0.027, 0.030, 0.085, 8), B(0xf4e6c4), 0, 0.088, 0, false);
+    if (stub) { put(g, new THREE.LatheGeometry([[0.043, 0], [0.038, 0.004], [0.030, 0.008], [0.024, 0.017], [0.017, 0.018], [0.011, 0.009], [0.0001, 0.007]].map(([x, y]) => new THREE.Vector2(x, y)), 12), B(0xd2c4a0, { roughness: 0.6 }), 0, 0.034, 0, false); put(g, new THREE.CylinderGeometry(0.0022, 0.0028, 0.018, 5), B(0x17120e), 0.002, 0.048, 0, false).rotation.z = 0.5; }
+    else put(g, new THREE.CylinderGeometry(0.027, 0.030, wax, 8), B(0xf4e6c4), 0, 0.0455 + wax / 2, 0, false);
     return g;
   }
-  // 얇게 간 루멘석 창: 속의 불빛을 기억해 낮에도 옅게 빛난다
-  let stoneM = null; const lumen = () => stoneM ||= track(new THREE.MeshStandardMaterial({ color: 0xffedc8, emissive: 0xffb45a, emissiveIntensity: 0.75, roughness: 0.25, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }));
+  // 얇게 간 수정 창: 맑아서 속의 불꽃이 그대로 비친다 (등이 켜졌을 때만 불빛에 물든다)
+  let clearM = null; const crystal = () => clearM ||= track(new THREE.MeshStandardMaterial({ color: 0xf2f4ee, emissive: 0xffb45a, emissiveIntensity: 0, roughness: 0.10, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide }));
   // 호박빛 유리: 등이 켜졌을 때만 속에서 빛난다 (세기는 scene.js가 맞춘다)
   let pane = null;
   function glass() { if (!pane) { pane = track(new THREE.MeshStandardMaterial({ color: 0xffc878, emissive: 0xff9a40, emissiveIntensity: 0, roughness: 0.30, transparent: true, opacity: 0.52, depthWrite: false, side: THREE.DoubleSide })); pane.userData.fuse = true; } return pane; }
   const made = {};
-  return { has: (k) => !!make[k], get: (k) => made[k] ||= make[k](), glass };
+  return { has: (k) => !!make[k], get: (k) => made[k] ||= make[k](), glass, crystal };
 }
