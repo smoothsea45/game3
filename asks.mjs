@@ -1,6 +1,7 @@
 // asks.mjs — 게시판에 붙는 마을 사람들의 부탁 (순수): 약초·음식·천·옷·벼린 물건. 원석 의뢰는 sim.mjs의 makeOrder
 // 한 번이라도 해 본 일만 부탁받는다. 아침마다 묵은 것은 떨어지고 새로 붙는다(fillAsks). 상점보다 값을 더 쳐 주고 그 일의 솜씨도 는다
 // 게시판에서 보내도 되고(panels.js), 부탁한 사람에게 직접 건네도 된다(story.mjs의 chat → 'ask')
+import { coin } from './book.mjs';
 import { HERBS, DISHES, DISH_Q, SAE, CLOTH_Q, RECIPES, QUALITY, DYE } from './data.mjs';
 import { rng, hash } from './world.mjs';
 import { gainSkill } from './sim.mjs';
@@ -93,7 +94,7 @@ export function giveAsk(s, i) {
   if (a.k === 'herb') takeHerb(s, a.id, a.n);
   else if (a.k === 'goods') { const Q = s.qual && s.qual[a.id]; s.goods[a.id] -= 1; if (Q) { let q = a.q; while (q < 4 && !(Q[q] > 0)) q++; if (q < 4) Q[q] -= 1; } if (s.goods[a.id] <= 0) { delete s.goods[a.id]; if (s.qual) delete s.qual[a.id]; } }
   else { const e = fits(s, a)[0], L = a.k === 'dish' ? s.kitchen.pack : s.cloth[a.k]; L.splice(L.indexOf(e), 1); }
-  s.money += a.reward; s.stats.earned = (s.stats.earned || 0) + a.reward; s.stats.orders += 1; s.stats.asks = (s.stats.asks || 0) + 1; s.asks.splice(i, 1);
+  coin(s, a.reward, 'ask'); s.stats.earned = (s.stats.earned || 0) + a.reward; s.stats.orders += 1; s.stats.asks = (s.stats.asks || 0) + 1; s.asks.splice(i, 1);
   return { ok: true, ask: a, reward: a.reward, skill: SKILL[a.k], skillUp: gainSkill(s, SKILL[a.k], a.xp) };
 }
 

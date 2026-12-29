@@ -1,4 +1,5 @@
 // story.mjs — 이야기·대화·일지·업적 (순수). 화면은 app.js·talk.js가 이 결과를 읽어 그린다
+import { coin } from './book.mjs';
 import { FOOD, CLOCK, HOUSE, HUNGER, PANTRY, COOK, CLOTH, SKILLS } from './data.mjs';
 import { oreKg, takeOre, addLump } from './sim.mjs';
 import { FOLK, SPOT, present, whereIs, nextOut } from './npc.mjs';
@@ -124,15 +125,15 @@ const granite = (s) => { const q = s.sled; if (!q || q.kind !== 'stone' || q.sto
 export const stewPrice = (s) => (s.story.side.mill === 3 ? 20 : FOOD.stew.price);
 const ACT = {
   next: (s, ev) => { go(s, ev); }, flag: (s, ev, k) => { F(s)[k] = 1; }, side: (s, ev, k, n) => { s.story.side[k] = +n; ev.push({ type: 'side', key: k, n: +n }); },
-  rice: (s, ev, n) => { s.rice = Math.min(HUNGER.carry, s.rice + +n); return `여행빵 +${n}`; }, coin: (s, ev, n) => { s.money += +n; return `+${n}실버`; },
+  rice: (s, ev, n) => { s.rice = Math.min(HUNGER.carry, s.rice + +n); return `여행빵 +${n}`; }, coin: (s, ev, n) => { coin(s, +n, 'find'); return `+${n}실버`; },
   pantry: (s, ev, k, n) => { s.kitchen.hold[k] = Math.min(COOK.hold, (s.kitchen.hold[k] || 0) + +n); return `${PANTRY[k].name} +${n}${PANTRY[k].unit}`; }, taste: (s) => { const e = best(s); if (!e) return; s.kitchen.pack.splice(s.kitchen.pack.indexOf(e), 1); return `${eul(dishName(e.k, e.q))} 건넸다`; },
   tools: (s) => { s.tools.axe = Math.max(1, s.tools.axe); s.tools.saw = true; return '도끼와 톱을 얻었다'; }, hoe: (s) => { s.tools.hoe = Math.max(1, +s.tools.hoe || 0); return '약초괭이를 얻었다'; },
-  meal: (s) => { s.full = 100; return '배가 든든하다'; }, stew: (s) => { const p = stewPrice(s); if (s.money < p) return '돈이 모자라다'; s.money -= p; s.full = Math.min(100, s.full + FOOD.stew.full); return `스튜 −${p}실버`; },
-  buyrice: (s) => { if (s.rice >= HUNGER.carry) return '더는 못 넣는다'; if (s.money < FOOD.rice.price) return '돈이 모자라다'; s.money -= FOOD.rice.price; s.rice++; return `여행빵 −${FOOD.rice.price}실버`; },
+  meal: (s) => { s.full = 100; return '배가 든든하다'; }, stew: (s) => { const p = stewPrice(s); if (s.money < p) return '돈이 모자라다'; coin(s, -p, 'food'); s.full = Math.min(100, s.full + FOOD.stew.full); return `스튜 −${p}실버`; },
+  buyrice: (s) => { if (s.rice >= HUNGER.carry) return '더는 못 넣는다'; if (s.money < FOOD.rice.price) return '돈이 모자라다'; coin(s, -FOOD.rice.price, 'food'); s.rice++; return `여행빵 −${FOOD.rice.price}실버`; },
   char: (s) => { s.charcoal = Math.round((s.charcoal - NEED.char) * 10) / 10; F(s).fire = 1; return `숯 −${NEED.char}kg`; },
-  loan: (s) => { s.money -= LOAN; s.story.loan = 0; return `−${LOAN}실버 · 빚을 다 갚았다`; },
+  loan: (s) => { coin(s, -LOAN, 'debt'); s.story.loan = 0; return `−${LOAN}실버 · 빚을 다 갚았다`; },
   mats: (s) => { s.metal.iron = Math.round((s.metal.iron - NEED.iron) * 10) / 10; takeOre(s, 'crystal', NEED.crystal); return '쇠와 수정을 건넸다'; },
-  quartz: (s) => { takeOre(s, 'crystal', 4); s.money += 1300; return '수정 −4kg · +1,300실버'; }, mill: (s) => { s.sled = null; return '화강암을 내려놓았다'; }, gift: (s) => { addLump(s, 'emerald', 0.2, 1); return '초록 돌 0.2kg'; },
+  quartz: (s) => { takeOre(s, 'crystal', 4); coin(s, 1300, 'ask'); return '수정 −4kg · +1,300실버'; }, mill: (s) => { s.sled = null; return '화강암을 내려놓았다'; }, gift: (s) => { addLump(s, 'emerald', 0.2, 1); return '초록 돌 0.2kg'; },
   panel: (s, ev, p) => { ev.push({ type: 'panel', panel: p }); }, party: (s, ev) => { s.clock = 19.1; s.story.place = { maro: 'p1', haemi: 'p2', dodam: 'p3', nuri: 'p4', bori: 'p5', beom: 'p6', hansol: 'p7', dolmi: 'p8' }; ev.push({ type: 'party' }); }, scatter: (s, ev) => { s.story.place = {}; ev.push({ type: 'scatter' }); },
   sickle: (s) => { s.tools.sickle = Math.max(1, +s.tools.sickle || 0); return '낫과 껍질칼을 얻었다'; },
   loom: (s) => { const c = s.cloth; c.have = 1; if (!c.loom) c.loom = { sae: 1, q: 0.94, w: 0.72, N: CLOTH.mom + CLOTH.rows, rows: Array.from({ length: CLOTH.mom }, (_, i) => 0.95 + 0.04 * Math.sin(i * 1.7)), ready: s.day, weft: null, mom: CLOTH.mom }; return '베틀이 돌아왔다'; },

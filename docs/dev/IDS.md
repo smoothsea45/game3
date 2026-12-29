@@ -49,4 +49,13 @@ Claude가 관리한다. ID는 뜻 없는 표식이다. 표시 이름이 바뀌�
 - **벼린 것** `nails` 못 · `knife` 칼 · `shoe` 편자 · `hoe` 약초괭이 · `sickle` 낫 · `iaxe` 쇠도끼 · `cpick` 벼린 곡괭이 · `ipick` 철 곡괭이 · `gpick` 강철 날 곡괭이
 - **붓고 간 것** `bowl` 구리 대접 · `spoon` 은수저 · `plate` 주석 접시 · `bell` 청동 종 · `rstone` 읽기돌 · `pane` 등불 창 · 반지 `sring` `gring` `rgarnet` `remerald` `rsapphire` `rruby` `rdiamond`
 
-`rice`는 찬장에서는 보리, 가방에서는 여행빵(`FOOD.rice`)으로 뜻이 둘이다. 재고 장부를 만들 때 서로 다른 ID로 나눈다.
+### 재고 장부의 ID
+
+장부(`stock.mjs`)에서는 `갈래:이름`으로 적는다. 갈래가 달라 이름이 겹쳐도 섞이지 않는다.
+
+- `ore:` 원석 · `metal:` 금속 · `made:` 벼리고 붓고 간 것 · `herb:` 채집한 것 · `dish:` 음식. 이름은 위 목록과 같다(`ore:copper`, `dish:guk`).
+- **먹을 것** `food:barley` 보리 · `food:cheese` 양젖 치즈 · `food:salt` 소금 · `food:oil` 호두기름 · `food:honey` 꿀 · `food:bread` 여행빵
+- **땔감** `fuel:pine` 소나무 장작 · `fuel:oak` 참나무 장작 · `fuel:charcoal` 숯
+- **천** `cloth:tae` 속껍질 · `cloth:yarn` 실 · `cloth:bolt` 천 · `cloth:wear` 옷
+
+옛 코드의 `rice`는 찬장에서는 보리, 가방에서는 여행빵이다. 장부에서는 `food:barley`와 `food:bread`로 갈라 적는다. 원고에는 장부의 ID를 쓴다.

@@ -2,6 +2,7 @@
 // 하던 요리 C = s.kitchen.on (그대로 저장된다). 치수는 미터, 시간은 초
 //   불기운 H = 장작 하나에 0.31 · 솥물 T 0(찬물)~1(끓음) · 끓는 세기 b 0(잔잔)·0.4(은근히)·0.9(팔팔)·1.2(넘칠 듯)
 //   일 하나(STEP)는 상태 st를 만들고(make) 시간이 흐르고(tick) 누르고 놓고(press·release) 둘째 단추(alt)로 넘어간다. 솜씨는 0~1로 C.sc에 쌓인다
+import { coin } from './book.mjs';
 import { DISHES, PANTRY, MEAL_FX, COOK, KITCHEN, HERBS } from './data.mjs';
 import { rng, hash } from './world.mjs';
 import { skillOf, gainSkill, stepTo, maxStamina } from './sim.mjs';
@@ -25,7 +26,7 @@ export function nearKitchen(s) { if (s.where !== 'village') return -1; let best 
 export const holdN = (s, k) => s.kitchen.hold[k] || 0;
 export function buyPantry(s, k, n = 1) {
   const cost = PANTRY[k].cost * n; if (holdN(s, k) + n > COOK.hold) return { ok: false, why: 'full' }; if (s.money < cost) return { ok: false, why: 'money' };
-  s.money -= cost; s.kitchen.hold[k] = holdN(s, k) + n; return { ok: true, cost };
+  coin(s, -cost, 'food'); s.kitchen.hold[k] = holdN(s, k) + n; return { ok: true, cost };
 }
 
 // ---- 요리책 ----
@@ -272,6 +273,6 @@ export const packed = (s) => s.kitchen.pack || [];
 export function eatPacked(s, i) { const e = packed(s)[i]; if (!e) return { ok: false }; s.kitchen.pack.splice(i, 1); return { ...eatDish(s, e.k, e.q), k: e.k, q: e.q }; }
 /** 헤이젤이 사는 값 */
 export const dishValue = (k, q) => { const D = DISHES[k]; let v = 6; for (const [h, g] of Object.entries(D.herb || {})) v += HERBS[h].value * g / 100; for (const [p, n] of Object.entries(D.use || {})) v += PANTRY[p].cost * n; return Math.round(v * [1.0, 1.35, 1.75, 2.3][q]); };
-export function sellPacked(s, i) { const e = packed(s)[i]; if (!e) return { ok: false }; const gain = dishValue(e.k, e.q); s.kitchen.pack.splice(i, 1); s.money += gain; s.stats.earned = (s.stats.earned || 0) + gain; return { ok: true, gain, ...e }; }
+export function sellPacked(s, i) { const e = packed(s)[i]; if (!e) return { ok: false }; const gain = dishValue(e.k, e.q); s.kitchen.pack.splice(i, 1); coin(s, gain, 'dish'); s.stats.earned = (s.stats.earned || 0) + gain; return { ok: true, gain, ...e }; }
 /** 하룻밤: 싸 둔 음식은 이틀이면 쉰다 */
 export function kitchenNight(s) { if (s.kitchen.pack) s.kitchen.pack = s.kitchen.pack.filter((e) => s.day - e.d < 2); s.buff = null; }

@@ -10,6 +10,7 @@ import * as CL from './cloth.mjs';
 import * as AK from './asks.mjs';
 import { fireKg } from './woodyard.mjs';
 import { FOLK } from './npc.mjs';
+import { sums, WHY } from './book.mjs';
 import { oresAt } from './world.mjs';
 import { ic, lump, lumpName, rich, esc, gl, win, card, req } from './ui.js';
 import { drawMap } from './map.js';
@@ -251,6 +252,11 @@ export function createPanels(A) {
       }).join('')}</div>` + hint('상점보다 값을 더 쳐 주고 솜씨도 는다. 해 본 일이 늘면 부탁도 늘고, 아침마다 새로 붙는다. 부탁한 사람에게 직접 건네도 된다.'), foot: `<button class="big plain" id="reroll">새 의뢰 💰${S.REROLL_COST}</button>` });
   }
 
+  // 돈 장부: 지난 이레 동안 갈래마다 들어오고 나간 돈
+  const bookRows = (s) => {
+    const B = sums(s, 7), row = (L) => `<div class="chips">${L.map(([k, n]) => `<span>${WHY[k]} <b>${n.toLocaleString()}</b></span>`).join('') || '<span>없음</span>'}</div>`; if (!B.got && !B.spent) return '';
+    return `<h3>돈 장부 <small>지난 7일</small></h3><div class="grid2">${stat('들어온 돈', `💰${B.got.toLocaleString()}`, row(B.in))}${stat('나간 돈', `💰${B.spent.toLocaleString()}`, row(B.out))}</div>`;
+  };
   // ---- 내 정보: 일지·상태·가방·숙련·약도·설정 ----
   const TABS = [['log', '일지'], ['stat', '상태'], ['bag', '가방'], ['skill', '숙련'], ['map', '지도'], ['opt', '설정']];
   function menuPanel(s) {
@@ -270,7 +276,7 @@ export function createPanels(A) {
       return W({ icon: 'lamp', title: `광부 <em>${s.level}</em>`, sub: `${s.day}일째 · ${s.house && s.house.done ? '내 집' : `오늘 밤 살림값 💰${S.livingCost(s)}`}`, body:
         `<div class="vitals">${stat('기력', `${Math.floor(s.stamina)} / ${sm}`, '', pct(s.stamina, sm, 'amber'))}${stat('배', `${Math.round(s.full)} / 100`, s.full < HUNGER.weak ? '<span class="bad">배고프다. 연장 힘이 빠진다</span>' : '', pct(s.full, 100, s.full < HUNGER.weak ? 'red' : 'green'))}${stat('경험치', `${s.xp} / ${need}`, '', pct(s.xp, need))}${s.buff ? stat('오늘의 기운', MEAL_FX[s.buff.fx].name, CK.fxText(s.buff.k, s.buff.q)) : ''}${s.debt ? stat('<span class="bad">밀린 살림값</span>', `💰${s.debt}`, `하루 이자 ${Math.round(DEBT_RATE * 100)}%`) : ''}</div>
         <h3>연장</h3><div class="equip">${eq(`pick${s.pick}`, pk.name, `힘 ${pk.power}${np ? ` · 다음 숙련도 ${np.need}` : ''}`)}${eq(`bag${s.bag}`, bg.name, `${S.bagCount(s)} / ${bg.size}kg`)}${eq(`axe${ax ? AXES.indexOf(ax) + 1 : 1}`, ax ? ax.name : '도끼', ax ? `힘 ${ax.power}` : '없음', !ax)}${eq('saw', '톱', s.tools.saw ? '있음' : '없음', !s.tools.saw)}${eq('adze', '자귀', s.tools.adze ? '있음' : '없음', !s.tools.adze)}${eq('homi', '약초괭이', s.tools.hoe ? QUALITY[s.tools.hoe - 1].name : '없음', !s.tools.hoe)}${eq('sickle', '낫', s.tools.sickle ? QUALITY[s.tools.sickle - 1].name : '없음', !s.tools.sickle)}</div>${s.cloth && s.cloth.wear.length ? wardrobe(s) : ''}
-        <h3>기록</h3><div class="recs">${rec('최고 층', s.deepest)}${rec('캔 덩이', st.mined)}${rec('곡괭이질', st.swings)}${rec('번 돈', st.earned)}${rec('상자', st.chests)}${rec('의뢰', st.orders)}${rec('벤 나무', st.trees || 0)}${rec('딴 약초', st.herbs || 0)}${rec('지은 음식', st.meals || 0)}${rec('벤 쐐기풀', st.ramie || 0)}${rec('짠 천', (s.cloth && s.cloth.made.bolt) || 0)}${rec('지은 옷', (s.cloth && s.cloth.made.wear) || 0)}</div>` });
+        ${bookRows(s)}<h3>기록</h3><div class="recs">${rec('최고 층', s.deepest)}${rec('캔 덩이', st.mined)}${rec('곡괭이질', st.swings)}${rec('번 돈', st.earned)}${rec('상자', st.chests)}${rec('의뢰', st.orders)}${rec('벤 나무', st.trees || 0)}${rec('딴 약초', st.herbs || 0)}${rec('지은 음식', st.meals || 0)}${rec('벤 쐐기풀', st.ramie || 0)}${rec('짠 천', (s.cloth && s.cloth.made.bolt) || 0)}${rec('지은 옷', (s.cloth && s.cloth.made.wear) || 0)}</div>` });
     }
     if (menuTab === 'skill') {
       const b = levelBonus(s.level), n = levelBonus(s.level + 1), p100 = (x) => `${Math.round(x * 100)}%`;

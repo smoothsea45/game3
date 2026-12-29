@@ -124,6 +124,21 @@ export const HUNGER = {
 };
 export const DEBT_RATE = 0.05;   // 빚 하루 이자
 export const START_MONEY = 200;
+// 달력: 한 계절 14일, 한 해 56일로 시작한다 (사용자 결정. 해 보고 너무 빠르면 늘린다). 첫날은 봄
+export const SEASON = 14, SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+export const seasonOf = (day) => SEASONS[Math.floor((day - 1) / SEASON) % 4];
+// 재고 장부(stock.mjs): 한 사람 하루 끼니 1 = 배 65 (기력 1000을 쓰는 날 50 + 밤새 15). ration 하나가 몇 끼니 몫 · fire 하나가 장작 몇 kg만큼 · keep 며칠 가나
+// 보리·치즈·꿀의 몫과 가는 날수는 가정이다 (보리는 산 값과 끼니값이 비슷하게). 숯은 같은 무게의 장작보다 두 배쯤 뜨겁다
+export const RATION = { full: 65 };
+export const WARES = {
+  'food:barley': { ration: 0.18 }, 'food:cheese': { ration: 0.1, keep: 30 }, 'food:honey': { ration: 0.05 }, 'food:salt': {}, 'food:oil': {},
+  'food:bread': { name: '여행빵', unit: '개', ration: Math.round(FOOD.rice.full / RATION.full * 1000) / 1000, keep: 7 },
+  'fuel:pine': { name: '소나무 장작', unit: 'kg', fire: 1 }, 'fuel:oak': { name: '참나무 장작', unit: 'kg', fire: 1 }, 'fuel:charcoal': { name: '숯', unit: 'kg', fire: 2 },
+  'cloth:tae': { name: '속껍질', unit: '묶음' }, 'cloth:yarn': { name: '실', unit: '타래' }, 'cloth:bolt': { name: '천', unit: '필' }, 'cloth:wear': { name: '옷', unit: '벌' },
+  herb: { ration: 0.0006, keep: 4 }, dish: { keep: 2 },
+};
+// 가족 살림(family.mjs): 끼니 하나·장작 1kg을 사는 값, 계절마다 하루에 때는 장작 kg(밥 짓기 4, 겨울은 난방까지). 땔감의 양은 가정이다: 모의실험을 보고 고친다
+export const FAMILY = { price: { food: 78, fuel: 3.5 }, fuel: { spring: 4, summer: 4, autumn: 4, winter: 20 }, keep: 56 };
 // ---- 채석장 (마을 동쪽 밖) ----
 // 석재: 무른 돌(석회암·대리석)은 곡괭이로 덩어리 둘레(위·양옆)에 홈을 파고 바닥에 쐐기를 박아 떼어 낸다(로마 채석 방식).
 // 단단한 돌(화강암)은 정으로 둘레에 구멍을 한 줄로 뚫고 구멍마다 쐐기를 박아 쪼갠다(쐐기·깃 plug and feathers).

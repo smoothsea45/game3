@@ -11,12 +11,12 @@ import { createPad } from './pad.js';
 import { createLabor } from './labor.js';
 import { createForge } from './forge.js';
 import { createGather } from './gather.js';
-import { nearHerb, basketNight } from './gather.mjs';
+import { nearHerb } from './gather.mjs';
+import { night } from './night.mjs';
 import { createCook } from './cook.js';
-import { kitchenNight, cooking, tamed } from './cook.mjs';
+import { cooking, tamed } from './cook.mjs';
 import { createCloth } from './cloth.js';
 import * as CL from './cloth.mjs';
-import { asksOf, fillAsks } from './asks.mjs';
 import { trialState, TRY_TIP } from './trial.mjs';
 import { createScene } from './scene.js';
 import { createHud } from './hud.js';
@@ -360,9 +360,9 @@ async function travel(fn, name, snd) { if (cineOn) return; cine(true); panels.cl
 
 // 자고 일어나기
 async function sleep(note = '') {
-  if (cineOn) return; cine(true); panels.close(); sfx.sleep(); await shell.fade(true, 1000); const s = state, r = S.rest(s), own = s.house && s.house.done; basketNight(s); kitchenNight(s); CL.clothNight(s, S.weatherOf(s.seed, s.day - 1, 13).kind === '맑음'); const asked = asksOf(s).length; fillAsks(s);
+  if (cineOn) return; cine(true); panels.close(); sfx.sleep(); await shell.fade(true, 1000); const s = state, r = night(s), own = s.house && s.house.done;
   Object.assign(s.player, own ? { x: HOUSE.x + 0.2, z: 17.1, face: -1.2 } : { x: 5.6, z: 10.0, face: 1.1 }); scene.rig.snap(s.player.x, s.player.z, s.player.face + Math.PI); scene.hero.face(s.player.face);
-  const sub = [note, !asked && asksOf(s).length ? '게시판에 새 부탁이 붙었다' : '', r.paid ? `살림값 ${r.paid}실버` : '', r.hungry ? '배가 고파 잠을 설쳤다' : '', r.unpaid ? `못 낸 ${r.unpaid}실버는 밀린 살림값` : '', r.repaid ? `밀린 ${r.repaid}실버를 갚았다` : ''].filter(Boolean).join(' · ');
+  const sub = [note, r.asked ? '게시판에 새 부탁이 붙었다' : '', r.paid ? `살림값 ${r.paid}실버` : '', r.hungry ? '배가 고파 잠을 설쳤다' : '', r.unpaid ? `못 낸 ${r.unpaid}실버는 밀린 살림값` : '', r.repaid ? `밀린 ${r.repaid}실버를 갚았다` : ''].filter(Boolean).join(' · ');
   shell.say(`${r.day}일째 아침`, sub); save(); hud.refresh(); await wait(QUICK ? 200 : 2100); await shell.fade(false, 1500); cine(false);
 }
 
@@ -413,7 +413,7 @@ async function ending() {
 const LEAVE = [[0, [12.2, 4.4, 20.4], [12, 2.7, 4], 50], [64, [12.6, 6.8, 27.4], [11.7, 3.7, 4], 52]];      // 맺음말: 마을에서 천천히 물러난다
 async function roll() {
   cine(true); hush = true; sfx.finale(); await shell.fade(true, 1800); state.clock = 20.4; ride(LEAVE); const end = shell.credits(CREDITS, 62); shell.fade(false, 2400); await end;
-  await shell.fade(true, 900); hush = false; scene.rig.shot = null; const r = S.rest(state); stand(12.2, 7.4, Math.PI); state.story.place = {}; shell.say(`${r.day}일째 아침`); await wait(1700); await shell.fade(false, 1600); cine(false); save();
+  await shell.fade(true, 900); hush = false; scene.rig.shot = null; const r = night(state); stand(12.2, 7.4, Math.PI); state.story.place = {}; shell.say(`${r.day}일째 아침`); await wait(1700); await shell.fade(false, 1600); cine(false); save();
 }
 
 // ---- 첫 화면·새로 시작 ----

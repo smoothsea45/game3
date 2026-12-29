@@ -11,9 +11,10 @@ import * as HB from './herbs.mjs';
 import { newCloth } from './cloth.mjs';
 import { newWood } from './woodyard.mjs';
 import { newCraft, craftProg, craftPress, craftRelease, craftRest, craftTick, craftQuality } from './craft.mjs';
+import { coin, uncoin } from './book.mjs';
 import { LZ, NL, layerT, layerG, fragKey, cellOf, fragState, layerAt, fragDepth, fragPoly, fragTough } from './frag.mjs';
 
-export const SAVE_V = 21;   // 저장 판
+export const SAVE_V = 22;   // 저장 판
 export function createState(seed = 1) {
   const s = {
     v: SAVE_V,
@@ -47,6 +48,9 @@ export function createState(seed = 1) {
     metal: {},            // 제련한 금속 덩이(kg, 은·금은 1g까지): iron·copper·tin·silver·gold
     goods: {},            // 만든 팔 물건 (RECIPES 열쇠 → 개수)
     work: null,           // 대장간 일: { kind:'smelt', stage, metal, out, T, v, prog, need, hot } | { kind:'forge', stage, key, seg, cells… } | 붓기 { kind:'cast' }·보석 갈기 { kind:'grind' } (craft.mjs)
+    book: [],             // 돈 장부 (book.mjs): 날마다 갈래별로 들어오고 나간 돈
+    stocks: {},           // 주인마다의 재고 선반 (stock.mjs): home = 가족
+    family: null,         // 가족 살림 (family.mjs). 원고가 오면 채운다
     ores: [],   // 가방 속 원석 덩이: { id, item, w(덩이 전체 kg), p(순도: 광물 비율, 나머지는 잡석) }
     pick: 1,
     bag: 1,
@@ -272,7 +276,7 @@ export function sellStone(s) {
   const sl = s.sled, st = s.stations.find((q) => q.type === 'mason');
   if (!sl || !st) return { ok: false, why: 'none' };
   if (Math.hypot(sl.x - st.x, sl.z - st.z) > st.r + SLED.rope + 1.2) return { ok: false, why: 'far' };
-  s.money += sl.value;
+  coin(s, sl.value, 'stone');
   s.stats.earned += sl.value;
   if (sl.kind === 'logs') s.stats.logs = (s.stats.logs || 0) + sl.logs.length;
   else if (sl.kind === 'fire') s.stats.firesold = kg1((s.stats.firesold || 0) + sl.w);
@@ -954,7 +958,7 @@ export function eatHome(s) {
   const F = homeMeal(s);
   if (s.full >= 100) return { ok: false, why: 'full' };
   if (s.money < F.price) return { ok: false, why: 'money' };
-  s.money -= F.price;
+  coin(s, -F.price, 'food');
   s.full = Math.min(100, s.full + F.full);
   return { ok: true, full: s.full };
 }
@@ -962,7 +966,7 @@ export function eatHome(s) {
 export function buyRice(s) {
   if (s.rice >= HUNGER.carry) return { ok: false, why: 'carry' };
   if (s.money < FOOD.rice.price) return { ok: false, why: 'money' };
-  s.money -= FOOD.rice.price;
+  coin(s, -FOOD.rice.price, 'food');
   s.rice += 1;
   return { ok: true };
 }
@@ -981,15 +985,15 @@ export function rest(s) {
   r.rest = restK(s);
   r.hungry = r.rest < 1;
   // 내 집이 있으면 방세가 없다
-  for (const k of s.house && s.house.done ? ['oil'] : ['rent', 'oil']) {
+  for (const k of s.family ? [] : s.house && s.house.done ? ['oil'] : ['rent', 'oil']) {      // 가족과 살면 세와 기름은 집안 살림에서 낸다
     const pay = Math.min(s.money, LIVING[k]);
-    s.money -= pay; r.paid += pay;
+    coin(s, -pay, 'live'); r.paid += pay;
     r.unpaid += LIVING[k] - pay;
   }
   s.debt += r.unpaid;
   // 돈이 남으면 빚부터 갚는다
   r.repaid = Math.min(s.money, s.debt);
-  s.money -= r.repaid; s.debt -= r.repaid;
+  coin(s, -r.repaid, 'debt'); s.debt -= r.repaid;
   r.debt = s.debt;
   s.day += 1;
   s.clock = CLOCK.wake;
@@ -1030,7 +1034,7 @@ export function openChest(s, st) {
   st.opened = true;
   s.stats.chests += 1;
   const money = 40 * s.floor + Math.floor(rand(s) * 30 * s.floor);
-  s.money += money;
+  coin(s, money, 'find');
   const table = oreTable(s.floor);
   const items = {};
   for (let i = 0; i < 2; i++) {
@@ -1061,7 +1065,7 @@ export function deliver(s, i) {
   if (!o) return { ok: false, reason: '의뢰 없음' };
   if (oreKg(s, o.item) < o.n) return { ok: false, reason: `${ITEMS[o.item].name}이(가) 모자람` };
   takeOre(s, o.item, o.n);
-  s.money += o.reward;
+  coin(s, o.reward, 'ask');
   s.stats.earned += o.reward;
   s.stats.orders += 1;
   const levelUp = gainXp(s, o.xp);
@@ -1073,7 +1077,7 @@ export function deliver(s, i) {
 export const REROLL_COST = 10;
 export function rerollOrders(s) {
   if (s.money < REROLL_COST) return { ok: false, reason: '돈이 모자람' };
-  s.money -= REROLL_COST;
+  coin(s, -REROLL_COST, 'etc');
   s.orders = [];
   fillOrders(s);
   return { ok: true };
@@ -1086,7 +1090,7 @@ export function sell(s, id) {
   if (!L) return { ok: false, reason: '팔 것이 없음' };
   const gain = lumpValue(L);
   s.ores = s.ores.filter((q) => q !== L);
-  s.money += gain;
+  coin(s, gain, 'ore');
   s.stats.earned += gain;
   return { ok: true, gain };
 }
@@ -1103,7 +1107,7 @@ export function afford(s, cost) {
 
 function pay(s, cost) {
   for (const [k, v] of Object.entries(cost)) {
-    if (k === 'money') s.money -= v;
+    if (k === 'money') coin(s, -v, 'tool');
     else takeOre(s, k, v);
   }
 }
@@ -1346,7 +1350,7 @@ export function dropLogs(s) {
 export function buyPlot(s) {
   if (s.house) return { ok: false, reason: '이미 내 땅' };
   if (s.money < HOUSE.price) return { ok: false, reason: '돈이 모자람' };
-  s.money -= HOUSE.price;
+  coin(s, -HOUSE.price, 'build');
   s.house = { stage: 0, started: false, prog: [], mats: { stone: 0, logs: [], thatch: 0, clay: 0 }, done: false };
   return { ok: true };
 }
@@ -1369,7 +1373,7 @@ export function buySupply(s, key) {
   if (!S0 || !s.house) return { ok: false, reason: '집터가 없다' };
   const cost = S0.price * S0.pack;
   if (s.money < cost) return { ok: false, reason: '돈이 모자람' };
-  s.money -= cost;
+  coin(s, -cost, 'build');
   s.house.mats[key] = (s.house.mats[key] || 0) + S0.pack;
   return { ok: true };
 }
@@ -1477,7 +1481,7 @@ export function startSmelt(s, metal) {
   if (!P || !P.take.length) return { ok: false, why: 'none' };
   if (s.charcoal < P.char) return { ok: false, why: 'char', need: P.char };
   if (s.money < SMITHY.fee) return { ok: false, why: 'money' };
-  s.money -= SMITHY.fee;
+  coin(s, -SMITHY.fee, 'smith');
   s.charcoal = kg1(s.charcoal - P.char);
   const ids = new Set(P.take.map((L) => L.id));
   s.ores = s.ores.filter((L) => !ids.has(L.id));
@@ -1520,18 +1524,18 @@ export const smeltBand = (w) => METALS[w.metal].band;
 export const smithK = (s) => (0.9 + 0.1 * skillOf(s, 'smith').work) * hungerK(s);
 export function buyIron(s) {
   if (s.money < IRONBAR.price) return { ok: false, why: 'money' };
-  s.money -= IRONBAR.price;
+  coin(s, -IRONBAR.price, 'smith');
   s.metal.iron = metalKg('iron', (s.metal.iron || 0) + IRONBAR.kg);
   return { ok: true };
 }
 /** 남는 숯 팔기: 한 번에 CHARCOAL.out kg */
 export function sellCharcoal(s) {
   if (s.charcoal < CHARCOAL.out) return { ok: false, why: 'few' };
-  s.charcoal = kg1(s.charcoal - CHARCOAL.out); s.money += CHARCOAL.sell; s.stats.earned += CHARCOAL.sell; return { ok: true, n: CHARCOAL.out, gain: CHARCOAL.sell };
+  s.charcoal = kg1(s.charcoal - CHARCOAL.out); coin(s, CHARCOAL.sell, 'char'); s.stats.earned += CHARCOAL.sell; return { ok: true, n: CHARCOAL.out, gain: CHARCOAL.sell };
 }
 export function buyCharcoal(s) {
   if (s.money < CHARCOAL.price) return { ok: false, why: 'money' };
-  s.money -= CHARCOAL.price;
+  coin(s, -CHARCOAL.price, 'char');
   s.charcoal = kg1(s.charcoal + CHARCOAL.pack);
   return { ok: true };
 }
@@ -1654,7 +1658,7 @@ export function startForge(s, key) {
   const c = canForge(s, key);
   if (!c.ok) return c;
   const R = RECIPES[key];
-  s.money -= SMITHY.fee;
+  coin(s, -SMITHY.fee, 'smith');
   for (const [m, kg] of Object.entries(R.metal || {})) s.metal[m] = metalKg(m, s.metal[m] - kg);
   for (const [m, kg] of Object.entries(R.gem || {})) takeOre(s, m, kg);
   if (R.char) s.charcoal = kg1(s.charcoal - R.char);
@@ -1759,7 +1763,7 @@ export function abandonWork(s) {
   for (const [m, kg] of Object.entries(R.metal || {})) s.metal[m] = metalKg(m, (s.metal[m] || 0) + kg);
   if (R.base) addGood(s, R.base, w.base || 0); if (back) for (const [m, kg] of Object.entries(R.gem || {})) addLump(s, m, kg, 1);
   if (back) {
-    s.money += SMITHY.fee;
+    uncoin(s, SMITHY.fee, 'smith');
     if (R.char) s.charcoal = kg1(s.charcoal + R.char);
     if (w.lumps) { s.ores.push(...w.lumps); s.charcoal = kg1(s.charcoal + w.char); }
   }
@@ -1777,7 +1781,7 @@ export function sellGoods(s, key) {
   const n = s.goods[key] || 0, R = RECIPES[key];
   if (!n || !R || !R.sell) return { ok: false };
   const gain = goodsValue(s, key);
-  s.money += gain;
+  coin(s, gain, 'goods');
   s.stats.earned = (s.stats.earned || 0) + gain;
   delete s.goods[key];
   if (s.qual) delete s.qual[key];
@@ -1943,6 +1947,11 @@ export function deserialize(text) {
     s.herbs = HB.genHerbs(s.seed, s.trees);      // 파스닙은 볕 드는 빈터에 난다: 들풀이 제자리에 새로 돋는다
     if (s.where === 'mine') enterFloor(s, s.floor);      // 갱 안에서 저장했으면 그 층을 새로 판다
     s.v = 21;
+  }
+  if (s.v === 21) {
+    // 22판: 돈 장부·재고 선반·가족 살림. 지닌 물건은 그대로 제자리에 둔다
+    Object.assign(s, { book: [], stocks: {}, family: null });
+    s.v = 22;
   }
   // 나무꾼 자리에 나 있던 나무는 치운다 (예전 숲에는 그 자리를 비우는 규칙이 없었다)
   s.trees = s.trees.filter((t) => !((t.st === 'up' || t.st === 'stump') && FO.nearWork(t.x, t.z)));

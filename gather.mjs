@@ -1,4 +1,5 @@
 // 의식주 — 채집 (순수: 상태를 바꾼다. 포기 하나하나의 규칙은 herbs.mjs)
+import { coin } from './book.mjs';
 import { HERBS, HERB } from './data.mjs';
 import * as HB from './herbs.mjs';
 import { spend, gainSkill, skillOf, hungerK, blockedFor, stepTo } from './sim.mjs';
@@ -103,6 +104,6 @@ export function takeHerb(s, k, g) {
   s.basket = s.basket.filter((e) => e.g > 0.5); const got = g - left; return { g: got, q: got ? r2(sum / got) : 0 };
 }
 export const herbValue = (s, k) => Math.round(s.basket.reduce((a, e) => a + (k && e.k !== k ? 0 : (HERBS[e.k].value * e.g) / 100 * (0.35 + 0.65 * e.q) * freshOf(s, e)), 0));
-export function sellHerbs(s, k) { const gain = herbValue(s, k), g = k ? herbG(s, k) : basketG(s); if (!g) return { ok: false }; s.basket = k ? s.basket.filter((e) => e.k !== k) : []; s.money += gain; s.stats.earned = (s.stats.earned || 0) + gain; return { ok: true, gain, g }; }
+export function sellHerbs(s, k) { const gain = herbValue(s, k), g = k ? herbG(s, k) : basketG(s); if (!g) return { ok: false }; s.basket = k ? s.basket.filter((e) => e.k !== k) : []; coin(s, gain, 'herb'); s.stats.earned = (s.stats.earned || 0) + gain; return { ok: true, gain, g }; }
 /** 하룻밤: 다 시든 것은 버린다 */
 export function basketNight(s) { s.basket = s.basket.filter((e) => freshOf(s, e) > 0.05); }
