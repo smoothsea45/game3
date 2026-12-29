@@ -1,4 +1,6 @@
 import test from 'node:test';
+import fs from 'node:fs';
+import * as L from '../life.mjs';
 import assert from 'node:assert/strict';
 import * as S from '../sim.mjs';
 import * as N from '../npc.mjs';
@@ -36,4 +38,12 @@ test('일하거나 쉬는 두 사람이 한자리에 겹쳐 서지 않는다', (
 test('가까운 사람에게 말을 걸 수 있고, 겹치면 밀려난다', () => {
   const s = S.createState(3); s.story = { ch: 1, place: {} }; s.clock = 10; const q = N.whereIs(s, 'haemi'); Object.assign(s.player, { x: q.x - 0.8, z: q.z, face: Math.PI / 2 });
   assert.equal(N.nearFolk(s).id, 'haemi'); s.player.x = q.x - 0.1; N.pushOut(s, [q]); assert.ok(Math.hypot(s.player.x - q.x, s.player.z - q.z) > 0.35);
+});
+
+test('배역마다 모형 파일이 다 있고, 주인공의 모형은 이야기가 정한다', () => {
+  const dir = new URL('../assets/people/', import.meta.url), has = (f) => fs.existsSync(new URL(f, dir)), life = L.beginLife(S.createState(3)), old = S.createState(3);
+  const models = new Set([...Object.keys(N.FOLK).map(N.modelOf), N.heroModel(life), N.heroModel(old), N.heroModel(null)]);
+  for (const m of models) for (const f of [`${m}.bin`, ...['c', 'n', 'm', 'f', 'e'].map((k) => `${m}_${k}.webp`)]) assert.ok(has(f), f);
+  assert.deepEqual([N.heroModel(life), ...['sister', 'husband', 'husbands_mother'].map(N.modelOf)], ['kin_young', 'kin_weaver', 'kin_carver', 'kin_elder']);
+  life.cloth = { ...life.cloth, wear: [{ id: 1, k: 'jeoksam' }], worn: 1 }; assert.equal(N.heroModel(life), 'kin_young', '옷을 입어도 옛 모형으로 돌아가지 않는다'); assert.equal(N.heroModel(old), 'hero');
 });

@@ -58,7 +58,7 @@ async function newer() {
 }
 newer();
 
-const scene = createScene($('view'));
+const scene = createScene($('view'), { hero: N.heroModel(state) });
 addEventListener('resize', () => scene.resize());
 document.querySelectorAll('[data-g]').forEach((b) => (b.innerHTML = gl(b.dataset.g)));
 document.querySelectorAll('[data-i]').forEach((b) => (b.innerHTML = ic(b.dataset.i)));

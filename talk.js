@@ -50,27 +50,32 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   // ---- 카메라 ----
   // 얼굴에서 카메라까지 막는 것이 없는 거리 (한 장면에 한 번만 잰다)
   // 얼굴 가운데뿐 아니라 양 볼·턱 밑도 재서 가는 기둥이 얼굴에 걸치는 자리를 피한다 (가슴까지 재면 키 작은 상인이 판매대에 걸려 카메라가 코앞에 붙는다)
-  const q0 = new THREE.Vector3(), side0 = new THREE.Vector3();
+  const q0 = new THREE.Vector3(), side0 = new THREE.Vector3(), d2 = new THREE.Vector3(), h2 = new THREE.Vector3();
   const free = (A, pos) => { const L = A.distanceTo(pos); side0.copy(pos).sub(A).cross(UP).normalize(); let m = 9; for (const [u, v] of [[0, 0], [0.085, 0], [-0.085, 0], [0, -0.10]]) { q0.copy(A).addScaledVector(side0, u); q0.y += v; const h = scene.los(q0, pos); if (h < L) m = Math.min(m, Math.max(0.40, h - 0.10)); } return m; };
   const clip = (A, pos, m) => { d.copy(pos).sub(A); const L = d.length(); if (m < L) pos.copy(A).addScaledVector(d, m / L); };
   // 겨눌 얼굴: 실제 머리 자리를 천천히 따라간다 (젓기·앉기처럼 몸을 기울인 사람도 한가운데, 흔들림은 안 탄다)
   const NF = new THREE.Vector3(); let nfWho = null;
-  function heads(dt = 0) { const s = get(); if (!scene.hero.actor || !scene.folk.head(K.who, N)) return false; scene.hero.actor.bone('head').getWorldPosition(P); P.x = s.player.x; P.z = s.player.z; if (nfWho !== K.who || !K.on || NF.distanceTo(N) > 0.8) { nfWho = K.who; NF.copy(N); } else NF.lerp(N, 1 - Math.exp(-dt * 1.8)); N.copy(NF); return true; }
+  function heads(dt = 0) { const s = get(); if (!scene.hero.actor || !scene.folk.head(K.who, N)) return false; scene.hero.actor.faceAt(P); P.x = s.player.x; P.z = s.player.z; if (nfWho !== K.who || !K.on || NF.distanceTo(N) > 0.8) { nfWho = K.who; NF.copy(N); } else NF.lerp(N, 1 - Math.exp(-dt * 1.8)); N.copy(NF); return true; }
   function pickSide() {
     if (!heads()) { side = 1; return; } let best = -1, w = 1; const o = own; own = false;
     for (const k of [1, -1]) { side = k; over(p0, l0); const a = Math.min(free(N, p0), N.distanceTo(p0)); close(p0, l0); const b = Math.min(free(N, p0), N.distanceTo(p0)), v = a + b * 1.5 + (k > 0 ? 0.02 : 0); if (v > best) { best = v; w = k; } if (a > 1.2 && b > 0.7) break; } side = w; own = o;
   }
+  const big = (me) => (me ? scene.hero.actor.big : scene.folk.big(K.who));      // 머리가 큰 모형은 그만큼 물러서서 본다
   // 어깨 너머 (세로 화면은 좌우가 좁아 얼굴을 가운데 가까이)
-  function over(pos, look) { d.copy(N).sub(P); d.y = 0; const L = d.length() || 1; d.multiplyScalar(1 / L); r.crossVectors(d, UP).normalize(); pos.copy(P).addScaledVector(d, Math.max(-0.42, L - 1.12)).addScaledVector(r, 0.34 * side); pos.y = P.y + 0.10; look.copy(N).addScaledVector(r, (innerWidth < innerHeight ? 0.03 : 0.10) * side); look.y = N.y + 0.005; }
+  function over(pos, look) { d.copy(N).sub(P); d.y = 0; const L = d.length() || 1; d.multiplyScalar(1 / L); r.crossVectors(d, UP).normalize(); pos.copy(P).addScaledVector(d, Math.max(-0.42, L - 1.12) - (big(true) - 1) * 0.5).addScaledVector(r, 0.34 * side * big(true)); pos.y = P.y + 0.10; look.copy(N).addScaledVector(r, (innerWidth < innerHeight ? 0.03 : 0.10) * side); look.y = N.y + 0.005; }
   // 얼굴
-  function close(pos, look, k) { d.copy(P).sub(N); d.y = 0; d.normalize(); r.crossVectors(d, UP).normalize(); const a = own ? -1 : 1, A = own ? P : N, f = own ? -1 : 1; pos.copy(A).addScaledVector(d, f * (k || 0.74)).addScaledVector(r, -0.26 * side * a); pos.y = A.y + 0.035; look.copy(A); look.y = A.y + 0.012; }
+  function close(pos, look, k) { d.copy(P).sub(N); d.y = 0; d.normalize(); r.crossVectors(d, UP).normalize(); const a = own ? -1 : 1, A = own ? P : N, f = own ? -1 : 1; const m = big(own); pos.copy(A).addScaledVector(d, f * (k || 0.74) * m).addScaledVector(r, -0.26 * side * a * m); pos.y = A.y + 0.035; look.copy(A); look.y = A.y + 0.012; }
   function frame() { const S0 = get().story, many = !!(S0 && S0.place && S0.place[K.who]); if (set) { const l = node.say[line]; shotKey = choices.length || !line || (l && l.act) || (narr && !(l && l.who)) ? 'wide' : own ? 'own' : 'near'; return; } shotKey = choices.length ? 'opt' : own ? 'own' : line % 3 === (many ? 1 : 0) && !(line && many) ? 'over' : 'near'; }   // 여럿이 모인 자리(many)에서는 말하는 얼굴만 가까이
-  let shown = '', drift = 0, lim = 9;
+  let shown = '', drift = 0, lim = 9, lat = 0;
+  // 얼굴 A와 카메라 사이를 다른 사람의 머리가 얼마나 비켜 있나 (0 아래 = 가린다)
+  const apart = (A, pos) => { let m = 9; d2.copy(pos).sub(A); const L = d2.length() || 1; d2.multiplyScalar(1 / L); const see = (H, R) => { side0.copy(H).sub(A); const t = clamp(side0.dot(d2), 0, L); m = Math.min(m, side0.addScaledVector(d2, -t).length() - R); }; if (!own) see(P, 0.085 + (big(true) - 1) * 0.14); for (const o of scene.folk.list) if ((own || o.id !== K.who) && scene.folk.head(o.id, h2) && h2.distanceTo(A) < 2) see(h2, 0.085 + (scene.folk.big(o.id) - 1) * 0.14); return m; };
+  /** 얼굴을 보는 옆자리: 그 사람이 바라보는 쪽에 서고, 남의 머리에 걸리면 반대쪽이나 더 바깥으로 비켜난다 (d·r이 정해진 뒤) */
+  function aside(A, L, m) { const to = own ? N : P, s = r.x * (to.x - A.x) + r.z * (to.z - A.z) < -0.05 ? -m : m; let best = 0.20 * s, top = -9; for (const u of [0.20, -0.20, 0.34, -0.34, 0.46, -0.46]) { q0.copy(A).addScaledVector(d, L).addScaledVector(r, u * s); const c = apart(A, q0); if (c > 0.05) return u * s; if (c > top) { top = c; best = u * s; } } return best; }
   /** 둘러앉은 자리: 전체는 정한 자리에서, 얼굴은 이야기의 가운데 쪽에서 (맞은편 사람의 어깨에 걸리지 않게 조금 위에서) */
   function round(dt) {
     if (!heads(dt)) return; drift += dt; const k = shotKey, id = `${k}:${k === 'wide' ? '' : own ? 'me' : K.who}`, fresh = id !== shown; if (fresh) { shot.cut = true; shown = id; drift = 0; }
     if (k === 'wide') { const W = set.wide(innerWidth / innerHeight); shot.pos.set(...W.pos); shot.look.set(...W.look); shot.fov = W.fov - Math.min(1.6, drift * 0.16); shot.focus = 0; scene.rig.key = null; }
-    else { const A = own ? P : N; d.set(set.c[0], A.y, set.c[2]).sub(A); d.y = 0; d.normalize(); r.crossVectors(d, UP).normalize(); shot.pos.copy(A).addScaledVector(d, 0.78 - Math.min(0.06, drift * 0.01)).addScaledVector(r, 0.20); shot.pos.y = A.y + 0.05; shot.look.copy(A); shot.look.y = A.y - (innerWidth < innerHeight ? 0.05 : 0.02); shot.fov = innerWidth < innerHeight ? 44 : 32; shot.focus = shot.pos.distanceTo(A); scene.rig.key = A; scene.rig.keySide = -1; }
+    else { const A = own ? P : N; d.set(set.c[0], A.y, set.c[2]).sub(A); d.y = 0; d.normalize(); r.crossVectors(d, UP).normalize(); const m = big(own); if (fresh) lat = aside(A, 0.78 * m, m); shot.pos.copy(A).addScaledVector(d, (0.78 - Math.min(0.06, drift * 0.01)) * m).addScaledVector(r, lat); shot.pos.y = A.y + 0.05; shot.look.copy(A); shot.look.y = A.y - (innerWidth < innerHeight ? 0.05 : 0.02); shot.fov = innerWidth < innerHeight ? 44 : 32; shot.focus = shot.pos.distanceTo(A); scene.rig.key = A; scene.rig.keySide = -1; }
     shot.k = 2.4; scene.rig.shot = shot;
   }
   function camera(dt) {
@@ -91,7 +96,7 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   };
   K.step = () => {};
   // 말끝으로 읽는 기분 + 사람마다의 천성(WARM: 늘 웃는 상 ↔ 무뚝뚝한 상)
-  const WARM = { haemi: 0.20, nuri: 0.18, bori: 0.22, m1: 0.16, f1: 0.14, hansol: 0.10, f2: 0.06, dodam: 0.04, maro: 0.04, m2: -0.08, dolmi: -0.10, beom: -0.12, garam: -0.14 };
+  const WARM = { haemi: 0.20, nuri: 0.18, bori: 0.22, m1: 0.16, f1: 0.14, hansol: 0.10, f2: 0.06, dodam: 0.04, maro: 0.04, m2: -0.08, dolmi: -0.10, beom: -0.12, garam: -0.14, kin_weaver: 0.12, kin_carver: 0, kin_elder: 0.18 };
   // 원고에 적힌 표정 (SCENE-FORMAT의 mood). 없으면 말끝으로 읽는다
   const FEEL = { 보통: { smile: 0.10, brow: 0.04 }, 미소: { smile: 0.42, brow: 0.10 }, 웃음: { smile: 0.75, joy: 0.5, brow: 0.2 }, 걱정: { smile: 0, worry: 0.7, brow: 0.2 }, 굳음: { smile: 0, frown: 0.45, down: 0.25 }, 슬픔: { smile: 0, worry: 0.6, down: 0.5, soft: 0.4 } };
   const mood = (x) => { const w = WARM[modelOf(K.who)] || 0; if (FEEL[feel] && !own) return FEEL[feel]; return /…/.test(x) ? { smile: 0, frown: 0.25, brow: -0.1 } : /[!]/.test(x) ? { smile: 0.48 + w, brow: 0.32 } : /\?/.test(x) ? { smile: 0.26 + w, brow: 0.42 } : { smile: 0.32 + w, brow: 0.05 }; };

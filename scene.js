@@ -337,7 +337,7 @@ function terrain(mat, A, B, scale, normalScale = 1) {
 }
 
 // ---- 장면 ----
-export function createScene(canvas) {
+export function createScene(canvas, { hero: who = 'hero' } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -685,7 +685,7 @@ export function createScene(canvas) {
   scene.add(lampLight);
   manager.itemStart('hero');
   hero.onLook = (r) => r.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) track(m, m.envMapIntensity ?? 1); }); let suit = null;   // suit: 갈아입을 모형의 셰이더가 다 되기를 기다린다
-  hero.load().then(() => hero.onLook(hero.root)).catch((e) => console.error('사람 모형', e)).finally(() => manager.itemEnd('hero'));
+  hero.load(who).then(() => hero.onLook(hero.root)).catch((e) => console.error('사람 모형', e)).finally(() => manager.itemEnd('hero'));
   let built = false, shOdd = false;
   const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -1744,7 +1744,7 @@ export function createScene(canvas) {
     hero.update(dt, s, ui, { look: ui.look || null, dark: mode === 'village' && sky0 ? sky0.dark : 0, y: heroY });
     if (mode === 'village') woods.sync(s, dt, ui.work || null, hero, !!(ui.act && ui.act.load));
     hero.show(!ui.title && view.near > 0.62);
-    if (hero.actor) hero.actor.bone('head').getWorldPosition(heroHead).y += 0.03;
+    if (hero.actor) hero.actor.faceAt(heroHead).y += 0.03;
     folk.talk = ui.talk || null; folk.update(dt, s, { camera, hero: heroHead, wind: indoor() ? 0.05 : 0.4, stand: standAt, only: indoor() ? inRoom : null });
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
     clearU.value = view.key && view.shot ? camera.position.distanceTo(view.key) - 0.16 : view.shot && view.shot.gat && view.shot.focus ? Math.max(0, camera.position.distanceTo(view.shot.focus) - 0.34) * Math.min(1, view.sk * 1.4) : 0;
@@ -1893,7 +1893,7 @@ export function createScene(canvas) {
     get yaw() { return view.yaw; },
     get ready() { return ready; },
     /** 지금 곳을 다 지어 한 번 그렸나 (어둠을 걷어도 되나) */
-    get settled() { return !!(ready && worldKey && gateW.drawn); },
+    get settled() { return !!(ready && worldKey && gateW.drawn && hero.dressed); },
     get progress() { return progress; },
   };
 }

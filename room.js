@@ -94,7 +94,7 @@ export function createRoom({ kit, W, U, mesh, lumpy, model, makeFire, gear }) {
       wide(aspect, act) {
         const tall = aspect < 1; if (act === 'sill') return { pos: P(-1.12, 0.90, 0.62), look: P(-1.46, 0.61, 0.25), fov: tall ? 46 : 32 };
         if (R.kind === 'work') return act === 'pick' ? { pos: P(0.52, 0.60, 0.97), look: P(0.80, 0.05, 0.42), fov: tall ? 50 : 34 } : { pos: P(-0.70, tall ? 1.30 : 1.16, 1.08), look: P(tall ? 1.05 : 0.86, tall ? 0.40 : 0.55, tall ? -0.14 : 0.02), fov: tall ? 70 : 42 };
-        return { pos: P(0.98, 1.22, tall ? 1.10 : 1.02), look: P(TX - 0.02, tall ? 0.36 : 0.45, TZ - 0.02), fov: tall ? 68 : 44 };
+        return { pos: P(0.62, 1.35, 1.11), look: P(tall ? -0.48 : -0.50, tall ? 0.36 : 0.49, 0.09), fov: tall ? 74 : 48 };      // 매형과 시어머니의 머리 사이로 나와 누나의 얼굴이 다 보이는 자리
       } },
   };
   return R;

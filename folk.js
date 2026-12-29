@@ -10,7 +10,7 @@ const ACT = {
   stand: { base: 'idle' }, lean: { base: 'idle' }, read: { base: 'idle' }, arms: { base: 'arms' }, trade: { base: 'idle', mix: ['idle', 'rail', 'arms'] }, sit: { base: 'sit', tool: 'mug', mode: 'cup' }, sitlow: { base: 'sit' }, stir: { base: 'idle', tool: 'ladle', mode: 'stir' }, sweep: { base: 'idle', tool: 'broom', mode: 'sweep' },
   water: { base: 'idle', mode: 'pump', pump: 1 }, hammer: { base: 'idle', tool: 'hammer', mode: 'hammer', every: 1.05, hit: [0.55, 0.46], kind: 'anvil' }, chisel: { base: 'idle', tool: 'hammer', mode: 'chisel', every: 0.8, hit: [0.42, 0.62], kind: 'stone' }, split: { base: 'idle', tool: 'axe', mode: 'split', every: 2.6, hit: [0.82, 0.50], kind: 'wood' }, axe: { base: 'idle', tool: 'axe', mode: 'axe', every: 2.3, hit: [0.76, 0.36], kind: 'wood' },
   hoe: { base: 'idle', tool: 'hoe', mode: 'hoe', every: 1.9, hit: [0.70, 0.02], kind: 'soil' }, hang: { base: 'idle', mode: 'line' }, kneel: { base: 'harvest' }, guard: { base: 'idle', tool: 'spear', mode: 'staff' }, ledger: { base: 'idle', tool: 'book', mode: 'book' }, play: { base: 'idle', mix: ['crouch', 'dance', 'idle'] },
-  weave: { base: 'sit' }, carve: { base: 'sit' }, dine: { base: 'sit' },      // 누나의 베틀·매형의 작업대·식탁
+  weave: { base: 'sit' }, carve: { base: 'sit' }, dine: { base: 'sit', desk: { y: 0.525, e: -0.055 } },      // 누나의 베틀·매형의 작업대·식탁(room.js의 상판 0.46 + 사발)
 };
 // CALM: 앉아서 말할 때 팔을 들지 않는다 (소매 밑과 옆구리가 한 겹이라, 팔을 들면 옆구리 옷이 끌려가 찢어져 보인다)
 const CANE = new Set(['beom']), CALM = new Set(['dolmi']), SEAT = { sit: 0.465, sitlow: 0.40, weave: 0.465, carve: 0.465, dine: 0.465 };
@@ -23,7 +23,9 @@ export function createFolk({ scene, gear, MOBILE = false }) {
   }
   F.get = (id) => P.get(id); F.height = (id) => (P.get(id)?.h || 1.05);
   /** 머리 자리 (이야기 화면이 바라볼 곳) */
-  F.head = (id, out = new THREE.Vector3()) => { const o = P.get(id); if (!o || !o.A) return null; return o.A.bone('head').getWorldPosition(out); };
+  F.head = (id, out = new THREE.Vector3()) => { const o = P.get(id); if (!o || !o.A) return null; return o.A.faceAt(out); };
+  /** 얼굴을 볼 때 물러설 몫 (머리가 큰 모형) */
+  F.big = (id) => P.get(id)?.A?.big || 1;
   // 여럿이 둘러앉은 자리(F.eye = 말하는 사람이나 그 말을 듣는 사람): 다들 그쪽을 보고, 그 사람은 나를 본다
   F.eye = null; const eyes = new THREE.Vector3(), gaze = (id) => (F.eye && F.eye !== id && F.head(F.eye, eyes) ? eyes : null);
   F.clear = () => { for (const o of P.values()) if (o.A) o.A.root.visible = false; };
@@ -51,7 +53,7 @@ export function createFolk({ scene, gear, MOBILE = false }) {
         if (D.pump) A.lift = 0.5 - 0.5 * Math.cos(c.pt = (c.pt || 0) + dt * 2.6);
         if (D.every && settled && A.way) { c.next -= dt; A.raiseTo = c.next < 0.75 ? clamp(1 - c.next / 0.75, 0, 1) : 0; if (c.next <= 0 && !A.busy) { c.next = D.every * (0.9 + Math.random() * 0.25); const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw); v.set(q.x + fx * D.hit[0], D.hit[1], q.z + fz * D.hit[0]); const p = v.clone(); A.strike(p, () => F.onHit && F.onHit(D.kind, p, c.d)); } }
       }
-      A.seat = SEAT[act] || 0; A.look = talk || (!go && Math.hypot(px - q.x, pz - q.z) < 2.3 && !D.every) ? gaze(id) || o.hero : null; A.faceT = talk ? { smile: 0.18, ...(c.mood || {}) } : { smile: body === 'bori' || body === 'nuri' ? 0.25 : 0.06 }; A.wind = o.wind ?? 0.4;
+      A.seat = SEAT[act] || 0; A.desk = D.desk || null; A.look = talk || (!go && Math.hypot(px - q.x, pz - q.z) < 2.3 && !D.every) ? gaze(id) || o.hero : null; A.faceT = talk ? { smile: 0.18, ...(c.mood || {}) } : { smile: body === 'bori' || body === 'nuri' ? 0.25 : 0.06 }; A.wind = o.wind ?? 0.4;
       // 멀거나 안 보이면 성기게 움직인다
       ball.center.set(q.x, 0.55, q.z); ball.radius = 1.0; const seen = fr.intersectsSphere(ball), every = talk ? 1 : !seen ? 12 : d > 20 ? 4 : d > 11 ? 2 : 1; c.acc += dt; A.setFar(!talk && d > (MOBILE ? 5 : 10)); if (every > 1 && (frame + c.id.length) % every) continue; const st = Math.min(c.acc, 0.12); c.acc = 0; A.update(st, { speed: sp, turn: go ? turn : 0, gait: body === 'beom' ? 'stroll' : 'walk' });
       if (A.walking > 0.4 && d < 9) { const side = A.phase < 0.5 ? 0 : 1; if (side !== c.side) { c.side = side; F.onStep && F.onStep(q.x, q.z, sp, d); } }

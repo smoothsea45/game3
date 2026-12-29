@@ -8,10 +8,10 @@ Claude가 관리한다. ID는 뜻 없는 표식이다. 표시 이름이 바뀌�
 
 | 인물 ID | 지금 화면의 이름 | 모형 ID | 근거 |
 |---|---|---|---|
-| `young_brother` | 나 | `hero` | `CAST.FAMILY` 개정 1(초안) |
-| `sister` | 누나 | `f1` | 〃 |
-| `husband` | 매형 | `dolmi` | 〃 |
-| `husbands_mother` | 시어머니 | `haemi` | 〃 |
+| `young_brother` | 나 | `kin_young` | `CAST.FAMILY` 개정 1(초안) |
+| `sister` | 누나 | `kin_weaver` | 〃 |
+| `husband` | 매형 | `kin_carver` | 〃 |
+| `husbands_mother` | 시어머니 | `kin_elder` | 〃 |
 | `mine_foreman` | 반장(광산) | `beom` | 임시. 원고 없음 |
 | `shopkeeper` | 상인(상점) | `nuri` | 임시. 원고 없음 |
 | `blacksmith` | 대장장이(대장간) | `dodam` | 임시. 원고 없음 |
@@ -21,16 +21,17 @@ Claude가 관리한다. ID는 뜻 없는 표식이다. 표시 이름이 바뀌�
 | `village_child` | 아이 | `bori` | 임시. 원고 없음 |
 | `old_man` | 노인 | `maro` | 임시. 원고 없음 |
 
-기준은 `npc.mjs`의 `FOLK`다. 이름과 모형은 그 자리만 고치면 바뀐다. 이미 저장에 적히는 ID라 바꾸지 않는다. 가족의 ID는 원고의 제안을 겹치지 않는지 보고 그대로 썼다. 원고의 대사에서 주인공은 `me`로 적는다.
+기준은 `npc.mjs`의 `FOLK`다(주인공의 모형만 `heroModel`). 이름과 모형은 그 자리만 고치면 바뀐다. 이미 저장에 적히는 ID라 바꾸지 않는다. 가족의 ID는 원고의 제안을 겹치지 않는지 보고 그대로 썼다. 원고의 대사에서 주인공은 `me`로 적는다.
 
 ## 모형
 
 파일은 `assets/people/<모형 ID>.bin`. 모습은 `docs/ANALYSIS.md` 10번 표에 있다.
 
-- 주인공: `hero`, 갈아입은 옷 `hero_mosi`
+- 새 이야기의 가족: `kin_young` `kin_weaver` `kin_carver` `kin_elder`. `docs/handoff/S-004.md`에 딸려 온 시안이다. 뼈대와 동작은 옛 모형과 같이 쓰고, 갈아입을 옷과 멀리서 쓰는 간단한 모습은 없다. **만든 사람과 사용 조건이 적혀 있지 않아 확인이 필요하다.**
+- 옛 이야기의 주인공: `hero`, 갈아입은 옷 `hero_mosi`
 - 마을 사람: `maro` `beom` `nuri` `haemi` `dodam` `hansol` `dolmi` `bori` `garam` `f1` `f2` `m1` `m2`
 
-옛 이야기(`story.mjs`)에서는 이 이름이 인물의 ID이기도 하다. 새 이야기의 인물은 `FOLK`의 `model`에 모형을 따로 적는다. 아직 새 인물이 없는 모형은 `garam`과 `f2`다.
+옛 이야기(`story.mjs`)에서는 이 이름이 인물의 ID이기도 하다. 새 이야기의 인물은 `FOLK`의 `model`에 모형을 따로 적는다. 새 이야기에서 쓰지 않는 모형은 `garam` `f1` `f2` `haemi` `dolmi`다.
 
 ## 장소
 
