@@ -237,7 +237,7 @@ export class Person {
     this.root.updateMatrixWorld(true);
     if (this.seat || this.seatK > 0) this.sitOn(dt);
     if (this.ik) this.ik(dt);
-    if (this.seatK > 0) { this.onLap(); this.onDesk(); }
+    if (this.seatK > 0) { this.onLap(); this.onDesk(dt); }
     if (this.skirt && !this.far) { this.skirt.step(dt); }
     if (this.skirt) this.legPos();
   }
@@ -289,12 +289,12 @@ export class Person {
     }
   }
   /** 상 앞에 앉아 말하는 손: 상판과 그 위의 사발보다 높이 든다. desk = { y 손끝이 지나갈 높이, e 몸에서 상 끝까지(칸, 앞이 +) } */
-  onDesk() {
+  onDesk(dt) {
     const D = this.desk, L = this.deskUp ||= { l: 0, r: 0 }, on = D && this.base === 'sittalk' && !(this.prevW > .6); if (!on && L.l < .002 && L.r < .002) return;
     const at = (n, v) => v.setFromMatrixPosition(this.bones[this.bi[n]].matrixWorld), a = this.root.rotation.y, R = this.root.position, k = ease(this.seatK);
     for (const s of 'lr') {
       let h = 0; if (on) for (const n of ['hand', 'middle_01', 'middle_03', 'index_03', 'pinky_03', 'thumb_03']) { const q = at(`${n}_${s}`, T2); if ((q.x - R.x) * Math.sin(a) + (q.z - R.z) * Math.cos(a) > D.e) h = Math.max(h, R.y + D.y - q.y); }
-      L[s] += (Math.min(h, .13) - L[s]) * .14; if (L[s] > .002) { const p = at(`hand_${s}`, V()); p.y += L[s]; this.reach(s, p, k, null, this.bones[this.bi[`hand_${s}`]].getWorldQuaternion(Q())); }
+      L[s] += (Math.min(h, .13) - L[s]) * (1 - Math.exp(-dt * (h > L[s] ? 18 : 5))); if (L[s] > .002) { const p = at(`hand_${s}`, V()); p.y += L[s]; this.reach(s, p, k, null, this.bones[this.bi[`hand_${s}`]].getWorldQuaternion(Q())); }
     }
   }
   setFar(f) { if (f === this.far || !this.mesh.far) return; this.far = f; for (const [k, m] of Object.entries(this.mesh)) m.visible = k === 'eyes' || k.endsWith('far') === f; if (this.brows) this.brows.visible = !f; }
