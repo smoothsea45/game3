@@ -118,7 +118,7 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, teach, bu
     const r = buck ? W.buckStroke(s, m.q, saw.run) : S.sawStroke(s, j.id, m.q, saw.run); if (!r.ok) return why(r); grew(r); const f = r.prog / r.need;
     if (f > 0.78 && (grunt -= dt) <= 0) { grunt = 0.5; sfx.strain(f - 0.5); }      // 다 켜 갈 즈음 결이 우지직거린다
     if (r.log || r.bolt) { saw.u = 0; saw.dir = 0; saw.want = saw.want || saw.held; sfx.dropLog(r.log ? r.log.kg : 24); buzz(46, 0.6); scene.rig.shake = Math.max(scene.rig.shake || 0, r.log ? 0.5 : 0.22); }
-    if (r.log) { const L = r.log; toast(`${TREES[L.sp].name} 토막 ${Math.round(L.dia * 100)}cm · ${L.kg}kg · ${FO.logValue(L)}실버어치${L.split ? ' (밑동이 쪼개져 값이 적다)' : ''}`, 2600); teach('log', '토막은 썰매에 싣는다 · 장작터에서 쪼개거나 돌프의 마당에 판다', 8); save(); }
+    if (r.log) { const L = r.log; toast(`${TREES[L.sp].name} 토막 ${Math.round(L.dia * 100)}cm · ${L.kg}kg${L.split ? ' (밑동이 쪼개져 값이 적다)' : ''}`, 2600); teach('log', '토막은 썰매에 싣는다 · 장작터에서 쪼개거나 돌프의 마당에 판다', 8); save(); }
     else if (r.done) save();
   }
 

@@ -79,8 +79,7 @@ export function createPanels(A) {
     const rows = L ? [
       ['무게', `${L.w}kg`],
       ...(L.p < 1 ? [['순도', `${Math.round(L.p * 100)}%<span class="purity"><i style="width:${Math.round(L.p * 100)}%"></i></span>`], ['광물', `${S.kg1(S.pure(L))}kg`], ['잡석', `${S.kg1(L.w - S.pure(L))}kg`]] : []),
-      ['값', `💰${e.value}`],
-    ] : [['가진 것', `${e.n}${e.unit || '개'}`], ...(e.rows || []), ...(e.herb || e.cl ? [['값', `💰${e.value}`]] : [])];
+    ] : [['가진 것', `${e.n}${e.unit || '개'}`], ...(e.rows || [])];      // 값은 파는 단추에만 적는다
     const btn = L ? (mode === 'sell' ? `<button class="big prim" data-sell="${L.id}">팔기 💰${e.value}</button>` : mode === 'take' ? `<button class="big prim" data-take="${L.id}">꺼내기</button>` : '')
       : mode === 'sell' && e.good ? `<button class="big prim" data-goods="${e.good}">모두 팔기 💰${e.value}</button>` : mode === 'sell' && e.herb ? `<button class="big prim" data-herb="${e.herb}">모두 팔기 💰${e.value}</button>` : mode === 'sell' && e.cl ? `<button class="big prim" data-sellcl="${e.cl}">팔기 💰${e.value}</button>` : e.act && mode === 'bag' ? e.act : '';
     return `<aside class="detail t${e.tier}"><div class="stage">${ic(e.icon)}</div><div class="di"><h3>${e.name}</h3>${e.desc ? `<p>${e.desc}</p>` : ''}<dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>${btn}</aside>`;
@@ -191,11 +190,11 @@ export function createPanels(A) {
   }
   function bedPanel(s) {
     const S0 = STONES[bedKey], cap = S.haulCap(s);
-    return win({ icon: bedKey, title: `${S0.name} 채석 면`, sub: `kg당 💰${S0.value}`, body:
+    return win({ icon: bedKey, title: `${S0.name} 채석 면`, body:
       (s.level < S0.need || s.sled ? `<div class="reqs">${s.level < S0.need ? req(false, `숙련도 ${S0.need}`) : ''}${s.sled ? req(false, '썰매에 이미 짐이 있다') : ''}</div>` : '') + `<div class="cards">${
       BLOCKS.map((B, i) => {
         const kg = S.blockKg(bedKey, i), ok = kg <= cap && s.level >= S0.need && !s.sled;
-        return card({ html: ic(bedKey, 32 + i * 12), name: `${B.name} <em>💰${Math.round(kg * S0.value)}</em>`, meta: `${Math.round(B.w * 100)}×${Math.round(B.h * 100)}×${Math.round(B.d * 100)}cm · 약 ${kg}kg`, chips: kg <= cap ? req(true, `썰매 빠르기 ${Math.round(Math.max(0.12, 0.75 * (1 - 0.85 * kg / cap)) / 0.75 * 100)}%`) : req(false, `혼자 못 끈다 (${cap}kg까지)`), btn: `<button class="prim" data-quarry="${i}" ${ok ? '' : 'disabled'}>뜨기</button>` });
+        return card({ html: ic(bedKey, 32 + i * 12), name: B.name, meta: `${Math.round(B.w * 100)}×${Math.round(B.h * 100)}×${Math.round(B.d * 100)}cm · 약 ${kg}kg`, chips: kg <= cap ? req(true, `썰매 빠르기 ${Math.round(Math.max(0.12, 0.75 * (1 - 0.85 * kg / cap)) / 0.75 * 100)}%`) : req(false, `혼자 못 끈다 (${cap}kg까지)`), btn: `<button class="prim" data-quarry="${i}" ${ok ? '' : 'disabled'}>뜨기</button>` });
       }).join('')}</div>` + hint(`${S0.soft ? '무른 돌: 곡괭이로 덩어리 위·양옆 먹줄 바깥에 홈을 파고, 바닥 쐐기를 망치로 고르게 박아 떼어 낸다.' : '단단한 돌: 정으로 먹줄을 따라 구멍을 뚫고, 구멍마다 쐐기를 고르게 박아 쪼갠다.'} 떼어 낸 돌은 썰매로 끌어 마을 석재 마당에 판다.`) });
   }
   // 솥: 캐 본 산나물로 할 수 있는 음식·찬장·싸 둔 음식
@@ -299,7 +298,7 @@ export function createPanels(A) {
         stat('팔 떨림', `×${b.sway.toFixed(2)}${up(b.sway, n.sway, (x) => '×' + x.toFixed(2), -1)}`, '낮을수록 좋다') +
         stat('빗나감', `${(b.scatter * 100).toFixed(1)}cm${up(b.scatter, n.scatter, (x) => (x * 100).toFixed(1) + 'cm', -1)}`, '낮을수록 좋다') +
         stat('손놀림', `${p100(b.ctrl)}${up(b.ctrl, n.ctrl, p100)}`, '연장이 겨눈 곳을 따라가는 빠르기') +
-        stat('잘 먹히는 힘', `${p100(b.sweet[0])}~${p100(b.sweet[1])}`, `힘 차는 시간 ${b.fill.toFixed(2)}초`) +
+        stat('치켜드는 시간', `${b.fill.toFixed(2)}초${up(b.fill, n.fill, (x) => x.toFixed(2) + '초', -1)}`, '곡괭이에 힘이 다 차기까지') +
         '</div><h3>생활 숙련</h3>' + life + `<h3>약초</h3><div class="cards">${Object.entries(HERBS).map(([k, H]) => { const n = (s.stats.herbK || {})[k] || 0; return card({ icon: k, name: H.name, meta: H.where, cls: n ? '' : 'own', chips: n ? `<span>${n}번 땄다</span>` : '<span>아직 못 만났다</span>' }); }).join('')}</div>` });
     }
     if (menuTab === 'bag') {

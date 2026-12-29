@@ -10,7 +10,7 @@ function dig(type, floor, level, pick, seed) {
   const s = S.createState(seed); S.enterMine(s); Object.assign(s, { level, pick, bag: 4, full: 100, ores: [], deepest: Math.max(1, floor) });
   let n = null; for (let q = 0; q < 60 && !n; q++) { const F = genFloor(seed * 100 + q, floor); n = F.nodes.find((k) => k.type === type); if (n) { F.nodes.forEach((k, i) => Object.assign(k, { id: i + 1, fl: floor })); Object.assign(s, { map: F.map, nodes: F.nodes, floor }); } }
   n.face = S.previewFace(n); s.player.x = n.x; s.player.z = n.z; if (S.beginDig(s, n.id).type !== 'start') s.dig = { id: n.id };
-  const f = n.face, lb = D.levelBonus(level), pw = lb.sweet[0] + 0.06, r = rng(seed * 7 + 3); let blows = 0, val = 0, sta = 0;
+  const f = n.face, lb = D.levelBonus(level), pw = 0.76, r = rng(seed * 7 + 3); let blows = 0, val = 0, sta = 0;
   for (let g = 0; s.dig && g < 900; g++) { const L = f.lumps.filter((l) => !l.t).sort((a, b) => a.z - b.z)[0]; if (!L) break; const sc = 0.05 + lb.scatter * 0.04; s.player.cool = 0; s.full = 100; s.stamina = 900; const q = S.digStrike(s, L.x + (r() - 0.5) * sc, L.y + (r() - 0.5) * sc, pw, Math.min(4, blows)); assert.equal(q.type, 'hit'); blows++; sta += q.levelUp ? 2.8 : 900 - s.stamina; for (const b of q.lumps || []) val += b.w * b.p * D.ITEMS[D.ORES[type].item].value; }
   return { blows, val, sta };
 }
@@ -31,7 +31,7 @@ test('숙련과 곡괭이가 늘면 벌이도 늘지만 넘치지는 않는다 (
 /** 보석 막장: 곡괭이로 큰 바위를 걷고 정으로 광맥을 쪼아 원석을 꺼낸다 */
 function digGem(type, floor, level, pick, seed) {
   const s = S.createState(seed); S.enterMine(s); Object.assign(s, { level, pick, bag: 4, full: 100, ores: [], deepest: floor, floor }); const o = D.ORES[type], n = { type, x: 5.5 + seed, z: 5.5, id: 1, fl: floor }; s.nodes = [n]; n.face = S.previewFace(n); s.player.x = n.x; s.player.z = n.z; if (S.beginDig(s, 1).type !== 'start') s.dig = { id: 1 };
-  const f = n.face, lb = D.levelBonus(level), pw = lb.sweet[0] + 0.06; let acts = 0, val = 0, sta = 0;
+  const f = n.face, lb = D.levelBonus(level), pw = 0.76; let acts = 0, val = 0, sta = 0;
   for (let g = 0; s.dig && g < 3000; g++) {
     const L = f.lumps.filter((l) => !l.t).sort((a, b) => a.z - b.z)[0]; if (!L) break; s.player.cool = 0; s.full = 100; s.stamina = 900; s.ores = [];
     const a = g * 2.4, rr = L.r * (0.2 + 0.8 * ((g * 0.37) % 1)), x = L.x + Math.cos(a) * rr, y = L.y + Math.sin(a) * rr, i = S.cellAt(x, y), vein = S.veinAt(f, x, y) > 0.05 && f.d[i] < f.vd, far = f.d[i] < L.z - L.r - 0.035 || (!vein && !D.HOSTS[f.host].chisel);

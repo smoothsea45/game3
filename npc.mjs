@@ -18,7 +18,7 @@ export const FOLK = {
   // ---- 누나의 집 이야기 (life.mjs) ---- 새 인물은 제 ID를 갖고 모형만 빌린다(model). 이름은 원고를 기다린다: 지금은 호칭과 하는 일로 부른다
   sister:          { name: '누나', role: '', model: 'kin_weaver' },
   husband:         { name: '매형', role: '', model: 'kin_carver' },
-  husbands_mother: { name: '시어머니', role: '', model: 'kin_elder' },
+  husbands_mother: { name: '사돈어른', role: '', model: 'kin_elder' },
   mine_foreman:    { name: '반장', role: '광산', model: 'beom' },
   shopkeeper:      { name: '상인', role: '상점', model: 'nuri' },
   blacksmith:      { name: '대장장이', role: '대장간', model: 'dodam' },

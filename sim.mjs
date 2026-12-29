@@ -580,16 +580,9 @@ function readyToHit(s, cost) {
   return null;
 }
 
-// 곡괭이 힘(0~1) → 바위에 실리는 일: 잘 먹히는 구간(sweet, 숙련도 따라 70~80% → 60~90%)에서 제일 크고, 끝까지 치켜들면 오히려 준다
-// (게임 규칙: 한 번 치는 데 드는 시간·기력까지 따지면 그 구간이 가장 낫게 맞췄다)
-export function pickWork(power, sweet = DIG.sweet0) {
-  const [a, b] = sweet, p = Math.max(0, Math.min(1, power));
-  if (p < a) return 0.35 + 0.45 * (p / a) ** 2;
-  if (p <= b) return 1.15 + 0.2 * (p - a) / (b - a);
-  return 1.35 - 0.6 * (p - b) / Math.max(0.05, 1 - b);
-}
-export const inSweet = (power, sweet = DIG.sweet0) => power >= sweet[0] && power <= sweet[1];
-// 곡괭이로 (x, y) 자리를 power(0~1) 힘으로 내려친다: 암반은 파이고 광맥은 금이 간다. run = 잘 먹히는 힘으로 쉬지 않고 이어 친 가락(조금 더 먹힌다)
+// 곡괭이 힘(0~1) → 바위에 실리는 일: 세게 칠수록 많이 먹힌다. 숨은 정답 구간은 두지 않는다 (시간으로 따지면 어느 힘이나 비슷하고, 세게 치면 기력이 덜 들되 덜 정확하다)
+export const pickWork = (power) => DIG.work * Math.max(0, Math.min(1, power));
+// 곡괭이로 (x, y) 자리를 power(0~1) 힘으로 내려친다: 암반은 파이고 광맥은 금이 간다. run = 쉬지 않고 이어 친 가락(조금 더 먹힌다)
 export function digStrike(s, x, y, power, run = 0) {
   if (s.dig && s.dig.bed) return quarryStrike(s, x, y, power, run);
   power = Math.max(0.05, Math.min(1, power));
@@ -602,7 +595,7 @@ export function digStrike(s, x, y, power, run = 0) {
   s.stats.swings += 1;
   const R = 0.09 + 0.1 * power;   // 곡괭이는 넓게 판다
   // 좋은 곡괭이일수록, 팔 힘(숙련도)이 셀수록 광맥에 금이 빨리 가고 깊이 파인다
-  const lb = levelBonus(s.level), pk = pickOf(s), arm = lb.arm * hungerK(s), sw = 0.085 * pickWork(power, lb.sweet) * runK(run);
+  const lb = levelBonus(s.level), pk = pickOf(s), arm = lb.arm * hungerK(s), sw = 0.085 * pickWork(power) * runK(run);
   const D0 = 0.85 * sw * Math.pow(pk.power, 0.9) * arm / veinHard(o, f);
   const P0 = PICK_DIG * sw * Math.pow(pk.power, 0.7) * arm / Math.pow(o.hard * (o.bond || 1) * (f.hm || 1), 1.2);
   const DH = sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) / HOSTS[f.host].hard;
@@ -635,7 +628,7 @@ export function digStrike(s, x, y, power, run = 0) {
   }
   f.rem = veinLeft(f); if (o.glow) loose = f.c[cellAt(x, y)] || 0;
   // loose = 곡괭이가 박힌 자리가 얼마나 들떴나(0 멀쩡 ~ 1 떨어짐): 화면·소리가 쓴다
-  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, run, loose: r4(loose), sweet: inSweet(power, lb.sweet), removed: removed * CA / 0.0025, veinHit, cracked, chunks, shattered: [], pry: [] };
+  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, run, loose: r4(loose), removed: removed * CA / 0.0025, veinHit, cracked, chunks, shattered: [], pry: [] };
   // 보석·석영 결정: 드러난 결정을 곡괭이로 치면 깨져 일부가 가루가 된다 (금속 광석은 깨져도 그만)
   if (o.glow) f.lumps.forEach((L, i) => {
     if (L.t || Math.hypot(L.x - x, L.y - y) > R + L.r || lumpExposure(f, L) < 0.05) return;
@@ -797,7 +790,7 @@ function quarryStrike(s, x, y, power, run = 0) {
   spend(s, cost);
   s.stats.swings += 1;
   const R = 0.09 + 0.1 * power;
-  const lb = levelBonus(s.level), pk = pickOf(s), arm = lb.arm * hungerK(s), sw = 0.085 * pickWork(power, lb.sweet) * runK(run);
+  const lb = levelBonus(s.level), pk = pickOf(s), arm = lb.arm * hungerK(s), sw = 0.085 * pickWork(power) * runK(run);
   const DH = sw * Math.pow(pk.power, 0.6) * Math.sqrt(arm) / host.hard;
   let removed = 0, chip = 0;
   for (let i = 0; i < f.d.length; i++) {
@@ -811,7 +804,7 @@ function quarryStrike(s, x, y, power, run = 0) {
     removed += rem;
     if (inBlock(q, gx(i), gy(i))) chip += rem * CA * S0.density;
   }
-  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, run, loose: q.need ? Math.min(1, (f.d[cellAt(x, y)] || 0) / q.need) : 0, sweet: inSweet(power, lb.sweet), removed: removed * CA / 0.0025, veinHit: false, quarry: true };
+  const res = { type: 'hit', tool: 'pick', node: n, x, y, power, run, loose: q.need ? Math.min(1, (f.d[cellAt(x, y)] || 0) / q.need) : 0, removed: removed * CA / 0.0025, veinHit: false, quarry: true };
   chipBlock(s, q, chip, res);
   if (q.phase === 'cut') {
     res.progress = channelProgress(f);

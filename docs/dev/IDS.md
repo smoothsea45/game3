@@ -11,7 +11,7 @@ Claude가 관리한다. ID는 뜻 없는 표식이다. 표시 이름이 바뀌�
 | `young_brother` | 나 | `kin_young` | `CAST.FAMILY` 개정 1(초안) |
 | `sister` | 누나 | `kin_weaver` | 〃 |
 | `husband` | 매형 | `kin_carver` | 〃 |
-| `husbands_mother` | 시어머니 | `kin_elder` | 〃 |
+| `husbands_mother` | 사돈어른 | `kin_elder` | 〃. 이름이 올 때까지 쓰는 호칭 |
 | `mine_foreman` | 반장(광산) | `beom` | 임시. 원고 없음 |
 | `shopkeeper` | 상인(상점) | `nuri` | 임시. 원고 없음 |
 | `blacksmith` | 대장장이(대장간) | `dodam` | 임시. 원고 없음 |

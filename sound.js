@@ -105,6 +105,11 @@ export const sfx = {
   break() { play('rock', 1, { delay: 0.13 }); play('stones', 0.8, { delay: 0.34 }); },
   /** 금이 이어진 바위가 무너진다(r = 한 덩어리로 친 반지름 m): 뜯기는 소리 → 바닥에 쏟아지는 돌. 클수록 낮고 크다 */
   slab(r = 0.08) { const k = clamp(r / 0.17, 0.12, 1); play('rock', 0.42 + 0.6 * k, { rate: 1.3 - 0.42 * k }); play('stones', 0.3 + 0.55 * k, { rate: 1.22 - 0.3 * k, delay: 0.2 }); if (k > 0.55) play('ram', 0.7 * k, { rate: 0.85, delay: 0.24, cut: 1200 }); },
+  // 채광 시험판: 뜯기는 소리와 바닥에 닿는 소리를 나눈다 (돌이 정말 닿을 때 낸다). 클수록 낮고 묵직하다
+  tear(r = 0.08) { const k = clamp(r / 0.17, 0.12, 1); play('rock', 0.42 + 0.6 * k, { rate: 1.3 - 0.42 * k }); },
+  drop(kg = 1) { const k = clamp(Math.sqrt(kg) / 3, 0.08, 1); play('stones', 0.14 + 0.5 * k, { rate: 1.42 - 0.5 * k }); if (kg > 0.8) play('ram', 0.12 + 0.62 * k, { rate: 1.15 - 0.35 * k, cut: 1300 }); },
+  /** 석영: 금이 가면 짧고 맑게, 깨지면 쨍하고 부서진다 */
+  quartz(broke) { play('clink', broke ? 0.95 : 0.5, { rate: broke ? 1.18 : 1.5 }); if (broke) play('stones', 0.42, { rate: 1.65, delay: 0.05 }); },
   /** 떠낸 돌덩이가 땅에 떨어진다 */
   boulder() { play('rock', 1.15, { rate: 0.7 }); play('woodSet', 0.55, { rate: 0.55 }); play('stones', 0.6, { delay: 0.09, rate: 0.85 }); },
   pop() { play('chisel', 0.5, { rate: 0.8 }); play('put', 0.55, { i: 0, delay: 0.34 }); },
