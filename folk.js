@@ -26,8 +26,8 @@ export function createFolk({ scene, gear, MOBILE = false }) {
   F.head = (id, out = new THREE.Vector3()) => { const o = P.get(id); if (!o || !o.A) return null; return o.A.faceAt(out); };
   /** 얼굴을 볼 때 물러설 몫 (머리가 큰 모형) */
   F.big = (id) => P.get(id)?.A?.big || 1;
-  // 여럿이 둘러앉은 자리(F.eye = 말하는 사람이나 그 말을 듣는 사람): 다들 그쪽을 보고, 그 사람은 나를 본다
-  F.eye = null; const eyes = new THREE.Vector3(), gaze = (id) => (F.eye && F.eye !== id && F.head(F.eye, eyes) ? eyes : null);
+  // 여럿이 둘러앉은 자리: 말하는 사람(F.eye)은 듣는 사람(F.to, 없으면 나)을 보고, 나머지는 말하는 사람을 본다. 내가 말할 때(F.eye 없음)는 다들 나를 본다
+  F.eye = F.to = null; const eyes = new THREE.Vector3(), gaze = (id) => { const q = F.eye && F.eye === id ? F.to : F.eye; return q && F.head(q, eyes) ? eyes : null; };
   F.clear = () => { for (const o of P.values()) if (o.A) o.A.root.visible = false; };
   F.speak = (id, on, mood = null) => { const o = P.get(id); if (!o || !o.A) return; o.A.talkT = on ? 0.3 : 0; o.mood = mood; };
   /** 매 프레임. o = { camera, hero: Vector3(머리), wind } */

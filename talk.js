@@ -14,7 +14,7 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   K.open = (q) => {
     const s = get(); K.on = true; K.who = q.who; set = q.set || null; born = performance.now(); still = 0; document.body.classList.add('talking'); el.talk.hidden = false; face(s); pickSide(); shotKey = ''; seen.clear(); start(q.node, q.key);
   };
-  K.close = () => { K.on = false; K.who = null; node = null; set = null; scene.folk.eye = null; scene.rig.shot = null; scene.rig.key = null; scene.folk.speak(last, false); document.body.classList.remove('talking', 'choosing'); el.talk.hidden = true; el.tkOpt.innerHTML = ''; };
+  K.close = () => { K.on = false; K.who = null; node = null; set = null; scene.folk.eye = scene.folk.to = null; scene.rig.shot = null; scene.rig.key = null; scene.folk.speak(last, false); document.body.classList.remove('talking', 'choosing'); el.talk.hidden = true; el.tkOpt.innerHTML = ''; };
   let last = null;
   /** 마주 보고 선다 */
   function face(s) { const q = scene.folk.list.find((o) => o.id === K.who); if (!q || set) return; s.player.face = Math.atan2(q.x - s.player.x, q.z - s.player.z); }
@@ -22,7 +22,7 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   function say() {
     const s = get(); let l = ST.lineOf(s, node.say[line]) || ''; own = narr = false; feel = ''; let think = false;
     if (typeof l === 'object') {      // 줄마다 말하는 사람이 다르다
-      const q = l; own = q.who === 'me'; narr = !q.who || q.narr; feel = q.mood || ''; if (set && set.on) set.on(q.act || ''); if (q.who && !own && q.who !== K.who && scene.folk.get(q.who)) { K.who = q.who; face(s); if (!set) pickSide(); } if (set) scene.folk.eye = q.to || (own ? null : K.who); l = q.text;
+      const q = l; own = q.who === 'me'; narr = !q.who || q.narr; feel = q.mood || ''; if (set && set.on) set.on(q.act || ''); if (q.who && !own && q.who !== K.who && scene.folk.get(q.who)) { K.who = q.who; face(s); if (!set) pickSide(); } if (set) { scene.folk.eye = own ? null : K.who; scene.folk.to = own ? null : q.to || null; } l = q.text;
     } else { if (l.startsWith('나:')) { own = true; l = l.slice(2).trim(); } if (/^\([^()]*\)$/.test(l)) { think = true; l = l.slice(1, -1); } }
     text = l; n = 0; t = 0; const F = ST.FOLK[K.who] || { name: '', role: '' };
     el.tkName.innerHTML = narr ? '' : own || think ? '<b>나</b>' : `<b>${esc(F.name)}</b><small>${esc(F.role)}</small>`; el.tkText.className = narr ? 'narr' : think ? 'think' : own ? 'own' : ''; el.tkText.innerHTML = ''; frame();
@@ -50,7 +50,7 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   // ---- 카메라 ----
   // 얼굴에서 카메라까지 막는 것이 없는 거리 (한 장면에 한 번만 잰다)
   // 얼굴 가운데뿐 아니라 양 볼·턱 밑도 재서 가는 기둥이 얼굴에 걸치는 자리를 피한다 (가슴까지 재면 키 작은 상인이 판매대에 걸려 카메라가 코앞에 붙는다)
-  const q0 = new THREE.Vector3(), side0 = new THREE.Vector3(), d2 = new THREE.Vector3(), h2 = new THREE.Vector3();
+  const q0 = new THREE.Vector3(), side0 = new THREE.Vector3(), d2 = new THREE.Vector3(), h2 = new THREE.Vector3(), t2 = new THREE.Vector3();
   const free = (A, pos) => { const L = A.distanceTo(pos); side0.copy(pos).sub(A).cross(UP).normalize(); let m = 9; for (const [u, v] of [[0, 0], [0.085, 0], [-0.085, 0], [0, -0.10]]) { q0.copy(A).addScaledVector(side0, u); q0.y += v; const h = scene.los(q0, pos); if (h < L) m = Math.min(m, Math.max(0.40, h - 0.10)); } return m; };
   const clip = (A, pos, m) => { d.copy(pos).sub(A); const L = d.length(); if (m < L) pos.copy(A).addScaledVector(d, m / L); };
   // 겨눌 얼굴: 실제 머리 자리를 천천히 따라간다 (젓기·앉기처럼 몸을 기울인 사람도 한가운데, 흔들림은 안 탄다)
@@ -69,11 +69,11 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
   let shown = '', drift = 0, lim = 9, lat = 0;
   // 얼굴 A와 카메라 사이를 다른 사람의 머리가 얼마나 비켜 있나 (0 아래 = 가린다)
   const apart = (A, pos) => { let m = 9; d2.copy(pos).sub(A); const L = d2.length() || 1; d2.multiplyScalar(1 / L); const see = (H, R) => { side0.copy(H).sub(A); const t = clamp(side0.dot(d2), 0, L); m = Math.min(m, side0.addScaledVector(d2, -t).length() - R); }; if (!own) see(P, 0.085 + (big(true) - 1) * 0.14); for (const o of scene.folk.list) if ((own || o.id !== K.who) && scene.folk.head(o.id, h2) && h2.distanceTo(A) < 2) see(h2, 0.085 + (scene.folk.big(o.id) - 1) * 0.14); return m; };
-  /** 얼굴을 보는 옆자리: 그 사람이 바라보는 쪽에 서고, 남의 머리에 걸리면 반대쪽이나 더 바깥으로 비켜난다 (d·r이 정해진 뒤) */
-  function aside(A, L, m) { const to = own ? N : P, s = r.x * (to.x - A.x) + r.z * (to.z - A.z) < -0.05 ? -m : m; let best = 0.20 * s, top = -9; for (const u of [0.20, -0.20, 0.34, -0.34, 0.46, -0.46]) { q0.copy(A).addScaledVector(d, L).addScaledVector(r, u * s); const c = apart(A, q0); if (c > 0.05) return u * s; if (c > top) { top = c; best = u * s; } } return best; }
+  /** 얼굴을 보는 옆자리: 그 사람이 바라보는 쪽에 서고, 남의 머리에 걸리면 더 바깥으로, 그래도 안 되면 반대쪽으로 비켜난다 (d·r이 정해진 뒤) */
+  function aside(A, L, m) { const to = own ? N : (scene.folk.to && scene.folk.head(scene.folk.to, t2)) || P, s = r.x * (to.x - A.x) + r.z * (to.z - A.z) < -0.05 ? -m : m; let best = 0.20 * s, top = -9; for (const u of [0.20, 0.34, 0.46, -0.20, -0.34, -0.46]) { q0.copy(A).addScaledVector(d, L).addScaledVector(r, u * s); const c = apart(A, q0); if (c > 0.09) return u * s; if (c > top) { top = c; best = u * s; } } return best; }
   /** 둘러앉은 자리: 전체는 정한 자리에서, 얼굴은 이야기의 가운데 쪽에서 (맞은편 사람의 어깨에 걸리지 않게 조금 위에서) */
   function round(dt) {
-    if (!heads(dt)) return; drift += dt; const k = shotKey, id = `${k}:${k === 'wide' ? '' : own ? 'me' : K.who}`, fresh = id !== shown; if (fresh) { shot.cut = true; shown = id; drift = 0; }
+    if (!heads(dt)) return; drift += dt; const k = shotKey, id = `${k}:${k === 'wide' ? '' : own ? 'me' : K.who + '>' + (scene.folk.to || '')}`, fresh = id !== shown; if (fresh) { shot.cut = true; shown = id; drift = 0; }
     if (k === 'wide') { const W = set.wide(innerWidth / innerHeight); shot.pos.set(...W.pos); shot.look.set(...W.look); shot.fov = W.fov - Math.min(1.6, drift * 0.16); shot.focus = 0; scene.rig.key = null; }
     else { const A = own ? P : N; d.set(set.c[0], A.y, set.c[2]).sub(A); d.y = 0; d.normalize(); r.crossVectors(d, UP).normalize(); const m = big(own); if (fresh) lat = aside(A, 0.78 * m, m); shot.pos.copy(A).addScaledVector(d, (0.78 - Math.min(0.06, drift * 0.01)) * m).addScaledVector(r, lat); shot.pos.y = A.y + 0.05; shot.look.copy(A); shot.look.y = A.y - (innerWidth < innerHeight ? 0.05 : 0.02); shot.fov = innerWidth < innerHeight ? 44 : 32; shot.focus = shot.pos.distanceTo(A); scene.rig.key = A; scene.rig.keySide = -1; }
     shot.k = 2.4; scene.rig.shot = shot;
