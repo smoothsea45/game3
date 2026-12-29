@@ -1,0 +1,44 @@
+<!DOCTYPE html><meta charset="utf-8"><title>새 광석·만든 물건 그림 굽기</title>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/addons/"}}</script>
+<script type="module">
+// 새 광석(주석·은·석류석)과 만든 물건 그림(assets/ui/items3.webp) 굽기: 게임에서 쓰는 모형을 그대로 128px 칸에 찍는다
+// 쓰기: node tools/icons.cjs out.png http://localhost:8000 icons3. 칸 차례 = window.NAMES → ui.js의 CELLS3와 같아야 한다
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { oreTex, makeLumpModel } from '/orekit.js';
+import { makeWare, METAL } from '/wares.js';
+import { bench, mould } from '/craftkit.js';
+document.head.insertAdjacentHTML('afterbegin', '<base href="/">');
+const COLS = 8, ROWS = 4, C = 128, R = 512, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), q0 = new URLSearchParams(location.search);
+const rd = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+rd.setSize(R, R, false); rd.outputColorSpace = THREE.SRGBColorSpace; rd.toneMapping = THREE.ACESFilmicToneMapping; rd.toneMappingExposure = 0.8; rd.setClearColor(0, 0); rd.shadowMap.enabled = true; rd.shadowMap.type = THREE.PCFSoftShadowMap;
+const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.01, 50); sc.environment = new THREE.PMREMGenerator(rd).fromScene(new RoomEnvironment(rd), 0.03).texture;
+const key = new THREE.DirectionalLight(0xffe2b8, 3.6); key.position.set(-2, 3, 3); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0008; Object.assign(key.shadow.camera, { left: -1, right: 1, top: 1, bottom: -1 });
+const rim = new THREE.DirectionalLight(0x9ab8ff, 2.0); rim.position.set(3, 1.5, -2); const amb = new THREE.AmbientLight(0xffffff, 0.15); sc.add(key, rim, amb);
+const ld = new THREE.TextureLoader(), waits = [], tx = (u, srgb) => { let ok; waits.push(new Promise((r) => (ok = r))); const t = ld.load(u, ok, undefined, () => { console.error('없음', u); ok(); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+const T = {}; for (const [k, n] of Object.entries({ rock: 'rock_face_03', metal: 'rusty_metal_02', cutwood: 'p_beam', leather: 'brown_leather', planks: 'p_planks' })) { const e = n.startsWith('p_') ? 'webp' : 'jpg'; T[k] = { diff: tx(`assets/tex/${n}_diff.${e}`, true), nor: tx(`assets/tex/${n}_nor.${e}`), arm: tx(`assets/tex/${n}_arm.${e}`) }; }
+const at = (geo, mat, x = 0, y = 0, z = 0, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; return m; }, G = (...c) => { const g = new THREE.Group(); g.add(...c.flat()); return g; };
+// 부어 굳힌 덩이: 위가 좁은 막대 셋
+const ingot = (m) => { const g = new THREE.BoxGeometry(0.062, 0.020, 0.030, 8, 3, 4), P = g.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) > 0.005) { P.setX(i, P.getX(i) * 0.86); P.setZ(i, P.getZ(i) * 0.72); } const q = g.toNonIndexed(); q.computeVertexNormals(); return G(at(q, m, -0.017, 0, 0.010, 0.35), at(q, m, 0.020, 0, -0.016, 0.35), at(q, m, 0.002, 0.020, -0.002, 0.5)); };
+const L = [], add = (n, m, o = {}) => L.push([n, m, o]), W = (k) => () => makeWare(T, k);
+for (const t of ['tin', 'silver']) { for (let i = 0; i < 3; i++) add(`${t}_h${i}`, () => makeLumpModel(T, t, { p: 0.95, seed: 11 + i * 5, host: 0xb2ab9e, detail: 6, tk: 0.07 })); for (let i = 0; i < 2; i++) add(`${t}_l${i}`, () => makeLumpModel(T, t, { p: 0.35, seed: 41 + i * 7, host: 0xb2ab9e, detail: 6, tk: 0.07 })); }
+for (let i = 0; i < 3; i++) add(`garnet_${i}`, () => makeLumpModel(T, 'garnet', { seed: 11 + i * 5, host: 0x9c988c, detail: 6, tk: 0.07 }));
+add('tinbar', () => ingot(METAL.tin()), { r: [0.45, 0, 0] }); add('silverbar', () => ingot(METAL.silver()), { r: [0.45, 0, 0] });
+add('g_knife', W('knife'), { r: [0.5, 0.25, -0.65] }); add('g_shoe', W('shoe'), { r: [1.05, 0, 0.10] }); add('g_spoon', W('spoon'), { r: [0.75, 0.55, 0.60] });
+add('g_plate', W('plate'), { r: [0.85, 0, 0.08] }); add('g_bell', W('bell'), { r: [0.22, 0.3, 0.12] }); add('g_rstone', W('rstone'), { r: [0.66, -0.25, 0] }); add('g_pane', W('pane'), { r: [0.30, 0.45, 0] });
+for (const k of ['sring', 'gring', 'rgarnet', 'remerald', 'rsapphire', 'rruby', 'rdiamond']) add(`g_${k}`, W(k), { r: [0.46, -0.55, 0.06] });
+add('lap', () => bench(T, { small: true }), { r: [0.55, -0.55, 0] }); add('mould', () => mould(T, 'bell'), { r: [0.30, -0.35, 0] });
+window.NAMES = L.map((e) => e[0]);
+const only = q0.get('only'), list = only ? L.filter(([n]) => new RegExp(only).test(n)) : L, cc = only ? 384 : C, cols = only ? Math.min(5, list.length) : COLS;
+const atlas = document.createElement('canvas'); atlas.width = cols * cc; atlas.height = (only ? Math.ceil(list.length / cols) : ROWS) * cc; document.body.append(atlas); const ax = atlas.getContext('2d'); ax.imageSmoothingQuality = 'high'; if (only) { ax.fillStyle = '#c9b88e'; ax.fillRect(0, 0, 9999, 9999); }
+for (const t of ['tin', 'silver', 'garnet']) oreTex(t); await Promise.all(waits); for (let i = 0; i < 100; i++) { if (['tin', 'silver', 'garnet'].every((t) => { const o = oreTex(t); return o.map.image && o.nor.image; })) break; await new Promise((r) => setTimeout(r, 100)); }
+list.forEach(([n, mk, o], i) => {
+  const X = (i % cols) * cc, Y = Math.floor(i / cols) * cc;
+  try {
+    const m = mk(), g = new THREE.Group(); g.add(m); if (o.r) m.rotation.set(...o.r); m.traverse((q) => { if (q.isMesh && !q.material.transparent) q.castShadow = q.receiveShadow = true; }); const b = new THREE.Box3().setFromObject(g, true), c = b.getCenter(V()), s = b.getSize(V()); m.position.sub(c);
+    g.scale.setScalar(1 / Math.max(s.x, s.y)); sc.add(g); cam.position.set(0, 0, 3.1); cam.lookAt(0, 0, 0); cam.fov = 21.5; cam.updateProjectionMatrix(); rd.render(sc, cam);
+    ax.save(); ax.shadowColor = 'rgba(0,0,0,.55)'; ax.shadowBlur = 5; ax.shadowOffsetY = 3; ax.drawImage(rd.domElement, X + 2, Y + 2, cc - 4, cc - 4); ax.restore(); sc.remove(g);
+  } catch (e) { console.error(n, e.stack); }
+});
+window.DONE = atlas.toDataURL('image/png');
+</script>

@@ -1,6 +1,7 @@
 // cave.js — 천장 있는 굴 (그리기만): 칸 지도 → 둥글게 깎인 바위 굴 한 덩어리(표면 그물, surface nets). 광맥이 드러난 자리는 벽을 곧게 파고든 막장으로 비워 둔다
 import * as THREE from 'three';
 import { isWall } from './world.mjs';
+import { seamNet, seamSkin } from './seam.mjs';
 
 const smax = (a, b, k) => { const h = Math.max(0, k - Math.abs(a - b)) / k; return Math.max(a, b) + h * h * k * 0.25; };
 const st = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -23,8 +24,8 @@ export function wallField(map, H) {
   return { F, nx, nz, at };
 }
 /**
- * 굴을 만든다. faces = 광맥 면 [{ x, z, dx, dz }] (벽 경계 가운데와 벽 쪽 방향), tall = 천장을 뚫어 올릴 자리 [{ x, z, r }]
- * 돌려주는 것: { geo, solid(x,y,z), top(x,z) }
+ * 굴을 만든다. faces = 광맥 면 [{ x, z, dx, dz }] (벽 경계 가운데와 벽 쪽 방향. seam.mjs의 spotOf가 준 것이면 광맥 띠로 잇는다), tall = 천장을 뚫어 올릴 자리 [{ x, z, r }]
+ * 돌려주는 것: { geo, bands 광맥 띠가 지나는 벽 [{ type, over 다른 띠 위에 덧그리는 것인가, geo }], solid(x,y,z), top(x,z) }
  */
 export function buildCave(map, { faces = [], tall = [], seed = 1, fine = 0.2, tint = [1, 1, 1] } = {}) {
   const H = fine, W2 = wallField(map, H), { nx, nz } = W2, Y0 = -0.4, TOP = 3.4, ny = Math.round((TOP - Y0) / H) + 1, sd = seed % 97;
@@ -68,11 +69,20 @@ export function buildCave(map, { faces = [], tall = [], seed = 1, fine = 0.2, ti
     C[q * 3] = tint[0] * g * damp; C[q * 3 + 1] = tint[1] * g * damp; C[q * 3 + 2] = tint[2] * g * damp;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(C, 3)); geo.computeBoundingSphere();
+  // 광맥 띠: 길은 이미 잰 칸 사이를 보간한 값으로 찾는다 (수만 번 물어 제대로 재면 느리다). 띠가 지나는 세모만 떼어 띠 재질로 그리니 그리는 양은 그대로다
+  const lies = (x, y, z) => { const a = Math.min(nx - 1.001, Math.max(0, (x + 0.5) / H)), b = Math.min(ny - 1.001, Math.max(0, (y - Y0) / H)), c2 = Math.min(nz - 1.001, Math.max(0, (z + 0.5) / H)), i = a | 0, k = b | 0, j = c2 | 0, u = a - i, v = b - k, w = c2 - j, p = (j * nx + i) * ny + k, q = p + ny, r = p + nx * ny, s = r + ny, m = 1 - v, n = 1 - u; return ((V[p] * m + V[p + 1] * v) * n + (V[q] * m + V[q + 1] * v) * u) * (1 - w) + ((V[r] * m + V[r + 1] * v) * n + (V[s] * m + V[s + 1] * v) * u) * w; };
+  const spots = faces.filter((q) => q.ends), bands = []; if (spots.length) {
+    const cut = seamSkin({ P, N: M.array, I: geo.index.array }, seamNet({ F: lies, w: map.w, h: map.h, tall }, spots, seed)); geo.setIndex(cut.rest);
+    for (const b of cut.bands) {
+      const g = new THREE.BufferGeometry(), n = b.id.length, take = (A) => { const R = new Float32Array(n * 3); for (let q = 0; q < n; q++) for (let e = 0; e < 3; e++) R[q * 3 + e] = A[b.id[q] * 3 + e]; return new THREE.BufferAttribute(R, 3); };
+      g.setAttribute('position', take(P)); g.setAttribute('normal', take(M.array)); g.setAttribute('color', take(C)); g.setAttribute('aBa', new THREE.Float32BufferAttribute(b.a, 4)); g.setAttribute('aBb', new THREE.Float32BufferAttribute(b.b, 4)); g.setAttribute('aBk', new THREE.Float32BufferAttribute(b.k, 2)); g.setIndex(b.index); g.computeBoundingSphere(); bands.push({ type: b.type, over: b.over, geo: g });
+    }
+  }
   /** 벽 쪽(dx,dz)으로 나아가 굴 겉에 닿는 거리 (막장 구멍은 메운 셈 친다). 벽 경계(0.05)에 가장 가까운 겉을 고른다. 온통 바위 속이면 0.12(묻힘), 모서리 너머 빈 곳이면 0.9 */
   const reach = (q, al, y) => {
     const ox = q.x + q.dz * al, oz = q.z - q.dx * al, f = (t) => field(ox + q.dx * t, y, oz + q.dz * t); let best = null, a = f(-0.6), open = a <= 0;
     for (let t = -0.52; t < 0.92; t += 0.08) { const v = f(t); if (a <= 0 && v > 0 && (best === null || Math.abs(t - 0.09) < Math.abs(best - 0.09))) best = t; if (v <= 0) open = true; a = v; }
     if (best === null) return open ? 0.9 : 0.12; let lo = best - 0.08, hi = best; for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (f(m) > 0) hi = m; else lo = m; } return hi;
   };
-  return { geo, reach, solid: (x, y, z) => y > TOP - 0.1 || field(x, y, z, false) > -0.06, top: (x, z) => roof(x, z, W2.at(x, z)), field, dist: W2.at };
+  return { geo, bands, reach, solid: (x, y, z) => y > TOP - 0.1 || field(x, y, z, false) > -0.06, top: (x, z) => roof(x, z, W2.at(x, z)), field, dist: W2.at };
 }

@@ -100,11 +100,12 @@ export function creaseNormals(g, cos = 0.7) {
 }
 
 // ---- 보석 결정 ----
-// 빛이 겉에서 꺾여 들어가 속의 면들에 되비치고, 지나온 길이만큼 물든다(면 하나하나를 화소마다 셈한다). 닿은 불빛만큼 환하다 (루멘석만 glow만큼 스스로 빛난다)
+// 빛이 겉에서 꺾여 들어가 속의 면들에 되비치고, 지나온 길이만큼 물든다(면 하나하나를 화소마다 셈한다). 닿은 불빛만큼만 환하다: 스스로 빛나는 보석은 없다
 // ior 굴절, ab 길이마다 먹는 빛(빨·초·파), veil·vk 속 흠(물결 같은 막)의 빛깔·세기, milk 밑동의 뿌연 정도, st 겉 줄무늬 [0 가로 | 1 세로, 촘촘함, 세기]
 // len·tip·top 길이·뿔 높이·맨 위 굵기
 export const GEM = {
-  crystal:  { ior: 1.55, ab: [1.55, 0.20, 0.10], veil: [0.42, 0.94, 1.0], vk: 0.55, milk: 0.7, st: [0, 30, 0.10], rough: 0.10, len: 1.5, tip: 1.26, top: 0.08, glow: [0.10, 0.80, 1.02] },      // 루멘석: 밑동 가까이 밴 빛이 속에서 스스로 난다
+  garnet:   { ior: 1.79, ab: [0.85, 4.40, 3.60], veil: [0.46, 0.055, 0.06], vk: 0.45, milk: 0, st: [0, 9, 0.03], rough: 0.17, len: 1, tip: 0, top: 1 },      // 석류석: 마름모 열두 면
+  crystal:  { ior: 1.55, ab: [0.085, 0.060, 0.050], veil: [0.84, 0.90, 0.95], vk: 0.40, milk: 0.85, st: [0, 30, 0.10], rough: 0.09, len: 1.5, tip: 1.26, top: 0.08 },      // 수정: 물처럼 맑고 밑동은 젖빛
   emerald:  { ior: 1.58, ab: [2.60, 0.36, 1.45], veil: [0.18, 0.66, 0.36], vk: 0.55, milk: 0.30, st: [1, 26, 0.10], rough: 0.14, len: 1.5, tip: 0, top: 0.96 },
   ruby:     { ior: 1.77, ab: [0.34, 3.40, 2.50], veil: [0.86, 0.10, 0.16], vk: 0.45, milk: 0.25, st: [0, 16, 0.09], rough: 0.16, len: 0.80, tip: 0.22, top: 0.78 },
   sapphire: { ior: 1.77, ab: [2.70, 1.55, 0.28], veil: [0.14, 0.26, 0.86], vk: 0.45, milk: 0.25, st: [0, 22, 0.12], rough: 0.15, len: 1.15, tip: 1.05, top: 0.16 },
@@ -118,6 +119,8 @@ const GEM_PARS = `
     float t = 20.0; n = vec3(0.0, 1.0, 0.0);
     #ifdef GEM_OCT
       for (int i = 0; i < 8; i++) { vec3 m = vec3((i & 1) == 0 ? 0.57735 : -0.57735, (i & 2) == 0 ? 0.57735 : -0.57735, (i & 4) == 0 ? 0.57735 : -0.57735); float k = dot(d, m); if (k > 1e-3) { float q = (0.664 - dot(p, m)) / k; if (q < t) { t = q; n = m; } } }
+    #elif defined(GEM_DOD)
+      for (int i = 0; i < 12; i++) { float a = (i & 1) == 0 ? 0.70711 : -0.70711, b = (i & 2) == 0 ? 0.70711 : -0.70711; vec3 m = i < 4 ? vec3(a, b, 0.0) : i < 8 ? vec3(a, 0.0, b) : vec3(0.0, a, b); float k = dot(d, m); if (k > 1e-3) { float q = (0.7778 - dot(p, m)) / k; if (q < t) { t = q; n = m; } } }
     #else
       for (int i = 0; i < 6; i++) {
         float a = float(i / 2) * 2.0944 + 1.2472 + ((i & 1) == 0 ? -0.6528 : 0.6528); vec3 c = vec3(cos(a), 0.0, sin(a)); float k = dot(d, c), q;
@@ -144,7 +147,7 @@ const GEM_MAIN = `{
     vec3 wv = vec3(gWave(P * 3.1 + 4.0), gWave(P.zxy * 3.7), gWave(P.yzx * 2.9 + 9.0)) * 0.075;
     gemBump = vec3(st, wv.x, wv.y);      // 겉 줄무늬: x = 결정 축 쪽, y·z = 완만한 굴곡
     vec3 ax = GEM_ST.x < 0.5 ? vec3(0.0, 1.0, 0.0) : cross(N, vec3(0.0, 1.0, 0.0)), n1 = N + wv + ax * st; n1 /= max(length(n1), 1e-5);
-    #ifndef GEM_OCT
+    #if !defined(GEM_OCT) && !defined(GEM_DOD)
       gemDust = smoothstep(-h + 0.55, -h + 0.05, P.y + gWave(P * 5.0) * 0.22);
       gemDust = clamp(gemDust, 0.0, 1.0);
     #endif
@@ -173,7 +176,7 @@ export function gemMat(type) {
   if (!gemMats.has(type)) {
     const G = GEM[type], f = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(+v.toFixed(5))), v3 = (a) => `vec${a.length}(${a.map(f).join(', ')})`, m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: G.rough, metalness: 0, ior: Math.min(2.33, G.ior), specularIntensity: 0.4, envMapIntensity: 1 });
     Object.assign(m.defines, { GEM_IOR: f(G.ior), GEM_AB: v3(G.ab), GEM_VEIL: v3([...G.veil, G.vk]), GEM_MILK: f(G.milk), GEM_ST: v3(G.st) });
-    if (type === 'diamond') m.defines.GEM_OCT = 1; if (G.glow) m.defines.GEM_GLOW = v3(G.glow);
+    if (type === 'diamond') m.defines.GEM_OCT = 1; if (type === 'garnet') m.defines.GEM_DOD = 1;
     if (G.tip) { const l = Math.hypot(G.tip, 0.794 * (1 - G.top)); m.defines.GEM_TIP = v3([G.tip / l, 0.794 * (1 - G.top) / l, G.tip]); }
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aG, aE; attribute vec3 aX, aY; varying vec4 vGp, vGE; varying vec3 vGv, vGL, vGY, vGN;')
@@ -191,10 +194,6 @@ export function gemMat(type) {
           }
           #undef RE_Direct
           #define RE_Direct RE_Direct_Gem`)
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          #ifdef GEM_GLOW
-            { float gh = clamp(vGp.y / max(vGp.w, 1e-3) * 0.5 + 0.5, 0.0, 1.0), ge = 1.0 - smoothstep(0.0, 0.10, min(min(vGE.x, vGE.y), min(vGE.z, vGE.w))); totalEmissiveRadiance += GEM_GLOW * (1.0 - gemDust * 0.7) * (0.35 + 0.75 * (1.0 - gh) + 0.55 * ge + 0.45 * smoothstep(0.05, 0.40, gWave(vGp.xyz * 2.1 + 6.0))); }
-          #endif`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           reflectedLight.directDiffuse += gemLight * gemC * RECIPROCAL_PI * 2.0;
           reflectedLight.indirectDiffuse += (irradiance + iblIrradiance) * gemC * RECIPROCAL_PI * 1.3;`);
@@ -203,14 +202,23 @@ export function gemMat(type) {
   }
   return gemMats.get(type);
 }
-// 결정 하나: 여섯모 기둥(위는 뿔·깎인 모서리) 또는 정팔면체. aG = 결정 안 자리(굵기 1 기준)와 반 길이, aX·aY = 결정 축(여럿을 한 그물로 합쳐도 저마다 제 축을 안다)
+// 결정 하나: 여섯모 기둥(위는 뿔·깎인 모서리), 정팔면체(다이아몬드), 마름모 열두 면(석류석). aG = 결정 안 자리(굵기 1 기준)와 반 길이, aX·aY = 결정 축(여럿을 한 그물로 합쳐도 저마다 제 축을 안다)
 export function gemGeo(type, r = 1, len = 1, seed = 1) {
   const G = GEM[type], L = 2.4 * G.len * len, P = [], q0 = rng(seed * 97 + 13), lop = Array.from({ length: 6 }, () => 0.90 + q0() * 0.20), tilt = [(q0() - 0.5) * 0.30, (q0() - 0.5) * 0.30]; let g;
   const E = [], dl = (p, a, b) => { const u = b.map((v, k) => v - a[k]), w = p.map((v, k) => v - a[k]); return Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / (Math.hypot(...u) || 1e-6); };
   // 면 하나(볼록한 네모·세모): 꼭짓점마다 네 모서리까지 거리를 적어 두면 화소에서 가장 가까운 모서리를 안다
   const face = (v) => { const n = v.length, e = v.map((p) => [0, 1, 2, 3].map((k) => (k < n && Math.hypot(...v[k].map((c, m) => c - v[(k + 1) % n][m])) > 0.02 ? dl(p, v[k], v[(k + 1) % n]) : 9))); for (let i = 1; i < n - 1; i++) { P.push(...v[0], ...v[i], ...v[i + 1]); E.push(...e[0], ...e[i], ...e[i + 1]); } };
   if (type === 'diamond') { const O = new THREE.OctahedronGeometry(1.15, 0).attributes.position; for (let i = 0; i < O.count; i += 3) face([0, 1, 2].map((k) => [O.getX(i + k), O.getY(i + k), O.getZ(i + k)])); }
-  else {
+  else if (type === 'garnet') {
+    // 마름모 열두 면에, 모서리마다 좁은 면 스물넷(현실의 석류석에 흔한 꼴: 모서리를 안 깎으면 주사위처럼 보인다). 면을 하나씩 다른 면들로 잘라 만든다
+    const pl = [], S = [1, -1], h2 = Math.SQRT1_2, h6 = 1 / Math.sqrt(6); for (let ax = 0; ax < 3; ax++) for (const s of S) for (const t of S) { const n = [0, 0, 0]; n[(ax + 1) % 3] = s * h2; n[(ax + 2) % 3] = t * h2; pl.push([n, 0.7778 * (0.95 + 0.05 * q0())]); for (const k of S) { const m = [0, 0, 0]; m[ax] = 2 * k * h6; m[(ax + 1) % 3] = s * h6; m[(ax + 2) % 3] = t * h6; pl.push([m, 0.898 * (0.880 + 0.040 * q0())]); } }
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    for (const [n, d] of pl) {
+      const x = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], u = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]], l = Math.hypot(...u), U1 = u.map((v) => v / l), W1 = [n[1] * U1[2] - n[2] * U1[1], n[2] * U1[0] - n[0] * U1[2], n[0] * U1[1] - n[1] * U1[0]]; let v = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => [0, 1, 2].map((k) => n[k] * d + (U1[k] * a + W1[k] * b) * 3));
+      for (const [m, e] of pl) { if (m === n) continue; const o = []; v.forEach((p, i) => { const q = v[(i + 1) % v.length], a = dot(p, m) - e, b = dot(q, m) - e; if (a <= 0) o.push(p); if (a * b < 0) o.push(p.map((c, k) => c + (q[k] - c) * a / (a - b))); }); v = o; if (v.length < 3) break; }
+      if (v.length < 3) continue; const c = [0, 1, 2].map((k) => v.reduce((a, p) => a + p[k], 0) / v.length); v.forEach((a, i) => { const b = v[(i + 1) % v.length]; if (Math.hypot(...a.map((q, k) => q - b[k])) < 1e-4) return; P.push(...c, ...a, ...b); E.push(dl(c, a, b), 9, 9, 9, 0, 9, 9, 9, 0, 9, 9, 9); });
+    }
+  } else {
     const ring = (y, k) => Array.from({ length: 6 }, (_, i) => { const a = i * Math.PI / 3 + 0.2, w = k * (i % 2 ? 1 : 0.86) * lop[i], c = Math.cos(a) * w, z = Math.sin(a) * w; return [c, y > 0 ? y + (c * tilt[0] + z * tilt[1]) * (k < 0.5 ? 0 : 1) : y, z]; });
     const R = [ring(-L / 2, 0.94), ...(G.tip ? [ring(L / 2 - G.tip, 1)] : []), ring(L / 2, G.top)];
     for (let k = 0; k < R.length - 1; k++) for (let i = 0; i < 6; i++) face([R[k][i], R[k + 1][i], R[k + 1][(i + 1) % 6], R[k][(i + 1) % 6]]);
@@ -231,7 +239,7 @@ export function lumpMat(T, type, hostColor = 0x9c9088, tk = 1) {
   const k = `${type}:${hostColor}:${tk}`;
   if (!lumpMats.has(k)) {
     const gem = !!ORES[type].glow;
-    lumpMats.set(k, objTri(new THREE.MeshStandardMaterial({ color: new THREE.Color(hostColor).multiplyScalar(0.8), roughness: 1, envMapIntensity: 1 }), T.rock, 3.2 * tk, { ns: 1.3, ore: Object.assign({ gem, tint: { copper: 0xd07a3c, gold: 0xf0b030 }[type] }, oreTex(type)), oreScale: (gem ? 4 : 6) * tk, sat: 0.25, gain: 1.45 }));
+    lumpMats.set(k, objTri(new THREE.MeshStandardMaterial({ color: new THREE.Color(hostColor).multiplyScalar(0.8), roughness: 1, envMapIntensity: 1 }), T.rock, 3.2 * tk, { ns: 1.3, ore: Object.assign({ gem, tint: { copper: 0xd07a3c, gold: 0xf0b030, silver: 0xdde1e6 }[type] }, oreTex(type)), oreScale: (gem ? 4 : 6) * tk, sat: 0.25, gain: 1.45 }));
   }
   return lumpMats.get(k);
 }
@@ -241,22 +249,24 @@ export function makeLumpModel(T, type, { r = 1, p = 0.8, seed = 1, host = 0x9c90
   geo.scale(r, r, r);
   const P = geo.attributes.position, a = new Float32Array(P.count), ph = [q() * 9, q() * 9, q() * 9];
   // 광석 자리: 굵은 얼룩이 순도만큼 덮는다
-  const want = gem ? (type === 'crystal' ? 0.75 : 0.35) : 0.25 + p * 0.7, val = new Float32Array(P.count);
+  const want = gem ? { crystal: 0.75, garnet: 1 }[type] || 0.35 : 0.25 + p * 0.7, val = new Float32Array(P.count);
   for (let i = 0; i < P.count; i++) { const x = P.getX(i) / r, y = P.getY(i) / r, z = P.getZ(i) / r; val[i] = Math.sin(x * 2.3 + ph[0] + z) + Math.sin(y * 2.9 + ph[1] - x) + Math.sin(z * 2.6 + ph[2] + y) + 0.4 * Math.sin(x * 7 + y * 6 + ph[1]); }
   const cut = Float32Array.from(val).sort()[Math.min(P.count - 1, Math.floor(P.count * (1 - want)))];
   for (let i = 0; i < P.count; i++) a[i] = Math.max(0, Math.min(1, 0.5 + (val[i] - cut) * 0.9));
   geo.setAttribute('aOre', new THREE.BufferAttribute(a, 1));
   geo.userData.keep = false;
-  const lum = type === 'crystal', body = new THREE.Mesh(geo, lumpMat(T, type, lum ? 0xa8bcc8 : host, tk)); if (lum) body.scale.setScalar(0.80); body.castShadow = body.receiveShadow = true; g.add(body);
+  const druse = type === 'crystal', garnet = type === 'garnet', body = new THREE.Mesh(geo, lumpMat(T, type, druse ? 0xc6c4bc : host, tk)); if (druse) body.scale.setScalar(0.80); body.castShadow = body.receiveShadow = true; g.add(body);
   if (gem) {
-    const n = lum ? 9 : type === 'diamond' ? 2 : 3, up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3();
+    const n = druse ? 9 : garnet ? 6 : type === 'diamond' ? 2 : 3, up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
-      const s = r * (lum ? 0.25 + q() * 0.17 : 0.24 + q() * 0.14) * (i ? 0.8 : 1.25), m = new THREE.Mesh(gemGeo(type, s, 0.8 + q() * 0.6, seed * 7 + i), gemMat(type));
-      if (lum) { const a = i * 2.40, w = 0.28 + 0.72 * Math.sqrt(i / n); d.set(Math.cos(a) * w, Math.sin(a) * w, 0.95 - 0.35 * w).normalize(); } else d.set((q() - 0.5) * 1.5, (q() - 0.35) * 1.3, 0.75 + q() * 0.5).normalize();
+      const s = r * (druse ? 0.25 + q() * 0.17 : garnet ? 0.20 + q() * 0.14 : 0.24 + q() * 0.14) * (i ? 0.8 : 1.25), m = new THREE.Mesh(gemGeo(type, s, 0.8 + q() * 0.6, seed * 7 + i), gemMat(type));
+      if (druse || garnet) { const a = i * 2.40 + (garnet ? seed : 0), w = 0.28 + 0.72 * Math.sqrt(i / n); d.set(Math.cos(a) * w, Math.sin(a) * w, 0.95 - 0.35 * w).normalize(); } else d.set((q() - 0.5) * 1.5, (q() - 0.35) * 1.3, 0.75 + q() * 0.5).normalize();
       if (!i) d.set(-0.15, 0.3, 1).normalize();
-      m.position.copy(d).multiplyScalar(r * (lum ? 0.50 : 0.74));
-      if (lum) { d.x += (q() - 0.5) * 0.45; d.y += (q() - 0.4) * 0.45; } else { d.x += (q() - 0.5) * 0.9; d.y += (q() - 0.2) * 0.9; }      // 루멘석은 한 뿌리에서 사방으로 뻗은 결정 송이
+      m.position.copy(d).multiplyScalar(r * (druse ? 0.50 : garnet ? 0.72 : 0.74));
+      if (druse) { d.x += (q() - 0.5) * 0.45; d.y += (q() - 0.4) * 0.45; } else { d.x += (q() - 0.5) * 0.9; d.y += (q() - 0.2) * 0.9; }      // 수정은 한 뿌리에서 사방으로 뻗은 결정 송이, 석류석은 편암에 알알이 박힌 것
       m.quaternion.setFromUnitVectors(up, d.normalize()); m.castShadow = true; g.add(m);
+      // 석류석은 마름모 한 면이 앞으로 오게: 세모 꼭지 쪽에서 보면 주사위처럼 보인다
+      if (garnet) m.quaternion.multiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(Math.SQRT1_2, Math.SQRT1_2, 0), new THREE.Vector3((q() - 0.5) * 0.36, 1, (q() - 0.5) * 0.36).normalize()));
     }
   }
   return g;

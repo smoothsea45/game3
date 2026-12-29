@@ -285,7 +285,7 @@ export function createDigplay(A) {
     if (key !== digKey) {
       digKey = key;
       const it = ITEMS[ORES[v.type].item];
-      $('digName').innerHTML = `${dot(ORES[v.type].item)}<span><b>${it.name} 광맥</b><small>${HOSTS[v.face.host].name}</small></span><em>${v.taken}<small> / ${v.total}kg${v.face.got ? ` · ${v.face.got.toLocaleString()}실버` : ''}</small></em><u style="width:${Math.min(100, (v.taken / v.total) * 100)}%"></u>`;
+      $('digName').innerHTML = `${dot(ORES[v.type].item)}<span><b>${it.name} 광맥</b><small>${HOSTS[v.face.host].name}</small></span><em>${v.taken}<small> / ${v.total}kg</small>${v.face.got ? `<i>${v.face.got.toLocaleString()}실버</i>` : ''}</em><u style="width:${Math.min(100, (v.taken / v.total) * 100)}%"></u>`;
       $('digHint').textContent = tool === 'pick' ? '누르고 있다가 밝은 띠에서 놓기' : '누르고 있으면 두드린다 · 휠로 가까이';
     }
     const g = $('gauge'), fill = $('gfill');

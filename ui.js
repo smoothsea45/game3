@@ -5,19 +5,23 @@ const CELLS = ['copper_h0', 'copper_h1', 'copper_h2', 'copper_l0', 'copper_l1', 
   'pick1', 'pick2', 'pick3', 'pick4', 'pick5', 'bag1', 'bag2', 'bag3', 'bag4', 'axe1', 'axe2', 'axe3', 'saw', 'adze', 'hoe', 'sickle', 'nails', 'bowl', 'copperbar', 'ironbar', 'goldbar', 'charcoal', 'coin', 'rice', 'meal', 'thatch', 'clay',
   'limestone', 'granite', 'marble', 'log', 'sled', 'hammer', 'chisel', 'house', 'chest', 'anvil', 'kiln', 'lamp', 'fire', 'scroll', 'moon'];
 const AT = new Map(CELLS.map((n, i) => [n, i]));
-// 산나물·살림 그림 = assets/ui/items2.webp (tools/icons2.html, 8×6칸)
-const CELLS2 = ['gosari', 'chwi', 'pyogo', 'deodeok', 'doraji', 'darae', 'homi', 'd_guk', 'd_toen', 'd_bap', 'd_gui', 'd_dora', 'd_blanch', 'd_gosa', 'grain', 'jang', 'salt', 'oil', 'knife', 'club', 'sticks', 'paddle', 'ladle', 'brush', 'wisp', 'pot',
+// 들나물·살림 그림 = assets/ui/items2.webp (tools/icons2.html, 8×6칸)
+const CELLS2 = ['gosari', 'chwi', 'pyogo', 'deodeok', 'doraji', 'darae', 'homi', 'd_guk', 'd_toen', 'd_bap', 'd_gui', 'd_dora', 'd_gosa', 'grain', 'jang', 'salt', 'oil', 'knife', 'sticks', 'paddle', 'ladle', 'brush', 'wisp', 'pot',
   'ramie', 'tae', 'yarn', 'loom', 'needle', 'mosi', 'shuttle', 'shoe', 'indigo', 'bolt0', 'bolt1', 'bolt2', 'bolt3', 'wear0', 'wear1', 'wear2', 'wear3', 'honey'];
 const AT2 = new Map(CELLS2.map((n, i) => [n, i]));
+// 새 광석과 만든 물건 = assets/ui/items3.webp (tools/icons3.html, 8×4칸. 물건은 앞에 g_)
+const CELLS3 = ['tin_h0', 'tin_h1', 'tin_h2', 'tin_l0', 'tin_l1', 'silver_h0', 'silver_h1', 'silver_h2', 'silver_l0', 'silver_l1', 'garnet_0', 'garnet_1', 'garnet_2', 'tinbar', 'silverbar', 'g_knife',
+  'g_shoe', 'g_spoon', 'g_plate', 'g_bell', 'g_rstone', 'g_pane', 'g_sring', 'g_gring', 'g_rgarnet', 'g_remerald', 'g_rsapphire', 'g_rruby', 'g_rdiamond', 'lap', 'mould'];
+const AT3 = new Map(CELLS3.map((n, i) => [n, i])), cell = (cls, px, i, w, h) => `<i class="ic ${cls}" style="${px ? `--s:${px}px;` : ''}background-position:${((i % w) / (w - 1)) * 100}% ${(Math.floor(i / w) / (h - 1)) * 100}%"></i>`;
 // 그림 한 칸. px를 안 주면 글자 크기에 맞춘다(1.5em)
 export function ic(name, px = 0, cls = '') {
-  const j = AT2.get(name); if (j != null) return `<i class="ic two ${cls}" style="${px ? `--s:${px}px;` : ''}background-position:${((j % 8) / 7) * 100}% ${(Math.floor(j / 8) / 5) * 100}%"></i>`;
-  const i = AT.get(name) ?? AT.get('limestone');
-  return `<i class="ic ${cls}" style="${px ? `--s:${px}px;` : ''}background-position:${((i % 10) / 9) * 100}% ${(Math.floor(i / 10) / 7) * 100}%"></i>`;
+  if (AT3.has(name)) return cell(`three ${cls}`, px, AT3.get(name), 8, 4);
+  if (AT2.has(name)) return cell(`two ${cls}`, px, AT2.get(name), 8, 6);
+  return cell(cls, px, AT.get(name) ?? AT.get('limestone'), 10, 8);
 }
-const METAL = { copper: 1, iron: 1, gold: 1 };
+const METAL = { copper: 1, iron: 1, gold: 1, tin: 1, silver: 1 };
 // 원석 덩이 그림: 순도가 낮으면 모암이 많이 붙은 모습, 덩이마다 모양이 조금씩 다르다
-export const lumpName = (item, id = 0, p = 1) => (METAL[item] ? (p >= 0.6 ? `${item}_h${id % 3}` : `${item}_l${id % 2}`) : `${AT.has(item + '_0') ? item : 'crystal'}_${id % 3}`);
+export const lumpName = (item, id = 0, p = 1) => (METAL[item] ? (p >= 0.6 ? `${item}_h${id % 3}` : `${item}_l${id % 2}`) : `${AT.has(item + '_0') || AT3.has(item + '_0') ? item : 'crystal'}_${id % 3}`);
 export const lump = (item, id, p, px, cls) => ic(lumpName(item, id, p), px, cls);
 
 // 글 속 이모지를 그림으로 (알림·버튼·패널이 모두 이걸 지난다)
@@ -51,6 +55,8 @@ const P = {
   mute: '<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
   exit: '<path d="M13 4H5.5v16H13M10 12h10.5M17 8.5l3.5 3.5-3.5 3.5"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  drop: '<path d="M12 3.4c3.7 4.6 5.9 7.6 5.9 10.7a5.9 5.9 0 0 1-11.8 0c0-3.1 2.2-6.1 5.9-10.7z"/><path d="M9.1 14.4a2.9 2.9 0 0 0 2.3 2.6"/>',
+  dust: '<path d="M5.5 16c1.7-2.6 3.9-3.9 6.5-3.9s4.8 1.3 6.5 3.9M4 19.5h16M8.6 8.6v.1M12 6.8v.1M15.6 8.4v.1M10.4 3.9v.1M14.2 4.3v.1"/>',
 };
 export const gl = (n) => `<svg class="gl" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 

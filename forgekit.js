@@ -119,7 +119,7 @@ export function coalMat() {
       .replace('#include <color_fragment>', `vec3 hot = vColor, q = vO + vSd; float hv = max(hot.r, max(hot.g, hot.b)), a = nn(q * 2.3), b = nn(q * 7.0), c = nn(q * 19.0);
         float cr = pow(max(0.0, 1.0 - abs(nn(q * 2.1 + 3.0) * 2.0 - 1.0)), 7.0) + 0.7 * pow(max(0.0, 1.0 - abs(nn(q * 5.3) * 2.0 - 1.0)), 8.0), ash = smoothstep(0.42, 0.72, a * 0.5 + b * 0.35 + c * 0.25) * smoothstep(0.06, 0.40, hv) * smoothstep(-0.3, 0.6, vUp);
         diffuseColor.rgb = mix(vec3(0.030, 0.026, 0.025) * (0.55 + 0.9 * b), vec3(0.40, 0.37, 0.35) * (0.7 + 0.5 * c), ash * 0.55);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.50 + 0.45 * b, 1.0, ash);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.50 + 0.45 * b, 1.0, ash);').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularColor *= 0.30; material.specularF90 *= 0.30;')      // 하늘빛을 다 되비치면 숯이 자갈처럼 희끄무레하다
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += hot * (0.16 + 0.62 * a * a + 1.55 * cr) * mix(1.45, 0.42, smoothstep(-0.35, 0.95, vUp)) * (1.0 - 0.45 * ash);');
   };
   m.customProgramCacheKey = () => 'forgecoal'; return m;

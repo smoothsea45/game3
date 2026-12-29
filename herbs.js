@@ -11,7 +11,7 @@ import { bake, foldShadow } from './merge.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const col = (hex, k = 1) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; }, mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const UP = V(0, 1, 0);
-const SZ = { gosari: 1.42, chwi: 1.55, cap: 1.50 };      // 그림에서만 키운다: 풀숲에서도 눈에 띄게
+const SZ = { gosari: 1.42, chwi: 1.55, cap: 1.80 };      // 그림에서만 키운다: 풀숲에서도 눈에 띄게
 
 // ---- 붓: 정점마다 빛깔과 바람 몫을 적으며 모양을 쌓는다 ----
 class Paint {
@@ -55,68 +55,109 @@ class Paint {
   geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.C, 3)); g.setAttribute('aW', new THREE.Float32BufferAttribute(this.W, 1)); g.setIndex(this.I); g.computeVertexNormals(); const N = g.attributes.normal, m = V(), o = V(); for (let i = 0; i < this.J.length; i += 2) { const p = this.J[i], q = this.J[i + 1]; m.fromBufferAttribute(N, p).add(o.fromBufferAttribute(N, q)); if (m.lengthSq() < 1e-8) continue; m.normalize(); N.setXYZ(p, m.x, m.y, m.z); N.setXYZ(q, m.x, m.y, m.z); } return g; }
 }
 
-// 빛깔이 1을 넘으면 넘은 만큼 스스로 빛난다 (village.js herbMat: 밤에 더 밝다)
-// ---- 용꼬리순 ---- 밑동은 검붉고 질기며, 위로 갈수록 청록빛으로 연하다. 등에는 작은 지느러미가 줄지어 서고, 끝은 용이 꼬리를 말듯 세 갈래로 말렸다
-const GO = { hard: col(0x6e2f3a), mid: col(0x3f7a52), soft: col(0x45b088), tip: col(0x8fe0a4), fuzz: col(0xf2a640), cut: col(0xdcf4c8), fin: col(0xe8823a) };
+// ---- 야생 아스파라거스 ---- 가늘고 곧은 들순. 밑동은 희읍스름한 자줏빛으로 나무처럼 질기고, 위로 갈수록 연한 풀빛이다. 세모난 비늘잎이 나선으로 붙고 끝에서 촘촘히 포개진다
+const GO = { hard: col(0xc4a898), hard2: col(0x8e6474), mid: col(0x86a05c), soft: col(0x93c452), tip: col(0x7c9a50), bud: col(0x74567c), scale: col(0x8c6688), scale2: col(0xcdb592), cut: col(0xe6f2c6), dry: col(0xcfae72), dry2: col(0x9c7848) };
 export function shootPath(p, N = 11, bend = null) {      // 줄기 가운뎃줄. bend = { u 쥔 높이, a 꺾인 각, x·z 당기는 쪽, brittle }
   const out = [], q = V(p.x * SZ.gosari, 0, p.z * SZ.gosari), d = V(), s = p.h * SZ.gosari / (N - 1), bx = bend ? bend.x : 0, bz = bend ? bend.z : 0; let lean = 0;
   for (let i = 0; i < N; i++) {
-    const t = i / (N - 1); out.push(q.clone()); lean = p.lm * (0.4 + 1.2 * t) + 0.55 * Math.max(0, t - 0.72) / 0.28 * 0.5; let b = 0; if (bend) { const k = bend.brittle ? ease((t - bend.u + 0.05) / 0.10) : ease((t + 0.02) / Math.max(0.2, bend.u + 0.12)); b = bend.a * k; }
+    const t = i / (N - 1); out.push(q.clone()); lean = p.lm * (0.4 + 1.2 * t) + 0.10 * Math.max(0, t - 0.72) / 0.28; let b = 0; if (bend) { const k = bend.brittle ? ease((t - bend.u + 0.05) / 0.10) : ease((t + 0.02) / Math.max(0.2, bend.u + 0.12)); b = bend.a * k; }
     d.set(Math.cos(p.la) * Math.sin(lean) * (1 - Math.min(1, b)), Math.cos(lean), Math.sin(p.la) * Math.sin(lean) * (1 - Math.min(1, b))); if (b) { d.multiplyScalar(Math.cos(b)); d.x += bx * Math.sin(b); d.z += bz * Math.sin(b); } d.normalize(); q.addScaledVector(d, s);
   }
   return out;
 }
+const SH = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.85, 0.90, 0.94, 0.975, 1];
 function paintShoot(g, p, o = {}) {      // from·to: 줄기의 어느 토막만 (꺾인 위쪽·남은 그루)
-  const N = 11, path = shootPath(p, N, o.bend), from = o.from ?? 0, to = o.to ?? 1, at = (t) => { const f = clamp(t, 0, 1) * (N - 1), i = Math.min(N - 2, f | 0); return path[i].clone().lerp(path[i + 1], f - i); }, R = 0.0108 * (0.85 + p.h);
-  const cAt = (t) => { const k = clamp((t - p.tough + 0.07) / 0.14, 0, 1); return t < p.tough + 0.07 ? mixc(GO.hard, GO.mid, k) : mixc(GO.mid, t > 0.75 ? GO.tip : GO.soft, clamp((t - p.tough - 0.02) / 0.25, 0, 1)); };
-  const pts = [], K = 9; for (let i = 0; i <= K; i++) { const t = lerp(from, Math.min(to, 0.97), i / K); pts.push({ p: at(t), r: R * (1.25 - 0.55 * t), c: cAt(t), cap: GO.cut, w: t * t, shade: (h) => (0.86 + 0.2 * Math.sin(h + 1)) * (i % 2 ? 0.86 : 1.08) }); } g.tube(pts, 6);
-  // 등지느러미: 한 줄로 선 작은 세모
-  { const bk = V(-Math.sin(p.tw), 0, Math.cos(p.tw)); for (let i = 0, n = 13; i < n; i++) { const t = 0.22 + i * 0.056; if (t < from || t > Math.min(to, 0.93)) continue; const a = at(t), b = at(t + 0.045), h = R * (1.25 - 0.55 * t), k = R * (1.0 + 0.7 * Math.sin((t - 0.2) * 4)), q0 = a.clone().addScaledVector(bk, h * 0.85), q1 = b.clone().addScaledVector(bk, h * 0.85), q2 = b.clone().addScaledVector(bk, h + k), w = t * t, i0 = g.v(q0.x, q0.y, q0.z, GO.hard, w), i1 = g.v(q1.x, q1.y, q1.z, GO.hard, w), i2 = g.v(q2.x, q2.y, q2.z, GO.fin, w); g.I.push(i0, i1, i2); } }
-  if (to < 1) return;
-  const top = at(0.97), dir = at(0.97).sub(at(0.88)).normalize(), side = V(Math.cos(p.tw), 0, Math.sin(p.tw)); side.addScaledVector(dir, -side.dot(dir)).normalize(); const third = V().crossVectors(dir, side);
-  for (const [k, big] of [[-1, 0.86], [1, 0.9], [0, 1.08]]) {      // 말린 주먹 셋
-    const o1 = k ? at(0.90) : top, ax = k ? side.clone().multiplyScalar(k * 0.75).addScaledVector(dir, 0.66).normalize() : dir.clone(), cur = k ? side.clone().multiplyScalar(k * 0.5).addScaledVector(third, 0.5).normalize() : third.clone(), L = 0.030 * big, r0 = 0.0205 * big, S = []; cur.addScaledVector(ax, -cur.dot(ax)).normalize();
-    for (let i = 0; i <= 3; i++) S.push({ p: o1.clone().addScaledVector(ax, L * i / 3), r: R * 0.62, c: GO.soft, w: 1 }); const c0 = o1.clone().addScaledVector(ax, L).addScaledVector(cur, r0);
-    for (let i = 1; i <= 13; i++) { const h = i / 13 * Math.PI * 2.7, rr = r0 * (1 - i / 13 * 0.68); S.push({ p: c0.clone().addScaledVector(cur, -Math.cos(h) * rr).addScaledVector(ax, Math.sin(h) * rr), r: R * lerp(0.78, 0.40, i / 13), c: mixc(GO.tip, GO.fuzz, 0.10 + 0.75 * (i / 13)), w: 1, shade: (a) => (0.80 + 0.30 * Math.sin(a * 2 + i)) * (i % 2 ? 0.88 : 1.06) }); } g.tube(S, 5);
-    // 말린 끝의 화살촉
-    if (!k) { const e = S[S.length - 1].p, f = S[S.length - 3].p, u = e.clone().sub(f).normalize(), v = V().crossVectors(u, V().crossVectors(ax, cur)).normalize(), m = 0.0125, w3 = [e.clone().addScaledVector(u, m * 1.5), e.clone().addScaledVector(v, m), e.clone().addScaledVector(v, -m), e.clone().addScaledVector(u, m * 0.3)].map((q, j) => g.v(q.x, q.y, q.z, j ? GO.fuzz : GO.fin, 1)); g.I.push(w3[0], w3[1], w3[3], w3[0], w3[3], w3[2]); }
+  const N = 11, path = shootPath(p, N, o.bend), from = o.from ?? 0, to = Math.min(1, o.to ?? 1), H = p.h * SZ.gosari, at = (t) => { const f = clamp(t, 0, 1) * (N - 1), i = Math.min(N - 2, f | 0); return path[i].clone().lerp(path[i + 1], f - i); }, R = 0.0080 * (0.80 + p.h * 1.1), B = 0.80;
+  const rad = (t) => R * (t < B ? 1.30 - 0.42 * t : 0.964 * (1 + 0.20 * Math.sin(Math.PI * clamp((t - B) / 0.12, 0, 1))) * Math.pow(Math.max(0, 1 - ((t - B) / (1 - B)) ** 2), 0.72)) + 0.0004;
+  const cAt = (t) => { const k = clamp((t - p.tough + 0.07) / 0.14, 0, 1); return t < p.tough + 0.07 ? mixc(mixc(GO.hard2, GO.hard, clamp(t / Math.max(0.08, p.tough) * 1.1, 0, 1)), GO.mid, k) : mixc(mixc(GO.mid, GO.soft, clamp((t - p.tough - 0.02) / 0.25, 0, 1)), GO.tip, clamp((t - 0.76) / 0.14, 0, 1)); };
+  const T = [from, ...SH.filter((t) => t > from + 0.02 && t < to - 0.02), to], L = T.map((t) => ({ p: at(t), r: rad(t), c: cAt(t), cap: t > 0.99 ? GO.bud : GO.cut, w: t * t, shade: (h) => 0.90 + 0.14 * Math.sin(h + p.tw) })); if (from === 0) L.unshift({ ...L[0], p: L[0].p.clone().setY(-0.022) }); g.tube(L, 6);
+  // 비늘잎: 아래는 드물고 끝은 촘촘하다
+  const scale = (t, a, len, k) => {
+    if (t < from + 0.01 || t > to - 0.012) return; const q = at(t), ax = at(t + 0.05).sub(at(t - 0.05)).normalize(), n = V(Math.cos(a), 0, Math.sin(a)); n.addScaledVector(ax, -n.dot(ax)).normalize(); const s = V().crossVectors(ax, n), r = rad(t), t1 = Math.min(0.997, t + len / H), e = at(t1).addScaledVector(n, rad(t1) * 1.10 + 0.0010 + (1 - k) * 0.0012), w = t * t, c = mixc(GO.scale, mixc(GO.tip, GO.bud, 0.55), k);
+    const v = (x, cc) => g.v(x.x, x.y, x.z, cc, w), b0 = v(q.clone().addScaledVector(n, r * 0.74).addScaledVector(s, r * 0.84), c), b1 = v(q.clone().addScaledVector(n, r * 0.74).addScaledVector(s, -r * 0.84), c), m = v(at(lerp(t, t1, 0.36)).addScaledVector(n, rad(lerp(t, t1, 0.36)) * 1.20 + 0.0006), mixc(c, GO.tip, 0.30)), tp = v(e, mixc(c, GO.scale2, 0.55 - 0.35 * k)); g.I.push(b1, b0, m, b0, tp, m, tp, b1, m);
+  };
+  for (let i = 0; i < 6; i++) scale(0.11 + i * 0.108, p.tw + i * 2.4, 0.021, 0); for (let i = 0; i < 15; i++) scale(0.735 + i * 0.0165, p.tw + 1.1 + i * 2.4, lerp(0.034, 0.020, i / 14), 0.35 + 0.65 * i / 14);
+}
+// ---- 마늘냉이 ---- 숲 가장자리 그늘에 난다. 긴 잎자루 끝에 심장꼴 톱니 잎이 달리고, 한가운데 선 꽃대에 잘고 흰 네 잎 꽃이 모여 핀다. 어린 잎은 연둣빛, 묵은 잎은 짙고 벌레 먹었다
+const CH = { young: col(0xb8dc6c), leaf: col(0x72a842), old: col(0x4a763c), brown: col(0xa08a4c), rib: col(0xd6eaa8), stalk: col(0x8a626c), stalk2: col(0xa8c87a), pet: col(0xfdfdf4), eye: col(0xe6dc86), bud: col(0xa4c868) };
+const heart = (W) => (t) => W * (t < 0.24 ? 0.70 + 0.30 * Math.sin(t / 0.24 * Math.PI / 2) : Math.pow(Math.max(0, 1 - (t - 0.24) / 0.76), 0.66)) + (t >= 1 ? 0 : 0.0006), BLOOM = 0.27;
+function paintLeaf(g, p, i, o = {}) {
+  if (p.bud) { paintBloom(g, p, o.up || 0); return; }
+  const d = V(Math.cos(p.a), 0, Math.sin(p.a)), r = rng(hash(i + 1, Math.round(p.a * 1000))), k = p.old, up = p.up + (o.up || 0), el = lerp(1.45, up, 0.5), ln = p.len * 1.35, sz = p.size * SZ.chwi, tip = d.clone().multiplyScalar(Math.cos(up) * ln).setY(Math.sin(up) * ln), mid = d.clone().multiplyScalar(Math.cos(el) * ln * 0.55).setY(Math.sin(el) * ln * 0.55);
+  g.tube([{ p: V(), r: 0.0044, c: CH.stalk, w: 0 }, { p: mid, r: 0.0036, c: mixc(CH.stalk, CH.stalk2, 0.6), w: 0.3 }, { p: tip, r: 0.0028, c: CH.stalk2, w: 0.6 }], 5, false); const base = k < 0.55 ? mixc(CH.young, CH.leaf, k / 0.55) : mixc(CH.leaf, CH.old, (k - 0.55) / 0.45), b0 = r(), b1 = r();
+  g.leaf(tip, d, up * 0.42 - 0.12, sz * 1.18, heart(sz * 0.60), { rows: 15, serr: true, tooth: 0.115, lobe: 0.26, fold: 0.20, wave: 0.0035, ph: i, droop: 0.55 + k * 0.45, c0: base.map((q) => q * 0.84), c1: base.map((q) => q * 1.08), rib: CH.rib, edge: k > 0.6 ? CH.brown : CH.young, edgeK: k > 0.6 ? (k - 0.5) * 1.3 : 0.24, bite: k > 0.62 ? (t, s) => (Math.abs(t - 0.35 - 0.4 * (s > 0 ? b0 : b1)) < 0.07 ? 0.46 : 0) : null, w0: 0.6, w1: 1 });
+}
+/** 꽃대: 남겨 두면 씨가 앉아 또 난다 */
+function paintBloom(g, p, up) {
+  const r = rng(hash(Math.round(p.a * 1000), 77)), lean = 0.07 - up * 0.8, d = V(Math.cos(p.a), 0, Math.sin(p.a)), at = (t) => d.clone().multiplyScalar(BLOOM * t * Math.sin(lean * t)).setY(BLOOM * t * Math.cos(lean * t)), S = []; for (let i = 0; i <= 5; i++) { const t = i / 5; S.push({ p: at(t), r: 0.0046 - 0.0020 * t, c: mixc(CH.stalk, CH.stalk2, Math.min(1, t * 2.2)), w: t * t }); } g.tube(S, 5, false);
+  for (let i = 0; i < 5; i++) { const t = 0.30 + i * 0.13, a = p.a + 0.8 + i * 2.4, sz = 0.075 * (1 - 0.55 * i / 4); g.leaf(at(t), V(Math.cos(a), 0, Math.sin(a)), 0.55, sz, heart(sz * 0.42), { rows: 7, serr: true, tooth: 0.20, fold: 0.22, droop: 0.9, c0: CH.leaf.map((q) => q * 0.86), c1: mixc(CH.leaf, CH.young, 0.45), edge: CH.young, edgeK: 0.25, w0: t * t, w1: t * t + 0.3 }); }
+  // 네 잎 꽃 열둘 남짓이 나지막한 반구로 모이고, 한가운데는 아직 봉오리다
+  const O = at(1), ax = at(1).sub(at(0.9)).normalize(), e1 = V(1, 0, 0).addScaledVector(ax, -ax.x).normalize(), e2 = V().crossVectors(ax, e1);
+  for (let i = 0; i < 16; i++) {
+    const bud = i < 4, q = Math.sqrt((i + 0.4) / 16), h = i * 2.4, u = e1.clone().multiplyScalar(Math.cos(h)).addScaledVector(e2, Math.sin(h)), c = O.clone().addScaledVector(u, 0.034 * q).addScaledVector(ax, 0.020 * (1 - q * q) + 0.004), n = ax.clone().addScaledVector(u, q * 0.85).normalize(); g.tube([{ p: O.clone().addScaledVector(ax, -0.012 * q), r: 0.0010, c: CH.stalk2, w: 1 }, { p: c, r: 0.0009, c: CH.bud, w: 1 }], 3, false);
+    if (bud) { g.lathe(c.clone().addScaledVector(n, -0.001), n, [[0.0004, 0, CH.bud], [0.0034, 0.0030, CH.bud], [0.0026, 0.0066, mixc(CH.bud, CH.pet, 0.6)], [0.0003, 0.0086, CH.pet]], 5, 1, true); continue; }
+    const f = V(0, 1, 0).addScaledVector(n, -n.y); if (f.lengthSq() < 1e-4) f.set(1, 0, 0); f.normalize(); const k = V().crossVectors(n, f), L = 0.0112 * (0.88 + 0.24 * r()), t0 = r() * 1.5; for (let j = 0; j < 4; j++) { const a = t0 + j * Math.PI / 2, U1 = f.clone().multiplyScalar(Math.cos(a)).addScaledVector(k, Math.sin(a)), V1 = V().crossVectors(n, U1), v = (x, y, z, cc) => { const w = c.clone().addScaledVector(U1, x).addScaledVector(V1, y).addScaledVector(n, z); return g.v(w.x, w.y, w.z, cc, 1); }, i0 = v(0, 0, 0.0012, CH.eye), i1 = v(L * 0.62, L * 0.36, 0.0022, CH.pet), i2 = v(L, 0, 0.0012, CH.pet), i3 = v(L * 0.62, -L * 0.36, 0.0022, CH.pet); g.I.push(i0, i2, i1, i0, i3, i2); }
   }
 }
-// ---- 실버리프 ---- 뿌리에서 난 심장꼴 톱니 잎. 어린 잎은 달빛처럼 희푸르고, 묵은 잎은 검푸르고 벌레 먹었다. 잎맥은 밤에 옅게 빛난다
-const CH = { young: col(0xd2f2ea), leaf: col(0x8fccc4), old: col(0x4f8480), brown: col(0xa08a5c), rib: [1.28, 1.52, 1.50], stalk: col(0x6d6aa8), stalk2: col(0x9cc0cc) };
-const heart = (W) => (t) => W * (t < 0.24 ? 0.70 + 0.30 * Math.sin(t / 0.24 * Math.PI / 2) : Math.pow(Math.max(0, 1 - (t - 0.24) / 0.76), 0.74)) + (t >= 1 ? 0 : 0.0006);
-function paintLeaf(g, p, i, o = {}) {
-  const d = V(Math.cos(p.a), 0, Math.sin(p.a)), r = rng(hash(i + 1, Math.round(p.a * 1000))), k = p.old, up = p.up + (o.up || 0), el = lerp(1.45, up, 0.5), ln = p.len * 1.35, sz = p.size * SZ.chwi, tip = d.clone().multiplyScalar(Math.cos(up) * ln).setY(Math.sin(up) * ln), mid = d.clone().multiplyScalar(Math.cos(el) * ln * 0.55).setY(Math.sin(el) * ln * 0.55);
-  g.tube([{ p: V(), r: 0.0046, c: CH.stalk, w: 0 }, { p: mid, r: 0.0038, c: mixc(CH.stalk, CH.stalk2, 0.6), w: 0.3 }, { p: tip, r: 0.0030, c: CH.stalk2, w: 0.6 }], 5, false); const base = k < 0.55 ? mixc(CH.young, CH.leaf, k / 0.55) : mixc(CH.leaf, CH.old, (k - 0.55) / 0.45), b0 = r(), b1 = r();
-  g.leaf(tip, d, up * 0.42 - 0.12, sz * 1.22, heart(sz * 0.56), { rows: 20, serr: true, tooth: 0.075, lobe: 0.24, fold: 0.20, wave: 0.0035, ph: i, droop: 0.55 + k * 0.45, c0: base.map((q) => q * 0.82), c1: base.map((q) => q * 1.12), rib: CH.rib, edge: k > 0.6 ? CH.brown : CH.young, edgeK: k > 0.6 ? (k - 0.5) * 1.6 : 0.28, bite: k > 0.62 ? (t, s) => (Math.abs(t - 0.35 - 0.4 * (s > 0 ? b0 : b1)) < 0.07 ? 0.46 : 0) : null, w0: 0.6, w1: 1 });
-}
-// ---- 등불버섯 ---- 등잔 갓 같은 주홍빛 갓, 튼 자리와 갓 밑 주름에서 호박빛이 새어 나온다
-const PY = { dark: col(0x96301c), cap: col(0xd8602a), pale: col(0xf2a24a), fleck: [2.3, 1.45, 0.52], gill: [2.1, 1.25, 0.42], gill2: [1.35, 0.62, 0.16], stem: col(0xfff0cc) };
+// ---- 느타리버섯 ---- 쓰러진 참나무 옆구리에 조가비꼴 갓이 켜켜이 포개져 난다. 어린 것은 잿빛 도는 갈색에 가장자리가 말렸고, 다 핀 것은 빛이 바래고 가장자리가 물결친다. 흰 주름이 한쪽에 붙은 짧은 대까지 내려온다
+const PY = { dark: col(0x7e664c), cap: col(0xb99c78), pale: col(0xd2bd92), old: col(0xf4e4c0), gill: col(0xf6ecd4), gill2: col(0xc8b698), stem: col(0xf8efdc) };
 export const LOG_R = 0.135, LOG_L = 1.75;      // 버섯 난 통나무 (m)
-/** 표고가 붙은 자리와 뻗는 쪽 (포기 안 좌표, 통나무 = x축) */
-export function capAt(p) { const n = V(0, Math.cos(p.th), Math.sin(p.th)), up = n.clone().lerp(UP, 0.42).normalize(); return { o: V(p.u, LOG_R + n.y * LOG_R * 0.94 - 0.02, n.z * LOG_R * 0.94), n: up }; }
+/** 버섯이 붙은 자리 o와 대가 뻗는 쪽 n (포기 안 좌표, 통나무 = x축) */
+export function capAt(p) { const y = Math.cos(p.th), z = Math.sin(p.th), s = p.th < 0 ? -1 : 1; return { o: V(p.u, LOG_R * (0.86 + 0.95 * y), LOG_R * 0.95 * z), n: V(0, y * 0.80 + 0.36, z * 0.80 + s * 0.28).normalize() }; }
+const TWIST = 1.1;      // 비틀어 떼는 각
+/** 붓 q에 그린 것을 g의 자리 a로 옮겨 붙인다 */
+function lay(g, q, a) { const n = g.P.length / 3; for (let k = 0; k < q.P.length; k += 3) g.P.push(q.P[k] + a.x, q.P[k + 1] + a.y, q.P[k + 2] + a.z); g.C.push(...q.C); g.W.push(...q.W); g.I.push(...q.I.map((v) => v + n)); g.J.push(...q.J.map((v) => v + n)); }
 function paintCap(g, p, i) {      // 제 밑동을 원점으로
-  const r = rng(hash(i + 3, Math.round(p.tw * 1000))), R = p.size * SZ.cap / 2, op = Math.min(1.1, p.open), H = R * lerp(1.15, 0.42, Math.min(1, op)), sh = R * lerp(0.62, 0.80, op), a = capAt(p).n, seed = r() * 9, wob = (h) => 1 + 0.045 * Math.sin(h * 3 + seed) + 0.03 * Math.sin(h * 5 + seed * 2);
-  const o = V(), top = a.clone().multiplyScalar(sh), nr = 22, crack = (h, t) => { const v = Math.sin(h * 7 + seed + Math.sin(t * 11 + seed) * 1.3) * Math.sin(t * 17 + seed * 1.7 + Math.sin(h * 4) * 1.1); return v > 0.42 ? 1 : 0; };
-  g.tube([{ p: o.clone().addScaledVector(a, -0.012), r: R * 0.26, c: PY.stem.map((q) => q * 0.7) }, { p: a.clone().multiplyScalar(sh * 0.5), r: R * 0.20, c: PY.stem }, { p: top.clone(), r: R * 0.24, c: PY.stem }], 9, false);
-  const pr = [], cc = (t) => (h) => { const c = mixc(t < 0.5 ? mixc(PY.dark, PY.cap, t * 2) : PY.cap, PY.pale, Math.max(0, t - 0.62) * 1.7), f = crack(h, t); return f && t > 0.38 ? mixc(c, PY.fleck, 0.20 + 0.70 * t * t) : c; };
-  for (let j = 0; j <= 9; j++) { const t = j / 9, th = t * Math.PI * 0.5; pr.push([Math.max(0.0004, Math.sin(th) * R), H * Math.cos(th) * (1 - 0.12 * (1 - t)), cc(t), wob]); }
-  const roll = lerp(0.30, 0.05, Math.min(1, op)), lift = Math.max(0, op - 1) * R * 0.8; pr[9][1] += lift; pr.push([R * (1 - roll * 0.2), -R * roll * 0.55 + lift, PY.pale, wob]); pr.push([R * (1 - roll), -R * roll * 0.35 + lift, PY.gill, wob]);
-  for (const t of [0.72, 0.42, 0.16]) pr.push([R * t * (1 - roll * 0.4), R * 0.06 * (1 - t) + lift * t, (h, j, q) => (q % 2 ? PY.gill : PY.gill2), wob]); g.lathe(top, a, pr, nr, 0, true);
+  const r = rng(hash(i + 3, Math.round(p.tw * 1000))), R = p.size * SZ.cap / 2, op = Math.min(1.15, p.open), A = capAt(p).n, sd = p.th < 0 ? -1 : 1, seed = r() * 9, yaw = (r() - 0.5) * 0.7, up = V(Math.sin(yaw) * 0.10, 1, sd * 0.30).normalize(), e1 = V(Math.sin(yaw), 0, sd * Math.cos(yaw)); e1.addScaledVector(up, -e1.dot(up)).normalize(); const e2 = V().crossVectors(up, e1);
+  const sh = R * lerp(0.72, 0.58, op), S = A.clone().multiplyScalar(sh), C0 = S.clone().addScaledVector(e1, R * 0.44).addScaledVector(up, R * 0.10), nr = 26, H = R * lerp(0.52, 0.20, Math.min(1, op)), roll = lerp(0.30, 0.05, Math.min(1, op)), age = clamp((op - 0.25) / 0.75, 0, 1);
+  const edge = (h) => { const c = Math.cos(h), b = Math.max(0, -c); return R * (0.93 + 0.09 * c - 0.24 * b * b) * (1 + (0.028 + 0.034 * age) * Math.sin(h * 3 + seed) + (0.018 + 0.030 * age) * Math.sin(h * 5 + seed * 2.1) + 0.014 * Math.sin(h * 9 + seed * 3)); }, wavy = (h) => R * 0.13 * Math.max(0, op - 0.62) * (Math.sin(h * 4 + seed) + 0.6 * Math.sin(h * 7 + seed * 1.7));
+  const rim = mixc(PY.cap, PY.old, age), mid = mixc(PY.dark, PY.pale, age * 0.85), base = g.P.length / 3, put = (w, c) => g.v(w.x, w.y, w.z, c, 0), on = (h, q, y) => { const e = edge(h) * q; return C0.clone().addScaledVector(e1, Math.cos(h) * e).addScaledVector(e2, Math.sin(h) * e).addScaledVector(up, y); };
+  // 겉: 대가 붙은 쪽이 살짝 꺼진다 → 말린 가장자리 → 주름 진 밑이 대로 모인다
+  const Q = [0.0001, 0.30, 0.56, 0.78, 0.92, 1]; for (const q of Q) for (let k = 0; k < nr; k++) { const h = k / nr * Math.PI * 2, dent = R * 0.16 * age * Math.max(0, 1 - Math.hypot(Math.cos(h) * q + 0.42, Math.sin(h) * q) * 1.7), st = 0.95 + 0.09 * Math.sin(k * 2.3 + seed * 3) * q; put(on(h, q, H * (1 - Math.pow(q, 2.3)) - dent + wavy(h) * q * q * q), mixc(mid, rim, Math.pow(q, 1.7)).map((c) => c * st)); }
+  for (const [q, y, c] of [[1 - roll * 0.30, -R * (0.05 + roll * 0.55), mixc(rim, PY.gill, 0.35)], [1 - roll * 1.05 - 0.05, -R * (0.06 + roll * 0.42), null]]) for (let k = 0; k < nr; k++) { const h = k / nr * Math.PI * 2; put(on(h, q, y + wavy(h) * 0.9), c || (k % 2 ? PY.gill : PY.gill2)); }
+  const foot = S.clone().multiplyScalar(0.62); for (const q of [0.45, 0.93]) for (let k = 0; k < nr; k++) { const h = k / nr * Math.PI * 2, a = on(h, 1 - roll * 1.05 - 0.05, -R * (0.06 + roll * 0.42) + wavy(h) * 0.9), w = a.lerp(foot, q); w.addScaledVector(up, -R * 0.07 * Math.sin(Math.PI * q)); put(w, (k % 2 ? PY.gill : PY.gill2).map((c) => c * (1 - 0.10 * q))); }
+  for (let j = 0; j < 9; j++) for (let k = 0; k < nr; k++) { const a = base + j * nr + k, b = base + j * nr + (k + 1) % nr; g.I.push(a, a + nr, b, b, a + nr, b + nr); }
+  const sm = A.clone().multiplyScalar(sh * 0.42); g.tube([{ p: A.clone().multiplyScalar(-0.014), r: R * 0.27, c: PY.stem.map((q) => q * 0.80) }, { p: sm, r: R * 0.19, c: PY.stem }, { p: S.clone().multiplyScalar(0.86), r: R * 0.24, c: PY.gill }], 8, false);
 }
-// ---- 만드라고라 ---- 땅에 납작 퍼진 주름진 큰 잎, 한가운데 보랏빛 종꽃과 금빛 열매. 뿌리 정수리가 흙 위로 살짝 나와 있다
-const DE = { leaf: col(0x3f7a44), leaf2: col(0x8cc85c), rib: col(0xd6ecaa), stalk: col(0x8a5a78), pet: [0.86, 0.46, 1.40], pet2: [1.05, 0.74, 1.62], eye: [1.8, 1.4, 0.6], fruit: [1.32, 0.80, 0.16], fruit2: col(0xb06a1c), root: col(0xb07c48), root2: col(0x7a4e2c) };
+// ---- 파스닙 ---- 깃꼴로 갈라진 톱니 잎이 한 뿌리에서 모여 선다(첫해 포기라 뿌리가 연하다). 뿌리 정수리가 흙 위로 살짝 나와 있다
+const DE = { leaf: col(0x4c8534), leaf2: col(0x93c250), rib: col(0xcfe29a), stalk: col(0xc4d694), stalk2: col(0x86a656), root: col(0xeadbb2), root2: col(0xbf9e68), fl: col(0xe6c62c), fl2: col(0xf8e872), fl3: col(0xb0921e) };
 const ovate = (W, k = 0.42) => (t) => W * Math.pow(Math.sin(Math.PI * Math.pow(clamp(t, 0, 1), k + 0.25)), 0.82) + (t > 0 && t < 1 ? 0.0004 : 0);
-function paintVine(g, seed, cut) {      // cut: 캐는 동안에는 잎을 걷어 묶고 꼭지만 남긴다
-  const r = rng(seed); g.lathe(V(0, -0.030, 0), UP, [[0.027, 0, DE.root2], [0.030, 0.014, DE.root], [0.026, 0.028, (h) => mixc(DE.root, DE.root2, 0.5 + 0.5 * Math.sin(h * 5 + seed))], [0.015, 0.037, DE.root2], [0.002, 0.040, DE.stalk]], 12, 0, true);
-  if (cut) { for (let i = 0; i < 6; i++) { const a = i * 1.05 + r(), d = V(Math.cos(a), 0, Math.sin(a)), S = []; for (let k = 0; k <= 3; k++) { const t = k / 3; S.push({ p: V(d.x * (0.008 + t * 0.016), t * (0.07 + 0.03 * (i % 3)), d.z * (0.008 + t * 0.016)), r: 0.0048 - t * 0.0012, c: mixc(DE.stalk, DE.leaf2, t), cap: col(0xe8f4cc), w: 0 }); } g.tube(S, 5); } return; }
-  const n = 11; for (let i = 0; i < n; i++) { const in_ = i > 6, a = i * 2.4 + r() * 0.5, d = V(Math.cos(a), 0, Math.sin(a)), L = (in_ ? 0.20 : 0.33) * (0.88 + r() * 0.28), el = in_ ? 1.12 + r() * 0.15 : 0.62 + r() * 0.22, dk = 0.82 + r() * 0.30;
-    g.leaf(V(d.x * 0.012, 0.002, d.z * 0.012), d, el, L, ovate(L * (in_ ? 0.24 : 0.27), 0.42), { rows: 12, serr: true, tooth: 0.055, droop: in_ ? 1.0 : 1.35, fold: 0.26, wave: 0.010, ph: i * 1.7, c0: mixc(DE.stalk, DE.leaf, 0.55).map((q) => q * dk), c1: mixc(DE.leaf, DE.leaf2, in_ ? 0.75 : 0.45).map((q) => q * dk), rib: DE.rib, edge: DE.leaf2, edgeK: 0.30, w0: 0.05, w1: 0.7 }); }
-  const five = (k) => (h) => { const f = Math.abs(((h * 5 / (Math.PI * 2)) % 1) - 0.5) * 2; return 1 + k * (Math.pow(f, 1.2) - 0.42); };
-  for (let i = 0; i < 5; i++) { const a = i * 1.35 + r(), H = 0.115 + 0.05 * r(), q = 0.030 + 0.030 * r(), o = V(Math.cos(a) * q, H, Math.sin(a) * q), ax = V(Math.cos(a) * 0.55, 0.85, Math.sin(a) * 0.55).normalize(); g.tube([{ p: V(o.x * 0.2, 0, o.z * 0.2), r: 0.0032, c: DE.stalk, w: 0 }, { p: V(o.x * 0.6, H * 0.6, o.z * 0.6), r: 0.0028, c: DE.stalk, w: 0.2 }, { p: o, r: 0.0026, c: DE.leaf2, w: 0.4 }], 5, false);
-    if (i % 2) g.lathe(o.clone().addScaledVector(ax, -0.004), ax, [[0.003, 0, DE.leaf2], [0.013, 0.004, DE.fruit2], [0.019, 0.015, DE.fruit], [0.017, 0.026, DE.fruit], [0.008, 0.034, DE.fruit], [0.001, 0.036, DE.fruit2]], 10, 0.4);
-    else g.lathe(o, ax, [[0.003, 0, DE.leaf2], [0.012, 0.005, DE.stalk], [0.017, 0.018, DE.pet], [0.026, 0.032, DE.pet2, five(0.25)], [0.036, 0.036, DE.pet2, five(0.62)], [0.020, 0.030, DE.pet, five(0.2)], [0.006, 0.018, DE.eye], [0.001, 0.019, DE.eye]], 20, 0.45); }
+/** 톱니 난 작은 잎 한 장: b 밑, d 뻗는 쪽, n 겉이 보는 쪽, L 길이, W 반폭 */
+function blade(g, b, d, n, L, W, c0, c1, w, teeth = 4) {
+  const s = V().crossVectors(n, d), M = teeth * 2, base = g.P.length / 3; for (let i = 0; i <= M; i++) { const u = i / M, hw = i === M ? 0 : W * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.62)), 0.80) * (i % 2 ? 1.12 : 0.88) + (i ? 0 : W * 0.10), c = mixc(c0, c1, u), y = -0.22 * L * u * u, f = i % 2 ? 0.34 * L / M : 0; for (const q of [-1, 0, 1]) g.v(b.x + d.x * (L * u + (q ? f : 0)) + s.x * q * hw + n.x * (y + (q ? hw * 0.26 : 0)), b.y + d.y * (L * u + (q ? f : 0)) + s.y * q * hw + n.y * (y + (q ? hw * 0.26 : 0)), b.z + d.z * (L * u + (q ? f : 0)) + s.z * q * hw + n.z * (y + (q ? hw * 0.26 : 0)), q ? c.map((e) => e * (i % 2 ? 1.08 : 0.88)) : mixc(c, DE.rib, 0.34), w); }
+  for (let i = 0; i < M; i++) { const a = base + i * 3; g.I.push(a + 1, a + 4, a + 2, a + 2, a + 4, a + 5, a, a + 4, a + 1, a, a + 3, a + 4); }
 }
+/** 깃꼴잎: b 밑, d 뻗는 쪽(수평 단위), e0 선 각, L 길이, N 쌍, z 작은 잎 길이 */
+function pinnate(g, b, d, e0, L, N, z, droop, tone, w0, w1) {
+  const K = 7, sd = V(-d.z, 0, d.x), P = [], T = [], p = b.clone(); let e = e0; for (let i = 0; i <= K; i++) { const t = d.clone().multiplyScalar(Math.cos(e)).addScaledVector(UP, Math.sin(e)); P.push(p.clone()); T.push(t); p.addScaledVector(t, L / K); e -= droop / K; }
+  g.tube(P.map((q, i) => ({ p: q, r: lerp(0.0062, 0.0016, i / K), c: mixc(DE.stalk, DE.stalk2, i / K).map((c) => c * tone), w: lerp(w0, w1, i / K) })), 4, false); const at = (t) => { const f = t * K, i = Math.min(K - 1, f | 0); return P[i].clone().lerp(P[i + 1], f - i); }, tan = (t) => T[Math.min(K, Math.round(t * K))];
+  const one = (t, x, y, size) => { const a = tan(t), dl = sd.clone().multiplyScalar(x).addScaledVector(a, y).addScaledVector(UP, -0.10).normalize(), n = V().crossVectors(sd, a); n.addScaledVector(dl, -n.dot(dl)).normalize(); const k = tone * (0.92 + 0.16 * Math.abs(Math.sin(t * 40 + x * 3))); blade(g, at(t), dl, n, size, size * 0.31, DE.leaf.map((c) => c * k), mixc(DE.leaf, DE.leaf2, 0.62).map((c) => c * k), lerp(w0, w1, t)); };
+  for (let i = 0; i < N; i++) { const f = N > 1 ? i / (N - 1) : 0, t = lerp(0.34, 0.86, f); for (const s of [-1, 1]) one(t + s * 0.012, s * 0.90, 0.42, z * lerp(1, 0.78, f)); } one(1, 0, 1, z * 1.16); for (const s of [-1, 1]) one(0.98, s * 0.62, 0.80, z * 0.66);
+}
+function paintVine(g, seed, cut) {      // cut: 캐는 동안에는 잎을 걷어 묶고 꼭지만 남긴다
+  const r = rng(seed); g.lathe(V(0, -0.030, 0), UP, [[0.027, 0, DE.root2], [0.031, 0.014, DE.root], [0.027, 0.027, (h) => mixc(DE.root, DE.root2, 0.30 + 0.25 * Math.sin(h * 5 + seed))], [0.016, 0.034, DE.root2], [0.002, 0.036, DE.stalk2]], 14, 0, true);
+  if (cut) { for (let i = 0; i < 7; i++) { const a = i * 2.4 + r(), q = 0.35 + 0.65 * i / 6, d = V(Math.cos(a), 0, Math.sin(a)), S = []; for (let k = 0; k <= 3; k++) { const t = k / 3; S.push({ p: V(d.x * q * (0.012 + t * 0.014), t * (0.065 + 0.03 * (i % 3)), d.z * q * (0.012 + t * 0.014)), r: 0.0058 - t * 0.0010, c: mixc(DE.stalk, DE.stalk2, t * 0.8), cap: col(0xeef4d4), w: 0 }); } g.tube(S, 6); } return; }
+  for (let i = 0; i < 9; i++) { const in_ = i > 5, a = i * 2.4 + r() * 0.4, d = V(Math.cos(a), 0, Math.sin(a)), L = (in_ ? 0.30 : 0.45) * (0.88 + r() * 0.24); pinnate(g, V(d.x * 0.011, 0.002, d.z * 0.011), d, in_ ? 1.36 + r() * 0.12 : 1.04 + r() * 0.20, L, in_ ? 3 : 4, (in_ ? 0.062 : 0.080) * (0.9 + r() * 0.2), in_ ? 0.6 : 1.15, 0.84 + r() * 0.28, 0.05, 0.75); }
+}
+// ---- 곁에 남은 것 ---- 따거나 캐지 않는다. 들에서 포기를 찾는 표시: 아스파라거스는 지난해 마른 줄기, 파스닙은 이태째 포기의 노란 꽃대(꽃이 핀 것은 뿌리가 나무처럼 질겨 캐지 않는다)
+function umbel(g, o, ax, R, n, seed) {
+  const r = rng(seed), e1 = Math.abs(ax.x) > 0.8 ? V(0, 0, 1) : V(1, 0, 0); e1.addScaledVector(ax, -e1.dot(ax)).normalize(); const e2 = V().crossVectors(ax, e1);
+  for (let i = 0; i < n; i++) {
+    const q = Math.sqrt((i + 0.35) / n), h = i * 2.4 + seed, d = e1.clone().multiplyScalar(Math.cos(h)).addScaledVector(e2, Math.sin(h)), c = o.clone().addScaledVector(d, R * q).addScaledVector(ax, R * (0.66 - 0.24 * q * q)); g.tube([{ p: o, r: 0.0019, c: DE.stalk2, w: 1 }, { p: c, r: 0.0011, c: DE.stalk, w: 1 }], 3, false);
+    const N0 = ax.clone().addScaledVector(d, q * 0.5).normalize(), u = d.clone().addScaledVector(N0, -d.dot(N0)).normalize(), v = V().crossVectors(N0, u), s = R * 0.21 * (0.85 + 0.3 * r()), t0 = r() * 6, put = (x, y, z, cc) => g.v(c.x + u.x * x + v.x * y + N0.x * z, c.y + u.y * x + v.y * y + N0.y * z, c.z + u.z * x + v.z * y + N0.z * z, cc, 1); for (let j = 0; j < 8; j++) { const a = t0 + j * 2.4, k = Math.sqrt((j + 0.2) / 8) * s, x = Math.cos(a) * k, y = Math.sin(a) * k, z = s * 0.42 * (1 - (k / s) ** 2), e = s * 0.40, b = put(x, y, z + e * 0.55, mixc(DE.fl2, DE.fl, r() * 0.5)); for (let q = 0; q < 4; q++) put(x + Math.cos(a + q * 1.571) * e, y + Math.sin(a + q * 1.571) * e, z - e * 0.10, q % 2 ? DE.fl3 : DE.fl); for (let q = 0; q < 4; q++) g.I.push(b, b + 1 + q, b + 1 + (q + 1) % 4); }
+  }
+}
+function paintMate(g, h) {
+  if (h.k === 'pyogo') { for (const [j, b] of HB.budsOf(h).entries()) { const q = new Paint(); paintCap(q, b, 40 + j); lay(g, q, capAt(b).o); } return; }
+  const m = HB.mateOf(h), r = rng(hash(h.seed, 41)), a = r() * 6.283, ld = V(Math.cos(a), 0, Math.sin(a)), o = V(m.x, 0, m.z); if (h.k === 'gosari') {
+    const at = (H, k) => (t) => o.clone().addScaledVector(ld, k * H * (0.10 * t + 0.16 * t * t)).setY(H * t * (1 - 0.06 * t)); for (const [H, k, n] of [[0.62 + 0.12 * r(), 1, 12], [0.34 + 0.08 * r(), -1.3, 5]]) {
+      const f = at(H, k); g.tube([0, 0.25, 0.5, 0.75, 1].map((t) => ({ p: f(t), r: 0.0052 - 0.0036 * t, c: mixc(GO.dry2, GO.dry, 0.25 + t), w: t * t })), 4); for (let i = 0; i < n; i++) { const t = 0.30 + 0.66 * i / n, b = i * 2.4 + seedOf(h), L = 0.17 * (1 - 0.62 * t) + 0.02, d = V(Math.cos(b), 0, Math.sin(b)), p = f(t), q = p.clone().addScaledVector(d, L * 0.55).setY(p.y + L * 0.42), e = p.clone().addScaledVector(d, L).setY(p.y + L * 0.50); g.tube([{ p, r: 0.0019, c: GO.dry2, w: t * t }, { p: q, r: 0.0014, c: GO.dry, w: t * t + 0.2 }, { p: e, r: 0.0005, c: GO.dry, w: t * t + 0.4 }], 3, false); const w = V(-d.z, 0, d.x); for (const s of [-1, 1]) g.tube([{ p: q, r: 0.0011, c: GO.dry, w: t * t + 0.2 }, { p: q.clone().addScaledVector(d, L * 0.22).addScaledVector(w, s * L * 0.26).add(V(0, L * 0.10, 0)), r: 0.0004, c: GO.dry, w: t * t + 0.4 }], 3, false); }
+    } return;
+  }
+  const H = 0.90 + 0.14 * r(), at = (t) => o.clone().addScaledVector(ld, H * 0.10 * t * t).setY(H * t - 0.03); g.tube([0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => ({ p: at(t), r: 0.0088 - 0.0046 * t, c: mixc(DE.stalk2, DE.stalk, 0.25 + 0.35 * t), w: t * t * 1.1, shade: (q) => 0.88 + 0.14 * Math.sin(q * 3) })), 6, false); const top = at(1), ax = at(1).sub(at(0.9)).normalize(); umbel(g, top, ax, 0.095, 19, h.seed % 97);
+  for (const [t, L, R, n, s] of [[0.52, 0.25, 0.060, 11, 1], [0.70, 0.19, 0.052, 10, -1]]) { const b = a + 1.2 + s * 1.4, d = V(Math.cos(b), 0, Math.sin(b)), p = at(t), q = p.clone().addScaledVector(d, L * 0.42).setY(p.y + L * 0.50), e = p.clone().addScaledVector(d, L * 0.60).setY(p.y + L), w = t * t * 1.1; g.tube([{ p, r: 0.0050, c: DE.stalk2, w }, { p: q, r: 0.0040, c: DE.stalk2, w: w + 0.15 }, { p: e, r: 0.0030, c: DE.stalk, w: w + 0.3 }], 5, false); umbel(g, e, e.clone().sub(q).normalize(), R, n, h.seed % 89 + s); pinnate(g, p, V(-d.x, 0, -d.z), 0.75, L * 0.80, 2, 0.052, 0.9, 0.95, w, w + 0.3); }
+}
+const seedOf = (h) => (h.seed % 628) / 100;
 // ---- 도라지 ---- 곧은 대 끝에 보랏빛 별꽃, 풍선처럼 부푼 봉오리
 const DO = { stem: col(0x86b858), leaf: col(0x5fae56), leaf2: col(0xa0d67a), pet: col(0x7a62dc), pet2: col(0xb2a2ff), vein: col(0x4a38b0), heart: col(0xfff8d0), bud: col(0xcac2f6) };
 function paintBell(g, seed, cut) {
@@ -132,29 +173,20 @@ function paintBell(g, seed, cut) {
   }
 }
 // ---- 뿌리 ----
-const RO = { deodeok: [col(0xe0a868), col(0x9c6236), col(0xf6ead0)], doraji: [col(0xeedfb8), col(0xc6a878), col(0xfff8e4)] };
+const RO = { deodeok: [col(0xefe0ba), col(0xbf9e68), col(0xfffaea)], doraji: [col(0xeedfb8), col(0xc6a878), col(0xfff8e4)] };
 /** 뿌리 모형 (포기 안 좌표). upto = 여기까지만(끊긴 나머지), hurt = 상처 */
-function rootGeo(k, R, upto = HB.NP, hurt = [], awake = false) {
-  const g = new Paint(), [c, dk, wh] = RO[k], dd = k === 'deodeok', pts = [], Q = R.pts.slice(0, upto), r = rng(Math.round(R.L * 1e5));
-  // 마디마다 흰 진이 밴 상처
-  Q.forEach((p, i) => { const w = hurt.reduce((a, h) => a + (h.i === i ? h.s : 0), 0), ring = dd ? 1 + 0.035 * Math.sin(i * 2.9) + (i > 1 && i < 6 ? 0.10 : i === 6 ? -0.05 : i > 7 && i < 11 ? 0.05 : 0) : 1 + 0.025 * Math.sin(i * 3.7), tone = 0.90 + 0.2 * r(); let cc = mixc(c, dk, i < 2 ? 0.55 : dd ? 0.18 + 0.22 * (i % 2) : 0.10 + 0.12 * (i % 3 === 0)); cc = mixc(cc.map((q) => q * tone), wh, clamp(w * 1.4, 0, 0.9)); pts.push({ p: V(p.x, p.y, p.z), r: p.r * ring, c: cc, cap: upto < HB.NP ? wh : dk, shade: dd ? (h) => 0.88 + 0.16 * Math.sin(h * 3 + i * 1.7) : (h) => 0.94 + 0.08 * Math.sin(h * 2 + i) }); });
-  g.tube(pts, dd ? 12 : 10); const at = (t) => { const f = clamp(t, 0, 1) * (HB.NP - 1), i = Math.min(HB.NP - 2, f | 0); return { p: V(R.pts[i].x, R.pts[i].y, R.pts[i].z).lerp(V(R.pts[i + 1].x, R.pts[i + 1].y, R.pts[i + 1].z), f - i), i, r: R.pts[i].r }; };
-  for (const h of R.hair) { const q = at(h.t); if (q.i >= upto - 1) continue; const d = V(Math.cos(h.a), -0.25, Math.sin(h.a)), S = []; for (let i = 0; i <= 3; i++) S.push({ p: q.p.clone().addScaledVector(d, q.r * 0.8 + h.L * i / 3).add(V(0, -h.L * 0.3 * (i / 3) ** 2, 0)), r: 0.0016 * (1 - i / 3.6), c: mixc(c, dk, 0.5) }); g.tube(S, 4, false); }
-  let Fc = null; if (dd) {
-    const T = (t) => { const a = at(Math.max(0, t - 0.06)).p, b = at(Math.min(1, t + 0.06)).p; return b.sub(a).normalize(); }, S0 = V().crossVectors(T(0.2), UP); if (S0.lengthSq() < 1e-4) S0.set(1, 0, 0); S0.normalize(); const Fr = V().crossVectors(S0, T(0.2)).normalize(); if (Fr.y < 0) Fr.negate(); Fc = Fr.clone();
-    const limb = (t, sd, L, r0, dir, bendTo, fing) => { const q = at(t), ax = T(t), P0 = q.p.clone().addScaledVector(S0, sd * q.r * 0.55), Z = []; let p0 = P0.clone(); for (let i = 0; i <= 5; i++) { const f = i / 5, d = S0.clone().multiplyScalar(sd * lerp(dir[0], bendTo[0], f)).addScaledVector(ax, lerp(dir[1], bendTo[1], f)).addScaledVector(Fr, lerp(dir[2], bendTo[2], f)).normalize(); Z.push({ p: p0.clone(), r: r0 * (1 - 0.62 * f) * (1 + 0.10 * Math.sin(i * 2.7)), c: mixc(c, dk, 0.14 + 0.28 * (i % 2)), cap: dk, shade: (h) => 0.88 + 0.16 * Math.sin(h * 3 + i) }); p0.addScaledVector(d, L / 5); } g.tube(Z, 8); const e = Z[5].p; for (let j = 0; j < fing; j++) { const a = (j - (fing - 1) / 2) * 0.75, d = S0.clone().multiplyScalar(sd * bendTo[0]).addScaledVector(T(t), bendTo[1] + a * 0.8).addScaledVector(Fr, bendTo[2] + 0.15).normalize(); g.tube([{ p: e.clone(), r: r0 * 0.30, c, w: 0 }, { p: e.clone().addScaledVector(d, r0 * 1.7), r: r0 * 0.12, c: dk, w: 0 }], 5); } };
-    const w = awake ? 1 : 0; if (upto > 6) for (const sd of [-1, 1]) limb(0.40, sd, 0.058 + 0.01 * sd * Math.sin(R.L * 90), R.R * 0.42, w ? [1, -0.3, 0.2] : [1, 0.5, 0.2], w ? [0.6, -1.1, 0.3] : [0.5, 1.0, 0.35], 3);
-    if (upto > 11) limb(0.62, 1, R.L * 0.34, R.R * 0.52, [0.9, 0.9, 0], [0.45, 1, 0.05], 2);
-    // 얼굴
-    const skin = (t, x, out = 1.0) => { const q = at(t); const k = clamp(x, -0.95, 0.95); return q.p.clone().addScaledVector(S0, k * q.r).addScaledVector(Fr, Math.sqrt(1 - k * k) * q.r * out); }, ink = [0.045, 0.022, 0.016], disc = (t, x, rx, ry, cc, out) => { const o = skin(t, x, out), N0 = o.clone().sub(at(t).p).normalize(), v = T(t).addScaledVector(N0, -T(t).dot(N0)).normalize(), u = V().crossVectors(v, N0).normalize(), i0 = g.v(o.x + N0.x * rx * 0.22, o.y + N0.y * rx * 0.22, o.z + N0.z * rx * 0.22, cc), b0 = g.P.length / 3; for (let i = 0; i < 12; i++) { const h = i / 12 * 6.2832, q = o.clone().addScaledVector(u, Math.cos(h) * rx).addScaledVector(v, Math.sin(h) * ry); g.v(q.x, q.y, q.z, cc); } for (let i = 0; i < 12; i++) g.I.push(i0, b0 + i, b0 + (i + 1) % 12); };
-    const re = R.R; for (const sd of [-1, 1]) { if (w) { disc(0.200, sd * 0.40, re * 0.235, re * 0.27, [0.96, 0.92, 0.80], 1.05); disc(0.206, sd * 0.36, re * 0.115, re * 0.14, ink, 1.13); } else g.tube([-1, -0.5, 0, 0.5, 1].map((e) => ({ p: skin(0.205 + 0.018 * (1 - e * e), sd * 0.40 + e * 0.17, 1.045), r: re * 0.050 * (1.15 - Math.abs(e) * 0.5), c: ink, w: 0 })), 5); g.tube([-1, 0, 1].map((e) => ({ p: skin(0.150 + (w ? -0.012 : 0.004) + 0.012 * e * sd * (w ? 1 : -0.6), sd * 0.42 + e * 0.20, 1.06), r: re * 0.062 * (1.1 - Math.abs(e) * 0.4), c: mixc(dk, ink, 0.35), w: 0 })), 5); disc(0.262, sd * 0.60, re * 0.13, re * 0.10, [0.80, 0.33, 0.20], 1.03); }
-    disc(w ? 0.318 : 0.292, 0, re * (w ? 0.27 : 0.10), re * (w ? 0.36 : 0.08), ink, 1.05); if (w) disc(0.336, 0, re * 0.17, re * 0.15, [0.72, 0.20, 0.18], 1.13); g.tube([{ p: skin(0.222, 0, 1.0), r: re * 0.06, c, w: 0 }, { p: skin(0.248, 0, 1.18), r: re * 0.105, c: mixc(c, [0.8, 0.35, 0.2], 0.35), w: 0 }, { p: skin(0.262, 0, 1.0), r: re * 0.05, c, w: 0 }], 6);
-  }
-  const G = g.geo(); G.userData.face = Fc; return G;
+function rootGeo(k, R, upto = HB.NP, hurt = []) {
+  const g = new Paint(), [c, dk, wh] = RO[k], dd = k === 'deodeok', pts = [], Q = R.pts.slice(0, upto), r = rng(Math.round(R.L * 1e5)), sore = (i) => hurt.reduce((a, h) => a + (h.i === i ? h.s : 0), 0), cap = upto < HB.NP ? wh : dk;
+  if (dd) {      // 파스닙: 흰 살이 끝으로 매끈하게 가늘어지고, 살갗에 가는 가로 주름이 군데군데 돈다
+    const F = 4, n = (Q.length - 1) * F; for (let j = 0; j <= n; j++) { const f = j / F, i = Math.min(Q.length - 2, f | 0), u = f - i, a = Q[i], b = Q[i + 1], line = r() < (f < 5 ? 0.42 : 0.24), w = lerp(sore(i), sore(i + 1), u), tone = 0.96 + 0.07 * r(), cc = mixc(c, dk, clamp((f < 1.2 ? 0.42 - 0.25 * f : 0.05) + (line ? 0.34 : 0) + 0.16 * f / HB.NP, 0, 0.8)); pts.push({ p: V(lerp(a.x, b.x, u), lerp(a.y, b.y, u), lerp(a.z, b.z, u)), r: lerp(a.r, b.r, u) * (line ? 0.972 : 1) * (1 + 0.012 * Math.sin(j * 0.9)), c: mixc(cc.map((q) => q * tone), wh, clamp(w * 1.4, 0, 0.9)), cap, shade: (h) => 0.96 + 0.05 * Math.sin(h * 2 + j * 0.13) }); }
+  } else Q.forEach((p, i) => { const tone = 0.90 + 0.2 * r(), cc = mixc(mixc(c, dk, i < 2 ? 0.55 : 0.10 + 0.12 * (i % 3 === 0)).map((q) => q * tone), wh, clamp(sore(i) * 1.4, 0, 0.9)); pts.push({ p: V(p.x, p.y, p.z), r: p.r * (1 + 0.025 * Math.sin(i * 3.7)), c: cc, cap, shade: (h) => 0.94 + 0.08 * Math.sin(h * 2 + i) }); });
+  g.tube(pts, dd ? 14 : 10); const at = (t) => { const f = clamp(t, 0, 1) * (HB.NP - 1), i = Math.min(HB.NP - 2, f | 0); return { p: V(R.pts[i].x, R.pts[i].y, R.pts[i].z).lerp(V(R.pts[i + 1].x, R.pts[i + 1].y, R.pts[i + 1].z), f - i), i, r: R.pts[i].r }; };
+  for (const h of R.hair) { const q = at(dd ? 0.30 + h.t * 0.68 : h.t); if (q.i >= upto - 1) continue; const d = V(Math.cos(h.a), -0.25, Math.sin(h.a)), S = [], hl = h.L * (dd ? 0.7 : 1); for (let i = 0; i <= 3; i++) S.push({ p: q.p.clone().addScaledVector(d, q.r * 0.8 + hl * i / 3).add(V(0, -hl * 0.3 * (i / 3) ** 2, 0)), r: (dd ? 0.0012 : 0.0016) * (1 - i / 3.6), c: mixc(c, dk, 0.5) }); g.tube(S, 4, false); }
+  return g.geo();
 }
 
 /** 아이콘 굽기(tools/icons2.html)가 같은 붓을 쓴다 */
-export const brush = { Paint, paintShoot, paintLeaf, paintCap, paintVine, paintBell, rootGeo, capAt };
+export const brush = { Paint, paintShoot, paintLeaf, paintCap, paintVine, paintBell, paintMate, rootGeo, capAt };
 
 /** C = { kit, Bark, W, nearFade, burst, puff, groundY(x, z), track, MOBILE } */
 // 부드러운 잡음 0~1
@@ -176,7 +208,7 @@ export function createHerbScene(C) {
 
   // ---- 포기 하나 ----
   function paintIdle(h) {
-    const g = new Paint(), seed = hash(h.seed, h.gen, 91), got = (i) => h.got.includes(i), K = HB.piecesOf(h);
+    const g = new Paint(), seed = hash(h.seed, h.gen, 91), got = (i) => h.got.includes(i), K = HB.piecesOf(h); if (HB.mateOf(h)) paintMate(g, h);
     if (h.k === 'gosari') { K.forEach((p, i) => { if (h.wait || got(i)) paintShoot(g, p, { to: Math.max(0.10, p.tough * 0.75) }); else paintShoot(g, p); }); if (!h.wait) return g; }
     else if (h.k === 'chwi') K.forEach((p, i) => { if (h.wait ? i < 3 : !got(i)) paintLeaf(g, p, i); });
     else { if (h.got.length || h.wait) { if (!(pit && pit.h === h)) paintMound(g, seed); } else (h.k === 'deodeok' ? paintVine : paintBell)(g, seed, !!(h.pit && h.pit.n)); }
@@ -199,13 +231,13 @@ export function createHerbScene(C) {
   // 버섯은 통나무 좌표(x축)라 돌려 놓고, 나머지는 세상 방향 그대로 둔다
   function dressIdle(o, h) {
     const u = o.userData; if (u.body) kill(u.body); if (u.parts) { for (const m of u.parts.values()) kill(m); u.parts = null; } let g;
-    if (h.k === 'pyogo') { g = new Paint(); if (!h.wait) HB.piecesOf(h).forEach((p, i) => { if (h.got.includes(i)) return; const q = new Paint(); paintCap(q, p, i); const a = capAt(p).o, n = g.P.length / 3; for (let k = 0; k < q.P.length; k += 3) g.P.push(q.P[k] + a.x, q.P[k + 1] + a.y, q.P[k + 2] + a.z); g.C.push(...q.C); g.W.push(...q.W); g.I.push(...q.I.map((v) => v + n)); }); }
+    if (h.k === 'pyogo') { g = new Paint(); if (!h.wait) { paintMate(g, h); HB.piecesOf(h).forEach((p, i) => { if (h.got.includes(i)) return; const q = new Paint(); paintCap(q, p, i); lay(g, q, capAt(p).o); }); } }
     else g = paintIdle(h); u.body = g.I.length ? mesh(g.geo()) : null; if (u.body) o.add(u.body); u.key = keyOf(h);
   }
 
   // ---- 손대는 포기: 낱개로 나눈다 ----
   function open(h) {
-    const o = all.get(h.id), u = o.userData; if (u.body) { kill(u.body); u.body = null; } u.parts = new Map();
+    const o = all.get(h.id), u = o.userData; if (u.body) { kill(u.body); u.body = null; } u.parts = new Map(); if (h.k === 'pyogo' || HB.mateOf(h)) { const q = new Paint(); paintMate(q, h); const m = mesh(q.geo()); o.add(m); u.parts.set('mate', m); }
     if (HB.isRoot(h)) { const g = new Paint(); (h.k === 'deodeok' ? paintVine : paintBell)(g, hash(h.seed, h.gen, 91), true); const m = mesh(g.geo()); m.userData.stub = true; o.add(m); u.parts.set('stub', m); makePit(h); const v = new Paint(); (h.k === 'deodeok' ? paintVine : paintBell)(v, hash(h.seed, h.gen, 91), false); const top = mesh(v.geo()); if (!h.pit.n) { o.add(top); u.parts.set('top', top); u.topT = 0; } else top.geometry.dispose(); return; }
     HB.piecesOf(h).forEach((p, i) => { if (!h.got.includes(i)) piece(o, h, p, i); else if (h.k === 'gosari') stub(o, p, i, h.cutAt ? h.cutAt[i] : p.tough * 0.75); });
   }
@@ -293,9 +325,9 @@ export function createHerbScene(C) {
     const g = a.grip, D = dirOf(a.at); if (u.bent != null && (!g || g.i !== u.bent)) { const m = P.get(u.bent); u.back = m ? { i: u.bent, k: u.bk || 0, u: u.bu } : null; u.bent = null; }
     if (g) {
       const m = P.get(g.i), k = clamp(g.f / g.need, 0, 1); u.bent = g.i; u.bk = k; u.bu = g.u; if (u.back && u.back.i === g.i) u.back = null;
-      if (m) { if (h.k === 'gosari') { const p = K[g.i], br = g.u >= p.tough; redraw(m, (q) => paintShoot(q, p, { bend: { u: g.u, a: br ? 0.62 * Math.pow(k, 1.3) : 1.75 * k, x: D.x, z: D.z, brittle: br } })); } else if (h.k === 'chwi') { const p = K[g.i]; redraw(m, (q) => paintLeaf(q, p, g.i, { up: -0.35 * k })); m.position.set(D.x * 0.012 * k, 0.014 * k, D.z * 0.012 * k); } else { const n = capAt(K[g.i]).n; m.quaternion.setFromAxisAngle(n, k * 1.9 + Math.sin(k * 60) * 0.03 * k); m.position.copy(capAt(K[g.i]).o).addScaledVector(n, 0.012 * k * k); } }
+      if (m) { if (h.k === 'gosari') { const p = K[g.i], br = g.u >= p.tough; redraw(m, (q) => paintShoot(q, p, { bend: { u: g.u, a: br ? 0.62 * Math.pow(k, 1.3) : 1.75 * k, x: D.x, z: D.z, brittle: br } })); } else if (h.k === 'chwi') { const p = K[g.i]; redraw(m, (q) => paintLeaf(q, p, g.i, { up: -0.35 * k })); m.position.set(D.x * 0.012 * k, 0.014 * k, D.z * 0.012 * k); } else { const n = capAt(K[g.i]).n; m.quaternion.setFromAxisAngle(n, k * TWIST + Math.sin(k * 60) * 0.03 * k); m.position.copy(capAt(K[g.i]).o).addScaledVector(n, 0.012 * k * k); } }
     }
-    if (u.back) { const b = u.back, m = P.get(b.i); b.k -= dt * 5; if (!m || h.got.includes(b.i)) u.back = null; else { const k = Math.max(0, b.k) * (0.6 + 0.4 * Math.cos(b.k * 22)); if (h.k === 'gosari') { const p = K[b.i], br = b.u >= p.tough; redraw(m, (q) => paintShoot(q, p, { bend: k > 0.01 ? { u: b.u, a: (br ? 0.62 : 1.75) * k, x: D.x, z: D.z, brittle: br } : null })); } else if (h.k === 'chwi') { redraw(m, (q) => paintLeaf(q, K[b.i], b.i, { up: -0.35 * k })); m.position.set(0, 0, 0); } else { m.quaternion.setFromAxisAngle(capAt(K[b.i]).n, k * 1.9); m.position.copy(capAt(K[b.i]).o); } if (b.k <= 0) u.back = null; } }
+    if (u.back) { const b = u.back, m = P.get(b.i); b.k -= dt * 5; if (!m || h.got.includes(b.i)) u.back = null; else { const k = Math.max(0, b.k) * (0.6 + 0.4 * Math.cos(b.k * 22)); if (h.k === 'gosari') { const p = K[b.i], br = b.u >= p.tough; redraw(m, (q) => paintShoot(q, p, { bend: k > 0.01 ? { u: b.u, a: (br ? 0.62 : 1.75) * k, x: D.x, z: D.z, brittle: br } : null })); } else if (h.k === 'chwi') { redraw(m, (q) => paintLeaf(q, K[b.i], b.i, { up: -0.35 * k })); m.position.set(0, 0, 0); } else { m.quaternion.setFromAxisAngle(capAt(K[b.i]).n, k * TWIST); m.position.copy(capAt(K[b.i]).o); } if (b.k <= 0) u.back = null; } }
   }
   /** 낱개가 떨어졌다: 위쪽은 손에, 밑동은 그 자리에 */
   function off(h, i, uAt, at) {
@@ -321,10 +353,8 @@ export function createHerbScene(C) {
   }
   /** 뽑혔다: 뿌리째 들어 올려 보여 주고 바구니로 */
   function pulled(h, at, upto, whole, eye) {
-    const o = all.get(h.id); if (!o) return; const u = o.userData, st = u.parts && u.parts.get('stub'), g = new THREE.Group(), R = HB.rootOf(h), m = mesh(rootGeo(h.k, R, upto, h.pit.hurt, true)); u.gone = true; if (pit && pit.root) { kill(pit.root); pit.root = null; pit.rootKey = 'x'; } g.add(m); if (st) { u.parts.delete('stub'); st.position.set(0, 0, 0); st.rotation.set(0, 0, 0); g.add(st); } o.add(g); root.attach(g); setTimeout(() => { u.gone = false; }, 0);
+    const o = all.get(h.id); if (!o) return; const u = o.userData, st = u.parts && u.parts.get('stub'), g = new THREE.Group(), R = HB.rootOf(h), m = mesh(rootGeo(h.k, R, upto, h.pit.hurt)); u.gone = true; if (pit && pit.root) { kill(pit.root); pit.root = null; pit.rootKey = 'x'; } g.add(m); if (st) { u.parts.delete('stub'); st.position.set(0, 0, 0); st.rotation.set(0, 0, 0); g.add(st); } o.add(g); root.attach(g); setTimeout(() => { u.gone = false; }, 0);
     const D = dirOf(at).clone(), c = R.pts[Math.min(upto - 1, 9)], p = V(h.x + (D.x * 0.17 - D.z * 0.05) * U, groundY(h.x, h.z) + 0.60 * U, h.z + (D.z * 0.17 + D.x * 0.05) * U), ax = V(R.pts[Math.min(upto - 1, 14)].x, R.pts[Math.min(upto - 1, 14)].y, R.pts[Math.min(upto - 1, 14)].z).normalize(), want = V(-D.z * 0.55, -0.80, D.x * 0.55).addScaledVector(D, -0.12).normalize(), q = new THREE.Quaternion().setFromUnitVectors(ax, want); void c; void eye; g.userData.lie = 1.3;
-    // 만드라고라는 얼굴이 화면을 보게 돌려 든다
-    { const f = m.geometry.userData.face; if (f && cam) { const a = f.clone().applyQuaternion(q), b = V().copy(cam).sub(p); a.addScaledVector(want, -a.dot(want)).normalize(); b.addScaledVector(want, -b.dot(want)).normalize(); q.premultiply(new THREE.Quaternion().setFromAxisAngle(want, Math.atan2(V().crossVectors(a, b).dot(want), a.dot(b)))); } }
     free.push({ m: g, t: 0, T: 0.5, a: g.position.clone(), q: g.quaternion.clone(), show: { p, q, T: 0.34, hold: whole ? 1.25 : 0.9 } }); for (let i = 0; i < 3; i++) burst(h.x + (Math.random() - 0.5) * 0.08, groundY(h.x, h.z) + 0.05 + i * 0.05, h.z + (Math.random() - 0.5) * 0.08, 0x4a2f1c, 9, 0.22, 'crumb'); puff(h.x, 0.05, h.z, 0x8a6a48, 0.20, 0.20, 0.8);
   }
 
@@ -335,12 +365,12 @@ export function createHerbScene(C) {
     const o = all.get(h.id); if (!o) return null; let best = null; o.updateMatrixWorld();
     HB.piecesOf(h).forEach((p, i) => {
       if (h.got.includes(i)) return; const test = (q, u) => { const w = q.clone().applyMatrix4(o.matrixWorld), s = project(w.x, w.y, w.z), d = Math.hypot(s.x - x, s.y - y); if (s.front && d < max && (!best || d < best.d)) best = { i, u, d, at: w }; };
-      if (h.k === 'gosari') { const L = shootPath(p, 11); for (let k = 0; k <= 9; k++) test(L[k], k / 10); } else if (h.k === 'chwi') { const d = V(Math.cos(p.a), 0, Math.sin(p.a)); const ln = p.len * 1.35, sz = p.size * SZ.chwi; test(d.clone().multiplyScalar(Math.cos(p.up) * ln + sz * 0.5).setY(Math.sin(p.up) * ln + sz * 0.12), 0.6); } else { const c = capAt(p); test(c.o.clone().addScaledVector(c.n, p.size * SZ.cap * 0.5), 0.6); }
+      if (h.k === 'gosari') { const L = shootPath(p, 11); for (let k = 0; k <= 9; k++) test(L[k], k / 10); } else if (p.bud) { test(V(0, BLOOM * 1.02, 0), 0.6); test(V(0, BLOOM * 0.6, 0), 0.6); } else if (h.k === 'chwi') { const d = V(Math.cos(p.a), 0, Math.sin(p.a)); const ln = p.len * 1.35, sz = p.size * SZ.chwi; test(d.clone().multiplyScalar(Math.cos(p.up) * ln + sz * 0.5).setY(Math.sin(p.up) * ln + sz * 0.12), 0.6); } else { const c = capAt(p); test(c.o.clone().addScaledVector(c.n, p.size * SZ.cap * 0.5), 0.6); }
     });
     return best;
   }
   /** 쥐는 자리 (장면 좌표) */
-  function gripPoint(h, i, u, out = V()) { const o = all.get(h.id), p = HB.piecesOf(h)[i]; if (h.k === 'gosari') out.copy(shootPath(p, 11)[Math.round(clamp(u, 0, 1) * 10)]); else if (h.k === 'chwi') out.set(Math.cos(p.a) * Math.cos(p.up) * p.len * 1.0, Math.sin(p.up) * p.len * 1.0, Math.sin(p.a) * Math.cos(p.up) * p.len * 1.0); else { const c = capAt(p); out.copy(c.o).addScaledVector(c.n, p.size * SZ.cap * 0.55); } return out.applyMatrix4(o.matrixWorld); }
+  function gripPoint(h, i, u, out = V()) { const o = all.get(h.id), p = HB.piecesOf(h)[i]; if (h.k === 'gosari') out.copy(shootPath(p, 11)[Math.round(clamp(u, 0, 1) * 10)]); else if (p.bud) out.set(0, BLOOM * 0.45, 0); else if (h.k === 'chwi') out.set(Math.cos(p.a) * Math.cos(p.up) * p.len * 1.0, Math.sin(p.up) * p.len * 1.0, Math.sin(p.a) * Math.cos(p.up) * p.len * 1.0); else { const c = capAt(p); out.copy(c.o).addScaledVector(c.n, p.size * SZ.cap * 0.55); } return out.applyMatrix4(o.matrixWorld); }
   /** 광선이 흙 겉에 닿는 자리 (포기 안 m) */
   function soilAt(h, ray) { let y = groundY(h.x, h.z), x = 0, z = 0; for (let k = 0; k < 5; k++) { const t = (y - ray.origin.y) / (ray.direction.y || -1e-3); x = (ray.origin.x + ray.direction.x * t - h.x) / U; z = (ray.origin.z + ray.direction.z * t - h.z) / U; const d = h.pit ? HB.depthAt(h.pit, clamp(x, -HW, HW), clamp(z, -HW, HW)) : 0; y = groundY(h.x, h.z) - d * U; } return { x, z }; }
   function soilPoint(h, x, z, out = V()) { const wx = h.x + x * U, wz = h.z + z * U; return out.set(wx, groundY(wx, wz) - (h.pit ? HB.depthAt(h.pit, x, z) : 0) * U, wz); }

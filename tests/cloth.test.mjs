@@ -62,13 +62,13 @@ test('짜다 만 베는 베틀에 그대로 남는다', () => {
   const n = s.cloth.loom.rows.length; assert.ok(n > 5 && n < CLOTH.rows); C.leaveCloth(s); assert.equal(s.cloth.on, null); assert.equal(s.cloth.loom.rows.length, n); const o = S.deserialize(S.serialize(s)); assert.equal(o.cloth.loom.rows.length, n); play(o, 'weave', 0, GOOD.weave); assert.equal(o.cloth.bolt[0].r.length, CLOTH.rows);
 });
 
-test('하늘잎 물: 거듭 담글수록 짙어지고, 푸르러지기 전에 다시 담그면 얼룩진다', () => {
+test('대청 물: 거듭 담글수록 짙어지고, 푸르러지기 전에 다시 담그면 얼룩진다', () => {
   const dips = (n) => { const s = yard(); bolt(s); const r = play(s, 'dye', 0, (q, W, st) => (st.dips >= n && st.ox >= 1 && st.y <= 0 ? 'alt' : st.on ? st.m < 1.4 : st.ox >= 1 && st.y <= 0)); return { ...r, b: s.cloth.bolt[0] }; }; const a = dips(1), b = dips(3), c = dips(6); assert.ok(a.b.c < b.b.c && b.b.c < c.b.c); assert.deepEqual([a, b, c].map((r) => C.dyeName(r.b.c)), ['새벽빛', '호수빛', '밤하늘빛']); assert.equal(c.b.u, 0); assert.ok(b.t < 30, `${b.t}`); assert.ok(C.boltValue(b.b) > C.boltValue(a.b));
   const s = yard(); bolt(s); play(s, 'dye', 0, (q, W, st) => (st.dips >= 4 && !st.on ? 'alt' : st.on ? st.m < 1 : st.y <= 0)); assert.ok(s.cloth.bolt[0].u > 0.3, `얼룩 ${s.cloth.bolt[0].u}`); assert.equal(DYE[0][0], 0);
 });
 
 test('바느질: 땀이 고르면 솜씨가 오르고, 천의 솜씨도 옷에 남는다', () => {
-  const s = yard(5); bolt(s, { q: 3, v: 0.95, sae: 1, c: 0.55 }); const a = play(s, 'sew', 0, GOOD.sew); assert.equal(s.cloth.bolt.length, 0); const w = s.cloth.wear[0]; assert.equal(w.q, 3); assert.equal(C.wearName(w), '호수빛 잔올 은쐐기 튜닉'); assert.ok(a.t < 32, `${a.t}`); assert.equal(a.n('seam'), CLOTH.seams); assert.ok(a.res.first);
+  const s = yard(5); bolt(s, { q: 3, v: 0.95, sae: 1, c: 0.55 }); const a = play(s, 'sew', 0, GOOD.sew); assert.equal(s.cloth.bolt.length, 0); const w = s.cloth.wear[0]; assert.equal(w.q, 3); assert.equal(C.wearName(w), '호수빛 잔올 쐐기풀 튜닉'); assert.ok(a.t < 32, `${a.t}`); assert.equal(a.n('seam'), CLOTH.seams); assert.ok(a.res.first);
   const g = yard(5); bolt(g, { q: 3, v: 0.95 }); const b = play(g, 'sew', 0, () => false); assert.ok(g.cloth.wear[0].q <= 1, '손을 놓고 있으면 엉성한 옷'); assert.ok(b.t < 40); const h = yard(5); bolt(h, { q: 3, v: 0.95 }); play(h, 'sew', 0, () => true); assert.ok(h.cloth.wear[0].q <= 1);
   const n = yard(); n.cloth.sew = 0; bolt(n); assert.equal(C.canDo(n, 'sew').why, 'learn');
 });
