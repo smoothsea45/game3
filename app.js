@@ -334,7 +334,7 @@ function woodUses(s, st, busy) {
 function takeChar() { const r = S.takeCharcoal(state); if (!r.ok) return; scene.interact(); sfx.pour(); toast(`숯 ${r.kg}kg을 자루에 담았다`); save(); }
 function lightKiln() { const r = S.lightKiln(state); if (!r.ok) { if (r.why === 'few') toast(`장작을 ${KILN.min}kg은 채워야 불이 붙는다`, 2400); return; } scene.interact(); sfx.kindle(); toast('불을 지폈다. 하룻밤 자고 오면 숯이 된다', 3000); save(); }
 function unloadSled() { const r = WY.unload(state); if (!r.ok) { sfx.no(); toast({ far: '썰매를 장작터까지 끌고 오자', full: '더미가 다 찼다. 있는 것부터 켜고 쪼개자' }[r.why] || '부릴 것이 없다', 2400); return; } scene.interact(); sfx.dropLog(r.kind === 'logs' ? 120 : 40); toast(r.kind === 'logs' ? `토막 ${r.n}개를 부렸다 · 톱질대에서 짧게 켠다` : '장작을 더미에 부렸다', 2400); save(); }
-function loadFire() { const r = WY.loadFire(state); if (!r.ok) { sfx.no(); toast({ heavy: `썰매가 너무 무거워진다 (혼자 ${S.haulCap(state)}kg까지)`, other: '썰매에 다른 짐이 있다', far: '썰매가 멀다' }[r.why] || '실을 장작이 없다', 2400); return; } scene.interact(); sfx.stack(); toast(`장작 ${r.kg}kg을 실었다 · ${r.sled.value}실버어치`, 2400); save(); }
+function loadFire() { const r = WY.loadFire(state); if (!r.ok) { sfx.no(); toast({ heavy: `썰매가 너무 무거워진다 (혼자 ${S.haulCap(state)}kg까지)`, other: '썰매에 다른 짐이 있다', far: '썰매가 멀다' }[r.why] || '실을 장작이 없다', 2400); return; } scene.interact(); sfx.stack(); toast(`장작 ${r.kg}kg을 실었다`, 2400); save(); }
 function doUse(i) { const u = list[i]; if (u) { unlock(); u.run(); } }
 /** G: 셋째 일이 있으면 그것, 없으면 썰매 */
 const third = () => (list[2] && !list[2].key ? doUse(2) : sledToggle());

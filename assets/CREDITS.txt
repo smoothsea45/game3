@@ -16,8 +16,10 @@ Heads and hair: started from the sample models of VRoid Studio (pixiv Inc., VRoi
   https://opengameart.org/content/vroid-studio-cc0-models — reshaped into our own faces, recoloured, repainted eyes, brows and skin,
   hair cut and rebuilt strand by strand, ears, horns, scars, hats and beards added (tools/people/heads.py, cast.py, vroid.py).
 Body: MakeHuman base mesh and morph targets, CC0 1.0 (as packaged in "anny" 0.6.2, data/mpfb2). Clothes, skin and textures: made here (tools/people).
-Family of four in the new story (kin_young, kin_weaver, kin_carver, kin_elder): supplied for this game with docs/handoff/S-004.md ("family v2"),
-  repacked with tools/people/pack.py. Author, tools and licence were not stated there: TO BE CONFIRMED.
+Family of four in the new story (kin_young, kin_weaver, kin_carver, kin_elder): original "family v2" models made for the Uisikju project
+  with OpenAI Codex using Python. No outside character meshes or textures were used. Meshes, colours, facial morphs and game texture maps
+  are dedicated by the project owner under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+  Adapted to the game's 52-joint rig and repacked with tools/people/pack.py. Their motion is the shared one credited below.
 Motion (moves.*): Universal Animation Library 1 and 2 by Quaternius (https://quaternius.com), CC0 1.0, converted with tools/people/moves.py.
 
 == Sounds (assets/snd, built with tools/sound/build.py), CC0 1.0 ==

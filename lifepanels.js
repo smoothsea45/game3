@@ -43,7 +43,7 @@ export function createLifePanels(A, { hint, stat, purse }) {
       stat('집안 돈', `💰${won(F.money)}`, F.owe ? `<span class="bad">밀린 세 ${won(F.owe)}</span>` : '누나가 장부를 쥐고 있다')}${
       D.gap > 0.5 ? stat('하루에 모자란 돈', `<span class="bad">💰${won(D.gap)}</span>`, `버는 돈 ${won(D.earn)} · 드는 돈 ${won(D.need)} · 이대로면 ${D.lasts}일 버틴다`) : stat('하루에 남는 돈', `💰${won(-D.gap)}`, `버는 돈 ${won(D.earn)} · 드는 돈 ${won(D.need)}`)}</div>
       <h3>보태기 ${today ? `<small>오늘 ${today}</small>` : ''}</h3>${goods ? `<div class="cards">${goods}</div>` : ''}${s.money > 0 ? purseCard(s) : ''}${goods ? '' : '<p class="soft">상점에서 먹을 것을 사 오면 여기서 헛간에 넣는다.</p>'}` +
-      hint('저녁이면 시어머니가 헛간에 있는 것으로 상을 차린다. 밤이면 누나가 집안 돈으로 세와 기름값을 내고, 남으면 보리를 들여놓는다. 보태지 않고 가지고 있어도 된다.');
+      hint('저녁이면 사돈어른이 헛간에 있는 것으로 상을 차린다. 밤이면 누나가 집안 돈으로 세와 기름값을 내고, 남으면 보리를 들여놓는다. 보태지 않고 가지고 있어도 된다.');
     const big = key ? `<button class="big prim" id="lfIn">${L.homeVerb(s, key)}</button>` : ate ? '<button class="big prim" id="sleep">잔다</button>' : s.clock < L.EVENING ? '<button class="big prim" id="lfRest">저녁까지 쉰다</button>' : '<button class="big prim" id="sleep">잔다</button>';
     return win({ icon: 'house', title: '누나의 집', sub: `${L.dateText(s)} · ${clockText(s)}`, purse: `<small>내 돈</small> ${purse(s)}`, body, foot: big });
   }
@@ -66,7 +66,7 @@ export function createLifePanels(A, { hint, stat, purse }) {
   // ---- 지고 있는 광산의 광석 ---- 내 것이 아니라 고를 수도 팔 수도 없다
   function load(s) {
     const T = s.job && s.job.load.length ? s.job.load : null, due = J.dueOf(s); if (!T && !due) return '';
-    return `<h3>광산의 광석 <small>${T ? `${J.loadKg(s)}kg · 내 것이 아니다` : ''}</small></h3>${T ? `<div class="slots">${T.map((q) => `<span class="slot t1">${ic(lumpName(q.item, q.id, q.p))}<span class="n">${q.w}<small>kg</small></span></span>`).join('')}</div>` : ''}<div class="chips">${T ? `<span>올려 보내면 품삯 💰${J.loadPay(s)}</span>` : ''}${due ? `<span>검수를 마친 품삯 💰${due}</span>` : ''}</div>`;
+    return `<h3>광산의 광석 <small>${T ? `${J.loadKg(s)}kg · 내 것이 아니다` : ''}</small></h3>${T ? `<div class="slots">${T.map((q) => `<span class="slot t1">${ic(lumpName(q.item, q.id, q.p))}<span class="n">${q.w}<small>kg</small></span></span>`).join('')}</div>` : ''}<div class="chips">${due ? `<span>검수를 마친 품삯 💰${due}</span>` : ''}</div>`;
   }
 
   // ---- 단추 ----

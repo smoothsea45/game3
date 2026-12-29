@@ -4,7 +4,6 @@
 import * as S from './sim.mjs';
 import { ITEMS, ORES, HOSTS, PICKS, DIG, FACE, STONES, BLOCKS, QUARRY, levelBonus } from './data.mjs';
 import { chain } from './rhythm.mjs';
-import { payFor } from './job.mjs';
 import { ic, lump, rich, esc } from './ui.js';
 
 const dot = (item) => lump(item, 0, 1);
@@ -15,8 +14,7 @@ const PICK_MIN = 0.3;
 export function createDigplay(A) {
   const { scene, sfx, toast, teach, $ } = A;
   const D = { gem: false };
-  // 품삯을 받고 캘 때는 광석이 광산 것이다: 값 대신 그 속의 광물 무게만큼 나올 품삯을 적는다
-  const hired = () => !!(A.s.job && A.s.job.in), purest = (L) => L.reduce((a, q) => a + S.pure(q), 0), worth = (item, L, v) => (hired() ? `품삯 ${payFor(item, purest(L))}실버` : `${(v || 0).toLocaleString()}실버어치`);
+  const hired = () => !!(A.s.job && A.s.job.in);      // 품삯을 받고 캘 때는 광석이 광산 것이다
   const WHY = {
     weak: (r) => `곡괭이가 약하다. ${ITEMS[ORES[r.node.type].item].name}에는 ${PICKS[ORES[r.node.type].tier - 1].name} 이상이 필요하다`,
     tired: () => '기력이 없다. 집에서 자고 오자',
@@ -42,7 +40,7 @@ export function createDigplay(A) {
     warned = null;
     if (r.type === 'start') {
       begin(r);
-      teach('dig', A.touch() ? '왼쪽 막대로 겨눈다 · 곡괭이 버튼을 누르고 있다가 막대가 밝은 띠에 들면 뗀다' : '마우스로 겨눈다 · 누르고 있다가 막대가 밝은 띠에 들면 놓는다', 9);
+      teach('dig', A.touch() ? '왼쪽 막대로 겨눈다 · 곡괭이 버튼을 누르고 있다가 뗀다 · 오래 누를수록 세다' : '마우스로 겨눈다 · 누르고 있다가 놓는다 · 오래 누를수록 세다', 9);
       if (D.gem) teach('gem', '보석 결정은 곡괭이에 깨진다 · 고리가 붉어지면 정으로 바꿔 둘레를 깎는다', 8);
     }
     return r;
@@ -118,7 +116,7 @@ export function createDigplay(A) {
     lastTip = now;
     say(text, color);
   }
-  // 가락: 밝은 띠에서 놓아 쉬지 않고 이어 친 횟수. 붙을수록 금이 빨리 번지고 소리와 몸짓이 실린다 (표시는 하지 않는다)
+  // 가락: 쉬지 않고 이어 친 횟수. 붙을수록 금이 빨리 번지고 소리와 몸짓이 실린다 (표시는 하지 않는다)
   let run = 0, lastHit = -9;
   const fly = new Map();   // 떼어 낸 덩이가 아래 줄에 닿는 때: 그 전에는 줄에 그리지 않는다
   // 곡괭이가 팔 힘에 비해 무거운 정도(1 = 넉넉, 클수록 버거움)
@@ -132,7 +130,7 @@ export function createDigplay(A) {
     const sc = levelBonus(s.level).scatter * heavy() * (0.3 + 0.7 * power) * Math.sqrt(Math.random()), sa = Math.random() * Math.PI * 2;
     const t = toolPt || aimPt;
     const x = t.x + swayOff[0] + Math.cos(sa) * sc, y = t.y + swayOff[1] + Math.sin(sa) * sc;
-    const lb = levelBonus(s.level), now = performance.now() / 1000, next = chain(run, S.inSweet(power, lb.sweet), now - lastHit, (lb.sweet[1] - DIG.power0) * lb.fill);
+    const lb = levelBonus(s.level), now = performance.now() / 1000, next = chain(run, now - lastHit, Math.max(DIG.strikeCool, (power - DIG.power0) * lb.fill));
     const r = S.digStrike(s, x, y, power, next);
     if (r.type === 'cool') { clearTimeout(pending); pending = setTimeout(() => { if (A.s.dig) strike(power); }, s.player.cool * 1000 + 20); return; }
     if (r.type === 'none' || refuse(r)) return;
@@ -189,7 +187,7 @@ export function createDigplay(A) {
   function done(r) {
     hold = null;
     const f = r.node.face, n = f.lumps.filter((L) => L.t === 1).length, it = ITEMS[ORES[r.node.type].item];
-    setTimeout(() => toast(`광맥을 다 캤다 · ${it.name} ${n}덩이 ${f.taken}kg · ${worth(ORES[r.node.type].item, f.lumps.filter((L) => L.t === 1), f.got)}`, 3400), 1100);
+    setTimeout(() => toast(`광맥을 다 캤다 · ${it.name} ${n}덩이 ${f.taken}kg`, 3400), 1100);
     A.save();
   }
 
@@ -235,7 +233,7 @@ export function createDigplay(A) {
     const ax = toolPt.x + swayOff[0] * k, ay = toolPt.y + swayOff[1] * k;
     const aR = tool === 'pick' ? 0.09 + 0.1 * (hold ? power : 0.5) : 0.04;
     const risk = !v ? 0 : v.quarry ? (tool === 'pick' ? S.chipRisk(v.face, ax, ay, aR) : 0) : S.pickRisk(v.face, ax, ay, aR, !!ORES[v.type].glow);
-    scene.digAim({ x: ax, y: ay, power, held: !!hold, shake: tremble * 0.6, risk, sweet: lb.sweet });
+    scene.digAim({ x: ax, y: ay, power, held: !!hold, shake: tremble * 0.6, risk });
   };
 
   // ---- 알림 한 줄·캔 덩이 줄 ----
@@ -253,7 +251,7 @@ export function createDigplay(A) {
     const it = ITEMS[r.item];
     // 광석 덩이마다 순도(안쪽 깊이 묻힌 덩이일수록 높다), 보석은 결정 그대로
     const b = r.lumps[r.lumps.length - 1], gem = ORES[r.node.type].glow, low = !gem && b.p < 0.6; if (r.tool !== 'pick') sfx.put(); if (gem || b.p >= 0.85) setTimeout(() => sfx.gem(), 140);
-    say((r.lumps.length > 1 ? `${it.name} ${r.lumps.length}덩이 ${S.kg1(r.ore)}kg` : gem ? `${it.name} 결정 ${b.w}kg` : `${it.name} 덩이 ${b.w}kg · 순도 ${Math.round(b.p * 100)}%`) + ` · ${worth(r.item, r.lumps, r.value)}`, low ? '#e8c890' : '#ffd890');
+    say((r.lumps.length > 1 ? `${it.name} ${r.lumps.length}덩이 ${S.kg1(r.ore)}kg` : gem ? `${it.name} 결정 ${b.w}kg` : `${it.name} 덩이 ${b.w}kg · 순도 ${Math.round(b.p * 100)}%`), low ? '#e8c890' : '#ffd890');
     if (S.bagSpace(A.s) <= 0) setTimeout(() => toast(hired() ? '더 질 수 없다. 사다리로 가 올려 보내자' : '가방이 찼다. 마을에 가서 팔자', 2200), 700);
     A.onLevelUp(r.levelUp);
     A.save();
@@ -288,8 +286,8 @@ export function createDigplay(A) {
     if (key !== digKey) {
       digKey = key;
       const it = ITEMS[ORES[v.type].item];
-      $('digName').innerHTML = `${dot(ORES[v.type].item)}<span><b>${it.name} 광맥</b><small>${HOSTS[v.face.host].name}</small></span><em>${v.taken}<small> / ${v.total}kg</small>${v.face.got ? `<i>${hired() ? `품삯 ${payFor(ORES[v.type].item, purest(v.face.lumps.filter((L) => L.t === 1)))}` : v.face.got.toLocaleString()}실버</i>` : ''}</em><u style="width:${Math.min(100, (v.taken / v.total) * 100)}%"></u>`;
-      $('digHint').textContent = tool === 'pick' ? '누르고 있다가 밝은 띠에서 놓기' : '누르고 있으면 두드린다 · 휠로 가까이';
+      $('digName').innerHTML = `${dot(ORES[v.type].item)}<span><b>${it.name} 광맥</b><small>${HOSTS[v.face.host].name}</small></span><em>${v.taken}<small> / ${v.total}kg</small></em><u style="width:${Math.min(100, (v.taken / v.total) * 100)}%"></u>`;
+      $('digHint').textContent = tool === 'pick' ? '누르고 있다가 놓기 · 오래 누를수록 세다' : '누르고 있으면 두드린다 · 휠로 가까이';
     }
     const g = $('gauge'), fill = $('gfill');
     if (tool === 'pick') {
@@ -303,12 +301,8 @@ export function createDigplay(A) {
       g.className = 'vein';
     }
   }
-  // 힘 막대: 잘 먹히는 구간(숙련도 따라 넓어짐)을 밝은 띠로, 그 안이면 금빛·넘치면 붉게
-  function pickGauge(g, pw) {
-    const sw = levelBonus(A.s.level).sweet, z = $('gzone');
-    z.style.left = `${sw[0] * 100}%`; z.style.width = `${(sw[1] - sw[0]) * 100}%`;
-    g.className = `pick ${pw > 0 && pw < PICK_MIN ? 'low' : S.inSweet(pw, sw) ? 'sweet' : pw > sw[1] ? 'over' : ''}`;
-  }
+  // 힘 막대: 찬 만큼만 보인다. 눈금 앞에서 놓으면 치지 않는다
+  function pickGauge(g, pw) { g.className = `pick ${pw > 0 && pw < PICK_MIN ? 'low' : ''}`; }
   // 채석 띠: 무슨 돌을 뜨는지, 지금 단계, 진행 막대
   function quarryUI(v) {
     const q = v.face.q, S0 = STONES[v.stone], key = `q:${v.stone}:${q.phase}:${A.touch()}:${tool}`;

@@ -42,7 +42,7 @@ export function createForge({ get, scene, sfx, toast, onLevelUp, save, floatText
     } else if (r.done) {
       const R = RECIPES[r.done];
       if (r.done === 'bell') setTimeout(() => sfx.bell(), 600); else sfx.gem();
-      toast(`${QUALITY[r.q].name} ${R.name} 완성${R.gives ? ' — 바로 쓴다' : ` (💰${Math.round(R.sell * QUALITY[r.q].k)})`}`, 3600);
+      toast(`${QUALITY[r.q].name} ${R.name} 완성${R.gives ? ' — 바로 쓴다' : ''}`, 3600);
     }
     save();
   }
