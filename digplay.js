@@ -4,6 +4,7 @@
 import * as S from './sim.mjs';
 import { ITEMS, ORES, HOSTS, PICKS, DIG, FACE, STONES, BLOCKS, QUARRY, levelBonus } from './data.mjs';
 import { chain } from './rhythm.mjs';
+import { payFor } from './job.mjs';
 import { ic, lump, rich, esc } from './ui.js';
 
 const dot = (item) => lump(item, 0, 1);
@@ -14,10 +15,12 @@ const PICK_MIN = 0.3;
 export function createDigplay(A) {
   const { scene, sfx, toast, teach, $ } = A;
   const D = { gem: false };
+  // 품삯을 받고 캘 때는 광석이 광산 것이다: 값 대신 그 속의 광물 무게만큼 나올 품삯을 적는다
+  const hired = () => !!(A.s.job && A.s.job.in), purest = (L) => L.reduce((a, q) => a + S.pure(q), 0), worth = (item, L, v) => (hired() ? `품삯 ${payFor(item, purest(L))}실버` : `${(v || 0).toLocaleString()}실버어치`);
   const WHY = {
     weak: (r) => `곡괭이가 약하다. ${ITEMS[ORES[r.node.type].item].name}에는 ${PICKS[ORES[r.node.type].tier - 1].name} 이상이 필요하다`,
     tired: () => '기력이 없다. 집에서 자고 오자',
-    full: () => '가방이 꽉 찼다. 핀에게 팔고 오자',
+    full: () => (hired() ? '더 질 수 없다. 사다리로 가 올려 보내자' : '가방이 꽉 찼다. 핀에게 팔고 오자'),
     nochisel: () => '광석은 곡괭이로 캔다. 정은 보석 결정에 쓴다',
     skill: (r) => `숙련도 ${r.need} 이상이라야 이 돌을 뜰 줄 안다`,
     sled: () => '썰매에 이미 돌이 있다. 석재 마당에 팔고 오자',
@@ -186,7 +189,7 @@ export function createDigplay(A) {
   function done(r) {
     hold = null;
     const f = r.node.face, n = f.lumps.filter((L) => L.t === 1).length, it = ITEMS[ORES[r.node.type].item];
-    setTimeout(() => toast(`광맥을 다 캤다 · ${it.name} ${n}덩이 ${f.taken}kg · ${(f.got || 0).toLocaleString()}실버어치`, 3400), 1100);
+    setTimeout(() => toast(`광맥을 다 캤다 · ${it.name} ${n}덩이 ${f.taken}kg · ${worth(ORES[r.node.type].item, f.lumps.filter((L) => L.t === 1), f.got)}`, 3400), 1100);
     A.save();
   }
 
@@ -250,8 +253,8 @@ export function createDigplay(A) {
     const it = ITEMS[r.item];
     // 광석 덩이마다 순도(안쪽 깊이 묻힌 덩이일수록 높다), 보석은 결정 그대로
     const b = r.lumps[r.lumps.length - 1], gem = ORES[r.node.type].glow, low = !gem && b.p < 0.6; if (r.tool !== 'pick') sfx.put(); if (gem || b.p >= 0.85) setTimeout(() => sfx.gem(), 140);
-    say((r.lumps.length > 1 ? `${it.name} ${r.lumps.length}덩이 ${S.kg1(r.ore)}kg` : gem ? `${it.name} 결정 ${b.w}kg` : `${it.name} 덩이 ${b.w}kg · 순도 ${Math.round(b.p * 100)}%`) + ` · ${r.value.toLocaleString()}실버어치`, low ? '#e8c890' : '#ffd890');
-    if (S.bagSpace(A.s) <= 0) setTimeout(() => toast('가방이 찼다. 마을에 가서 팔자', 2200), 700);
+    say((r.lumps.length > 1 ? `${it.name} ${r.lumps.length}덩이 ${S.kg1(r.ore)}kg` : gem ? `${it.name} 결정 ${b.w}kg` : `${it.name} 덩이 ${b.w}kg · 순도 ${Math.round(b.p * 100)}%`) + ` · ${worth(r.item, r.lumps, r.value)}`, low ? '#e8c890' : '#ffd890');
+    if (S.bagSpace(A.s) <= 0) setTimeout(() => toast(hired() ? '더 질 수 없다. 사다리로 가 올려 보내자' : '가방이 찼다. 마을에 가서 팔자', 2200), 700);
     A.onLevelUp(r.levelUp);
     A.save();
   }
@@ -285,7 +288,7 @@ export function createDigplay(A) {
     if (key !== digKey) {
       digKey = key;
       const it = ITEMS[ORES[v.type].item];
-      $('digName').innerHTML = `${dot(ORES[v.type].item)}<span><b>${it.name} 광맥</b><small>${HOSTS[v.face.host].name}</small></span><em>${v.taken}<small> / ${v.total}kg</small>${v.face.got ? `<i>${v.face.got.toLocaleString()}실버</i>` : ''}</em><u style="width:${Math.min(100, (v.taken / v.total) * 100)}%"></u>`;
+      $('digName').innerHTML = `${dot(ORES[v.type].item)}<span><b>${it.name} 광맥</b><small>${HOSTS[v.face.host].name}</small></span><em>${v.taken}<small> / ${v.total}kg</small>${v.face.got ? `<i>${hired() ? `품삯 ${payFor(ORES[v.type].item, purest(v.face.lumps.filter((L) => L.t === 1)))}` : v.face.got.toLocaleString()}실버</i>` : ''}</em><u style="width:${Math.min(100, (v.taken / v.total) * 100)}%"></u>`;
       $('digHint').textContent = tool === 'pick' ? '누르고 있다가 밝은 띠에서 놓기' : '누르고 있으면 두드린다 · 휠로 가까이';
     }
     const g = $('gauge'), fill = $('gfill');

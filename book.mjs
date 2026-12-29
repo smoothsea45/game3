@@ -2,7 +2,7 @@
 // s.book = [{ d 날, in: { 갈래: 실버 }, out: { 갈래: 실버 } }] 오래된 날부터, KEEP일까지. 빚이 느는 것은 돈이 움직인 것이 아니라 적지 않는다
 export const KEEP = 14;
 export const WHY = {
-  ore: '원석', stone: '돌과 나무', herb: '약초', dish: '음식', cloth: '천과 옷', goods: '벼린 물건', char: '숯', ask: '부탁', find: '얻은 돈',
+  wage: '품삯', ore: '원석', stone: '돌과 나무', herb: '약초', dish: '음식', cloth: '천과 옷', goods: '벼린 물건', char: '숯', ask: '부탁', find: '얻은 돈',
   food: '끼니', live: '살림값', tool: '연장과 가방', build: '집 짓기', smith: '대장간', debt: '빚 갚기', home: '가족에게', etc: '그 밖',
 };
 /** 돈 n을 받거나(+) 낸다(−). 갈래 why는 WHY의 열쇠 */

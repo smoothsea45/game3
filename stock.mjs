@@ -20,7 +20,7 @@ export function ware(w) {
   if (k === 'herb') return HERBS[id] ? { name: HERBS[id].name, unit: 'g', fire: 0, ...WARES.herb } : null;
   if (k === 'dish') return DISHES[id] && !DISHES[id].tame ? { name: DISHES[id].name, unit: '그릇', ration: r3(DISHES[id].full / RATION.full), fire: 0, ...WARES.dish } : null;
   const N = { ore: ITEMS, metal: METALS, made: RECIPES }[k]; if (N) return N[id] ? { name: N[id].name, unit: k === 'made' ? '개' : 'kg', ration: 0, fire: 0 } : null;
-  return k === 'cloth' && WARES[w] ? { ration: 0, fire: 0, ...W } : null;
+  return ['cloth', 'carve', 'tool'].includes(k) && WARES[w] ? { ration: 0, fire: 0, ...W } : null;      // 옷감·깎은 것·연장
 }
 
 // ---- 선반 ----

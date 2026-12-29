@@ -14,7 +14,7 @@ import { newCraft, craftProg, craftPress, craftRelease, craftRest, craftTick, cr
 import { coin, uncoin } from './book.mjs';
 import { LZ, NL, layerT, layerG, fragKey, cellOf, fragState, layerAt, fragDepth, fragPoly, fragTough } from './frag.mjs';
 
-export const SAVE_V = 22;   // 저장 판
+export const SAVE_V = 23;   // 저장 판
 export function createState(seed = 1) {
   const s = {
     v: SAVE_V,
@@ -50,7 +50,9 @@ export function createState(seed = 1) {
     work: null,           // 대장간 일: { kind:'smelt', stage, metal, out, T, v, prog, need, hot } | { kind:'forge', stage, key, seg, cells… } | 붓기 { kind:'cast' }·보석 갈기 { kind:'grind' } (craft.mjs)
     book: [],             // 돈 장부 (book.mjs): 날마다 갈래별로 들어오고 나간 돈
     stocks: {},           // 주인마다의 재고 선반 (stock.mjs): home = 가족
-    family: null,         // 가족 살림 (family.mjs). 원고가 오면 채운다
+    family: null,         // 가족 살림 (family.mjs)
+    life: null,           // 누나의 집 이야기 (life.mjs). 없으면 옛 이야기 story
+    job: null,            // 고용 (job.mjs)
     ores: [],   // 가방 속 원석 덩이: { id, item, w(덩이 전체 kg), p(순도: 광물 비율, 나머지는 잡석) }
     pick: 1,
     bag: 1,
@@ -85,7 +87,7 @@ export const pickOf = (s) => { const P = PICKS[s.pick - 1]; return s.pickQ ? { .
 export const bagOf = (s) => BAGS[s.bag - 1];
 // 무게는 0.1kg 단위
 export const kg1 = (x) => Math.round(x * 10) / 10;
-export const bagCount = (s) => kg1(s.ores.reduce((a, L) => a + L.w, 0));
+export const bagCount = (s) => kg1(s.ores.reduce((a, L) => a + L.w, 0) + (s.job ? s.job.load.reduce((a, L) => a + L.w, 0) : 0));      // 광산의 광석을 지고 있으면 그것까지
 export const bagSpace = (s) => kg1(bagOf(s).size - bagCount(s));
 export const maxStamina = (s) => levelBonus(s.level).stamina;
 
@@ -96,7 +98,7 @@ export const lumpValue = (L) => Math.round(pure(L) * ITEMS[L.item].value);
 // 덩이는 쪼개지 않고 통째로 넣는다 (가방이 넘치면 더 캐지 못한다)
 export function addLump(s, item, w, p) {
   const L = { id: s.nextId++, item, w: kg1(Math.max(0.1, w)), p: Math.round(Math.max(0.05, Math.min(1, p)) * 1e4) / 1e4 };
-  s.ores.push(L);
+  (s.job && s.job.in && s.where === 'mine' ? s.job.load : s.ores).push(L);      // 고용되어 캔 것은 광산 것이다 (job.mjs)
   return L;
 }
 // 광물 kg만큼 덩이에서 떼어 쓴다: 순도 높은 덩이부터, 마지막 덩이는 쓴 만큼 줄어든다
@@ -1057,7 +1059,7 @@ function makeOrder(s) {
 }
 
 export function fillOrders(s) {
-  while (s.orders.length < 3) s.orders.push(makeOrder(s));
+  while (!s.life && s.orders.length < 3) s.orders.push(makeOrder(s));      // 누나의 집 이야기에는 옛 의뢰가 없다
 }
 
 export function deliver(s, i) {
@@ -1952,6 +1954,11 @@ export function deserialize(text) {
     // 22판: 돈 장부·재고 선반·가족 살림. 지닌 물건은 그대로 제자리에 둔다
     Object.assign(s, { book: [], stocks: {}, family: null });
     s.v = 22;
+  }
+  if (s.v === 22) {
+    // 23판: 누나의 집 이야기와 고용. 옛 이야기를 하던 저장은 옛 이야기를 잇는다
+    Object.assign(s, { life: null, job: null });
+    s.v = 23;
   }
   // 나무꾼 자리에 나 있던 나무는 치운다 (예전 숲에는 그 자리를 비우는 규칙이 없었다)
   s.trees = s.trees.filter((t) => !((t.st === 'up' || t.st === 'stump') && FO.nearWork(t.x, t.z)));

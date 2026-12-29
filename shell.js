@@ -18,8 +18,8 @@ export function createShell({ $, scene }) {
   /** 어둠 속에 뜨는 글 */
   X.say = (t, sub = '') => { veil.innerHTML = `<p>${esc(t)}</p>${sub ? `<small>${esc(sub)}</small>` : ''}`; };
   /** 장 제목 */
-  let chT = 0; X.chapter = (n, name, line) => { clearTimeout(chT); card.innerHTML = `<small>${n}장</small><h1>${esc(name)}</h1><i></i>${line ? `<p>${esc(line)}</p>` : ''}`; card.hidden = false; card.classList.remove('in'); void card.offsetWidth; card.classList.add('in'); chT = setTimeout(() => { card.hidden = true; }, 6200); };
-  /** 아버지 친구의 편지: 한 줄씩 나타난다. 누르면 넘어간다 */
+  let chT = 0; X.chapter = (n, name, line) => { clearTimeout(chT); card.innerHTML = `<small>${typeof n === 'number' ? `${n}장` : esc(n)}</small><h1>${esc(name)}</h1><i></i>${line ? `<p>${esc(line)}</p>` : ''}`; card.hidden = false; card.classList.remove('in'); void card.offsetWidth; card.classList.add('in'); chT = setTimeout(() => { card.hidden = true; }, 6200); };
+  /** 새 놀이의 첫 글: 한 줄씩 나타난다. 누르면 넘어간다 */
   X.letter = (lines) => new Promise((done) => {
     el.className = 'letter'; el.hidden = false; el.innerHTML = `<div class="paper">${lines.map((l, i) => `<p style="animation-delay:${0.5 + i * 1.7}s" class="${i === 0 ? 'head' : ''}">${esc(l)}</p>`).join('')}</div><button class="go" style="animation-delay:${0.9 + lines.length * 1.7}s">길을 나선다</button>`;
     let all = false; const b = el.querySelector('.go'), t0 = performance.now(); skip = () => { if (performance.now() - t0 < 350) return; if (!all && performance.now() - t0 < (1.2 + lines.length * 1.7) * 1000) { all = true; el.classList.add('all'); return; } skip = null; el.classList.add('out'); setTimeout(() => { el.hidden = true; el.innerHTML = ''; }, 900); done(); }; el.onpointerdown = (e) => { e.preventDefault(); skip && skip(); }; b.onclick = null;
@@ -30,8 +30,8 @@ export function createShell({ $, scene }) {
 
   // ---- 첫 화면 ----
   let reel = 0, rt = 0, cutT = 0; const pos = new THREE.Vector3(), look = new THREE.Vector3(), shot = { pos, look, fov: 42, k: 99, cut: true };
-  X.open = (items, foot) => {
-    X.title = true; document.body.classList.add('titling'); el.className = 'title'; el.hidden = false; el.onpointerdown = null; skip = null; el.innerHTML = `<div class="logo"><h1>의식주</h1><p>루멘데일 이야기</p></div><nav>${items.map((q, i) => `<button data-i="${i}" ${q.off ? 'disabled' : ''}><b>${q.name}</b>${q.sub ? `<small>${q.sub}</small>` : ''}</button>`).join('')}</nav><footer>${foot}</footer>`;
+  X.open = (items, foot, name) => {
+    X.title = true; document.body.classList.add('titling'); el.className = 'title'; el.hidden = false; el.onpointerdown = null; skip = null; el.innerHTML = `<div class="logo"><h1>의식주</h1><p>${esc(name)}</p></div><nav>${items.map((q, i) => `<button data-i="${i}" ${q.off ? 'disabled' : ''}><b>${q.name}</b>${q.sub ? `<small>${q.sub}</small>` : ''}</button>`).join('')}</nav><footer>${foot}</footer>`;
     const bs = [...el.querySelectorAll('nav button')]; bs.forEach((b) => { b.onclick = () => items[+b.dataset.i].run(); b.onpointerenter = () => { sel = +b.dataset.i; mark(); }; }); sel = 0; list = bs; mark(); rt = 0; reel = 0;
   };
   let list = [], sel = 0; const mark = () => list.forEach((b, i) => b.classList.toggle('on', i === sel)); X.move = (k) => { if (!X.title) return; do { sel = (sel + k + list.length) % list.length; } while (list[sel].disabled); mark(); }; X.enter = () => { if (X.title && list[sel]) list[sel].click(); };

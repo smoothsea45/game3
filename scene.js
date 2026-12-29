@@ -24,6 +24,8 @@ import { createWoodKit } from './woodkit.js';
 import { createHerbScene } from './herbs.js';
 import { createCookScene } from './cookkit.js';
 import { createLoomScene } from './loomkit.js';
+import { createRoom } from './room.js';
+import { inRoom } from './npc.mjs';
 import { createProps } from './props.js';
 import { createVillageKit } from './village.js';
 import { createDigFace } from './digface.js';
@@ -677,7 +679,7 @@ export function createScene(canvas) {
   // ---- 주인공 (hero.js: 사람 모형·몸짓·연장) ----
   const hero = createHero({ scene, T, lamp: lampLight });
   // 발 딛는 높이 (그리기만): 짓는 집의 기단, 대장간 바닥돌
-  let heroY = 0; const standAt = (x, z) => { const s = lastS; if (!s) return 0; if (s.where !== 'village') return Math.max(0, floorY(x, z)); const h = s.house; if (h && h.stage > 1 && !h.done && Math.abs(x - HOUSE.x) < HOUSE.w / 2 + 0.14 && Math.abs(z - HOUSE.z) < HOUSE.d / 2 + 0.14) return 0.34; return Math.abs(x - 18.5) < 1.6 && Math.abs(z - 8) < 1.2 ? 0.10 : home.over(x, z); };
+  let heroY = 0; const standAt = (x, z) => { const s = lastS; if (!s || inRoom(x, z)) return 0; if (s.where !== 'village') return Math.max(0, floorY(x, z)); const h = s.house; if (h && h.stage > 1 && !h.done && Math.abs(x - HOUSE.x) < HOUSE.w / 2 + 0.14 && Math.abs(z - HOUSE.z) < HOUSE.d / 2 + 0.14) return 0.34; return Math.abs(x - 18.5) < 1.6 && Math.abs(z - 8) < 1.2 ? 0.10 : home.over(x, z); };
   const folk = createFolk({ scene, gear: hero.gear, MOBILE }); let workFn = null; const heroHead = new THREE.Vector3();
   folk.onHit = (kind, p, d) => { if (d < 16) { if (kind === 'anvil') sparkle(p.x, p.y, p.z, 0xffb050, 9, 0.6); else if (kind === 'wood') burst(p.x, p.y, p.z, 0xc8a06a, 5, 0.4, 'chip'); else if (kind === 'stone') { burst(p.x, p.y, p.z, 0xa8a094, 6, 0.3); puff(p.x, p.y - 0.05, p.z, 0xa8a094, 0.16, 0.16, 0.7); } else burst(p.x, 0.05, p.z, 0x5a4630, 4, 0.3, 'soil'); } workFn && workFn(kind, p.x, p.z, d); };
   scene.add(lampLight);
@@ -1581,27 +1583,28 @@ export function createScene(canvas) {
   function mineWorld(s) { return { ground: () => 0, push: offWall, solid: (x, y, z) => (cave ? cave.solid(x, y, z) : isWall(s.map, Math.floor(x), Math.floor(z))) }; }
 
   // 지은 마을은 쥐고 있다가 광산에서 돌아오면 그대로 다시 쓴다 (다시 짓는 데 휴대폰에서 몇 초가 걸린다)
-  let town = null, homeSeed = null;
+  let town = null, homeSeed = null, room = null;      // room: 누나의 집 안 (room.js). 마을과 함께 지어 두고 그 안의 장면에서만 보인다
   const drop = (w) => w.traverse((o) => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); });
   const dropNode = (m) => { scene.remove(m); drop(m); allMats.delete(m.userData.patch.material); };
   function rebuild(s) {
-    const vil = s.where === 'village', k = `${s.seed}:${!!(s.house && s.house.done)}`;
+    const vil = s.where === 'village', k = `${s.seed}:${!!(s.house && s.house.done)}:${!!s.life}`; if (room) room.hide();
     scene.remove(world);
     if (sledG && sledG.userData.rope.parent) sledG.userData.rope.parent.remove(sledG.userData.rope);
-    if (town && town.world === world) Object.assign(town, { sledG, fires, lids, spinners, pulses, turning, smoke, musa, feastG }); else drop(world);
+    if (town && town.world === world) Object.assign(town, { sledG, fires, lids, spinners, pulses, turning, smoke, musa, feastG, room }); else drop(world);
     for (const m of nodeMeshes.values()) dropNode(m);
     nodeMeshes.clear();
     P.length = 0; SP.length = 0;
     for (const e of EM) e.life = 0;
     wallMesh = null; sledG = null; wallItems = []; fires = []; pendingFires = []; lids = []; spinners = []; pulses = [];
-    turning = []; smoke = null; musa = null; feastG = null; relicG = null;
+    turning = []; smoke = null; musa = null; feastG = null; relicG = null; room = null;
     if (homeSeed !== s.seed) { homeSeed = s.seed; home.reset(); }
     home.root.visible = vil; woods.reset(); woods.root.visible = vil; if (herbs) herbs.root.visible = vil; if (cook) { cook.reset(); cook.root.visible = vil; } if (yard) { yard.reset(); yard.root.visible = vil; }
     if (vil) openAir();
-    if (vil && town && town.k === k) { ({ world, sledG, fires, lids, spinners, pulses, turning, smoke, musa, feastG } = town); scene.add(world); }
+    if (vil && town && town.k === k) { ({ world, sledG, fires, lids, spinners, pulses, turning, smoke, musa, feastG, room } = town); scene.add(world); }
     else {
       if (vil && town) { drop(town.world); town = null; }
-      world = vil ? buildVillage(s) : buildMine(s); world.traverse((o) => { if (o.isMesh && !o.userData.shade) for (const m of [].concat(o.material)) torch(m); }); scene.add(world); settleFires(); if (vil) town = { k, world };
+      world = vil ? buildVillage(s) : buildMine(s); if (vil && s.life) { const out = world; room = createRoom({ kit, W, U, mesh, lumpy, model, makeFire, gear: hero.gear }); room.out = out; world = new THREE.Group(); world.add(out, room.root); }
+      world.traverse((o) => { if (o.isMesh && !o.userData.shade) for (const m of [].concat(o.material)) torch(m); }); scene.add(world); settleFires(); if (vil) town = { k, world };
     }
     view.world(vil ? villageWorld(s) : mineWorld(s));
     view.snap(s.player.x, s.player.z, s.player.face + Math.PI);
@@ -1633,7 +1636,14 @@ export function createScene(canvas) {
     kit.setHour(s.clock, K.dark); kit.wetU.value = K.wet; kit.rainU.value = K.rainK;
     if (!(view.key && view.shot)) aura.intensity = hero.lit ? 3.2 : 0;   // 대화 장면에서는 얼굴 빛(아래 view.key)이 쓴다
     grade.uniforms.gam.value = PAINT.gam + 0.06 * K.dark; grade.uniforms.sat.value = PAINT.sat; grade.uniforms.vignette.value = PAINT.vig * (1 - 0.6 * nearK);
+    fireTint(indoor() ? ROOMLIT.tint : 0xffa35c); if (indoor()) {      // 집 안: 해는 들지 않고 화덕과 등잔이 비춘다. 벽에 되비친 빛은 하늘빛 대신 따뜻한 바탕빛으로
+      sun.intensity = 0; hemi.color.set(ROOMLIT.sky); hemi.groundColor.set(ROOMLIT.floor); hemi.intensity = ROOMLIT.k; scene.fog.density = 0; renderer.toneMappingExposure = ROOMLIT.ex; grade.uniforms.gam.value = ROOMLIT.gam; grade.uniforms.vignette.value = 0.3; kit.wetU.value = 0; kit.rainU.value = 0; room.sky(L.fog);
+    }
   }
+  const ROOMLIT = { sky: 0xfff0de, floor: 0x8a6a4c, k: 1.5, ex: 0.9, gam: 0.96, fire: 0.7, tint: 0xffb880 }, indoor = () => !!(room && room.root.visible);
+  /** 집 안 장면으로 들어가고 나온다: 마을의 다른 것은 그리지 않는다 */
+  function goIn(o) { if (!room) return false; room.set(o); room.out.visible = false; for (const g of [home, woods, herbs, cook, yard]) if (g && g.root) g.root.visible = false; if (!room.ready) { room.ready = true; heat(scene, camera); } return true; }
+  function goOut() { if (!indoor()) return; room.hide(); room.out.visible = true; for (const g of [home, woods, herbs, cook, yard]) if (g && g.root) g.root.visible = true; }
 
   // ---- 매 프레임 ----
   let time = 0, sparkClock = 0, smithFace = null, digFace = null, digImpactFn = null;
@@ -1686,7 +1696,7 @@ export function createScene(canvas) {
     // 빛: 가까운 불에만 진짜 불빛을 준다 (보석은 스스로 빛나지 않는다. 등불을 받을 때 반짝일 뿐)
     const d2 = (o) => (o.x - p.x) ** 2 + (o.z - p.z) ** 2;
     const dk = mode === 'village' && sky0 ? Math.min(1, Math.max(0, (sky0.dark - 0.15) * 2.2)) : 1, burn = (f) => (f.obj.userData.on ? f.obj.userData.on(s) : true), nearF = fires.filter((f) => (!f.night || dk > 0.05) && burn(f)).sort((a, b) => d2(a) - d2(b));
-    const fk = mode === 'village' && sky0 ? 1.45 / Math.max(1.45, sky0.L.ex) : 1, kq = view.key && view.shot ? view.key : null;   // 밤에 노출이 오른 만큼, 대화하는 얼굴 곁에서는 더 줄인다
+    const fk = indoor() ? ROOMLIT.fire : mode === 'village' && sky0 ? 1.45 / Math.max(1.45, sky0.L.ex) : 1, kq = view.key && view.shot ? view.key : null;   // 밤에 노출이 오른 만큼, 대화하는 얼굴 곁에서는 더 줄인다
     // 가까운 불에는 진짜 불빛을, 그 밖의 불에는 셰이더 불빛을 준다. 차례가 바뀌는 자리에서는 둘을 섞어 불빛이 튀지 않는다
     const NL = fireLights.length, far = nearF.map((f) => Math.sqrt(d2(f))), lim = nearF.length > NL ? far[NL] : 1e9, end = nearF.length > NL + 9 ? far[NL + 9] : 1e9; let tn = 0;
     fireLights.forEach((l, i) => { if (!nearF[i]) l.intensity = 0; });
@@ -1735,7 +1745,7 @@ export function createScene(canvas) {
     if (mode === 'village') woods.sync(s, dt, ui.work || null, hero, !!(ui.act && ui.act.load));
     hero.show(!ui.title && view.near > 0.62);
     if (hero.actor) hero.actor.bone('head').getWorldPosition(heroHead).y += 0.03;
-    folk.talk = ui.talk || null; folk.update(dt, s, { camera, hero: heroHead, wind: 0.4, stand: standAt });
+    folk.talk = ui.talk || null; folk.update(dt, s, { camera, hero: heroHead, wind: indoor() ? 0.05 : 0.4, stand: standAt, only: indoor() ? inRoom : null });
     tv.set(Math.sin(p.face), 0, Math.cos(p.face));
     clearU.value = view.key && view.shot ? camera.position.distanceTo(view.key) - 0.16 : view.shot && view.shot.gat && view.shot.focus ? Math.max(0, camera.position.distanceTo(view.shot.focus) - 0.34) * Math.min(1, view.sk * 1.4) : 0;
     nearU.value = view.shot ? 0 : 1;   // 정해진 장면에서는 코앞의 것도 또렷이
@@ -1837,7 +1847,7 @@ export function createScene(canvas) {
   /** 타고 있는 가장 가까운 불 { d, x, z } */
   function nearFire(x, z) { let b = null, bd = 9, st = lastS; const dk = sky0 ? sky0.dark : 1; for (const f of fires) { if (f.night && dk < 0.17) continue; if (f.obj.userData.on && st && !f.obj.userData.on(st)) continue; const d = Math.hypot(f.x - x, f.z - z); if (d < bd) { bd = d; b = f; } } return b ? { d: bd, x: b.x, z: b.z } : null; }
   const relicAt = () => (relicG ? relicG.l.localToWorld(new THREE.Vector3(0, 0.16, 0)) : new THREE.Vector3());      // 아버지의 등 한가운데
-  return { los, groundAt, nearFire, relicAt, get info() { return renderer.info; }, _d: { DLG, faceSh: () => faceSh, dig: () => digFace, smith: () => smithFace, mesh, kit, model, fires: () => fires, skyD, W, U, B, PAINT, paintU, toonLight, grade, heroU, scene, camera, renderer, world: () => world, aura, gtao: () => gtao },
+  return { los, groundAt, nearFire, relicAt, get info() { return renderer.info; }, _d: { DLG, ROOMLIT, hemi, faceSh: () => faceSh, dig: () => digFace, smith: () => smithFace, mesh, kit, model, fires: () => fires, skyD, W, U, B, PAINT, paintU, toonLight, grade, heroU, scene, camera, renderer, world: () => world, aura, gtao: () => gtao },
     render, resize, pick, project, quality, autoRes, get res() { return Q.pr; },
     refresh: () => { worldKey = ''; },
     orbit: (dx, dy, k) => view.orbit(dx, dy, k),
@@ -1855,6 +1865,8 @@ export function createScene(canvas) {
     chop: (pt, color = 0xe8d0a0, n = 8, onHit = null, o = {}) => hero.strike(pt, () => { if (pt && n) burst(pt.x, pt.y, pt.z, color, n, 0.4, pt.y < 0.1 ? 'soil' : 'chip', o.dir); if (pt && o.big) burst(pt.x, pt.y, pt.z, 0xe2bf86, o.big, 0.55, 'slab', o.dir); view.shake = Math.max(view.shake, o.shake ?? 0.3); if (o.tree) home.struck(o.tree, pt, o); onHit && onHit(); }),
     strike: (pt, color, n) => hero.strike(pt, () => { sparkle(pt.x, pt.y, pt.z, color, n, 0.8); view.shake = Math.max(view.shake, n > 15 ? 0.45 : 0.2); }),
     sparks: (x, y, z, color, n, power) => sparkle(x, y, z, color, n, power),
+    // 누나의 집 안 (room.js): 들어가기·나오기·그 안의 자리
+    goIn, goOut, get room() { return room; }, get indoor() { return indoor(); },
     // 대장간 일: 카메라가 다가가 일감을 비춘다 (null = 돌아온다)
     focus: (pt) => { view.focus = pt; },
     dust: (x, z, color = 0x8a7a60, n = 6, kind = 'soil') => { burst(x, 0.1, z, color, n, 0.5, kind); if (kind === 'soil') puff(x, 0.02, z, color, 0.22 + n * 0.02, 0.24, 0.9); },

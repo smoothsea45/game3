@@ -2,6 +2,7 @@
 import * as S from './sim.mjs';
 import { HUNGER, xpNeed } from './data.mjs';
 import { ic, esc, rich } from './ui.js';
+import { dayText } from './tale.mjs';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // 나침반 그림(14칸 안): 선으로만
@@ -52,7 +53,7 @@ export function createHud({ $, scene, touch }) {
       const wx = S.weatherOf(s.seed, s.day, s.clock), key2 = [k0, s.xp, S.clockText(s), s.day, wx.kind, s.where, s.floor, s.money, s.debt, s.rice, S.bagCount(s), s.bag, s.sled && [s.sled.w, s.sled.held], touch()].join('|'); if (key2 === key) return; key = key2;
       $('stamina').style.width = `${(s.stamina / sm) * 100}%`; $('stamina').classList.toggle('low', s.stamina < sm * 0.15); $('staminaText').textContent = Math.floor(s.stamina); $('full').style.width = `${s.full}%`; $('full').classList.toggle('low', s.full < HUNGER.weak);
       $('level').textContent = s.level; $('lvBtn').style.setProperty('--xp', `${(s.xp / xpNeed(s.level)) * 360}deg`);
-      $('clock').innerHTML = `${sky(s.clock % 24)}<b>${S.clockText(s)}</b><small>${s.day}일째 · ${s.where === 'village' ? wx.kind : `갱 ${s.floor}층`}</small>`;
+      $('clock').innerHTML = `${sky(s.clock % 24)}<b>${S.clockText(s)}</b><small>${dayText(s)} · ${s.where === 'village' ? wx.kind : s.life ? '첫 갱' : `갱 ${s.floor}층`}</small>`;
       $('money').innerHTML = `${ic('coin')}<b>${s.money.toLocaleString()}</b>${s.debt ? `<small class="bad">빚 ${s.debt}</small>` : ''}`;
       $('rice').innerHTML = `${ic('rice')}<b>${s.rice}</b><kbd>F</kbd>`; $('rice').disabled = !s.rice; $('bag').innerHTML = `${ic(`bag${s.bag}`)}<b>${S.bagCount(s)}</b><small>/${S.bagOf(s).size}kg</small><kbd>I</kbd>`; $('bag').classList.toggle('fullbag', S.bagSpace(s) <= 0);
       const sl = s.sled; $('sled').hidden = !sl || s.where !== 'village'; if (sl) $('sled').innerHTML = `${ic('sled')}<b>${sl.w}</b><small>kg</small><kbd>G</kbd>`; $('sled').classList.toggle('on', !!(sl && sl.held));
