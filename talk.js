@@ -86,7 +86,7 @@ export function createTalk({ get, scene, el, sfx, opt, touch, onEnd }) {
     // 알맞은 거리로 한 걸음
     if (q && still < 0.6 && !placed(s, K.who) && !['trade', 'hammer', 'sit', 'sitlow'].includes(q.act)) { const dx = s.player.x - q.x, dz = s.player.z - q.z, D = Math.hypot(dx, dz) || 1, w = clamp(D, 0.86, 1.05); if (Math.abs(w - D) > 0.01) { const m = clamp(w - D, -dt * 1.4, dt * 1.4); K.step(dx / D * m, dz / D * m); } }
     if (q) s.player.face = Math.atan2(q.x - s.player.x, q.z - s.player.z);
-    if (n < text.length) { t += dt * speed(); const c = text[Math.max(0, n - 1)], hold = /[.?!…]/.test(c) ? 6 : /[,·]/.test(c) ? 3 : 0; if (t > hold) { t -= hold; const k = Math.floor(t); if (k > 0) { t -= k; const was = n; n = Math.min(text.length, n + k); for (let i = was; i < n - 1; i++) if (/[.?!…]/.test(text[i])) { n = i + 1; break; } show(); } } }
+    if (n < text.length) { t += dt * speed(); const c = text[Math.max(0, n - 1)], hold = /[.?!…]/.test(c) ? 6 : /[,·]/.test(c) ? 3 : 0; if (t >= hold + 1) { const k = Math.floor(t - hold), was = n; t -= hold + k; n = Math.min(text.length, n + k); for (let i = was; i < n - 1; i++) if (/[.?!…]/.test(text[i])) { n = i + 1; break; } show(); } }      // 쉰 만큼은 다음 글자가 나올 때만 덜어 낸다 (먼저 덜면 마침표 뒤에서 영영 멈춘다)
     const talking = !own && !narr && n < text.length; scene.folk.speak(K.who, talking, mood(text)); camera(dt);
   };
   K.step = () => {};
