@@ -48,6 +48,15 @@ test('대사 자료: 사람·조건·일·다음 마디·표정이 모두 있는
   for (const [id, C] of Object.entries(D.CHAT)) { assert.ok(N.FOLK[id], id); assert.ok(D.HELLO[id], id); for (const [, need = [], not = []] of C) for (const k of [...need, ...not]) if (!k.startsWith('k.')) assert.ok(L.FACT[k], k); }
   for (const id of N.present(s)) assert.ok(D.CHAT[id] && D.HELLO[id], `${id} 할 말이 없다`);
 });
+test('듣는 사람: 둘러앉은 자리에서 부르는 말과 시선이 맞고, 그 자리에 없는 사람을 보지 않는다', () => {
+  const CALL = { sister: [[/여보|당신/, 'husband'], [/, 어머니|^어머니,/, 'husbands_mother']], husbands_mother: [[/^얘야/, 'sister']] }; let n = 0;
+  for (const [id, C] of Object.entries(D.SCENES)) for (const [at, q] of Object.entries(C.nodes)) for (const x of q.lines) {
+    const seats = C.meal || C.place === 'work' ? Object.keys(L.seatsFor(`${id}/${at}`)) : [];
+    if (x.to) { n++; assert.ok(seats.includes(x.to) && x.to !== x.who && x.who !== 'me', `${id}/${at} ${x.text} → ${x.to}`); }
+    if (seats.length) for (const [re, to] of CALL[x.who] || []) if (re.test(x.text)) assert.equal(x.to, to, `${id}/${at} ${x.text}`);
+  }
+  assert.ok(n >= 20);
+});
 
 // ---- 사람들 ----
 test('새 이야기의 사람들은 저마다 제 ID와 모형이 있고, 하루 종일 걸을 수 있는 자리에 있으며, 겹쳐 서지 않는다', () => {

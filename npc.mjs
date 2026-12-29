@@ -16,9 +16,9 @@ export const FOLK = {
   f1:     { name: '네리아', role: '빨래하는 이', voice: 'woman' },
   m2:     { name: '콘라드', role: '문지기', voice: 'low' },
   // ---- 누나의 집 이야기 (life.mjs) ---- 새 인물은 제 ID를 갖고 모형만 빌린다(model). 이름은 원고를 기다린다: 지금은 호칭과 하는 일로 부른다
-  sister:          { name: '누나', role: '', model: 'f1' },
-  husband:         { name: '매형', role: '', model: 'dolmi' },
-  husbands_mother: { name: '시어머니', role: '', model: 'haemi' },
+  sister:          { name: '누나', role: '', model: 'kin_weaver' },
+  husband:         { name: '매형', role: '', model: 'kin_carver' },
+  husbands_mother: { name: '시어머니', role: '', model: 'kin_elder' },
   mine_foreman:    { name: '반장', role: '광산', model: 'beom' },
   shopkeeper:      { name: '상인', role: '상점', model: 'nuri' },
   blacksmith:      { name: '대장장이', role: '대장간', model: 'dodam' },
@@ -30,6 +30,8 @@ export const FOLK = {
 };
 /** 이 사람이 쓰는 모형 (assets/people) */
 export const modelOf = (id) => (FOLK[id] && FOLK[id].model) || id;
+/** 주인공의 모형: 누나의 집은 제 모형, 옛 이야기는 옛 모형 */
+export const heroModel = (s) => (s && s.life ? 'kin_young' : 'hero');
 /** 지금 하는 이야기의 상태: 누나의 집(life) 또는 옛 이야기(story) */
 const tale = (s) => s.life || s.story;
 

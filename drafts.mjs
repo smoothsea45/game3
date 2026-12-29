@@ -1,6 +1,6 @@
 // 의식주 — 임시 대사 자료. 확정 원고가 아니다: 원고가 오면 이 파일의 해당 장면만 갈아 끼운다(규칙은 life.mjs가 읽기만 한다)
 // 형식은 docs/SCENE-FORMAT.md. status: '초안' = docs/story의 초안을 옮긴 것(src 커밋), '임시' = 원고가 없어 Claude가 흐름만 이으려고 적은 것
-// 줄: { who, text, mood, act } — who: 인물 ID, 'me' 주인공, 없으면 지문. act: 화면 일(app.js). need/not: 이때만 나오는 줄(life.mjs의 FACT). {…}: 셈해서 채우는 자리(life.mjs의 FILL)
+// 줄: { who, text, mood, act, to } — who: 인물 ID, 'me' 주인공, 없으면 지문. to: 듣는 사람(말하는 사람이 그쪽을 본다. 없으면 나). act: 화면 일(app.js). need/not: 이때만 나오는 줄(life.mjs의 FACT). {…}: 셈해서 채우는 자리(life.mjs의 FILL)
 // 마디: lines → choices(고른 답 id·next·do) 또는 끝. ask = 물어보기만(답으로 치지 않는다), leave = 그만둔다, back = 다시 그 마디의 답을 고른다. do/done의 일은 장면이 끝날 때 한꺼번에 반영한다(life.mjs의 DO)
 const l = (who, text, mood, o) => ({ who, text, ...(mood && { mood }), ...o }), me = (text, mood, o) => l('me', text, mood, o), say = (text, o) => ({ text, ...o });
 const S = 'sister', H = 'husband', M = 'husbands_mother', B = 'mine_foreman', K = 'shopkeeper';
@@ -18,7 +18,7 @@ export const SCENES = {
   // ---- 첫날 ----
   'TEMP.ARRIVE': { rev: 1, status: '임시', title: '누나의 집', once: true, nodes: {
     start: { lines: [
-      l(S, '……너야?', '굳음'), me('응. 나.'), l(S, '언제 왔어. 밥은.', '걱정'), me('방금. 아직.'),
+      l(S, '……너야?', '걱정'), me('응. 나.'), l(S, '언제 왔어. 밥은.', '걱정'), me('방금. 아직.'),
       l(S, '소매가 이게 뭐야. 바느질감 늘었네.', '보통'), say('작업대 앞에 앉은 매형이 고개를 든다.'),
       l(H, '처남인가. 앉아서 인사하네. 다리가 이래서.', '미소'), l(M, '사돈총각이지요? 저녁 다 됐어요. 들어와요.', '미소'),
     ], choices: [ { id: 'in', text: '예. 들어갈게요.', do: ['supper'] }, { id: 'later', text: '마을을 조금 둘러보고 올게요.' } ] } },
@@ -27,11 +27,11 @@ export const SCENES = {
   'SCENE.FAMILY.001': { rev: 1, status: '초안', src: '8866873', title: '네 번째 숟가락', once: true, meal: true, nodes: {
     start: { lines: [
       say('식탁 옆 빈자리에 내 가방이 놓여 있다. 숟가락은 셋이다.'),
-      l(M, '얘야, 내가 설거지통에 하나 빠뜨렸니?', '보통'), l(S, '아뇨. 제가 다 씻었는데요.'), l(M, '그런데 어째 셋밖에……', '걱정'), say('시어머니가 나를 본다. 나도 내 앞을 내려다본다.'),
+      l(M, '얘야, 내가 설거지통에 하나 빠뜨렸니?', '보통', { to: S }), l(S, '아뇨. 제가 다 씻었는데요.', '', { to: M }), l(M, '그런데 어째 셋밖에……', '걱정', { to: S }), say('시어머니가 나를 본다. 나도 내 앞을 내려다본다.'),
       l(M, '아이고. 셋이 맞지.', '미소'), me('저는 누나 다 먹으면 그때 먹을게요.'), l(S, '얘가 언제부터 내 밥 다 먹는 걸 기다렸다고.', '미소'),
       l(H, '처남. 자네 등 뒤에, 창턱에 있는 거. 그거 좀 집어 보겠나?', '보통', { need: ['spoon'] }), say('갓 깎은 나무 숟가락 하나. 자루 끝이 왼쪽으로 조금 휘었다.', { need: ['spoon'], act: 'sill' }),
-      l(S, '여보, 그거 내일 장에 가져갈 거잖아.', '걱정', { need: ['spoon', 'market'] }), l(H, '응. 내일은 하나 덜 가져가지.', '미소', { need: ['spoon', 'market'] }),
-      l(S, '여보, 그거 팔려고 깎은 거잖아.', '걱정', { need: ['spoon'], not: ['market'] }), l(H, '응. 하나 더 깎지 뭐.', '미소', { need: ['spoon'], not: ['market'] }),
+      l(S, '여보, 그거 내일 장에 가져갈 거잖아.', '걱정', { to: H, need: ['spoon', 'market'] }), l(H, '응. 내일은 하나 덜 가져가지.', '미소', { to: S, need: ['spoon', 'market'] }),
+      l(S, '여보, 그거 팔려고 깎은 거잖아.', '걱정', { to: H, need: ['spoon'], not: ['market'] }), l(H, '응. 하나 더 깎지 뭐.', '미소', { to: S, need: ['spoon'], not: ['market'] }),
       l(M, '이리 줘 봐요. 한번 헹구게.', '미소', { need: ['spoon'], act: 'spoon' }),
       l(H, '그럼 오늘은 내 것부터 쓰게. 난 뜨거울 땐 못 먹어.', '미소', { not: ['spoon'] }), l(M, '내가 중간에 씻어 줄게요.', '미소', { not: ['spoon'] }),
     ], choices: [
@@ -41,7 +41,7 @@ export const SCENES = {
     ] },
     keep: { lines: [ l(H, '그럼. 어느 건지 알아보겠나?', '미소'), me('예. 이게 좀 휘어서요.'), l(H, '……그렇게 금방 알아보겠나?', '보통'), say('누나가 웃는다.', { who: S, mood: '웃음', narr: 1 }) ] },
     repay: { lines: [ l(S, '아침 일찍 나가는데?'), me('깨워 줘.'), l(S, '한 번만 깨운다.', '미소'), l(M, '그럼 내가 두 번째로 깨워 줄게요.', '미소') ] },
-    quiet: { lines: [ l(M, '거기는 발에 채여요. 저 못에 걸어요.'), l(S, '거긴 내 자리예요, 어머니.'), l(M, '네 건 벌써 안쪽으로 옮겨 놨다.', '미소') ] } },
+    quiet: { lines: [ l(M, '거기는 발에 채여요. 저 못에 걸어요.'), l(S, '거긴 내 자리예요, 어머니.', '', { to: M }), l(M, '네 건 벌써 안쪽으로 옮겨 놨다.', '미소', { to: S }) ] } },
     diary: { keep: '내 숟가락은 자루가 왼쪽으로 조금 휘었다.', repay: '누나가 아침에 장에 갈 때 짐을 들겠다고 했다.', quiet: '문 옆에 내 가방을 걸 자리가 생겼다.', '': '매형과 숟가락을 번갈아 썼다.' } },
 
   // ---- 둘째 날 저녁부터 ----
@@ -50,9 +50,9 @@ export const SCENES = {
       say('작업대 아래로 낡은 곡괭이 자루가 비죽 나와 있다. 발을 옮기다 멈췄다.', { need: ['oldpick'], act: 'pick' }),
       l(H, '걸리겠지? 자꾸 저쪽으로 굴러가네.', '미소', { need: ['oldpick'] }), me('매형이 쓰시던 거예요?', '', { need: ['oldpick'] }), l(H, '응. 저기 자루 가운데 반들반들한 데 있지. 거기가 내 왼손 자리야.', '보통', { need: ['oldpick'], act: 'pick' }),
       l(H, '처남, 오늘은 일자리 좀 알아봤나?', '보통', { not: ['oldpick'] }), me('아직요.', '', { not: ['oldpick'] }),
-      l(H, '처남. 혹시 광산에 가 볼 생각은 없나?', '보통'), l(S, '여보.', '굳음'), l(H, '처음엔 짐 나를 사람이 필요하거든. 내가 아는 사람한테……', '보통'), l(S, '다른 얘기 해.', '굳음'),
-      l(H, '나도 아는 일이고. 처음부터 제대로 가르쳐 주면……', '걱정'), l(S, '당신은 제대로 안 배워서 그렇게 됐어?', '굳음'), say('매형이 누나를 본다. 누나는 그 눈을 피하지 못한다.'),
-      l(S, '……미안해. 당신한테 그러려던 게 아닌데.', '슬픔'), l(H, '알아.', '보통'), l(S, '그날 저녁에 사람 둘이 우리 집 문을 두드렸어.', '굳음'), l(S, '난 당신이 열쇠를 또 잊고 간 줄 알고, 안에서 한참을 뭐라고 했어.', '슬픔'),
+      l(H, '처남. 혹시 광산에 가 볼 생각은 없나?', '보통'), l(S, '여보.', '굳음', { to: H }), l(H, '처음엔 짐 나를 사람이 필요하거든. 내가 아는 사람한테……', '보통', { to: S }), l(S, '다른 얘기 해.', '굳음', { to: H }),
+      l(H, '나도 아는 일이고. 처음부터 제대로 가르쳐 주면……', '걱정', { to: S }), l(S, '당신은 제대로 안 배워서 그렇게 됐어?', '굳음', { to: H }), say('매형이 누나를 본다. 누나는 그 눈을 피하지 못한다.', { to: H }),
+      l(S, '……미안해. 당신한테 그러려던 게 아닌데.', '슬픔', { to: H }), l(H, '알아.', '보통', { to: S }), l(S, '그날 저녁에 사람 둘이 우리 집 문을 두드렸어.', '굳음', { to: H }), l(S, '난 당신이 열쇠를 또 잊고 간 줄 알고, 안에서 한참을 뭐라고 했어.', '슬픔', { to: H }),
       say('누나가 내 쪽으로 돌아선다.'), l(S, '너는 가지 마. 부탁할게.', '걱정'),
     ], choices: [
       { id: 'mine', text: '한번 해 볼게요. 매형이 가르쳐 주세요.', next: 'mine', do: ['path:mine'] }, { id: 'promise', text: '알았어. 광산에는 안 갈게.', next: 'promise', do: ['path:open', 'promise:nomine:sister'] },
@@ -94,7 +94,7 @@ export const SCENES = {
       l(M, '헛간에 먹을 것이 늘었던데요. 사돈총각이 넣어 뒀지요?', '미소', { need: ['gaveFood'] }), me('예. 오다가 샀어요.', '', { need: ['gaveFood', 'shopped'] }), me('예.', '', { need: ['gaveFood'], not: ['shopped'] }), l(M, '그릇 이리 줘요. 조금 더 담게.', '미소', { need: ['gaveFood'], not: ['short'] }),
       l(S, '아까 준 돈, 장부에 적어 뒀어. 너 쓸 건 남긴 거지?', '걱정', { need: ['gaveMoney'] }), me('응.', '', { need: ['gaveMoney'] }),
       l(M, '어제 받은 돈으로 보리를 {stocked}컵 들여놨어요.', '미소', { need: ['spentMine'] }),
-      l(M, '먹을 것이 {days}쯤 남았네. 아껴 끓여야겠다.', '걱정', { need: ['low'], not: ['gaveFood', 'spentMine'] }),
+      l(M, '먹을 것이 {days}쯤 남았네. 아껴 끓여야겠다.', '걱정', { to: S, need: ['low'], not: ['gaveFood', 'spentMine'] }),
       l(S, '손 이리 줘 봐. ……물집 터뜨리지 마.', '걱정', { need: ['worked', 'knowsMine', 'firstWork'] }), l(H, '첫날은 다들 그래. 자루를 너무 꽉 쥐어서.', '미소', { need: ['worked', 'knowsMine', 'firstWork'] }),
     ], choices: [
       { id: 'amount', text: '오늘 품삯 받았어. {wage}실버.', next: 'amount', do: ['tell:amount'], need: ['wageNew'] }, { id: 'tell', text: '오늘 품삯 받았어.', next: 'tell', do: ['tell:wage'], need: ['wageNew'] }, { id: 'quiet', text: '(말없이 먹는다.)', next: 'quiet', need: ['wageNew'] },

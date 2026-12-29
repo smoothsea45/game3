@@ -52,6 +52,7 @@ export const WAY = {
 // 가만히 지니는 자세 (가슴에 붙어 다닌다)
 const HOLD = {
   shoulder: pose([-.160, 1.150, .335], [-.10, .70, -.70], [0, -.70, -.70], .10, null),
+  low: pose([-.200, .995, .292], [-.12, .69, -.715], [0, -.715, -.70], .10, null),      // 머리가 큰 모형이 어깨에 멘 것: 어깨가 낮아 손도 낮고, 자루가 머리 바깥으로 지나간다
   trail: pose([-.30, .84, .02], [.04, .12, .99], [0, -1, .1], .42, null),
 };
 // 때에 따라 움직이는 쥔 자세: 자루 자리를 정하고, 가슴에 붙는 자세면 true
@@ -135,7 +136,7 @@ export class Actor extends Person {
     const m = this.mode, w = this.way; this.raiseTo ||= 0; if (this.mixT < 1) this.mixT = Math.min(1, this.mixT + dt / .24); const G = this.goal; let on = true, chest = false, rig = null;
     if (w && w.rig) { this.wayPose(dt, G); rig = this.rigPose(); this.rigAt(dt, rig, w.rig.feet, this.aim ? this.local(this.aim, T7) : T7.set(...w.at)); }
     else if (w) { this.wayPose(dt, G); this.overlay(w.clip, this.ti); if (this.tw) { this.add('spine_01', 0, this.tw * .3, 0); this.add('spine_02', 0, this.tw * .4, 0); this.add('spine_03', 0, this.tw * .3, 0); this.add('head', 0, -this.tw * .7, 0); } if (m === 'tamp') { const k = G.g.y - 1.30; this.add('spine_01', .16 - k * .5, 0, 0); this.add('spine_02', .08 - k * .3, 0, 0); } if (m === 'hammer' || m === 'chisel') { this.add('spine_01', .10, 0, 0); this.add('spine_02', .12, 0, 0); this.add('neck_01', .14, 0, 0); } }
-    else if (m === 'shoulder' || m === 'trail') { put(G, HOLD[m]); chest = m === 'shoulder'; if (this.over) this.over.to = 0; }
+    else if (m === 'shoulder' || m === 'trail') { put(G, HOLD[m === 'shoulder' && this.up ? 'low' : m]); chest = m === 'shoulder'; if (this.over) this.over.to = 0; }
     else if (LIVE[m]) { chest = !!LIVE[m](this, G); if (this.over) this.over.to = 0; }
     else if (m === 'saw') { rig = this.sawPose(G); this.rigAt(dt, rig, (this.sawStand ? SAW.stand : SAW.kneel).feet, T7.set(this.sawQ.x, G.g.y - .05, this.sawQ.z)); }
     else if (m === 'heave') { const p = clamp(this.lift || 0, 0, 1), k = p < .55 ? p / .55 : 1 - (p - .55) / .45 * .42, tr = (this.strain || 0) * .02 * Math.sin(this.time * 47) + (p > .55 ? .008 * Math.sin(this.time * 31) : 0); this.overlay('harvest', lerp(.20, .95, ease(k))); this.add('spine_01', tr, tr * .7, 0); this.add('spine_02', -tr, 0, tr); on = false; }
