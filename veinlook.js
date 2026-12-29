@@ -134,7 +134,7 @@ export function lodeShader(m, u, lu, key, stone = false) {
     if (stone) sh.vertexShader = sh.vertexShader.replace('vTpPos = tpW.xyz;', 'vTpPos = vec3(aRk.x, -aRk.y, -aRk.z);');
     const flat = `
         vec3 rkFlat() { vec3 n = cross(dFdx(vTpPos), dFdy(vTpPos)); float l = dot(n, n); return l > 1e-16 ? n * inversesqrt(l) : vec3(0.0, 0.0, 1.0); }
-        vec3 rkN() { ${stone ? 'return rkFlat();' : 'vec3 n = mix(vTpN, rkFlat(), smoothstep(0.35, 0.75, vCut)); return n / max(length(n), 1e-5);'} }`;
+        vec3 rkN() { ${stone ? 'return rkFlat();' : 'vec3 a = vTpN / max(length(vTpN), 1e-5), b = rkFlat(), n = mix(a, b, smoothstep(0.35, 0.75, vCut) * (1.0 - smoothstep(0.50, 0.75, dot(a, b)))); return n / max(length(n), 1e-5);'} }`;
     let f = (stone ? sh.fragmentShader.replace('if (uCrackOn > 0.5) {', 'if (false) {') : sh.fragmentShader).split('normalize(vTpN)').join('rkN()').replace('#include <color_fragment>', '\n if (vOpen > 0.985) discard;\n#include <color_fragment>');
     f = f.replace('float h21(vec2 p)', `varying vec3 vRk; varying float vOpen; uniform sampler2D uMap; uniform vec4 uMapN; uniform vec4 uFault; uniform float uFaultY; uniform vec4 uAim;\n float h21(vec2 p)`).replace('uniform sampler2D tpMap;', `uniform sampler2D tpMap;${flat}`);
     if (stone) f = f.replace('normal = normalize((viewMatrix * vec4(tpWN, 0.0)).xyz); tpGN = normalize((viewMatrix * vec4(tpNW, 0.0)).xyz);', '{ vec3 fv = cross(dFdx(vViewPosition), dFdy(vViewPosition)); fv /= max(length(fv), 1e-9); tpGN = fv; fv += (tpWN - tpNW) * 0.8; normal = fv / max(length(fv), 1e-5); }');

@@ -8,7 +8,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { GradeShader, triplanar, glowSprite } from './look.js';
+import { GradeShader, triplanar } from './look.js';
 import { HOSTS, ORES } from './data.mjs';
 import * as R from './lode.mjs';
 import { rng, hash } from './world.mjs';
@@ -70,15 +70,15 @@ export function createLodeFace({ canvas, MOBILE }) {
   const holeDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); holeDepth.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOpen; varying float vOpen;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpen = aOpen;'); sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vOpen;\nvoid main() {\n if (vOpen > 0.985) discard;'); };
 
   // ---- 벽 그물 ----
-  const pos = new Float32Array(NV * 3), nor = new Float32Array(NV * 3), col = new Float32Array(NV * 3).fill(1), rk = new Float32Array(NV * 3), cut = new Float32Array(NV), opn = new Float32Array(NV), rz = new Float32Array(NV), rl = new Float32Array(NV), lay = new Uint8Array(NV), wg = new THREE.BufferGeometry();
+  const pos = new Float32Array(NV * 3), nor = new Float32Array(NV * 3), col = new Float32Array(NV * 3).fill(1), rk = new Float32Array(NV * 3), cut = new Float32Array(NV), opn = new Float32Array(NV), rz = new Float32Array(NV), rl = new Float32Array(NV), rg = new Float32Array(NV * 2), lay = new Uint8Array(NV), wg = new THREE.BufferGeometry();
   { const id = new Uint32Array((NX - 1) * (NY - 1) * 6); let o = 0; for (let j = 0; j < NY - 1; j++) for (let i = 0; i < NX - 1; i++) { const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1; id.set((i + j) & 1 ? [a, c, b, b, c, d] : [a, c, d, a, d, b], o); o += 6; } wg.setIndex(new THREE.BufferAttribute(id, 1)); }
   for (const [n, a, q] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['aRk', rk, 3], ['aCut', cut, 1], ['aOpen', opn, 1]]) wg.setAttribute(n, new THREE.BufferAttribute(a, q).setUsage(THREE.DynamicDrawUsage));
   const wall = new THREE.Mesh(wg, wallM); wall.castShadow = wall.receiveShadow = true; wall.customDepthMaterial = holeDepth; wall.frustumCulled = false; scene.add(wall);
   let L = null, relief = null, rough = null, layT = new Uint8Array(CW * CH);
   const tiltOf = (k, i, j, q) => ((hash(L.seed, k + 9, i + 60, j + 60, q) & 1023) / 1023 - 0.5) * 0.17;
   const goneAt = (k, i, j) => R.isGone(L, k, i, j);
-  /** 켜 k의 윗면 깊이: 칸마다 조금씩 기울고 깨진 결이 있다 */
-  const skin = (k, i, j, x, y) => { if (!k) return 0; const [sx, sy] = R.seedAt(L.seed, k, i, j); return Z[k] + tiltOf(k, i, j, 1) * (x - sx) + tiltOf(k, i, j, 2) * (y - sy) + rough(x + k * 0.37, y + k * 0.61); };
+  /** 켜 k의 윗면 깊이: 칸마다 조금씩 기울고 깨진 결이 있다. skin.gx·gy = 방금 잰 자리의 기울기 */
+  const skin = (k, i, j, x, y) => { if (!k) return 0; const [sx, sy] = R.seedAt(L.seed, k, i, j), tx = tiltOf(k, i, j, 1), ty = tiltOf(k, i, j, 2), h = rough(x + k * 0.37, y + k * 0.61); skin.gx = tx + rough.gx; skin.gy = ty + rough.gy; return Z[k] + tx * (x - sx) + ty * (y - sy) + h; };
   /** 칸 c의 변 가운데 test를 지나는 것(떨어져 나간 자리의 테두리) 중 가장 가까운 자리. 두 변에 다 가까우면 그 모퉁이로 (안 그러면 모서리마다 가시가 돋는다) */
   const near = { x: 0, y: 0, d: 0 }; function edge(c, x, y, test) {
     let n = 0, ax = 0, ay = 0, ad = 9; const lim = near.d; for (const e of c.nb) { if (!test(e)) continue; const vx = e.b[0] - e.a[0], vy = e.b[1] - e.a[1], t = clamp(((x - e.a[0]) * vx + (y - e.a[1]) * vy) / (vx * vx + vy * vy || 1)), px = e.a[0] + vx * t, py = e.a[1] + vy * t, d = Math.hypot(px - x, py - y); if (d >= STEP * 1.43) continue; n++; for (const p of [e.a, e.b]) { const q = Math.hypot(p[0] - x, p[1] - y); if (q < ad) { ad = q; ax = p[0]; ay = p[1]; } } if (d < near.d) { near.x = px; near.y = py; near.d = d; } }
@@ -87,40 +87,42 @@ export function createLodeFace({ canvas, MOBILE }) {
   function vert(n, i, j) {
     const x0 = GX[i], y0 = GY[j]; let x = x0, y = y0, z = 0, c = 0, o = 0;
     if (x0 > -0.14 && x0 < W + 0.14 && y0 > -0.14 && y0 < H + 0.14) {
-      const k = lay[n] = R.layerAt(L, x0, y0, lay[n]), kk = Math.min(k, N - 1); o = R.openAt(L, x0, y0, k) ? 1 : 0; let q = R.cellAt(L, x0, y0, kk); const ci = q.i, cj = q.j;
+      let q = R.topAt(L, x0, y0, lay[n]); const k = lay[n] = q.k, ci = q.i, cj = q.j; o = R.openAt(L, x0, y0, k) ? 1 : 0;
       // 턱의 윗모서리와 아랫모서리를 떨어져 나간 칸의 변에 맞춘다: 깨진 자리가 톱니 없이 곧게 잘린다
       near.d = STEP * 1.43; if (k < N) edge(R.cellOf(L, k, ci, cj), x0, y0, (e) => goneAt(k, e.i, e.j)); let low = false; for (let u = k - 1; u >= 0; u--) { q = R.cellAt(L, x0, y0, u); const d = near.d; edge(R.cellOf(L, u, q.i, q.j), x0, y0, (e) => !goneAt(u, e.i, e.j)); if (near.d < d) low = true; }
       if (near.d < STEP * 1.43) { const m = low ? Math.min(1, 0.0014 / Math.max(near.d, 1e-5)) : 0; x = near.x + (x0 - near.x) * m; y = near.y + (y0 - near.y) * m; }
       z = skin(k < N ? k : N - 1, ci, cj, x, y) + (k >= N ? 0.06 : 0); c = k ? 1 : 0;
       if (o) { const v = R.cleftAt(L, x0, y0); if (near.d < STEP * 1.43) { z = Math.max(v[0], 0.01); o = 1.1; } else o = Math.min(1.1, 0.985 + R.holeAt(L, x0, y0, k) * 5); } else if (L.kind === 'quartz' && k && near.d >= STEP * 1.43) o = clamp(0.98 + R.holeAt(L, x0, y0, k) * 5);
     }
+    // 법선은 제 칸의 기울기로 준다 (그물 세모마다 재면 면이 꺾이는 데마다 톱니가 진다). 턱의 옆면만 셰이더가 세모로 잰다
+    const gx = rg[n * 2] - (c ? skin.gx : 0), gy = rg[n * 2 + 1] - (c ? skin.gy : 0), l = Math.sqrt(gx * gx + gy * gy + 1); nor[n * 3] = -gx / l; nor[n * 3 + 1] = gy / l; nor[n * 3 + 2] = 1 / l;
     cut[n] = c; opn[n] = o; rk[n * 3] = x; rk[n * 3 + 1] = y; rk[n * 3 + 2] = z; pos[n * 3] = X(x); pos[n * 3 + 1] = Y(y); pos[n * 3 + 2] = (x === x0 && y === y0 ? rz[n] : relief(x, y)) - z;
   }
-  /** 안 깨진 겉의 법선과 칠한 명암: 막장을 바꿀 때 한 번. 턱에 선 점도 제 면의 법선을 지녀 모서리에 얼룩이 지지 않는다 */
+  /** 안 깨진 겉의 기울기와 칠한 명암: 막장을 바꿀 때 한 번. 턱에 선 점도 제 면의 법선을 지녀 모서리에 얼룩이 지지 않는다 */
   function plain() {
     const at = (i, j) => clamp(j, 0, NY - 1) * NX + clamp(i, 0, NX - 1);
-    for (let j = 0, n = 0; j < NY; j++) for (let i = 0; i < NX; i++, n++) { const a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), gx = (rz[b] - rz[a]) / (GX[b % NX] - GX[a % NX]), gy = (rz[d] - rz[c]) / (GY[(d / NX) | 0] - GY[(c / NX) | 0]), l = Math.hypot(gx, gy, 1); nor[n * 3] = -gx / l; nor[n * 3 + 1] = gy / l; nor[n * 3 + 2] = 1 / l; }
-    for (let t = 0; t < 2; t++) { const o = rl.slice(); for (let j = 1; j < NY - 1; j++) for (let i = 1; i < NX - 1; i++) { const n = j * NX + i; rl[n] = (o[n] * 2 + o[n - 1] + o[n + 1] + o[n - NX] + o[n + NX]) / 6; } } wg.attributes.normal.needsUpdate = true;
+    for (let j = 0, n = 0; j < NY; j++) for (let i = 0; i < NX; i++, n++) { const a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1); rg[n * 2] = (rz[b] - rz[a]) / (GX[b % NX] - GX[a % NX]); rg[n * 2 + 1] = (rz[d] - rz[c]) / (GY[(d / NX) | 0] - GY[(c / NX) | 0]); }
+    for (let t = 0; t < 2; t++) { const o = rl.slice(); for (let j = 1; j < NY - 1; j++) for (let i = 1; i < NX - 1; i++) { const n = j * NX + i; rl[n] = (o[n] * 2 + o[n - 1] + o[n + 1] + o[n - NX] + o[n + NX]) / 6; } }
   }
-  const RAY = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
+  const RAY = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].flatMap(([x, y]) => [2, 6].map((r) => [Math.round(x * r), Math.round(y * r)]));
   /** (x0~x1, y0~y1) 둘레를 다시 빚는다 */
   function reshape(x0, y0, x1, y1) {
     const i0 = Math.max(0, first(GX, x0) - 1), i1 = Math.min(NX - 1, first(GX, x1) + 1), j0 = Math.max(0, first(GY, y0) - 1), j1 = Math.min(NY - 1, first(GY, y1) + 1);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) vert(j * NX + i, i, j);
     const a0 = Math.max(0, i0 - 7), a1 = Math.min(NX - 1, i1 + 7), b0 = Math.max(0, j0 - 7), b1 = Math.min(NY - 1, j1 + 7), g = (i, j) => (clamp(j, 0, NY - 1) * NX + clamp(i, 0, NX - 1)) * 3;
     for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) {
-      const n = j * NX + i, z = pos[n * 3 + 2]; let s = 0; for (const [dx, dy] of RAY) for (const r of [2, 6]) { const m = g(Math.round(i + dx * r), Math.round(j + dy * r)), up = pos[m + 2] - z; if (up > 0) s += Math.min(1.5, up / Math.max(0.01, Math.hypot(pos[m] - pos[n * 3], pos[m + 1] - pos[n * 3 + 1]))); }
+      const n = j * NX + i, o = n * 3, z = pos[o + 2]; let s = 0; for (let q = 0; q < 16; q++) { const m = g(i + RAY[q][0], j + RAY[q][1]), up = pos[m + 2] - z; if (up > 0) { const u = pos[m] - pos[o], v = pos[m + 1] - pos[o + 1]; s += Math.min(1.5, up / Math.max(0.01, Math.sqrt(u * u + v * v))); } }
       col[n * 3] = col[n * 3 + 1] = col[n * 3 + 2] = (1 - 0.66 * Math.min(1, s / 11)) * lerp(rl[n], 1, cut[n] * 0.55);
     }
-    for (const [n, q] of [['position', 3], ['color', 3], ['aRk', 3], ['aCut', 1], ['aOpen', 1]]) { const a = wg.attributes[n]; a.addUpdateRange(b0 * NX * q, (b1 - b0 + 1) * NX * q); a.needsUpdate = true; }
+    for (const [n, q] of [['position', 3], ['normal', 3], ['color', 3], ['aRk', 3], ['aCut', 1], ['aOpen', 1]]) { const a = wg.attributes[n]; a.addUpdateRange(b0 * NX * q, (b1 - b0 + 1) * NX * q); a.needsUpdate = true; }
     drawCracks(x0, y0, x1, y1); if (cave) cave.sync(); shade = 2;
   }
   /** 금 그림: 드러난 칸의 경계까지 거리(R)와 금 세기(G) */
   function drawCracks(x0, y0, x1, y1) {
     const a = Math.max(0, Math.floor(x0 / W * CW) - 2), b = Math.min(CW - 1, Math.ceil(x1 / W * CW) + 2), c = Math.max(0, Math.floor(y0 / H * CH) - 2), d = Math.min(CH - 1, Math.ceil(y1 / H * CH) + 2), memo = new Map(), sl = new Map(), slack = (m) => { let v = sl.get(m.key); if (v === undefined) sl.set(m.key, v = R.slackOf(L, m)); return v; };
     for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) {
-      const n = j * CW + i, x = (i + 0.5) / CW * W, y = (j + 0.5) / CH * H, k = layT[n] = R.layerAt(L, x, y, layT[n]); let g = 0, e = 1;
-      if (k < N && !R.openAt(L, x, y, k)) { const q = R.cellAt(L, x, y, k); e = q.e; if (e < 0.008) { const A = R.keyOf(k, q.i, q.j), B = R.keyOf(k, q.i2, q.j2), id = A < B ? A * 1e7 + B : B * 1e7 + A; g = memo.get(id); if (g === undefined) { const m = R.cellOf(L, k, q.i, q.j), v = m.nb.find((u) => u.key === B); g = !v || goneAt(k, v.i, v.j) ? 0 : R.crackOf(L, m, v) * (0.76 + 0.24 * ss(0.62, 0.9, Math.max(slack(m), slack(R.cellOf(L, k, v.i, v.j))))); memo.set(id, g = g < 0.05 ? 0 : g); } } }
+      const n = j * CW + i, x = (i + 0.5) / CW * W, y = (j + 0.5) / CH * H, q = R.topAt(L, x, y, layT[n]), k = layT[n] = q.k; let g = 0, e = 1;
+      if (k < N && !R.openAt(L, x, y, k)) { e = q.e; if (e < 0.008) { const A = R.keyOf(k, q.i, q.j), B = R.keyOf(k, q.i2, q.j2), id = A < B ? A * 1e7 + B : B * 1e7 + A; g = memo.get(id); if (g === undefined) { const m = R.cellOf(L, k, q.i, q.j), v = m.nb.find((u) => u.key === B); g = !v || goneAt(k, v.i, v.j) ? 0 : R.crackOf(L, m, v) * (0.76 + 0.24 * ss(0.62, 0.9, Math.max(slack(m), slack(R.cellOf(L, k, v.i, v.j))))); memo.set(id, g = g < 0.05 ? 0 : g); } } }
       if (!i || !j || i === CW - 1 || j === CH - 1) g = 0; crackA[n * 2] = Math.min(255, e / 0.008 * 255); crackA[n * 2 + 1] = g * 255;
     }
     crackT.needsUpdate = true;
@@ -194,7 +196,8 @@ export function createLodeFace({ canvas, MOBILE }) {
   function release(h, power, delay = 0) {
     const n = h.cells.length, A = arrays(n * SV), own = new Set(h.cells.map((c) => c.key)), cz = h.cells.reduce((s, c) => s + Z[c.k] + c.t / 2, 0) / n; h.cells.forEach((c, i) => stone(c, own, A, i * SV, h.x, h.y, cz)); own.clear();
     const g = stoneGeo(A, n), m = new THREE.Mesh(g, stoneM), t = h.cells.reduce((s, c) => s + c.t, 0) / n; m.castShadow = true; m.receiveShadow = true; m.position.set(X(h.x), Y(h.y), relief(h.x, h.y) - cz); scene.add(m);
-    bodies.push({ m, A, n, r: h.r, t, kg: h.kg, pile, wait: delay, age: 0, still: 0, v: new THREE.Vector3((Math.random() - 0.5) * 0.35, 0.05 + power * 0.2, 0.18 + power * 0.32 + Math.random() * 0.25), w: new THREE.Vector3(1.2 + Math.random() * 2.2, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 2.5).multiplyScalar(0.12 / (0.05 + h.r)) });
+    const la = Math.random() * 6.283, ll = 0.10 + Math.random() ** 1.5 * 0.55;
+    bodies.push({ m, A, n, r: h.r, t, kg: h.kg, pile, wait: delay, age: 0, still: 0, lx: Math.cos(la) * ll, lz: Math.sin(la) * ll, v: new THREE.Vector3((Math.random() - 0.5) * 0.35, 0.05 + power * 0.2, 0.18 + power * 0.32 + Math.random() * 0.25), w: new THREE.Vector3(1.2 + Math.random() * 2.2, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 2.5).multiplyScalar(0.12 / (0.05 + h.r)) });
   }
   let onLand = null;
   function stepBodies(dt) {
@@ -207,8 +210,8 @@ export function createLodeFace({ canvas, MOBILE }) {
       if (m.position.y - half < g) {
         m.position.y = g + half; const hit = -b.v.y; if (hit > 0.6 && onLand) onLand(b, hit); b.v.y = hit > 0.5 ? hit * 0.22 : 0; const e = 0.05, sx = (groundY(b.pile, m.position.x + e, m.position.z) - groundY(b.pile, m.position.x - e, m.position.z)) / (2 * e), sz = (groundY(b.pile, m.position.x, m.position.z + e) - groundY(b.pile, m.position.x, m.position.z - e)) / (2 * e), f = Math.exp(-dt * 9);
         b.v.x = b.v.x * f - sx * 9.8 * dt * 0.55; b.v.z = b.v.z * f - sz * 9.8 * dt * 0.55; b.w.multiplyScalar(Math.exp(-dt * 10));
-        // 넓은 쪽을 깔고 앉는다
-        const nl = Math.hypot(sx, 1, sz); vB.set(-sx / nl, 1 / nl, -sz / nl); if (vA.dot(vB) < 0) vA.negate(); qB.setFromUnitVectors(vA, vB); qA.identity().slerp(qB, 1 - Math.exp(-dt * 9)); m.quaternion.premultiply(qA); b.still += dt;
+        // 넓은 쪽을 깔고 앉되, 다른 돌 위에 떨어지면 기대어 비스듬히 얹힌다
+        const nl = Math.hypot(sx, 1, sz), le = Math.min(1, (g - FLOOR) / 0.05); vB.set(-sx / nl + b.lx * le, 1 / nl, -sz / nl + b.lz * le).normalize(); if (vA.dot(vB) < 0) vA.negate(); qB.setFromUnitVectors(vA, vB); qA.identity().slerp(qB, 1 - Math.exp(-dt * 9)); m.quaternion.premultiply(qA); b.still += dt;
         if ((b.still > 0.3 && Math.abs(b.v.x) + Math.abs(b.v.z) < 0.30 && vA.dot(vB) > 0.985) || b.still > 1.4) { settle(b); bodies.splice(i, 1); }
       }
     }
@@ -232,12 +235,13 @@ export function createLodeFace({ canvas, MOBILE }) {
   function flint(x, y, z, n, power) { for (let i = 0; i < n; i++) { if (FL.length >= MAXF) FL.shift(); const a = Math.PI * (0.55 + Math.random() * 1.1) + (Math.random() < 0.25 ? Math.PI : 0), v = (2 + Math.random() * 4.5) * (0.6 + power * 0.6), l = 0.25 + Math.random() * 0.5; FL.push({ x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7 + 1.2, vz: 0.6 + Math.random() * 2, l, m: l, w: 0.006 + Math.random() * 0.005 }); } }
   function stepFlint(dt) { for (const p of FL) { p.vy -= 9 * dt; p.vx *= 1 - dt * 0.6; p.vz *= 1 - dt * 0.6; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.l -= dt; } for (let i = FL.length - 1; i >= 0; i--) if (FL[i].l <= 0) FL.splice(i, 1); flM.count = FL.length; FL.forEach((p, i) => { const s = Math.hypot(p.vx, p.vy), len = 0.012 + s * 0.015, t = p.l / p.m, h = 0.5 + 1.3 * t; qA.setFromAxisAngle(vA.set(0, 0, 1), Math.atan2(p.vy, p.vx)); mA.compose(vB.set(p.x - p.vx / (s || 1) * len * 0.5, p.y - p.vy / (s || 1) * len * 0.5, p.z), qA, vC.set(len, p.w * (0.4 + 0.6 * t), 1)); flM.setMatrixAt(i, mA); flM.setColorAt(i, cA.setRGB(h * 1.4, h * (0.38 + 0.5 * t), h * (0.05 + 0.25 * t * t))); }); if (FL.length) { flM.instanceMatrix.needsUpdate = true; flM.instanceColor.needsUpdate = true; } }
 
-  // ---- 둘레 ---- 바닥, 양옆 동발과 도리, 결정을 놓을 보자기
+  // ---- 둘레 ---- 바닥, 양옆 동발과 도리, 결정을 놓을 가죽 깔개
   const floorM = TP('mud', 0xb0a596, 0.55, { envMapIntensity: 0.2 }, 0.8), woodM = TP('cutwood', 0xa8957c, 0.9, { envMapIntensity: 0.3 }, 0.8);
-  { const g = new THREE.PlaneGeometry(6, 3.4, 60, 34); g.rotateX(-Math.PI / 2); g.translate(0, 0, 1.6); const p = g.attributes.position, b = facets(9, 0.30, 0.05), s = facets(10, 0.09, 0.012); for (let i = 0; i < p.count; i++) p.setY(i, FLOOR + b(p.getX(i) + W / 2, p.getZ(i)) + s(p.getX(i) + W / 2, p.getZ(i)) - 0.012); g.computeVertexNormals(); const f = new THREE.Mesh(g, floorM); f.receiveShadow = true; scene.add(f); }
+  { const g = new THREE.PlaneGeometry(6, 3.4, 60, 34); g.rotateX(-Math.PI / 2); g.translate(0, 0, 1.35); const p = g.attributes.position, b = facets(9, 0.30, 0.05), s = facets(10, 0.09, 0.012); for (let i = 0; i < p.count; i++) p.setY(i, FLOOR + b(p.getX(i) + W / 2, p.getZ(i)) + s(p.getX(i) + W / 2, p.getZ(i)) - 0.012); g.computeVertexNormals(); const f = new THREE.Mesh(g, floorM); f.receiveShadow = true; scene.add(f); }
   { const log = (len, r, seed) => { const g = new THREE.CylinderGeometry(r * 0.94, r * 1.04, len, 12, 6), p = g.attributes.position, q = rng(seed), o = Array.from({ length: 12 }, () => 0.94 + q() * 0.12); for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = o[(Math.round(a / 6.2832 * 12) + 12) % 12], b = Math.sin(p.getY(i) * 2.1 + seed) * 0.014; p.setX(i, p.getX(i) * k + b); p.setZ(i, p.getZ(i) * k); } g.computeVertexNormals(); const m = new THREE.Mesh(g, woodM); m.castShadow = m.receiveShadow = true; return m; };
     for (const s of [-1, 1]) { const m = log(H + DROP + 0.42, 0.088, 3 + s); m.position.set(s * (W / 2 + 0.17), FLOOR + (H + DROP + 0.42) / 2, 0.20); m.rotation.z = s * 0.035; scene.add(m); } const b = log(W + 0.9, 0.095, 8); b.rotation.z = Math.PI / 2; b.position.set(0, H / 2 + 0.40, 0.21); scene.add(b); }
-  const cloth = (() => { const g = new THREE.PlaneGeometry(0.62, 0.34, 22, 12), p = g.attributes.position, b = facets(21, 0.08, 0.016); for (let i = 0; i < p.count; i++) p.setZ(i, 0.014 + b(p.getX(i) + 1, p.getY(i) + 0.5) + Math.sin(p.getX(i) * 21) * 0.002); g.rotateX(-Math.PI / 2); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xb9ab90, roughness: 1, side: THREE.DoubleSide, envMapIntensity: 0.3 })); m.position.set(0.05, FLOOR, 1.30); m.rotation.y = 0.10; m.receiveShadow = true; m.visible = false; scene.add(m); return m; })();
+  // 가죽 깔개: 가장자리가 들쭉날쭉하고 군데군데 울었다
+  const cloth = (() => { const g = new THREE.PlaneGeometry(1, 1, 26, 16), p = g.attributes.position, b = facets(21, 0.10, 0.022), e = facets(23, 0.55, 0.30); for (let i = 0; i < p.count; i++) { const u = p.getX(i) * 2, v = p.getY(i) * 2, a = Math.atan2(v, u), q = Math.max(Math.abs(u), Math.abs(v)), l = Math.hypot(u, v) || 1, k = q * lerp(1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)), 0.80), 1, 0.35) * (1 + e(1 + Math.cos(a) * 0.5, 0.75 + Math.sin(a) * 0.5)), x = u / l * k * 0.33, y = v / l * k * 0.19; p.setXYZ(i, x, y, 0.010 + b(x + 1, y + 0.5) * (1 - q * 0.4) + 0.010 * q ** 4 * (1 + Math.sin(a * 5))); } g.rotateX(-Math.PI / 2); g.computeVertexNormals(); const m = new THREE.Mesh(g, TP('leather', 0xffffff, 1.6, { side: THREE.DoubleSide, envMapIntensity: 0.25 }, 0.6)); m.material.color.setRGB(1.25, 2.5, 5.2); m.position.set(0.05, FLOOR + 0.012, 1.30); m.rotation.y = 0.10; m.castShadow = m.receiveShadow = true; m.visible = false; scene.add(m); return m; })();
 
   // ---- 연장 ---- 바위 굴곡에 가리지 않게 깊이를 지우고 맨 위에 그린다 (손과 팔은 그리지 않는다)
   const wipe = new THREE.Mesh(new THREE.PlaneGeometry(0.001, 0.001), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); wipe.frustumCulled = false; wipe.renderOrder = 9; wipe.onBeforeRender = (rd) => { rd.state.buffers.depth.setMask(true); rd.clearDepth(); }; scene.add(wipe);
@@ -258,7 +262,7 @@ export function createLodeFace({ canvas, MOBILE }) {
     if (cave) { drop(inCave); inCave.clear(); cave = null; } for (const k in piles) piles[k].grp.visible = k === L.kind; if (fresh && piles[L.kind]) { const p = piles[L.kind]; scene.remove(p.grp); p.g.dispose(); p.s.dispose(); delete piles[L.kind]; } if (!piles[L.kind]) piles[L.kind] = newPile(); pile = piles[L.kind]; for (const b of bodies) { scene.remove(b.m); b.m.geometry.dispose(); } bodies.length = 0;
     lay.fill(0); layT.fill(0); if (V.cleft) cave = buildCave(V.cleft); cloth.visible = !!V.cleft; reshape(-9, -9, 99, 99); for (const a of Object.values(wg.attributes)) a.clearUpdateRanges(); if (cave) cave.gems.forEach((g, i) => { if (L.crystals[i].st === 1) { g.t = 1; layOut(g, i); } }); snap = true; swing = tapping = null; shade = 2;
   }
-  /** 떼어 낸 결정이 놓일 보자기 위 자리 */
+  /** 떼어 낸 결정이 놓일 깔개 위 자리 */
   function layOut(g, i) { const n = L.crystals.filter((c, k) => c.st === 1 && k < i).length; g.lay = new THREE.Vector3(cloth.position.x - 0.24 + (n % 7) * 0.082, FLOOR + 0.022 + g.c.r * 0.8, cloth.position.z + (n < 7 ? -0.06 : 0.09)); g.layQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, (n * 1.7 % 1 - 0.5) * 0.5 + 0.1)); if (g.t >= 1) { g.q.position.copy(g.lay); g.q.quaternion.copy(g.layQ); } }
   function stepGems(dt) { if (!cave) return; for (const g of cave.gems) { if (g.t < 0 || g.t >= 1) continue; shade = 2; g.t = Math.min(1, g.t + dt / 1.25); const u = g.t, a = ss(0, 0.35, u), b = ss(0.30, 1, u); vA.copy(g.home).addScaledVector(vB.set(0, 1, 0).applyQuaternion(g.turn), 0.07 * a); vA.z += 0.10 * a; g.q.position.lerpVectors(vA, g.lay, b); g.q.position.z += Math.sin(b * Math.PI) * 0.18; g.q.quaternion.slerpQuaternions(g.turn, g.layQ, b); } }
 
@@ -301,7 +305,7 @@ export function createLodeFace({ canvas, MOBILE }) {
       else { if (!swing.r) { swing.r = swing.hit(); impact(swing.r, swing.at); } const v = u - T1, brk = swing.r.chunks.length; if (v < 0.13) theta = HIT + 0.05 * Math.exp(-v * 26) * Math.cos(v * 150); else { const q = Math.min(1, (v - 0.13) / 0.32), pry = Math.sin(Math.min(1, q / 0.45) * Math.PI) * (brk ? 0.20 : 0.09), o = q < 0.4 ? 0 : (q - 0.4) / 0.6, o2 = o * o * (3 - 2 * o); theta = HIT + pry - 0.42 * o2; hands.add(vB.set(0.03 * o2, -0.02 * Math.sin(q * Math.PI), 0.14 * o2)); } }
       if (u > 0.57) swing = null;
     } else { const th = held ? HIT - 0.45 - aim.p * 1.2 : HIT - 0.24; theta += (th - theta) * Math.min(1, dt * 7); want.copy(tgt).sub(TIP).add(!usePick || down ? vB.set(0.4, -1.1, 0.5) : held ? vB.set(0.02 + 0.05 * aim.p, -0.02 + 0.13 * aim.p, 0.05 + 0.16 * aim.p) : vB.set(0.08 + Math.sin(time * 1.1) * 0.006, -0.12 + Math.sin(time * 1.7) * 0.008, 0.2)); if (snap) { hands.copy(want); snap = false; } hands.lerp(want, Math.min(1, dt * (held ? 14 : 9))); }
-    pickRoot.position.copy(hands); pickArm.rotation.x = -theta; pickRoot.visible = usePick && cam.down < 0.6; heave += ((held && !swing ? aim.p : 0) - heave) * Math.min(1, dt * (held ? 5 : 16));
+    pickRoot.position.copy(hands); pickArm.rotation.x = -theta; pickRoot.visible = !!usePick && cam.down < 0.6; heave += ((held && !swing ? aim.p : 0) - heave) * Math.min(1, dt * (held ? 5 : 16));
     chisel.visible = ui.tool === 'chisel' && !swing && cam.down < 0.6 && !!aim;
     if (tapping) { tapping.t += dt; const u = tapping.t, T1 = 0.08; if (u < T1) phi = tapping.phi * (1 - (u / T1) ** 2); else { if (!tapping.r) { tapping.r = tapping.hit(); impact(tapping.r, tapping.at); } phi = Math.min(0.5, (u - T1) * 3); } chAt.copy(tapping.at); if (u > 0.3) tapping = null; } else { phi += ((aim && aim.held ? 0.55 : 0.85) - phi) * Math.min(1, dt * 8); chAt.lerp(vB.copy(tgt).add(vA.set(0, 0, aim && aim.held ? 0.004 : 0.03)), Math.min(1, dt * 16)); }
     chisel.position.copy(chAt); ham.rotation.y = phi;
@@ -309,10 +313,12 @@ export function createLodeFace({ canvas, MOBILE }) {
     if (shade > 0) { renderer.shadowMap.needsUpdate = true; shade--; } composer.render(dt);
   }
   return {
-    ready: Promise.all([loaded, sky]), set: setLodeFace, pan: (dx, dy) => { const k = 2 * view.half * cam.z / view.h; cam.px -= dx * k; cam.py -= dy * k; }, resize, render, faceAt, surfaceZ, renderer, cam, warm: () => renderer.compile(scene, camera),
+    ready: Promise.all([loaded, sky]), set: setLodeFace, pan: (dx, dy) => { const k = 2 * view.half * cam.z / view.h; cam.px -= dx * k; cam.py -= dy * k; }, resize, render, faceAt, surfaceZ, renderer, cam, 
+    /** 불러오는 동안 셰이더와 벽 빚는 셈을 미리 데운다 (첫 타격에서 멈칫하지 않게) */
+    warm: () => { renderer.compile(scene, camera); for (let i = 0; i < 12; i++) reshape(0.2 + i * 0.12, 0.35, 0.6 + i * 0.12, 0.85); },
     /** 내려치기 시작. hit = 맞는 순간 부를 규칙 (결과를 돌려준다) */
     swing: (x, y, hit) => { const p = new THREE.Vector3(X(x), Y(y), tipZ(x, y)); swing = { t: 0, at: p, from: hands.clone().add(TIP).sub(p), th0: theta, hit, r: null }; },
     tap: (x, y, hit) => { tapping = { t: 0, at: new THREE.Vector3(X(x), Y(y), tipZ(x, y)), phi, hit, r: null }; },
-    get busy() { return !!(swing || tapping); }, get falling() { return bodies.length; }, setOnLand: (f) => { onLand = f; }, info: renderer.info, _d: { composer, scene, camera, lamp, head, hemi, wallM, stoneM, lu, fu, get cave() { return cave; }, get pile() { return pile; }, bodies },
+    get busy() { return !!(swing || tapping); }, get falling() { return bodies.length; }, setOnLand: (f) => { onLand = f; }, info: renderer.info, _d: { composer, renderer, scene, camera, lamp, head, hemi, wallM, stoneM, lu, fu, get cave() { return cave; }, get pile() { return pile; }, bodies },
   };
 }
