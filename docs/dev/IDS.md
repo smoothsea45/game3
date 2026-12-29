@@ -1,0 +1,52 @@
+# 고유 ID 목록
+
+Claude가 관리한다. ID는 뜻 없는 표식이다. 표시 이름이 바뀌어도 ID는 바꾸지 않고, 지운 ID는 다른 대상에 다시 쓰지 않는다. 물건 이름의 기준은 `data.mjs`이며, 어긋나면 코드가 맞다.
+
+## 인물
+
+새 인물은 모두 새 ID를 받는다. ChatGPT가 제안하면 Claude가 겹치지 않는지 보고 여기에 적는다. 아래 모형 ID는 인물 ID로 쓰지 않는다.
+
+| 인물 ID | 표시 이름 | 모형 ID | 상태 |
+|---|---|---|---|
+| (아직 없음. `CHARACTERS.md`를 기다린다) | | | |
+
+`docs/SCENE-FORMAT.md` 예시의 `sister`, `husband`는 임시이며 확정된 ID가 아니다.
+
+## 모형
+
+파일은 `assets/people/<모형 ID>.bin`. 모습은 `docs/ANALYSIS.md` 10번 표에 있다.
+
+- 주인공: `hero`, 갈아입은 옷 `hero_mosi`
+- 마을 사람: `maro` `beom` `nuri` `haemi` `dodam` `hansol` `dolmi` `bori` `garam` `f1` `f2` `m1` `m2`
+
+지금 코드에서는 이 이름이 옛 인물의 ID이기도 하다. 5단계에서 인물마다 모형을 따로 적도록 나눈다.
+
+## 장소
+
+기준은 `world.mjs`의 `VILLAGE.stations`다. 원고에는 이 ID나 우리말 이름을 쓰면 된다. 표시 이름은 판타지 제거 때 바뀐다.
+
+| ID | 지금 이름 | ID | 지금 이름 |
+|---|---|---|---|
+| `mine` | 광산 입구 | `kiln` | 숯가마 |
+| `home` | 아버지의 옛집 | `buck` · `block` | 톱질대 · 모탕 |
+| `shop` | 광물 상점 | `cook` | 마당 솥 |
+| `smith` | 대장간 | `loom` | 베틀 |
+| `board` | 게시판 | `bench` · `rack` · `vat` | 작업대 · 건조대 · 염색통 |
+| `mason` | 석재·목재 마당 | `patch` | 쐐기풀밭 |
+| `furnace` · `hearth` · `anvil` | 제련로 · 화덕 · 모루 | `bed` | 채석 면(석회암·화강암·대리석) |
+| `lap` | 보석 작업대 | `plot` | 집터 |
+
+집 안과 식탁은 아직 없다. 5단계에서 만들 때 ID를 더한다.
+
+## 물건
+
+- **광물** `iron` 철 · `copper` 구리 · `tin` 주석 · `silver` 은 · `gold` 금 · `garnet` 석류석 · `crystal` 수정 · `emerald` 에메랄드 · `sapphire` 사파이어 · `ruby` 루비 · `diamond` 다이아몬드
+- **석재** `limestone` 석회암 · `granite` 화강암 · `marble` 대리석
+- **나무** `pine` 소나무 · `oak` 참나무
+- **채집** `gosari` 야생 아스파라거스 · `chwi` 마늘냉이 · `pyogo` 느타리버섯 · `deodeok` 파스닙 · `doraji` 람피온
+- **찬장** `rice` 보리 · `jang` 양젖 치즈 · `salt` 소금 · `oil` 호두기름 · `honey` 꿀
+- **음식** `guk` 느타리버섯 수프 · `toen` 허브 치즈 수프 · `bap` 마늘냉이 보리 필라프 · `gui` 꿀 바른 파스닙 구이 · `dora` 람피온 볶음 · `gosa` 아스파라거스 볶음
+- **벼린 것** `nails` 못 · `knife` 칼 · `shoe` 편자 · `hoe` 약초괭이 · `sickle` 낫 · `iaxe` 쇠도끼 · `cpick` 벼린 곡괭이 · `ipick` 철 곡괭이 · `gpick` 강철 날 곡괭이
+- **붓고 간 것** `bowl` 구리 대접 · `spoon` 은수저 · `plate` 주석 접시 · `bell` 청동 종 · `rstone` 읽기돌 · `pane` 등불 창 · 반지 `sring` `gring` `rgarnet` `remerald` `rsapphire` `rruby` `rdiamond`
+
+`rice`는 찬장에서는 보리, 가방에서는 여행빵(`FOOD.rice`)으로 뜻이 둘이다. 재고 장부를 만들 때 서로 다른 ID로 나눈다.
