@@ -76,12 +76,12 @@ export const SCENES = {
 
   // ---- 광산 ----
   'TEMP.HIRE': { rev: 1, status: '임시', title: '광산의 품삯', once: true, who: B, nodes: {
-    start: { lines: [ l(B, '일자리 보러 왔나.', '보통'), me('예. 캐는 사람을 구한다고 들었어요.'), l(B, '캔 건 전부 광산 거야. 품삯은 검수한 구리로 치네. 1kg에 4실버. 돌 무게는 안 쳐.', '보통'), l(B, '오전에 한 번, 오후에 한 번 들어가고. 그만두고 싶으면 언제든 나와서 말해. 그날 치는 그 자리에서 주네.', '보통') ],
+    start: { lines: [ l(B, '일자리 보러 왔나.', '보통'), me('예. 캐는 사람을 구한다고 들었어요.'), l(B, '캔 건 전부 광산 거야. 품삯은 검수한 구리로 치네. 1kg에 {rate}실버. 돌 무게는 안 쳐.', '보통'), l(B, '오전에 한 번, 오후에 한 번 들어가고. 그만두고 싶으면 언제든 나와서 말해. 그날 치는 그 자리에서 주네.', '보통') ],
       choices: [ { id: 'yes', text: '하겠습니다.', next: 'yes', do: ['hire'] }, { id: 'meal', text: '점심도 주나요?', next: 'meal', ask: true }, { id: 'no', text: '조금 더 생각해 볼게요.', leave: true } ] },
     meal: { lines: [ l(B, '안 주네. 싸 오든지, 참든지.', '보통') ], back: 'start' },
     yes: { lines: [ l(B, '연장은 있고?', '보통'), me('예. 여기요.', '', { need: ['mypick'] }), l(B, '됐네. 들어가 봐.', '보통', { need: ['mypick'] }), me('없어요.', '', { not: ['mypick'] }), l(B, '저기 있는 것 쓰게. 나갈 때 돌려놓고.', '보통', { not: ['mypick'] }),
       l(B, '가방이 차면 사다리 밑 두레박에 실어 올려. 위에서 내가 달아 놓을 테니.', '보통') ] } },
-    diary: { yes: '첫 갱에서 구리를 캐기로 했다. 캔 것은 광산 것이고, 품삯은 검수한 구리 1kg에 4실버다. 점심은 안 준다.' } },
+    diary: { yes: '첫 갱에서 구리를 캐기로 했다. 캔 것은 광산 것이고, 품삯은 검수한 구리 1kg에 {rate}실버다. 점심은 안 준다.' } },
   'TEMP.PAY': { rev: 1, status: '임시', title: '품삯', who: B, nodes: { start: { lines: [ l(B, '검수한 구리가 {kg}kg. {pay}실버네. 세어 보게.', '보통', { need: ['due'] }), l(B, '오늘은 달 것이 없군. 들어가 쉬게.', '보통', { not: ['due'] }) ], done: ['pay'] } },
     first: '검수한 구리 {kg}kg, 첫 품삯 {pay}실버를 받았다.' },
 
@@ -94,7 +94,7 @@ export const SCENES = {
       l(M, '헛간에 먹을 것이 늘었던데요. 사돈총각이 넣어 뒀지요?', '미소', { need: ['gaveFood'] }), me('예. 오다가 샀어요.', '', { need: ['gaveFood', 'shopped'] }), me('예.', '', { need: ['gaveFood'], not: ['shopped'] }), l(M, '그릇 이리 줘요. 조금 더 담게.', '미소', { need: ['gaveFood'], not: ['short'] }),
       l(S, '아까 준 돈, 장부에 적어 뒀어. 너 쓸 건 남긴 거지?', '걱정', { need: ['gaveMoney'] }), me('응.', '', { need: ['gaveMoney'] }),
       l(M, '어제 받은 돈으로 보리를 {stocked}컵 들여놨어요.', '미소', { need: ['spentMine'] }),
-      l(M, '보리가 {days}일 치쯤 남았네. 아껴 끓여야겠다.', '걱정', { need: ['low'], not: ['gaveFood', 'spentMine'] }),
+      l(M, '먹을 것이 {days}쯤 남았네. 아껴 끓여야겠다.', '걱정', { need: ['low'], not: ['gaveFood', 'spentMine'] }),
       l(S, '손 이리 줘 봐. ……물집 터뜨리지 마.', '걱정', { need: ['worked', 'knowsMine', 'firstWork'] }), l(H, '첫날은 다들 그래. 자루를 너무 꽉 쥐어서.', '미소', { need: ['worked', 'knowsMine', 'firstWork'] }),
     ], choices: [
       { id: 'amount', text: '오늘 품삯 받았어. {wage}실버.', next: 'amount', do: ['tell:amount'], need: ['wageNew'] }, { id: 'tell', text: '오늘 품삯 받았어.', next: 'tell', do: ['tell:wage'], need: ['wageNew'] }, { id: 'quiet', text: '(말없이 먹는다.)', next: 'quiet', need: ['wageNew'] },

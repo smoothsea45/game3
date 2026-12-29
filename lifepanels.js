@@ -35,13 +35,14 @@ export function createLifePanels(A, { hint, stat, purse }) {
   function home(s) {
     const F = s.family, W = weekAhead(s), D = W.daily, H = totals(shelf(s, 'home')), food = Object.keys(H).filter((w) => ware(w).ration), fuel = Object.keys(H).filter((w) => ware(w).fire), key = L.homeScene(s), ate = L.ateToday(s), G = canGive(s), mine = Object.keys(G).filter((w) => G[w] > 0.05), g = F.gave;
     give = Math.min(give, s.money); const today = [g.money ? `💰${won(g.money)}` : '', g.food > 0.005 ? `먹을 것 한 사람 ${n1(g.food)}일 치` : '', g.fuel > 0.05 ? `땔감 ${n1(g.fuel)}kg` : ''].filter(Boolean).join(' · ');
+    // 들고 온 것이 있으면 그것부터 보인다
+    const goods = mine.map((w) => { const W1 = ware(w), n = Math.floor(G[w] * 10) / 10, one = !/^(herb|fuel)/.test(w) && n > 1; return card({ cls: one ? 'two' : '', icon: iconOf(w), name: `${W1.name} <em>${amount(w, n)}</em>`, meta: W1.ration ? `한 사람 ${n1(n * W1.ration)}일 치` : `${n1(n * W1.fire)}kg만큼 탄다`, btn: `${one ? `<button data-gw="${w}" data-n="1">1${W1.unit}</button>` : ''}<button class="prim" data-gw="${w}" data-n="${n}">${one ? '모두 ' : ''}넣기</button>` }); }).join('');
     const body = meal(s) + `<h3>살림</h3><div class="grid2">${
       stat('먹을 것', `${n1(W.foodDays)}일 치`, food.map((w) => `${ware(w).name} ${amount(w, H[w])}`).join(' · ') || '헛간이 비었다')}${
       stat('땔감', `${n1(W.fuelDays)}일 치`, fuel.map((w) => `${ware(w).name} ${amount(w, H[w])}`).join(' · ') || '없다')}${
       stat('집안 돈', `💰${won(F.money)}`, F.owe ? `<span class="bad">밀린 세 ${won(F.owe)}</span>` : '누나가 장부를 쥐고 있다')}${
       D.gap > 0.5 ? stat('하루에 모자란 돈', `<span class="bad">💰${won(D.gap)}</span>`, `버는 돈 ${won(D.earn)} · 드는 돈 ${won(D.need)} · 이대로면 ${D.lasts}일 버틴다`) : stat('하루에 남는 돈', `💰${won(-D.gap)}`, `버는 돈 ${won(D.earn)} · 드는 돈 ${won(D.need)}`)}</div>
-      <h3>보태기 ${today ? `<small>오늘 ${today}</small>` : ''}</h3>${s.money > 0 ? purseCard(s) : ''}<div class="cards">${
-      mine.map((w) => { const W1 = ware(w), n = Math.floor(G[w] * 10) / 10, one = !/^(herb|fuel)/.test(w) && n > 1; return card({ cls: one ? 'two' : '', icon: iconOf(w), name: `${W1.name} <em>${amount(w, n)}</em>`, meta: W1.ration ? `한 사람 ${n1(n * W1.ration)}일 치` : `${n1(n * W1.fire)}kg만큼 탄다`, btn: `${one ? `<button data-gw="${w}" data-n="1">1${W1.unit}</button>` : ''}<button class="prim" data-gw="${w}" data-n="${n}">${one ? '모두 ' : ''}넣기</button>` }); }).join('')}</div>${mine.length ? '' : '<p class="soft">상점에서 먹을 것을 사 오면 여기서 헛간에 넣는다.</p>'}` +
+      <h3>보태기 ${today ? `<small>오늘 ${today}</small>` : ''}</h3>${goods ? `<div class="cards">${goods}</div>` : ''}${s.money > 0 ? purseCard(s) : ''}${goods ? '' : '<p class="soft">상점에서 먹을 것을 사 오면 여기서 헛간에 넣는다.</p>'}` +
       hint('저녁이면 시어머니가 헛간에 있는 것으로 상을 차린다. 밤이면 누나가 집안 돈으로 세와 기름값을 내고, 남으면 보리를 들여놓는다. 보태지 않고 가지고 있어도 된다.');
     const big = key ? `<button class="big prim" id="lfIn">${L.homeVerb(s, key)}</button>` : ate ? '<button class="big prim" id="sleep">잔다</button>' : s.clock < L.EVENING ? '<button class="big prim" id="lfRest">저녁까지 쉰다</button>' : '<button class="big prim" id="sleep">잔다</button>';
     return win({ icon: 'house', title: '누나의 집', sub: `${L.dateText(s)} · ${clockText(s)}`, purse: `<small>내 돈</small> ${purse(s)}`, body, foot: big });

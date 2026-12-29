@@ -68,7 +68,7 @@ const amt = ({ w, n }) => `${ware(w).name} ${ware(w).unit === 'g' ? Math.round(n
 export const goodsText = list;
 const FILL = {
   table: (s) => { const U = peekSupper(s).used, has = (w) => U.some((u) => u.w === w && u.n > 0.05), side = U.filter((u) => u.w !== 'food:barley' && u.n > 0.05).map((u) => ware(u.w).name); return `${has('food:barley') || !side.length ? '보리죽 네 그릇.' : ''}${side.length ? ` ${jong(side.join(', '), '이', '가')} 상에 올랐다.` : ''}`.trim(); },
-  mine: (s) => `${jong(list(peekSupper(s).mine.filter((u) => u.n > 0.05)), '은', '는')} 내가 넣은 것이다.`, days: (s) => n1(peekSupper(s).days), stocked: (s) => String(spentMine(s)),
+  mine: (s) => `${jong(list(peekSupper(s).mine.filter((u) => u.n > 0.05)), '은', '는')} 내가 넣은 것이다.`, days: (s) => { const d = peekSupper(s).days; return d < 0.1 ? '한두 숟갈' : d < 0.3 ? '한 끼' : d < 0.75 ? '반나절 치' : d < 1.25 ? '하루 치' : '하루 반 치'; }, rate: () => String(JOB.rate.copper), stocked: (s) => String(spentMine(s)),
   kg: (s) => n1(Object.values(s.job.tally).reduce((a, b) => a + b, 0)), pay: (s) => String(dueOf(s)), wage: (s) => String(paidOn(s)),
 };
 const fill = (s, t) => t.replace(/\{(\w+)\}/g, (_, k) => FILL[k](s));
@@ -103,7 +103,7 @@ function finish(s, id, at) {
   for (const q of Object.values(C.nodes)) for (const c of q.choices || []) if (c.id === pick) jobs.push(...(c.do || [])); jobs.push(...(C.nodes[at].done || []));
   for (const j of jobs) { const [k, ...p] = j.split(':'), r = DO[k](s, ev, ...p); if (r) notes.push(r); }
   if (C.meal) { const r = supper(s); s.clock = Math.max(18.6, s.clock) + 0.5; learn(s, 'husbands_mother', 'food'); ev.push({ type: 'ate', meal: r }); }
-  if (C.once) L.done[id] = { rev: C.rev, pick, d: s.day }; note(s, C.diary && C.diary[pick]); L.now = null; ev.push({ type: 'scene', id, pick }); return { next: null, ev, notes };
+  if (C.once) L.done[id] = { rev: C.rev, pick, d: s.day }; note(s, C.diary && C.diary[pick] && fill(s, C.diary[pick])); L.now = null; ev.push({ type: 'scene', id, pick }); return { next: null, ev, notes };
 }
 
 // ---- 곁에 서서 나누는 말 ----
@@ -117,7 +117,7 @@ function chat(s, id) {
   const C = (CHAT[id] || [['……']]).filter(([, need, not]) => fits(s, { need, not })), n = s.life.heard[id] = (s.life.heard[id] || 0) + 1, line = C.length ? C[(n + s.day) % C.length][0] : '……', opt = [];
   if (id === 'sister') { opt.push(['집에 돈을 보탤게.', null, 'panel:home']); if (s.job && knows(s, 'sister', 'mine') && !knows(s, 'sister', 'pit')) opt.push(['어느 갱인지 말한다.', 'TEMP.PIT/start', '']); }
   if (id === 'shopkeeper') opt.push(['장을 보러 왔어요.', null, 'panel:shop']);
-  if (id === 'mine_foreman' && s.job) { const q = nextShift(s); if (q.ok) opt.push([`${q.name} 일 들어가겠습니다.`, null, 'down']); if (!FACT.off(s) && (dueOf(s) || s.job.n)) opt.push(['오늘은 여기까지 하겠습니다.', 'TEMP.PAY/start', '']); else if (dueOf(s)) opt.push(['못 받은 품삯을 받으러 왔습니다.', 'TEMP.PAY/start', '']); }
+  if (id === 'mine_foreman' && s.job) { const q = nextShift(s); if (q.ok) opt.push([`${q.name} 일 들어가겠습니다.`, null, 'down']); if (s.job.n && !s.job.off) opt.push(['오늘은 여기까지 하겠습니다.', 'TEMP.PAY/start', '']); else if (dueOf(s)) opt.push(['못 받은 품삯을 받으러 왔습니다.', 'TEMP.PAY/start', '']); }
   if (opt.length) opt.push(['다음에요.', null, '']); return { who: id, chat: 1, say: [{ who: id, text: `${HELLO[id] || ''} ${line}`.trim() }], opt: opt.length ? opt : null };
 }
 export const optsOf = (s, node) => node.opt || [];
@@ -147,13 +147,13 @@ export function restTill(s) { if (s.clock >= EVENING) return { ok: false }; s.cl
 /** { id, t 글, tip 도움말, who | st 갈 곳 } */
 export function aimOf(s) {
   const L = s.life, J = s.job; if (!seenScene(s, 'TEMP.ARRIVE')) return { id: 'arrive', t: '누나의 집을 찾아간다', who: 'sister' }; if (s.where === 'mine') { const w = loadKg(s); return { id: 'dig', t: w ? `구리를 캔다 (지고 있는 광석 ${n1(w)}kg)` : '벽의 푸르스름한 띠에서 구리를 캔다', tip: '가방이 차면 사다리로 돌아와 올려 보낸다. 언제든 나가도 된다', ...(bagSpace(s) < 2 ? { st: 'up' } : { ore: 'copper' }) }; }
-  if (!seenScene(s, 'SCENE.FAMILY.001') && s.day === 1) return { id: 'supper1', t: '누나의 집에서 저녁을 먹는다', st: 'home' }; if (ateToday(s)) return homeScene(s) ? { id: 'talk', t: '집에서 식구들과 앉는다', st: 'home' } : { id: 'sleep', t: '집에서 잔다', st: 'home' }; if (s.clock >= EVENING && !dueOf(s)) return { id: 'supper', t: '집에서 저녁을 먹는다', st: 'home' };
+  if (!seenScene(s, 'SCENE.FAMILY.001') && s.day === 1) return { id: 'supper1', t: '누나의 집에서 저녁을 먹는다', st: 'home' }; if (ateToday(s)) return homeScene(s) ? { id: 'talk', t: '집에서 식구들과 앉는다', st: 'home' } : { id: 'sleep', t: '집에서 잔다', st: 'home' }; if (s.clock >= EVENING && (!dueOf(s) || nextOut(s, 'mine_foreman'))) return { id: 'supper', t: '집에서 저녁을 먹는다', st: 'home' };
   if (L.path === 'mine' && !L.pick && FACT.oldpick(s) && s.day > L.done['SCENE.FAMILY.002'].d) return { id: 'tools', t: '매형과 곡괭이를 살펴본다', who: 'husband' };
   if (!seenScene(s, 'SCENE.FAMILY.002') && s.day <= 4 && !J) return { id: 'look', t: '마을을 둘러본다. 저녁은 집에서 먹는다', tip: '집에서 저녁까지 쉴 수도 있다' };
   if (!J) return L.path === 'mine' ? { id: 'hire', t: '광산 앞 반장을 찾아간다', who: 'mine_foreman' } : { id: 'seek', t: '일자리를 찾는다', tip: '이번 판에서는 광산 일만 끝까지 이어진다', who: 'mine_foreman' };
-  if (dueOf(s)) return { id: 'pay', t: `반장에게 품삯을 받는다 (${dueOf(s)}실버)`, tip: '오후에 더 들어가고 나서 한꺼번에 받아도 된다', who: 'mine_foreman' };
-  if (paidOn(s) > 0) return { id: 'share', t: '집에 모자란 것을 보고, 얼마나 보탤지 정한다', tip: '돈을 누나에게 건네거나, 상점에서 먹거리를 사다 헛간에 넣는다. 그대로 가지고 있어도 된다', st: 'home' };
-  const q = nextShift(s); return q.ok ? { id: 'work', t: `${q.name} 일을 하러 간다`, tip: '쉬어도 된다. 품삯은 캔 만큼만 나온다', who: 'mine_foreman' } : { id: 'free', t: '저녁때까지 쉰다', st: 'home' };
+  if (dueOf(s)) return { id: 'pay', t: `반장에게 품삯을 받는다 (${dueOf(s)}실버)`, tip: `${J.d === s.day && J.n ? '오후에 더 들어가고' : '오늘 일을 하고'} 나서 한꺼번에 받아도 된다`, who: 'mine_foreman' };
+  const q = nextShift(s); if (paidOn(s) > 0 && !q.ok) return { id: 'share', t: '집에 모자란 것을 보고, 얼마나 보탤지 정한다', tip: '돈을 누나에게 건네거나, 상점에서 먹거리를 사다 헛간에 넣는다. 그대로 가지고 있어도 된다', st: 'home' };
+  return q.ok ? { id: 'work', t: `${q.name} 일을 하러 간다`, tip: '쉬어도 된다. 품삯은 캔 만큼만 나온다', who: 'mine_foreman' } : { id: 'free', t: '저녁때까지 쉰다', st: 'home' };
 }
 export const goalText = (s) => { const a = aimOf(s), n = a.who && s.where === 'village' && nextOut(s, a.who); return n ? `${a.t} (${n.h < 12 ? '아침' : '낮'} ${n.h > 12 ? Math.ceil(n.h) - 12 : Math.ceil(n.h)}시에 나온다)` : a.t; };
 /** 나침반이 가리킬 곳 */

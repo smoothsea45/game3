@@ -38,9 +38,9 @@ export function sendUp(s) {
 }
 /** 갱 밖으로 나온다. 지고 있던 것은 갱구에서 모두 검수한다 */
 export function comeUp(s) { if (!s.job || !s.job.in) return { ok: false }; const sent = sendUp(s); s.job.in = false; goVillage(s); return { ok: true, sent }; }
-/** 오늘 일을 마치고 품삯을 받는다: 검수표에 오른 만큼 한 번에. 오늘은 더 들어가지 않는다 → { ok, pay, kg } */
+/** 품삯을 받는다: 검수표에 오른 만큼 한 번에. 오늘 들어갔다 나왔으면 오늘 일은 그것으로 마친다(어제 치만 받으러 온 아침은 그대로 일할 수 있다) → { ok, pay, kg } */
 export function settle(s) {
-  const J = s.job; if (!J || J.in) return { ok: false }; today(s); const kg = J.tally, pay = wage(kg); J.tally = {}; J.off = true; if (pay) { coin(s, pay, 'wage'); s.stats.earned += pay; }
+  const J = s.job; if (!J || J.in) return { ok: false }; today(s); const kg = J.tally, pay = wage(kg); J.tally = {}; if (J.n) J.off = true; if (pay) { coin(s, pay, 'wage'); s.stats.earned += pay; }
   if (Object.keys(kg).length) { J.log.push({ d: s.day, kg, pay }); while (J.log.length > JOB.keep) J.log.shift(); } return { ok: true, pay, kg };
 }
 /** 오늘(또는 day에) 받은 품삯 */

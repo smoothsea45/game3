@@ -312,8 +312,8 @@ const sentText = (r) => `광석 ${r.kg}kg을 달았다 · 검수한 ${Object.ent
 function goPit() { const q = JB.nextShift(state); if (!q.ok) { sfx.no(); toast(SHUT[q.why] || '지금은 들어갈 수 없다', 2400); return; } travel(() => LF.enterPit(state), `첫 갱 · ${q.name}`, sfx.descend); }
 function sendLoad() { const r = JB.sendUp(state); if (!r) return; scene.interact(); sfx.pour(); toast(sentText(r), 3600); hud.refresh(); save(); }
 async function climbOut() { let r = null; await travel(() => { r = JB.comeUp(state).sent; }, '광산 앞', sfx.climb); if (r) toast(sentText(r), 3800); }
-/** 저녁까지 쉰다 */
-async function restTill() { if (cineOn) return; cine(true); panels.close(); await shell.fade(true, 700); LF.restTill(state); const D = LF.DOOR; stand(D.x, D.z, D.face); shell.say('저녁 무렵'); save(); hud.refresh(); await settle(QUICK ? 60 : 1100); await shell.fade(false, 800); cine(false); }
+/** 저녁까지 쉰다. 문을 보고 선다: 바로 저녁을 먹으러 들어갈 수 있게 */
+async function restTill() { if (cineOn) return; cine(true); panels.close(); await shell.fade(true, 700); LF.restTill(state); const D = LF.DOOR; stand(D.x, D.z, Math.PI); shell.say('저녁 무렵'); save(); hud.refresh(); await settle(QUICK ? 60 : 1100); await shell.fade(false, 800); cine(false); }
 /** 길쌈 마당에서 바로 하는 일: 널기·물 축이기·걷기, 걸어 둔 베 짜기, 하던 일 */
 function yardUses(s, st) {
   const c = s.cloth, C = CL.working(s), u = (k, icon, t, run, sub = '') => ({ k: `y${k}${sub}`, icon, t, sub, run: () => { target = walkTo = null; run(); } }), done = (r, snd, msg) => { if (!r.ok) return; scene.interact(); snd(); toast(msg, 2400); save(); };

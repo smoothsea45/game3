@@ -97,6 +97,16 @@ test('광산을 고르면 다음 날 아침 매형과 자루를 본 뒤에야 �
   const s = start(); let q = upTo3(s); assert.equal(q.life.path, 'mine'); assert.equal(q.life.pick, 0); assert.equal(q.job, null); assert.equal(countOf(shelf(q, 'husband'), 'tool:pick'), 1); assert.equal(L.enterPit(q).ok, false); talk(q, 'husband'); assert.equal(q.life.pick, 1); assert.equal(countOf(shelf(q, 'husband'), 'tool:pick'), 0); assert.equal(q.job, null);
   assert.equal(L.aimOf(q).who, 'mine_foreman'); talk(q, 'mine_foreman', ['meal', 'yes']); assert.equal(q.job.tool, 'own'); assert.equal(q.money, start().money); assert.ok(L.knows(q, 'sister', 'mine'));
 });
+test('어제 못 받은 품삯은 이튿날 아침에 받고, 그날도 일하러 들어간다. 반장이 들어간 저녁에는 저녁상을 가리킨다', () => {
+  let s = upTo3(start()); s = talk(s, 'husband').s; s = talk(s, 'mine_foreman', ['yes']).s; assert.ok(L.enterPit(s).ok); S.addLump(s, 'copper', 20, 0.8); s.clock = 18; J.comeUp(s); const due = J.dueOf(s); assert.ok(due > 0);
+  assert.equal(L.aimOf(s).id, 'pay'); s.clock = 21; assert.equal(L.aimOf(s).id, 'supper', '반장이 집에 들어간 뒤에는 저녁부터 먹는다'); s = play(s, L.homeScene(s)).s; night(s); s = round(s); assert.equal(L.aimOf(s).id, 'pay');
+  const t = L.startTalk(s, 'mine_foreman').node.opt.map((o) => o[0]); assert.ok(t.includes('못 받은 품삯을 받으러 왔습니다.') && !t.includes('오늘은 여기까지 하겠습니다.'), t.join());
+  const m = s.money; s = play(s, 'TEMP.PAY/start').s; assert.equal(s.money, m + due); assert.equal(L.aimOf(s).id, 'work'); assert.equal(J.nextShift(s).name, '오전'); assert.ok(L.enterPit(s).ok); J.comeUp(s);
+  s = play(s, 'TEMP.PAY/start').s; assert.equal(s.money, m + due, '두 번 받지 않는다'); assert.equal(J.nextShift(s).why, 'off'); assert.equal(L.aimOf(s).id, 'share');
+});
+test('시어머니는 남은 먹을 것을 날수로 재지 않고 말로 한다', () => {
+  const s = upTo3(start()); s.clock = 18; for (const [n, w] of [[23, '한두 숟갈'], [27, '한 끼'], [33, '반나절 치'], [44, '하루 치'], [52, '하루 반 치']]) { s.stocks.home = s.stocks.home.filter((e) => !e.w.startsWith('food:')).concat([{ w: 'food:barley', n, q: 1, d: s.day }]); const t = L.nodeOf('TEMP.SUPPER/start', s).say.map((x) => x.text).join(' '); assert.ok(t.includes(`${w}쯤 남았네`), `${n}: ${t}`); }
+});
 test('다른 답도 그대로 적히고 광산 길은 열려 있다. 약속을 어겨도 누나는 듣기 전까지 모른다', () => {
   for (const a of ['weave', 'apprentice', 'search', 'promise']) { const s = upTo3(start(), a); assert.equal(s.life.done['SCENE.FAMILY.002'].pick, a); assert.equal(s.life.diary.some((e) => e.t === D.SCENES['SCENE.FAMILY.002'].diary[a]), true); talk(s, 'mine_foreman', ['yes']); assert.equal(s.job.tool, 'lent'); assert.equal(s.life.pick, 0); assert.equal(L.knows(s, 'sister', 'mine'), null); }
   const s = upTo3(start(), 'promise'); talk(s, 'mine_foreman', ['yes']); assert.equal(s.life.promise.nomine.broke, 0, '고용만으로는 어긴 것이 아니다'); L.enterPit(s); assert.equal(s.life.promise.nomine.broke, 3); S.addLump(s, 'copper', 20, 0.8); J.comeUp(s); play(s, 'TEMP.PAY/start'); s.clock = 18; let r = play(round(s), L.homeScene(s), ['quiet']); assert.ok(!/광산|안 간다며/.test(say(r)), '말하지 않았으면 아무도 꺼내지 않는다'); assert.equal(L.knows(r.s, 'sister', 'mine'), null);
