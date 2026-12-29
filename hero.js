@@ -51,14 +51,14 @@ export function createHero({ scene, T, lamp }) {
     else if (tool) { kind = tool; lv = tool === 'axe' ? (s.tools && s.tools.axe) || 1 : tool === 'pick' ? ui.pick || 1 : 1; const way = a.way && WAY[a.way] ? a.way : tool; mode = tool === 'saw' ? 'trail' : still && WAY[way] ? way : 'trail'; if (o.bare) { mode = 'none'; kind = null; } }
     else if (mine) { kind = 'pick'; lv = ui.pick || 1; mode = 'shoulder'; }
     A.equip(kind, lv); A.heldLv = lv; A.setMode(mode); A.raiseTo = a && a.kind === 'ready' ? clamp(a.p ?? 1, 0, 1) : 0; A.sawAt = a && a.at ? a.at : null; A.sawStand = !!(a && a.stand); if (a) { A.sawU = a.u ?? A.sawU; A.lift = a.kind === 'heave' ? a.p : 0; A.strain = a.strain || 0; }
-    H.bare = !!(a && a.bare); dress(s, ui.pick || 1, !(mine && kind === 'pick') && !H.bare);
+    H.bare = !!(a && a.bare); dress(s, ui.pick || 1, ui.pick !== 0 && !(mine && kind === 'pick') && !H.bare);      // pick 0 = 아직 곡괭이가 없다
     // 등불: 굴속·밤에는 왼손에 든다 (두 손 일이면 허리에)
     const two = !['none', 'shoulder', 'trail'].includes(mode) || A.busy, lit = mine || (o.dark || 0) > 0.45, inHand = lit && !two && !s.dig; A.layer('lantern', inHand ? 1 : 0, 'armL'); wear.hand.visible = inHand; wear.belt.visible = !inHand; A.gripL = damp(A.gripL || 0, inHand ? 1 : 0, 8, dt);
     const L = inHand ? wear.hand : wear.belt; for (const w of [wear.hand, wear.belt]) w.userData.horn.emissiveIntensity = lit ? 2.6 : 0.05;
     // 서서 기다리면 가끔 다른 몸짓
     idle = still && mode === 'none' && !ui.talk ? idle + dt : 0; if (idle > 11) { idle = -6 - Math.random() * 8; A.play(['arms', 'rail'][Math.floor(Math.random() * 1)] || 'arms', { mask: 'arms', fade: 0.5 }); }
     if (!still && A.shot && A.shot.c.name === 'arms') A.stop();
-    A.root.position.set(p.x, o.y || 0, p.z); A.root.rotation.y = H.heading; A.look = o.look || null; A.wind = o.wind ?? 0.5;
+    A.seat = (a && a.seat) || 0; A.root.position.set(p.x, o.y || 0, p.z); A.root.rotation.y = H.heading; A.look = o.look || null; A.wind = o.wind ?? 0.5;
     A.update(dt, { speed: H.speed, turn: still ? 0 : turn, gait: haul ? 'push' : 'walk', drag: haul ? clamp(0.35 + (s.sled.w || 0) / 400, 0.4, 1) : 0 });
     // 발 디딤 (소리·흙먼지)
     if (A.walking > 0.4) { const ph = (A.phase * 2) % 1, side = A.phase < 0.5 ? 0 : 1; if (side !== step) { step = side; H.onStep && H.onStep(H.speed, side); } void ph; }

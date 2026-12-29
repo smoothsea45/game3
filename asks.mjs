@@ -74,6 +74,7 @@ function make(s, [k, id], r) {
 }
 /** 아침마다: 날이 다 된 부탁은 떨어지고, 빈자리에 새로 붙는다 */
 export function fillAsks(s) {
+  if (s.life) return (s.asks = []);      // 누나의 집 이야기의 부탁은 원고가 온 뒤에
   s.asks = asksOf(s).filter((a) => askLeft(s, a) > 0); const L = known(s), r = rng(hash(s.seed, s.day, 905 + 31 * (s.asked || 0)));
   while (s.asks.length < Math.min(ASK.max, Math.ceil(L.length / 2))) {
     const kinds = [...new Set(L.map(([k]) => k))].filter((k) => !s.asks.some((a) => a.k === k)), from = L.filter(([k, id]) => (!kinds.length || kinds.includes(k)) && !s.asks.some((a) => a.id === id)); if (!from.length) break;      // 되도록 갈래가 겹치지 않게

@@ -15,7 +15,7 @@ const TOOL = { level: 'tamp', hew: 'adze' }, LAY = { base: 'lift', frame: 'lift'
 const NAME = { fell: '도끼질', limb: '가지치기', saw: '톱질', buck: '짧게 켜기', split: '장작 패기', stack: '가마에 쌓기' }, ICON = { fell: '🪓', limb: '🪓', saw: '🪚', buck: '🪚', split: '🪓', stack: '🪵' };
 const isSaw = (j) => j.kind === 'saw' || j.kind === 'buck', clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 
-export function createLabor({ get, scene, sfx, toast, onLevelUp, save, teach, buzz = () => {}, el }) {
+export function createLabor({ get, scene, sfx, toast, onLevelUp, save, teach, buzz = () => {}, closed = () => false, el }) {
   const B = R.newBeat(), saw = R.newSaw();
   let job = null, clock = 0, stuck = 0, far = false, pend = null, grunt = 0, task = null, rest = ['', 1]; let way = {};      // far = 아직 자리로 걸어가는 중, pend = 손으로 하는 일이 닿는 때, task = 카메라가 비켜 설 쪽
   const standing = (t) => { const k = t.id + t.cuts.join(); if (rest[0] !== k) rest = [k, FO.remain(t).frac]; return rest[1]; };      // 남은 단면
@@ -23,7 +23,7 @@ export function createLabor({ get, scene, sfx, toast, onLevelUp, save, teach, bu
 
   // ---- 지금 할 일: 집 짓는 자리 > 장작터 > 누운 나무 / 선 나무(가까운 쪽) ----
   function target() {
-    const s = get(); if (s.where !== 'village' || s.dig || S.atWork(s)) return null;      // 대장간 일은 forge.js
+    const s = get(); if (s.where !== 'village' || s.dig || closed() || S.atWork(s)) return null;      // 대장간 일은 forge.js. closed = 아직 맡지 않은 일이다
     const sp = S.nearSpot(s); if (sp) { const st = S.houseStage(s); return { kind: 'build', i: sp.i, st, key: `b${s.house.stage}:${sp.i}`, tool: TOOL[st.key] || 'none', skill: 'carp' }; }
     const y = W.yardTask(s); if (y) return yard(y);
     const f = S.nearFallen(s), t = S.nearTree(s), p = s.player;

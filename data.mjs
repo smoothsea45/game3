@@ -135,9 +135,14 @@ export const WARES = {
   'food:bread': { name: '여행빵', unit: '개', ration: Math.round(FOOD.rice.full / RATION.full * 1000) / 1000, keep: 7 },
   'fuel:pine': { name: '소나무 장작', unit: 'kg', fire: 1 }, 'fuel:oak': { name: '참나무 장작', unit: 'kg', fire: 1 }, 'fuel:charcoal': { name: '숯', unit: 'kg', fire: 2 },
   'cloth:tae': { name: '속껍질', unit: '묶음' }, 'cloth:yarn': { name: '실', unit: '타래' }, 'cloth:bolt': { name: '천', unit: '필' }, 'cloth:wear': { name: '옷', unit: '벌' },
+  'carve:spoon': { name: '나무 숟가락', unit: '개' }, 'tool:pick': { name: '낡은 곡괭이', unit: '자루' },
   herb: { ration: 0.0006, keep: 4 }, dish: { keep: 2 },
 };
 // 가족 살림(family.mjs): 끼니 하나·장작 1kg을 사는 값, 계절마다 하루에 때는 장작 kg(밥 짓기 4, 겨울은 난방까지). 땔감의 양은 가정이다: 모의실험을 보고 고친다
+// ---- 고용 광부 ---- 캔 것은 광산 것이고, 품삯 = 검수한 광물 kg × 계약 단가 rate (돌 무게나 시간이 아니다)
+// 오전·오후 한 번씩 들어간다(noon까지는 오전, 오후 일은 pm부터, last가 지나면 못 들어간다). floor = 일하는 층, from = 사람을 구하기 시작하는 날
+// 단가: 초보가 기력을 다 쓰며 캔 하루 검수량을 재서(tests/job.test.mjs), 하루 품삯이 한 사람 하루 식비(FAMILY.price.food)의 두 배쯤 되게 맞췄다
+export const JOB = { rate: { copper: 4 }, noon: 12, pm: 13, last: 17, floor: 1, from: 3, keep: 56 };
 export const FAMILY = { price: { food: 78, fuel: 3.5 }, fuel: { spring: 4, summer: 4, autumn: 4, winter: 20 }, keep: 56 };
 // ---- 채석장 (마을 동쪽 밖) ----
 // 석재: 무른 돌(석회암·대리석)은 곡괭이로 덩어리 둘레(위·양옆)에 홈을 파고 바닥에 쐐기를 박아 떼어 낸다(로마 채석 방식).

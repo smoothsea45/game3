@@ -6,11 +6,22 @@ Claude가 관리한다. ID는 뜻 없는 표식이다. 표시 이름이 바뀌�
 
 새 인물은 모두 새 ID를 받는다. ChatGPT가 제안하면 Claude가 겹치지 않는지 보고 여기에 적는다. 아래 모형 ID는 인물 ID로 쓰지 않는다.
 
-| 인물 ID | 표시 이름 | 모형 ID | 상태 |
+| 인물 ID | 지금 화면의 이름 | 모형 ID | 근거 |
 |---|---|---|---|
-| (아직 없음. `CHARACTERS.md`를 기다린다) | | | |
+| `young_brother` | 나 | `hero` | `CAST.FAMILY` 개정 1(초안) |
+| `sister` | 누나 | `f1` | 〃 |
+| `husband` | 매형 | `dolmi` | 〃 |
+| `husbands_mother` | 시어머니 | `haemi` | 〃 |
+| `mine_foreman` | 반장(광산) | `beom` | 임시. 원고 없음 |
+| `shopkeeper` | 상인(상점) | `nuri` | 임시. 원고 없음 |
+| `blacksmith` | 대장장이(대장간) | `dodam` | 임시. 원고 없음 |
+| `gatekeeper` | 문지기 | `m2` | 임시. 원고 없음 |
+| `farmer` | 농부 | `m1` | 임시. 원고 없음 |
+| `woodcutter` | 나무꾼 | `hansol` | 임시. 원고 없음 |
+| `village_child` | 아이 | `bori` | 임시. 원고 없음 |
+| `old_man` | 노인 | `maro` | 임시. 원고 없음 |
 
-`docs/SCENE-FORMAT.md` 예시의 `sister`, `husband`는 임시이며 확정된 ID가 아니다.
+기준은 `npc.mjs`의 `FOLK`다. 이름과 모형은 그 자리만 고치면 바뀐다. 이미 저장에 적히는 ID라 바꾸지 않는다. 가족의 ID는 원고의 제안을 겹치지 않는지 보고 그대로 썼다. 원고의 대사에서 주인공은 `me`로 적는다.
 
 ## 모형
 
@@ -19,7 +30,7 @@ Claude가 관리한다. ID는 뜻 없는 표식이다. 표시 이름이 바뀌�
 - 주인공: `hero`, 갈아입은 옷 `hero_mosi`
 - 마을 사람: `maro` `beom` `nuri` `haemi` `dodam` `hansol` `dolmi` `bori` `garam` `f1` `f2` `m1` `m2`
 
-지금 코드에서는 이 이름이 옛 인물의 ID이기도 하다. 5단계에서 인물마다 모형을 따로 적도록 나눈다.
+옛 이야기(`story.mjs`)에서는 이 이름이 인물의 ID이기도 하다. 새 이야기의 인물은 `FOLK`의 `model`에 모형을 따로 적는다. 아직 새 인물이 없는 모형은 `garam`과 `f2`다.
 
 ## 장소
 
@@ -36,7 +47,7 @@ Claude가 관리한다. ID는 뜻 없는 표식이다. 표시 이름이 바뀌�
 | `furnace` · `hearth` · `anvil` | 제련로 · 화덕 · 모루 | `bed` | 채석 면(석회암·화강암·대리석) |
 | `lap` | 보석 작업대 | `plot` | 집터 |
 
-집 안과 식탁은 아직 없다. 5단계에서 만들 때 ID를 더한다.
+`home`은 새 이야기에서 누나의 집이다. 집 안은 장면이 벌어질 때만 들어간다(`room.js`). 원고에서는 `table`(식탁)과 `work`(매형의 작업대) 두 자리를 쓸 수 있다.
 
 ## 물건
 
@@ -57,5 +68,6 @@ Claude가 관리한다. ID는 뜻 없는 표식이다. 표시 이름이 바뀌�
 - **먹을 것** `food:barley` 보리 · `food:cheese` 양젖 치즈 · `food:salt` 소금 · `food:oil` 호두기름 · `food:honey` 꿀 · `food:bread` 여행빵
 - **땔감** `fuel:pine` 소나무 장작 · `fuel:oak` 참나무 장작 · `fuel:charcoal` 숯
 - **천** `cloth:tae` 속껍질 · `cloth:yarn` 실 · `cloth:bolt` 천 · `cloth:wear` 옷
+- **깎은 것과 연장** `carve:spoon` 나무 숟가락 · `tool:pick` 낡은 곡괭이
 
 옛 코드의 `rice`는 찬장에서는 보리, 가방에서는 여행빵이다. 장부에서는 `food:barley`와 `food:bread`로 갈라 적는다. 원고에는 장부의 ID를 쓴다.
