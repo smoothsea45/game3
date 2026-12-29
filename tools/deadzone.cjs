@@ -1,10 +1,10 @@
 // 까만 화면(깨진 화소) 찾기: python3 -m http.server 8123 을 켜 두고  node tools/deadzone.cjs [구역 …]
-//   구역 = 이름:x0,x1,z0,z1,간격:시각[:층]   또는 @길쌈·@요리·@채집·@채굴·@대장·@나무[:시각] (그 일을 하는 화면을 차례로)   없으면 전부 훑는다. URL0 = 다른 주소
+//   구역 = 이름:x0,x1,z0,z1,간격:시각[:층]   또는 @길쌈·@요리·@채집·@채굴·@대장·@나무[:시각] (그 일을 하는 화면을 차례로)·@시험판 (채광 시험판 dig.html. :copper·:quartz로 하나만)   없으면 전부 훑는다. URL0 = 다른 주소
 // 휴대폰 그래픽 칩은 음수의 거듭제곱·0벡터 normalize 같은 '정해지지 않은' 셈을 NaN으로 내지만 이 컴퓨터의 소프트웨어 그리기는 그럴듯한 값을 낸다.
 // 그래서 셰이더에 그런 셈을 NaN으로 내는 함수를 끼우고(STRICT) 안전장치(scene.js의 SOUND·opaque_fragment)를 뗀 채, 빛 화소에 NaN·Inf가 있는지 센다.
 const { chromium } = require('playwright');
 const URL0 = process.env.URL0 || 'http://localhost:8123/';
-const ZONES = process.argv.slice(2).length ? process.argv.slice(2) : ['마을:2,31,2,18,2.5:9', '마을밤:2,31,2,18,3:20.5', '숲:2,21,20,34,2.5:9.5', '숲밤:2,21,20,34,4:21', '채석장:32,42,4,18,2.5:13', '갱1:1,40,1,40,2:9:1', '갱5:1,40,1,40,2:9:5', '갱12:1,40,1,40,2:9:12', '갱17:1,40,1,40,2:9:17', '갱20:1,40,1,40,2:9:20', '@길쌈:10', '@요리:10', '@채집:10', '@채굴:10', '@대장:10', '@나무:10'];
+const ZONES = process.argv.slice(2).length ? process.argv.slice(2) : ['마을:2,31,2,18,2.5:9', '마을밤:2,31,2,18,3:20.5', '숲:2,21,20,34,2.5:9.5', '숲밤:2,21,20,34,4:21', '채석장:32,42,4,18,2.5:13', '갱1:1,40,1,40,2:9:1', '갱5:1,40,1,40,2:9:5', '갱12:1,40,1,40,2:9:12', '갱17:1,40,1,40,2:9:17', '갱20:1,40,1,40,2:9:20', '@길쌈:10', '@요리:10', '@채집:10', '@채굴:10', '@대장:10', '@나무:10', '@시험판'];
 const WORKS = { 길쌈: ['reap', 'strip', 'split', 'weave', 'sew', 'dye', 'wear'], 요리: ['season', 'guk', 'toen', 'bap', 'gui', 'dora', 'gosa'], 채집: ['gosari', 'chwi', 'pyogo', 'deodeok', 'doraji'] };
 
 const STRICT = () => {
@@ -20,7 +20,7 @@ const STRICT = () => {
 
 // 한 화면을 그려 깨진 화소를 세고(shot), 어느 물건인지 하나씩 그려 찾는다(blame)
 const TOOLS = async () => {
-  const T3 = await import('three'), { scene, camera, renderer } = window.__game.scene._d, w = 240, h = 520, rt = new T3.WebGLRenderTarget(w, h, { type: T3.HalfFloatType, samples: 2 }), buf = new Uint16Array(w * h * 4);
+  const T3 = await import('three'), { scene, camera, renderer } = window.__lode ? window.__lode.face._d : window.__game.scene._d, w = 240, h = 520, rt = new T3.WebGLRenderTarget(w, h, { type: T3.HalfFloatType, samples: 2 }), buf = new Uint16Array(w * h * 4);
   const shot = (sc = scene, cam = camera) => { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(sc, cam); renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf); renderer.setRenderTarget(null); let c = 0; for (let i = 0; i < buf.length; i++) if (i % 4 < 3 && (buf[i] & 0x7c00) === 0x7c00) c++; return c; };
   const blame = (sc = scene, cam = camera) => {
     const vis = [], who = []; sc.traverseVisible((o) => { if ((o.isMesh || o.isPoints || o.isSprite) && o.material) vis.push(o); }); const lay = vis.map((o) => o.layers.mask); vis.forEach((o) => { o.layers.mask = 0; });
@@ -77,20 +77,35 @@ const JOBS = async (kind) => {
   return { n, out };
 };
 
+// 채광 시험판: 겉 → 겨눌 때·때리는 때·떨어진 뒤 → (석영) 트인 틈과 정 → 발밑. 시간은 손으로 넘겨 그리는 만큼만 걸린다
+const LODE = async (kinds) => {
+  const g = window.__lode, R = g.R, { shot, blame } = window.__dz, out = []; let n = 0; g.face._d.composer.render = () => {}; window.requestAnimationFrame = () => 0;
+  const go = (ms) => { for (let i = 0; i < ms / 1000 * 60; i++) { g.step(1 / 60); g.face.render(1 / 60, { aim: { ...g.aim(), pan: false }, tool: g.S.tool, down: g.S.down }); } }, see = (k, i) => { n++; const px = shot(); if (px) out.push({ k, i, pixels: px, who: blame() }); return px; };
+  for (const kind of kinds) {
+    g.show(kind); go(400); see(kind + ' 겉', 0); const V = R.veinOf(g.L), at = (i) => (kind === 'quartz' ? [V.cleft.x + Math.cos(i * 2.4) * Math.min(0.14, i * 0.014), V.cleft.y + Math.sin(i * 2.4) * Math.min(0.07, i * 0.007)] : [0.25 + (i * 0.37) % 1.9, 0.5 + (i * 0.23) % 0.5]);
+    const gem = () => g.L.crystals.find((q) => q.st === 0 && R.seenCrystal(g.L, q)); for (let i = 0; i < 14 && !(kind === 'quartz' && gem()); i++) { [g.S.x, g.S.y] = at(i); g.press('pick'); go(i % 4 === 3 ? 450 : kind === 'quartz' ? 900 : 1500); if (see(kind + ' 겨눔', i)) break; g.release(); go(260); if (see(kind + ' 타격', i)) break; go(900); if (see(kind + ' 뒤', i)) break; }
+    if (kind === 'quartz') { const c = gem(); g.tool('chisel'); for (let i = 0; c && i < 40 && !c.st; i++) { const a = i * 1.9; g.face.tap(c.x + Math.cos(a) * c.r * 1.15, c.y + Math.sin(a) * c.r * 1.15, () => R.tap(g.L, c.x + Math.cos(a) * c.r * 1.15, c.y + Math.sin(a) * c.r * 1.15)); go(170); if (i % 4 === 0 && see('정', i)) break; } go(300); see('정 뒤', 0); g.tool('pick'); const b = gem() || c; for (let i = 0; b && i < 3; i++) { [g.S.x, g.S.y] = [b.x + b.ax * b.len * 0.5, b.y + b.ay * b.len * 0.5]; g.press('pick'); go(1200); g.release(); go(260); if (see('깨뜨리기', i)) break; go(700); } }
+    g.look(true); go(1500); see(kind + ' 발밑', 0); g.look(false); go(300);
+  }
+  return { n, out, kg: Math.round(R.heapOf(g.L).kg), gems: g.L.crystals.map((c) => c.st).join('') };
+};
+
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); let bad = 0;
   for (const z of ZONES) {
     const work = z[0] === '@', [name, box, hour, floor = ''] = work ? [z.slice(1).split(':')[0], '', z.split(':')[1] || '10'] : z.split(':'), ctx = await b.newContext({ viewport: { width: 240, height: 520 }, hasTouch: true, isMobile: true }), p = await ctx.newPage(); p.on('pageerror', (e) => console.log('ERR', e.message)); await p.addInitScript(STRICT);
-    await p.goto(URL0 + 'shop/'); await p.evaluate(async ([hour, floor]) => { const S = await import('/sim.mjs'), s = S.createState(7); Object.assign(s, { clock: hour, day: 3, level: 6, deepest: 20 }); if (floor) { S.enterMine(s, floor < 5 ? 1 : 5 * Math.floor(floor / 5)); for (let k = 0; k < 9 && s.floor < floor; k++) S.descend(s); } localStorage.setItem('uisikju-mine-v1', S.serialize(s)); }, [+hour, +floor]);
+    const lode = name === '시험판'; if (lode) { await p.goto(URL0 + 'dig.html?hold'); await p.waitForFunction(() => window.__lode && window.__lode.ready, null, { timeout: 240000 }); await p.evaluate(TOOLS); } else { await p.goto(URL0 + 'shop/'); await p.evaluate(async ([hour, floor]) => { const S = await import('/sim.mjs'), V = await import('/save.mjs'), ST = await import('/tale.mjs'), s = ST.begin(S.createState(7)); Object.assign(s, { run: V.newRun(), clock: hour, day: 3, level: 6, deepest: 20 }); if (floor) { S.enterMine(s, floor < 5 ? 1 : 5 * Math.floor(floor / 5)); for (let k = 0; k < 9 && s.floor < floor; k++) S.descend(s); } V.createVault(localStorage, { read: (t) => t, write: S.serialize }).save(s); }, [+hour, +floor]);
     await p.goto(URL0 + '?play&hold'); await p.waitForFunction(() => window.__game && window.__game.phase === 'play' && window.__game.scene.settled, null, { timeout: 240000 }); await p.waitForTimeout(4000); await p.evaluate(TOOLS);
-    const r = work && !WORKS[name] ? await p.evaluate(JOBS, name) : work ? await p.evaluate(WORK, [name, WORKS[name]]) : await p.evaluate(async (B) => {
+      // 적어 둔 저장이 정말 읽혔나: 안 읽히면 갱과 밤을 본다면서 아침 마을만 돌게 된다
+      const at = await p.evaluate(() => { const s = window.__game.state; return { floor: s.where === 'mine' ? s.floor : 0, clock: s.clock }; }); if (at.floor !== +floor || Math.abs(at.clock - hour) > 0.5) { console.log(`✗ ${name}: 저장이 읽히지 않았다 (${JSON.stringify(at)})`); bad++; await ctx.close(); continue; } }
+    const r = lode ? await p.evaluate(LODE, z.split(':')[1] ? [z.split(':')[1]] : ['copper', 'quartz']) : work && !WORKS[name] ? await p.evaluate(JOBS, name) : work ? await p.evaluate(WORK, [name, WORKS[name]]) : await p.evaluate(async (B) => {
       const g = window.__game, { camera, renderer } = g.scene._d, { shot, blame } = window.__dz, out = [], [x0, x1, z0, z1, st] = B, T = performance.now(); renderer.shadowMap.autoUpdate = false; let n = 0;
       for (let x = x0; x <= x1; x += st) for (let z = z0; z <= z1; z += st) { if (g.S.blocked(g.state, x, z)) continue; for (let a = 0; a < 8; a++) for (const pt of [0.05, 0.5]) {
         const ya = a / 8 * Math.PI * 2; camera.position.set(x, 1.05 + pt * 1.4, z); camera.lookAt(x - Math.sin(ya) * Math.cos(pt), camera.position.y - Math.sin(pt), z - Math.cos(ya) * Math.cos(pt)); camera.updateMatrixWorld(); const c = shot(); n++; if (!c) continue;
         out.push({ x, z, yaw: +ya.toFixed(2), pitch: pt, pixels: c, who: blame() }); if (out.length > 9) return { n, out };
       } if (performance.now() - T > 480000) return { n, out, cut: [x, z] }; }
       return { n, out };
-    }, box.split(',').map(Number)); await ctx.close(); bad += r.out.length; console.log(`${r.out.length ? '✗' : '✓'} ${name}: ${r.n}개 시점, 깨진 시점 ${r.out.length}${r.cut ? ` (시간이 다 되어 ${r.cut}까지)` : ''}`); for (const q of r.out) console.log('   ', JSON.stringify(q));
+    }, box.split(',').map(Number)); await ctx.close(); bad += r.out.length; console.log(`${r.out.length ? '✗' : '✓'} ${name}: ${r.n}개 시점, 깨진 시점 ${r.out.length}${r.cut ? ` (시간이 다 되어 ${r.cut}까지)` : ''}${r.kg ? ` (캔 돌 ${r.kg}kg${r.gems ? `, 결정 ${r.gems}: 1 뗌 2 깨짐` : ''})` : ''}`); for (const q of r.out) console.log('   ', JSON.stringify(q));
   }
   await b.close(); process.exit(bad ? 1 : 0);
 })();
