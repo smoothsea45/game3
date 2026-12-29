@@ -12,7 +12,8 @@ const ACT = {
   hoe: { base: 'idle', tool: 'hoe', mode: 'hoe', every: 1.9, hit: [0.70, 0.02], kind: 'soil' }, hang: { base: 'idle', mode: 'line' }, kneel: { base: 'harvest' }, guard: { base: 'idle', tool: 'spear', mode: 'staff' }, ledger: { base: 'idle', tool: 'book', mode: 'book' }, play: { base: 'idle', mix: ['crouch', 'dance', 'idle'] },
   weave: { base: 'sit' }, carve: { base: 'sit' }, dine: { base: 'sit' },      // 누나의 베틀·매형의 작업대·식탁
 };
-const CANE = new Set(['beom']), SEAT = { sit: 0.465, sitlow: 0.40, weave: 0.465, carve: 0.465, dine: 0.465 };
+// CALM: 앉아서 말할 때 팔을 들지 않는다 (소매 밑과 옆구리가 한 겹이라, 팔을 들면 옆구리 옷이 끌려가 찢어져 보인다)
+const CANE = new Set(['beom']), CALM = new Set(['dolmi']), SEAT = { sit: 0.465, sitlow: 0.40, weave: 0.465, carve: 0.465, dine: 0.465 };
 
 export function createFolk({ scene, gear, MOBILE = false }) {
   const root = new THREE.Group(), P = new Map(), F = { root, list: [], onHit: null, onStep: null, talk: null, ready: false }; scene.add(root); let busy = 0, frame = 0;
@@ -45,7 +46,7 @@ export function createFolk({ scene, gear, MOBILE = false }) {
       const body = modelOf(id), cane = CANE.has(id) && !SEAT[q.act];      // 지팡이는 옛 이야기의 브람만
       if (act === 'go' || act === 'talk') { A.equip(cane ? 'cane' : null); A.setMode(cane ? 'cane' : 'none'); A.setBase(act === 'talk' && !cane ? 'talk' : 'idle', 0.4); }
       else {
-        const settled = Math.abs(df) < 0.5; let base = D.base; if (D.mix) { c.mixT -= dt; if (c.mixT < 0) { c.mixT = 7 + Math.random() * 9; c.mixI = Math.floor(Math.random() * D.mix.length); } base = D.mix[c.mixI]; } if (SEAT[act] && talk) base = 'sittalk'; A.setBase(base, 0.55);
+        const settled = Math.abs(df) < 0.5; let base = D.base; if (D.mix) { c.mixT -= dt; if (c.mixT < 0) { c.mixT = 7 + Math.random() * 9; c.mixI = Math.floor(Math.random() * D.mix.length); } base = D.mix[c.mixI]; } if (SEAT[act] && talk && !CALM.has(body)) base = 'sittalk'; A.setBase(base, 0.55);
         const hold = settled && !(talk && D.mode === 'cup'); A.equip(hold && D.tool ? D.tool : cane ? 'cane' : null); A.setMode(hold && D.mode ? D.mode : cane ? 'cane' : 'none');
         if (D.pump) A.lift = 0.5 - 0.5 * Math.cos(c.pt = (c.pt || 0) + dt * 2.6);
         if (D.every && settled && A.way) { c.next -= dt; A.raiseTo = c.next < 0.75 ? clamp(1 - c.next / 0.75, 0, 1) : 0; if (c.next <= 0 && !A.busy) { c.next = D.every * (0.9 + Math.random() * 0.25); const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw); v.set(q.x + fx * D.hit[0], D.hit[1], q.z + fz * D.hit[0]); const p = v.clone(); A.strike(p, () => F.onHit && F.onHit(D.kind, p, c.d)); } }
