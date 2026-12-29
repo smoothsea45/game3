@@ -21,7 +21,7 @@ function novice(seed, sloppy = 1) {
       if (s.clock >= end || s.stamina < 20) break; Object.assign(s.player, { x: n.x, z: n.z, face: 0 }); let b = S.beginDig(s, n.id); if (b.type === 'full') { J.sendUp(s); S.passTime(s, 14); b = S.beginDig(s, n.id); } if (b.type !== 'start') continue;
       let run = 0; S.passTime(s, 6);
       for (let g = 0; s.dig && g < 400; g++) {
-        const L = n.face.lumps.filter((l) => !l.t).sort((a, c) => a.z - c.z)[0]; if (!L) break; const lb = levelBonus(s.level), sc = (0.05 + lb.scatter * 0.04) * sloppy, good = r() > 0.25 * sloppy, pw = good ? lb.sweet[0] + 0.05 : 0.4 + r() * 0.6; s.player.cool = 0; run = good ? Math.min(4, run + 1) : 0;
+        const L = n.face.lumps.filter((l) => !l.t).sort((a, c) => a.z - c.z)[0]; if (!L) break; const lb = levelBonus(s.level), sc = (0.05 + lb.scatter * 0.04) * sloppy, good = r() > 0.25 * sloppy, pw = 0.5 + r() * 0.5; s.player.cool = 0; run = good ? Math.min(4, run + 1) : 0;
         if (S.bagSpace(s) <= 0) { S.cancelDig(s); J.sendUp(s); S.passTime(s, 20); Object.assign(s.player, { x: n.x, z: n.z }); S.beginDig(s, n.id); }
         if (S.digStrike(s, L.x + (r() - 0.5) * sc * 2, L.y + (r() - 0.5) * sc * 2, pw, run).type === 'tired') break; S.passTime(s, Math.max(DIG.strikeCool, lb.fill * pw) + 0.25); if (s.stamina < 20 || s.clock >= end) break;
       }

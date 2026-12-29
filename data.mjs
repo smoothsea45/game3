@@ -79,9 +79,9 @@ export const DIG = {
   strikeCool: 0.7,    // 곡괭이: 내려친 뒤 다시 내려칠 수 있을 때까지(초). 힘은 그동안에도 모인다(끊기지 않게)
   strikeCost: [1.1, 3.3], // 곡괭이 기력: 힘 0일 때 ~ 힘 1일 때
   power0: 0.08,       // 누르자마자 힘
-  // 곡괭이가 제일 잘 먹히는 힘 구간(숙련도 따라 넓어짐, levelBonus.sweet): 초보 70~80% → 숙련 60~90%. 끝까지 치켜들면 빗맞고 힘이 샌다
-  sweet0: [0.7, 0.8], sweet1: [0.6, 0.9],
-  fill0: 1.65,        // 초보: 힘이 0.08→1 차오르는 데 걸리는 초 (숙련될수록 빨라진다, levelBonus.fill). 길면 치고 기다리는 사이에 가락이 끊긴다
+  // 힘에는 정답이 되는 구간이 없다(사용자 결정: 밝은 띠를 없앤다). 오래 누를수록 많이 깨지되, 넓게 번지고 덜 정확하다
+  work: 1.67,         // 힘 1로 한 번 친 일 (힘에 비례한다)
+  fill0: 1.65, fill1: 1.35,   // 힘이 0.08→1 차오르는 데 걸리는 초: 처음 → 숙련 15 (levelBonus.fill)
   chiselCool: 0.7,    // 정: 망치질 간격(초)
   chiselCost: 1,
 };
@@ -196,16 +196,8 @@ export const levelBonus = (level) => ({
   sway: Math.max(0.35, 1.7 - (level - 1) * 0.09),        // 팔 떨림 배율: 초보일수록 크게 흔들린다
   scatter: Math.max(0.004, 0.045 - (level - 1) * 0.0035), // 내려친 곳이 겨눈 곳에서 빗나가는 정도(m)
   ctrl: Math.min(1, (level - 1) / 14),                    // 손놀림(0~1): 연장을 겨눈 곳으로 옮기는 빠르기·정확함
-  ...pickRhythm(level),
+  fill: Math.round((DIG.fill0 + (DIG.fill1 - DIG.fill0) * Math.min(1, Math.max(0, (level - 1) / 14))) * 1000) / 1000,      // 곡괭이를 치켜드는 빠르기(초)
 });
-// 곡괭이 박자: 숙련될수록 잘 먹히는 힘 구간이 넓어지고 힘이 빨리 찬다.
-// 가장 빠를 때(숙련 15)는 누르는 순간부터 차오른 힘이 잘 먹히는 구간에 닿는 때 = 곡괭이를 다시 내려칠 수 있는 때 → 쉼 없이 이어 친다
-function pickRhythm(level) {
-  const k = Math.min(1, Math.max(0, (level - 1) / 14));
-  const sweet = [DIG.sweet0[0] + (DIG.sweet1[0] - DIG.sweet0[0]) * k, DIG.sweet0[1] + (DIG.sweet1[1] - DIG.sweet0[1]) * k].map((v) => Math.round(v * 1000) / 1000);
-  const fast = DIG.strikeCool / (DIG.sweet1[0] - DIG.power0);
-  return { sweet, fill: Math.round((DIG.fill0 + (fast - DIG.fill0) * k) * 1000) / 1000 };
-}
 
 // ---- 숲 (마을 남문 밖) · 벌목 ----
 // 나무: dens = 갓 벤 생나무 kg/m³ (확실하지 않음: 소나무 생재 800 안팎, 참나무 생재 1000 안팎 — 물기에 따라 크게 다름)

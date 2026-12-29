@@ -24,8 +24,8 @@ export function swing(b, t, lift) {
 /** 날이 닿았다: rest초 뒤에 다시 들 수 있다 */
 export function landed(b, t, rest = BEAT.rest) { b.air = false; b.free = t + rest; }
 export const resting = (b, t) => (b.down != null || b.air ? 0 : t - b.free);
-/** 곡괭이의 가락: 잘 먹히는 힘으로 쉬지 않고 이어 치면 하나씩 붙는다. 힘이 어긋나면 반만 남고, 오래 쉬면 처음부터. gap = 앞선 곡괭이질에서 지난 초, span = 한 번 치켜드는 초 */
-export const chain = (run, sweet, gap, span) => (gap > span + BEAT.slack ? 0 : sweet ? Math.min(BEAT.max, run + 1) : run >> 1);
+/** 곡괭이의 가락: 쉬지 않고 이어 치면 하나씩 붙고, 쉬거나 오래 치켜들고 있으면 처음부터. gap = 앞선 곡괭이질에서 지난 초, span = 이번 힘만큼 치켜드는 데 드는 초 */
+export const chain = (run, gap, span) => (gap > span + BEAT.slack ? 0 : Math.min(BEAT.max, run + 1));
 
 // ---- 오가는 일 (톱·풀무) ----
 // u 날이 나간 만큼(0 당긴 자리 ~ 1 다 민 자리), dir 지금 가는 쪽, want 다음 밀기를 눌러 두었나
