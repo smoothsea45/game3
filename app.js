@@ -25,18 +25,21 @@ import { createShell } from './shell.js';
 import { createPanels, cargoName } from './panels.js';
 import { createDigplay } from './digplay.js';
 import { CREDITS } from './credits.js';
+import { createVault, newRun } from './save.mjs';
 import { sfx, unlock, preload, ambience, soundState, setVolumes } from './sound.js';
 
-const TRY = /[?&]try\b/.test(location.search), SAVE_KEY = 'uisikju-mine-v1', OPT_KEY = TRY ? 'uisikju-opt-try' : 'uisikju-opt';
+const TRY = /[?&]try\b/.test(location.search), OPT_KEY = TRY ? 'uisikju-opt-try' : 'uisikju-opt';
 const $ = (id) => document.getElementById(id), wait = (ms) => new Promise((r) => setTimeout(r, ms)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const QUICK = TRY || /[?&]play\b/.test(location.search), HOLD = /[?&]hold\b/.test(location.search);   // 확인용: 맛보기(trial.mjs) · 첫 화면을 건너뛴다 · 해상도를 붙박는다
 
 // ---- 저장 ----
-const fresh = (seed) => ST.beginStory(S.createState(seed ?? ((Math.random() * 1e9) >>> 0)));
-function load() { try { const t = localStorage.getItem(SAVE_KEY); return t ? ST.adopt(S.deserialize(t)) : null; } catch { return null; } }
-let state = TRY ? trialState() : load(), saved = !!state; if (!state) state = fresh();
+const fresh = (seed) => Object.assign(ST.beginStory(S.createState(seed ?? ((Math.random() * 1e9) >>> 0))), { run: newRun() });
+const store = { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) };
+const vault = createVault(store, { read: (t) => ST.adopt(S.deserialize(t)), write: S.serialize, top: S.SAVE_V }), found = TRY ? { status: 'none' } : vault.load(); if (!TRY) vault.dropOld();
+const SAVE_NOTE = { recovered: `마지막 저장이 망가져 ${found.day}일째의 앞선 기록으로 되돌렸다`, broken: '저장이 망가져 읽지 못했다', newer: '더 새 버전에서 한 저장이다 · 새로 고치면 이어 할 수 있다' }[found.status] || '';
+let state = TRY ? trialState() : found.state, saved = !!found.state, failed = false; if (!state) state = fresh();
 let phase = 'load';   // load → title → play
-function save() { if (phase !== 'play' || TRY) return; saved = true; try { localStorage.setItem(SAVE_KEY, S.serialize(state)); } catch { /* 무시 */ } }
+function save() { if (phase !== 'play' || TRY) return; const ok = vault.save(state); if (ok) saved = true; else if (!failed) toast('저장하지 못했다 · 브라우저의 저장 자리를 비워야 한다', 6000); failed = !ok; }
 setInterval(save, 5000);
 addEventListener('beforeunload', save);
 addEventListener('visibilitychange', () => { if (document.hidden) save(); else newer(); });
@@ -420,22 +423,22 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
 async function settle(least = 0) { const t0 = performance.now(); await nextFrame(); await nextFrame(); while (!scene.settled && performance.now() - t0 < 15000) await wait(30); const left = least - (performance.now() - t0); if (left > 0) await wait(left); }
 function toTitle() {
   save(); lockOut(); relock = false; $('dim').style.opacity = 0; demo = showcase(); demoT = 0; phase = 'title'; cine(false); hush = false;
-  const st = saved ? state : null, items = [];
+  const st = saved ? state : null, items = []; if (found.status === 'newer' && !noted) items.push({ name: '새로 고치기', sub: '저장은 그대로 있다', run: () => location.reload() });
   if (st) items.push({ name: '이어 하기', sub: `${st.day}일째 · ${ST.stepOf(st).ch}장`, run: () => begin(false) });
-  items.push({ name: st ? '새로 시작하기' : '시작하기', sub: '', run: () => { if (st && !sure) { sure = 1; const b = $('shell').querySelectorAll('nav button')[1]; b.innerHTML = '<b>정말 새로 시작할까</b><small>지금 이야기는 지워진다. 한 번 더</small>'; setTimeout(() => { sure = 0; }, 4000); return; } sure = 0; begin(true); } }, { name: '설정', run: () => panels.show('opt') }, { name: '만든 것들', run: showCredits });
-  shell.open(items, touchOn ? '' : '↑ ↓ 고르기 · Enter');
+  items.push({ name: st ? '새로 시작하기' : '시작하기', sub: '', run: () => { if ((st || (found.status === 'newer' && !noted)) && !sure) { sure = 1; const b = $('shell').querySelectorAll('nav button')[1]; b.innerHTML = '<b>정말 새로 시작할까</b><small>있던 저장은 지워진다. 한 번 더</small>'; setTimeout(() => { sure = 0; }, 4000); return; } sure = 0; begin(true); } }, { name: '설정', run: () => panels.show('opt') }, { name: '만든 것들', run: showCredits });
+  shell.open(items, !noted && SAVE_NOTE ? `<b>${SAVE_NOTE}</b>` : touchOn ? '' : '↑ ↓ 고르기 · Enter');
 }
-let sure = 0;
+let sure = 0, noted = false;      // noted = 저장 소식을 알렸나
 async function showCredits() { await shell.fade(true, 500); shell.shut(); phase = 'roll'; const end = shell.credits(CREDITS, 62); shell.fade(false, 500); await end; toTitle(); }
 async function begin(isNew) {
   unlock(); sfx.ok(); phase = 'cine'; cine(true); await shell.fade(true, 900); shell.shut(); $('dim').style.opacity = 0;
-  if (isNew) await intro(); else { phase = 'play'; hud.refresh(); await settle(350); await shell.fade(false, 1100); }
+  if (isNew) await intro(); else { noted = true; phase = 'play'; hud.refresh(); await settle(350); await shell.fade(false, 1100); }
   cine(false); hud.refresh();
 }
 const ARRIVE = [[0, [12.6, 6.1, 26.2], [11.7, 3.3, 4], 52], [4.8, [12.5, 5.3, 23.9], [11.75, 3.2, 4], 52], [7.4, [12.35, 4.5, 18.9], [12, 2.4, 6.5], 54], [10.2, [12.3, 1.42, 18.2], [12.28, 0.94, 15.3], 0]];      // 끝은 걸을 때의 시점 그대로(화각 0 = 그 화면의 것)
 async function intro() {
-  state = fresh(saved ? undefined : state.seed); scene.refresh(); seen.clear();   // 처음 켠 사람은 첫 화면에 지어 둔 마을을 그대로 쓴다
-  opt.seen = {}; saveOpt(); const read = shell.letter(ST.LETTER); await shell.fade(false, 700); await read; await shell.fade(true, 900); phase = 'play'; saved = true; save();
+  noted = true; state = fresh(saved ? undefined : state.seed); scene.refresh(); seen.clear();   // 처음 켠 사람은 첫 화면에 지어 둔 마을을 그대로 쓴다
+  opt.seen = {}; saveOpt(); const read = shell.letter(ST.LETTER); await shell.fade(false, 700); await read; await shell.fade(true, 900); phase = 'play'; if (!TRY) vault.clear(); save();
   // 남문 지붕 너머로 바위산과 마을을 보다가, 지붕을 넘어 주인공 뒤로 내려앉는다
   const fly = ride(ARRIVE, { cut: false, out: 0.8 }); await settle(900); fly.t = 0; shell.fade(false, 2400); await wait(1200); sfx.chapter(); shell.chapter(1, ST.CHAPTERS[1].name, ST.CHAPTERS[1].line); await landed(fly); scene.rig.shot = null; await wait(1400);
   teach('move', touchOn ? '왼쪽 막대로 걷는다 · 끝까지 밀면 달린다 · 화면을 끌면 둘러본다' : padOn ? '왼쪽 막대로 걷는다 · 오른쪽 막대로 둘러본다' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기 · <kbd>Shift</kbd> 달리기 · 화면을 누르면 마우스로 둘러본다', 9);

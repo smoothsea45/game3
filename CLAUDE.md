@@ -4,6 +4,14 @@
 
 **그래픽 고도화는 맨 뒤다**(사용자 지침, 원문 `docs/GRAPHICS.md`). 처음부터 엔딩까지 할 수 있는 게임을 먼저 완성한다. 있는 사람·배경은 크게 다시 만들지 않고, 새 모형은 단순하게, 같은 뼈대·동작·재질로 만든다. 다만 판단에 쓰이는 것(연장이 닿는 자리, 불, 재료 상태, 젖음, 계절)은 또렷이 보여야 한다. 아래의 그림·사람 규칙은 지금 있는 것을 망가뜨리지 않는 기준으로 쓴다. 규칙(`.mjs`)과 그리기를 나눈 구조를 지키되, 엔진 이전만을 위한 추상화는 하지 않는다.
 
+### 공동 작업 (사용자 지침)
+- 사용자 = 총괄·최종 결정. ChatGPT = 세계관·고증·인물·시나리오·대사·책과 일기·엔딩 원고·아트 디렉션. Claude = 프로그래밍·저장·모형과 동작·사건 엔진·주민 시뮬레이션·성능·테스트.
+- **`docs/story/`는 ChatGPT의 자리다. 읽기만 한다.** 원고를 고쳐야 하면 장면 ID와 수정 제안을 사용자에게 전한다.
+- 일을 시작할 때 `docs/GDD.md`·`docs/ANALYSIS.md`·`docs/story/README.md`와 이번 일에 관련된 원고를 읽는다. 시작할 때와 커밋 전에 `git fetch`로 원격의 새 커밋을 본다(ChatGPT가 따로 올린다). 강제 푸시·덮어쓰기는 하지 않고, 브랜치를 옮기거나 합칠 때 `docs/story/`의 최신 원고를 함께 지킨다.
+- 원고 상태는 초안·검토 중·확정(안 적혔으면 초안). **확정만 정식 대사로 넣는다.** 원고가 없으면 임시 대사로 개발하되 별도 자료에 두고 임시라고 표시한다. 원고의 고유 ID와 개정 번호를 실행 자료에 적고, 원고가 바뀌어도 끝난 사건이 다시 실행되지 않게 한다. 형식은 `docs/SCENE-FORMAT.md`.
+- 원고를 반영하면 장면 ID·개정 번호·원본 커밋·구현 파일·테스트 결과·남은 질문을 보고한다.
+- 기획의 모순·고증 의문·빠진 조건·어려운 연출·성능 문제·더 필요한 원고는 까닭과 대안을 붙여 사용자가 ChatGPT에 그대로 전할 수 있게 정리한다. 정해지지 않은 것이 있어도 따로 할 수 있는 개발은 계속한다.
+
 잠든 거인의 품에 안긴 마을 **루멘데일**에서 사는 3인칭 3D 판타지 웹게임(목표: 스팀에 낼 만한 완성도, 폰에서도 된다). 아버지 로언의 옛집에 온 주인공이 광산·채석·벌목·대장일로 상인 길드의 빚을 갚고 집을 짓고, 아버지의 귀환등을 찾는다(6장). 자연 채집(약초·은쐐기풀) → 식(솥 요리)·의(직조·옷)·주(집 짓기). **세계는 판타지, 캐고 만드는 과정은 현실 그대로**(사용자 결정). 빌드 없는 정적 웹 + Three.js(`vendor/three.module.js`, r160). 후처리 부품은 `vendor/addons/`(r160 examples/jsm), `index.html`의 importmap으로 `three`·`three/addons/`를 잇는다. 그림은 만화풍(목표: 젤다 야숨·왕눈, 원신 결. 사용자 결정): 땅·돌·나무·지붕·잎·구름은 직접 그린 `assets/tex/p_*`(`tools/paint_tex.py`, 사진 없음), 통·궤짝·등불 같은 소품은 코드로 빚는다(`props.js`). 스캔 모형은 없고, 스캔 그림은 바위·쇠·가죽·천의 결 몇 장과 반사용 하늘만 남았다(Poly Haven CC0, `assets/CREDITS.txt`).
 
 ### 이름표 (코드의 이름은 처음 지은 그대로, 화면의 이름만 판타지)
@@ -29,6 +37,7 @@
 - `asks.mjs` 게시판에 붙는 마을 사람들의 부탁(순수, `s.asks`): 산나물·음식·베·옷·벼린 물건. **해 본 일만** 부탁받고(`known`), 아침마다 `fillAsks`(셋까지, 갈래가 겹치지 않게, 갈래마다 며칠 `ASK.days`), 내주기 `giveAsk`(값 1.35~1.6배 + 그 일의 솜씨. 입은 옷·어머니 베는 빼 둔다): 게시판에서 보내거나 그 사람에게 직접(`story.mjs`의 `chat` → `ask`·`thanks`). 까닭과 고맙다는 말은 `WHY`에 한 줄씩. 원석 의뢰는 `sim.mjs`의 `makeOrder` 그대로
 - `house.mjs` 집 짓기(순수): 단계 `stageOf`, 일 자리 `spotsOf`, 재료 고르기 `pickLogs`(기둥감·보감·서까래감 지름)·모자란 것 `missing`·쓰기 `consume`, 이름 `MAT_NAME`
 - `npc.mjs` 마을 사람 13명과 하루: 길목 `NET`·`LINK`를 따라 걷는다. 자리는 **시각만의 함수** `whereIs(s, id)` → `{x, z, face, act, in}`(저장 안 함). 같은 때 한자리를 두 사람에게 주지 않는다(테스트가 지킨다). 이야기가 붙잡아 둔 자리는 `s.story.place[id]` → `SPOT`. 집에 들었거나 마을을 떠난 때는 다음에 만날 자리와 시각 `nextOut`. 가까운 사람 `nearFolk`, 밀려나기 `pushOut`
+- `save.mjs` 회차 저장(순수, 저장소는 밖에서 받는다): 두 자리 `a`·`b`에 번갈아 적고(마지막으로 온전한 자리는 건드리지 않는다) 그날 첫 기록 `dawn`을 따로 둔다. 봉투 = 회차 `run`·차례 `n`·검사값 `sum`·상태 글. `load`의 `status`: `none`·`ok`·`recovered`(앞선 기록)·`broken`·`newer`(더 새 판). 못 읽은 글은 `uisikju-run-broken`에 남긴다. 옛 저장 `uisikju-mine-v1`은 지운다(결정 기록)
 - `trial.mjs` 맛보기 상태(`?try`): 앞 이야기 없이 채집·요리·길쌈·벼리기를 바로 해 본다. 저장하지 않는다(진짜 저장·설정은 그대로)
 - `story.mjs` 이야기(6장): 걸음 `STEPS`(차례대로, `ok`면 저절로 넘어감 `tickStory`), 대화 마디 `T`(말 `say`: `나:` 내 말·`(…)` 속말, 고르기 `opt`: [글, 다음, 일, 조건]), `startTalk`·`optsOf(s, 마디, seen)`·`endNode`·`runAct`, 덤 이야기 `SIDES`(`loom` = 어머니의 베틀: 길쌈은 여기서 열린다), 업적 `FEATS`, 일지 `journal`, 가리킬 곳 `markOf`(만날 수 없는 때는 다음에 만날 자리, 할 일 글에 `whenOf` "아침 9시에 온다"), 편지 `LETTER`
 
@@ -58,7 +67,7 @@
 - `smithface.js` 벼리기 근접 화면(마디 열·두께로 만드는 쇠 한 덩어리 `shape`, 불꽃·불똥·떨어지는 쇠껍질), `forgekit.js` 대장간 물건 모형(벼린 쇠 `steelMat`·모루·받침·망치·집게·숯·화덕, 마당의 풀무 `makeBellows`·쇠부리 가마 `makeBloomery`·숯가마 `makeKiln`, 가마 앞 연장 `makePoker`·`makeLongTongs`): 근접 화면과 마당이 같은 모형을 쓴다
 
 ### 화면·입력
-- `app.js` 진입점: `phase` load → title → play(cine·roll), 입력(마우스 잠금 둘러보기·키보드·터치·`pad.js` 게임패드), 곁에 선 것에 할 일 `list`/`doUse`(E 첫째·T 둘째)·셋째 할 일 `third`(G)·일 `actionDown`(Space·왼쪽 단추·`#act`. 일이 끝난 뒤 `quiet` 2초는 이어진 누름이 창을 열지 않게 받지 않는다), 마우스 붙잡기 `lockOn`(부탁은 한 번에 하나: 답이 오기 전에 또 부탁하면 '풀렸다'는 소식이 먼저 와 쉬어 가기 창이 뜬다. 제련·벼리기·창에서는 마우스를 놓는다 `busyView`), 이야기 흐름(`intro`·`party`·`ending`·`roll`), 저장(`uisikju-mine-v1`, 설정 `uisikju-opt`). 시험: `?try`(맛보기)·`?play`(첫 화면 건너뜀)·`?hold`(해상도 고정)·`window.__game`
+- `app.js` 진입점: `phase` load → title → play(cine·roll), 입력(마우스 잠금 둘러보기·키보드·터치·`pad.js` 게임패드), 곁에 선 것에 할 일 `list`/`doUse`(E 첫째·T 둘째)·셋째 할 일 `third`(G)·일 `actionDown`(Space·왼쪽 단추·`#act`. 일이 끝난 뒤 `quiet` 2초는 이어진 누름이 창을 열지 않게 받지 않는다), 마우스 붙잡기 `lockOn`(부탁은 한 번에 하나: 답이 오기 전에 또 부탁하면 '풀렸다'는 소식이 먼저 와 쉬어 가기 창이 뜬다. 제련·벼리기·창에서는 마우스를 놓는다 `busyView`), 이야기 흐름(`intro`·`party`·`ending`·`roll`), 저장(`save.mjs`의 `vault`, 설정 `uisikju-opt`). 시험: `?try`(맛보기)·`?play`(첫 화면 건너뜀)·`?hold`(해상도 고정)·`window.__game`
 - `hud.js` 나침반·할 일(누르면 도움말 `goalTip`)·몸 상태·시각·돈·금빛 표시, `talk.js` 대화(어깨 너머 ↔ 얼굴, 실제 머리뼈 자리를 천천히 따라감 `heads`, 막는 것 없는 쪽 고르기), `shell.js` 첫 화면·편지·장 제목·맺음말, `panels.js` 양피지 창 전부(내 정보 탭: 일지·상태·가방·숙련·약도·설정), `map.js` 손그림 약도(마을: 룬돌·네 갈래 별 나침반, 갱은 확대·벽 빗금, 세로 화면은 둘레 26칸만 크게), `digplay.js` 채굴 화면 조작·띠, `credits.js` 맺음말
 - `ui.js` 단추 지킴이 `guardClicks`(누르는 순간 새로 뜬 창의 닫기·나가기에 그 손가락의 클릭이 떨어지지 않게: 단추는 그 위에서 누르기 시작해야 눌린다. 새 창·일 화면을 만들면 app.js의 목록에 넣는다)·인터페이스 부품(그림만): 아이템 그림표 `ic`/`lump`(`assets/ui/items.webp` 10×8칸 = `CELLS` 차례, `tools/icons.html`+`node tools/icons.cjs`로 게임 모델을 구움. 둘째 장 `items2.webp` 8×6칸 = `CELLS2`(약초·음식 `d_*`·찬장·부엌 연장·직조), `tools/icons2.html`: `node tools/icons.cjs <png> <주소> icons2`), 글 속 이모지→그림 `rich`(패널·HUD·알림이 모두 지남), 선 그림 `gl`, 창 `win`(머리·탭·몸·아래 단추)·카드 `card`·조건 조각 `req`. 새 창은 `panels.js`에 이 부품으로 만든다
 - `labor.js` 숲·장작터·집터 몸일 입력(Space 하나): 누르면 들고(밀고) 놓으면 친다(당긴다). 도끼질·가지치기·톱질·짧게 켜기·패기·쌓기·자귀질·달구질·돌과 기둥 들기. 박자 막대도 힘 칸도 없다(가락은 `rhythm.mjs`). 일을 잡으면 알맞은 자리로 걸어가 서고 하나가 끝나면 다음 자리로 옮겨 간다, 화면 아래 일 막대 `#work`(얼마나 했나만), 장면에 넘길 손 연장·자세 `act()`
@@ -124,7 +133,7 @@
 - 바깥 횃불은 해가 진 뒤에만 탄다(`userData.night`).
 - 보석은 스스로 빛나지 않는다(현실). 루멘석·등불버섯·룬만 빛나는 것이 이 세계의 규칙이다. 쇠붙이는 비칠 것이 어두우면 새까맣게 나오니 `metalness`를 낮추고 바탕빛을 준다.
 - 세로 화면 위쪽은 짐 → 나침반 → 할 일이 저마다 한 줄씩이다(겹침 지적). 새 표시를 넣으면 `getBoundingClientRect`로 겹침을 잰다.
-- 규칙은 `.mjs`(sim·world·npc·story·house·forest·woodyard·rhythm·frag)에만 두고 테스트를 붙인다. `scene.js`·`app.js`는 상태를 읽고 sim 함수만 부른다.
+- 규칙은 `.mjs`(sim·world·npc·story·house·forest·woodyard·rhythm·frag·save)에만 두고 테스트를 붙인다. `scene.js`·`app.js`는 상태를 읽고 sim 함수만 부른다.
 - 테스트 `node --test`. 실행 `python3 -m http.server`. 문법은 `node --input-type=module --check < 파일.js`로 본다(`node --check`는 모듈의 문법 오류를 놓친다). 한 줄로 이어 쓴 함수 가운데에 `//` 설명을 넣지 않는다(뒤 코드가 묻힌다: 반사 그림 저장이 그렇게 빠져 메모리가 샜다).
 - 작업은 사용자가 요청할 때마다 한다(기획은 `docs/GDD.md`, 진행 상황을 적는 문서는 따로 두지 않는다).
 - 커밋 전 `node tools/stamp.mjs`: `index.html`의 importmap·스크립트·CSS에 `?v=날짜` 버전을 붙여 휴대폰 옛 캐시를 막는다(새 .js/.mjs 모듈도 자동 등록).
