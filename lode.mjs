@@ -246,7 +246,7 @@ export function strike(L, x, y, p) {
 // 결정이 붙은 바위가 통째로 떨어지면 결정도 함께 떨어진다. 세게 쳐서 떨궜으면 금이 가되, 보이지 않던 것은 다치지 않는다 (숨은 벌이 없다)
 function footGone(L, c) { let k = 0; while (k < N - 1 && Z[k + 1] <= c.z + 0.004) k++; for (; k < N; k++) { const q = cellAt(L, c.x, c.y, k); if (cellOf(L, k, q.i, q.j).solid >= 0.12) return !!L.gone[keyOf(k, q.i, q.j)]; } return false; }
 function loosen(L, r, ev, seen) { if (r.chunks.length) L.crystals.forEach((c, i) => { if (c.st || !footGone(L, c)) return; if (seen && seen[i]) hurt(L, i, 0.6, ev); if (!c.st) take(L, i, ev); }); }
-function take(L, i, ev) { const c = L.crystals[i]; c.st = 1; ev.push({ i, type: 'free' }); }
+function take(L, i, ev) { const c = L.crystals[i]; c.no = L.crystals.filter((q) => q.st === 1).length; c.st = 1; ev.push({ i, type: 'free' }); }      // no = 뗀 차례 (깔개에 놓는 자리)
 /** 정 한 번: 결정 밑동 둘레를 두드리면 붙은 자리가 조금씩 떨어지고, 몸통을 두드리면 금이 간다. 바위에 대면 겨눈 칸만 조금씩 깬다 */
 export function tap(L, x, y) {
   x = clamp(x, 0.02, W - 0.02); y = clamp(y, 0.02, H - 0.02); const ev = []; let best = -1, bd = 1;

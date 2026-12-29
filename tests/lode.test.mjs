@@ -99,6 +99,10 @@ test('석영: 정은 밑동을 떼고, 곡괭이는 깨뜨리고, 정으로 몸�
   assert.equal(freed, 8);
 });
 
+test('뗀 결정은 뗀 차례대로 자리를 받는다: 깔개에서 겹치지 않는다', () => {
+  let most = 0; for (let s = 1; s <= 6; s++) { const L = R.newFace('quartz', s); open(L); for (const i of [...L.crystals.keys()].reverse()) { const c = L.crystals[i]; for (let n = 0; n < 90 && !c.st && R.seenCrystal(L, c); n++) { const a = n * 1.9, foot = R.openAt(L, c.x, c.y); R.tap(L, foot ? c.x + Math.cos(a) * c.r * 1.15 : c.x, foot ? c.y + Math.sin(a) * c.r * 1.15 : c.y); } } const got = L.crystals.filter((c) => c.st === 1), no = got.map((c) => c.no).sort((a, b) => a - b); assert.deepEqual(no, got.map((_, i) => i)); most = Math.max(most, got.length); } assert.ok(most >= 4, `가장 많이 뗀 것 ${most}`);
+});
+
 test('떠났다 돌아와도 그대로다: 상태는 JSON으로 온전히 남는다', () => {
   for (const kind of KIND) { const L = R.newFace(kind, 17); beat(L, 15); const M = copy(L); assert.deepEqual(copy(L), M); const a = beat(L, 8, 31), b = beat(M, 8, 31); assert.deepEqual(a.map((r) => [r.kg, r.loose, r.chunks.length]), b.map((r) => [r.kg, r.loose, r.chunks.length])); assert.deepEqual(copy(L), copy(M)); }
 });

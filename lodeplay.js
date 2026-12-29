@@ -31,7 +31,7 @@ const kg = (v) => (v < 1 ? Math.round(v * 1000) + 'g' : v.toFixed(1) + 'kg');
 /** 발밑을 내려다본다: 그때만 쌓인 것을 적는다 */
 function look(on) {
   S.down = on; hold = null; $('lodeDown').textContent = on ? '막장 보기' : '발밑 보기'; $('lodeDown').classList.toggle('on', on); document.body.classList.toggle('lookdown', on); $('lodePile').hidden = !on; if (!on) return;
-  const h = R.heapOf(L), rows = []; if (!h.kg && !h.whole.length && !h.shard) rows.push(['아직 캔 것이 없다', '']); else { rows.push(['쌓인 돌', kg(h.kg)]); if (S.kind === 'copper') rows.push(['그 속의 구리', kg(h.cu)]); else { rows.push(['온전한 결정', h.whole.length ? h.whole.map((c) => Math.round(c.len * 100) + 'cm').join(' · ') : '없음']); if (h.shard) rows.push(['깨진 결정 조각', kg(h.shard)]); } }
+  const h = R.heapOf(L), rows = []; if (!h.kg && !h.whole.length && !h.shard) rows.push(['아직 캔 것이 없다', '']); else { rows.push(['쌓인 돌', kg(h.kg)]); if (S.kind === 'copper') rows.push(['그 속의 구리', kg(h.cu)]); else { rows.push(['온전한 결정', h.whole.length ? h.whole.length + '개' : '없음']); if (h.whole.length) rows.push(['가장 긴 것', Math.round(Math.max(...h.whole.map((c) => c.len)) * 100) + 'cm']); if (h.shard) rows.push(['깨진 결정 조각', kg(h.shard)]); } }
   $('lodePile').innerHTML = rows.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
 }
 
