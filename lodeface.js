@@ -27,7 +27,7 @@ function axis(len, lo, hi) {
   const a = side(lo).reverse().map((v) => -v), n = Math.round(len / STEP); for (let k = 0; k <= n; k++) a.push((k / n) * len); for (const v of side(hi)) a.push(len + v); return a;
 }
 const GX = axis(W, SIDE, SIDE), GY = axis(H, TOP, DROP + 0.06), NX = GX.length, NY = GY.length, NV = NX * NY;
-const EDGE = 0.16, MS = 0.004, CW = Math.round((W + EDGE * 2) / MS), CH = Math.round((H + EDGE * 2) / MS);      // 겉 그림: 4mm 칸. 금까지 거리(8mm까지)·금 세기·깨져 나간 데까지 거리(0.5 = 언저리)
+const EDGE = 0.16, MS = 0.004, CW = Math.round((W + EDGE * 2) / MS), CH = Math.round((H + EDGE * 2) / MS);      // 겉 그림: 4mm 칸. 금까지 거리(8mm까지)·금 세기·깨져 나간 데까지 거리(0.5 = 언저리)·금이 있는 쪽(0~1 = 한 바퀴)
 const DS = 0.025, DM = 0.3, DX = Math.round((W + DM * 2) / DS) + 1, DY = Math.round((H + DM + DROP) / DS) + 1;      // 드러난 겉의 높이 그림: 2.5cm 칸 (그늘과 돌이 스치는 벽)
 
 // 모난 면: 높이를 준 점들을 세모로 이어 맞물린다 (이웃 면과 모서리에서 만난다). f.gx·f.gy = 방금 잰 면의 기울기
@@ -70,7 +70,7 @@ export function createLodeFace({ canvas, MOBILE }) {
   const crackA = new Uint8Array(CW * CH * 4), crackT = new THREE.DataTexture(crackA, CW, CH, THREE.RGBAFormat, THREE.UnsignedByteType); crackT.magFilter = crackT.minFilter = THREE.LinearFilter; crackT.unpackAlignment = 1; fu.uCrackTex.value = crackT;
   const ROCK = { envMapIntensity: 0.22 }, wallM = lodeShader(TP('rockv', 0xffffff, 0.30, { vertexColors: true, ...ROCK }, 0.5), fu, lu, 'lode'), cutM = lodeShader(TP('rockv', 0xffffff, 0.30, ROCK, 0.5), fu, lu, 'lodecut', 'cut'), stoneM = lodeShader(TP('rockv', 0xffffff, 0.30, ROCK, 0.5), fu, lu, 'lodestone', 'stone');
   cutM.side = THREE.DoubleSide; cutM.shadowSide = THREE.BackSide;      // 구멍 언저리에서 바위의 뒷면이 비쳐 뚫려 보이지 않게
-  lu.uMaskN.value.set(-EDGE, -EDGE, 1 / (CW * MS), 1 / (CH * MS));
+  lu.uMaskN.value.set(-EDGE, -EDGE, 1 / (CW * MS), 1 / (CH * MS)); lu.uMaskP.value.set(CW, CH);
 
   // ---- 풍화된 겉 ---- 그물은 막장을 바꿀 때 한 번만 빚고, 깨져 나간 칸은 그림(crackA)으로 도려낸다
   const pos = new Float32Array(NV * 3), nor = new Float32Array(NV * 3), col = new Float32Array(NV * 3).fill(1), rk = new Float32Array(NV * 3), rl = new Float32Array(NV), wg = new THREE.BufferGeometry();
@@ -102,18 +102,23 @@ export function createLodeFace({ canvas, MOBILE }) {
 
   // ---- 겉 그림 ---- 칸마다 제가 맡은 점들을 한 번 찾아 두고, 바뀔 때마다 다시 칠한다
   const inks = new Map(), ubX = new Float32Array(CW * CH), ubY = new Float32Array(CW * CH);      // 점마다 굽이를 펴 본 자리 (이웃한 칸이 같은 점을 거듭 잰다)
+  const flat = (o) => { if (o < 0 || o >= ubX.length || ubX[o] === ubX[o]) return; const i = o % CW, q = R.unbent(L, (i + 0.5) * MS - EDGE, ((o - i) / CW + 0.5) * MS - EDGE, 0); ubX[o] = q[0]; ubY[o] = q[1]; };
   function inkOf(id) {
     let q = inks.get(id); if (q) return q; const c = R.cellOf(L, id), f = c.F.find((e) => e.nb === R.FRONT); if (!f) { inks.set(id, q = { f: null }); return q; }
-    const m = f.P.length, line = f.P.map((a, i) => { const b = f.P[(i + 1) % m], x = b[1] - a[1], y = a[0] - b[0], l = Math.hypot(x, y) || 1, s = (f.x - a[0]) * x + (f.y - a[1]) * y > 0 ? -1 / l : 1 / l; return [x * s, y * s, (a[0] * x + a[1] * y) * s]; }), xs = f.P.map((v) => v[0]), ys = f.P.map((v) => v[1]), at = [], uv = [], e = 0.008;
-    for (let j = Math.max(0, Math.floor((Math.min(...ys) - e + EDGE) / MS)); j <= Math.min(CH - 1, Math.ceil((Math.max(...ys) + e + EDGE) / MS)); j++) for (let i = Math.max(0, Math.floor((Math.min(...xs) - e + EDGE) / MS)); i <= Math.min(CW - 1, Math.ceil((Math.max(...xs) + e + EDGE) / MS)); i++) { const o = j * CW + i; let u = ubX[o], v = ubY[o]; if (u !== u) { [u, v] = R.unbent(L, (i + 0.5) * MS - EDGE, (j + 0.5) * MS - EDGE, 0); ubX[o] = u; ubY[o] = v; u = ubX[o]; v = ubY[o]; } if (line.every((l) => l[0] * u + l[1] * v <= l[2] + 1e-7)) { at.push(o); uv.push(u, v); } }
+    const m = f.P.length, line = f.P.map((a, i) => { const b = f.P[(i + 1) % m], x = b[1] - a[1], y = a[0] - b[0], l = Math.hypot(x, y) || 1, s = (f.x - a[0]) * x + (f.y - a[1]) * y > 0 ? -1 / l : 1 / l; const nx = x * s, ny = y * s, p = a[1] * nx - a[0] * ny, q = b[1] * nx - b[0] * ny; return [nx, ny, (a[0] * x + a[1] * y) * s, p, q]; }), xs = f.P.map((v) => v[0]), ys = f.P.map((v) => v[1]), at = [], uv = [], e = 0.008;
+    for (let j = Math.max(0, Math.floor((Math.min(...ys) - e + EDGE) / MS)); j <= Math.min(CH - 1, Math.ceil((Math.max(...ys) + e + EDGE) / MS)); j++) for (let i = Math.max(0, Math.floor((Math.min(...xs) - e + EDGE) / MS)); i <= Math.min(CW - 1, Math.ceil((Math.max(...xs) + e + EDGE) / MS)); i++) { const o = j * CW + i; flat(o); const u = ubX[o], v = ubY[o]; if (line.every((l) => l[0] * u + l[1] * v <= l[2] + 1e-7)) { at.push(o); uv.push(u, v); } } for (const o of at) { flat(o - 1); flat(o + 1); flat(o - CW); flat(o + CW); }
     inks.set(id, q = { f, c, line, at: Int32Array.from(at), uv: Float32Array.from(uv), side: f.T.map((t) => c.F.find((h) => h.nb === t) || null) }); return q;
   }
   function ink(id) {
-    const q = inkOf(id); if (!q.f) return; const gone = R.isGone(L, id), n = q.line.length, off = q.f.T.map((t) => (t >= 0 && R.isGone(L, t) ? 1 : 0)), g = q.side.map((h) => { const v = h && h.nb >= 0 && !gone && !R.isGone(L, h.nb) ? R.crackOf(L, q.c, h) : 0; return v < 0.05 ? 0 : v; });
+    const q = inkOf(id); if (!q.f) return; const gone = R.isGone(L, id), n = q.line.length, T = q.f.T, off = T.map((t) => (t >= 0 && R.isGone(L, t) ? 1 : 0)), g = q.side.map((h) => { const v = h && h.nb >= 0 && !gone && !R.isGone(L, h.nb) ? R.crackOf(L, q.c, h) : 0; return v < 0.05 ? 0 : v; }); q.on = g.some((v) => v);
+    // 변의 끝에서 이어지는 금이 얼마나 센가: 이어지지 않으면 끝이 가늘어지며 사라진다
+    const on = (i, j) => { const a = T[i], b = T[j]; if (a < 0 || b < 0 || off[i] || off[j]) return g[i]; let m = g[j]; const c = R.cellOf(L, a), h = c.F.find((e) => e.nb === b); if (h) m = Math.max(m, R.crackOf(L, c, h)); return Math.min(g[i], m); }, ends = g.map((v, i) => (v ? [on(i, (i + n - 1) % n), on(i, (i + 1) % n)] : null)), k1 = (v) => { const t = Math.min(1, v / 0.018); return t * (2 - t); };
     for (let k = 0; k < q.at.length; k++) {
-      const u = q.uv[k * 2], v = q.uv[k * 2 + 1], o = q.at[k] * 4; let b = 9, e = 0.008, s = 0, best = 0;
-      for (let i = 0; i < n; i++) { const l = q.line[i], d = Math.max(0, l[2] - l[0] * u - l[1] * v); if (off[i] !== (gone ? 1 : 0) && d < b) b = d; if (g[i] && d < 0.008 && g[i] * (0.008 - d) > best) { best = g[i] * (0.008 - d); e = d; s = g[i]; } }
-      crackA[o] = e / 0.008 * 255; crackA[o + 1] = s * 255; crackA[o + 2] = clamp(0.5 + (gone ? -1 : 1) * b / 0.016) * 255; crackA[o + 3] = 255;
+      const u = q.uv[k * 2], v = q.uv[k * 2 + 1], o = q.at[k] * 4; let b = 9, e = 0.008, s = 0, best = 9, way = 0, w = -1;
+      for (let i = 0; i < n; i++) { const l = q.line[i], d = Math.max(0, l[2] - l[0] * u - l[1] * v), t = l[0] * v - l[1] * u, z = Math.max(Math.min(l[3], l[4]) - t, t - Math.max(l[3], l[4]), 0); if (off[i] !== (gone ? 1 : 0) && d < b) b = Math.min(b, z ? Math.hypot(d, z) : d); if (g[i] && z < 0.0015 && d < 0.008) { const h = ends[i], r = Math.min(h[0] + (g[i] - h[0]) * k1(Math.abs(t - l[3])), h[1] + (g[i] - h[1]) * k1(Math.abs(t - l[4]))), m = d - (0.0009 + 0.0019 * r + (r > 0.93 ? 0.0022 : 0)) * 0.64; if (r > 0.03 && m < best) { best = m; e = d; s = r; w = i; } } }      // 줄의 굵기는 셰이더(veinlook.js의 seamAt)와 같은 셈
+      // 줄은 굽이를 편 자리에서 곧으니, 보이는 자리에서 얼마나 떨어졌고 어느 쪽인지는 그 점의 굽이만큼 고쳐 적는다
+      if (w >= 0) { const l = q.line[w], c = q.at[k], a = Math.min(c + 1, ubX.length - 1), h = Math.max(c - 1, 0), y1 = Math.min(c + CW, ubX.length - 1), y0 = Math.max(c - CW, 0), gx = (l[0] * (ubX[a] - ubX[h]) + l[1] * (ubY[a] - ubY[h])) / (2 * MS), gy = (l[0] * (ubX[y1] - ubX[y0]) + l[1] * (ubY[y1] - ubY[y0])) / (2 * MS), m = Math.hypot(gx, gy); if (m > 0.2) { e = Math.min(0.008, e / m); way = Math.round((Math.atan2(gy, gx) / (Math.PI * 2) + 1) % 1 * 255); } else s = 0; }
+      crackA[o] = e / 0.008 * 255; crackA[o + 1] = s * 255; crackA[o + 2] = clamp(0.5 + (gone ? -1 : 1) * b / 0.016) * 255; crackA[o + 3] = way;
     }
   }
   // 금이 있는 칸은 막장을 세울 때 다 그린다. 성한 칸은 그릴 것이 없으니, 칠 때 느려지지 않게 맡은 점만 가운데부터 프레임마다 조금씩 찾아 둔다 (한꺼번에 찾으면 막장을 바꿀 때 화면이 멎는다)
@@ -129,7 +134,7 @@ export function createLodeFace({ canvas, MOBILE }) {
   /** 한 번 친 뒤: 떨어진 칸의 둘레와 금이 자란 데만 다시 세운다 */
   function mend(r) {
     const gone = r.chunks.flatMap((h) => h.cells.map((c) => c.id)), paint = new Set([...gone, ...r.grown]); let a = r.x, b = r.y, c = r.x, d = r.y; for (const h of r.chunks) for (const q of h.cells) { a = Math.min(a, q.x); b = Math.min(b, q.y); c = Math.max(c, q.x); d = Math.max(d, q.y); for (const f of q.F) if (f.nb >= 0) paint.add(f.nb); }
-    if (gone.length) plumb(a - 0.09, b - 0.09, c + 0.09, d + 0.09); for (const id of paint) if (R.cellOf(L, id).front) { ink(id); crackT.needsUpdate = true; }
+    if (gone.length) plumb(a - 0.09, b - 0.09, c + 0.09, d + 0.09); const more = new Set(paint); for (const id of r.grown) { const q = inks.get(id); if (q && q.f) for (const t of q.f.T) { const w = t >= 0 && inks.get(t); if (w && w.on) more.add(t); } } for (const id of more) if (R.cellOf(L, id).front) { ink(id); crackT.needsUpdate = true; }
     const m = gone.length ? 0.20 : 0; broken.update(gone, (e) => paint.has(e.c.id) || (m && e.f.x > a - m && e.f.x < c + m && e.f.y > b - m && e.f.y < d + m)); if (cave) cave.sync(); shade = 2;
   }
   /** (x, y)에 보이는 겉의 장면 z */
@@ -249,7 +254,7 @@ export function createLodeFace({ canvas, MOBILE }) {
     L = l; relief = weathered(L.seed); plain();
     const type = L.kind === 'quartz' ? 'crystal' : 'copper', V = R.veinOf(L); setFace(fu, { vein: { y0: 0, slope: 0, amp: 0, freq: 1, ph: 0, hw: 0.05, wa: 0, wf: 1, wp: 0 }, host: host() }, ORES[type], HOSTS, W, oreTex(type)); setLode(THREE, lu, V, R.NX, R.NZ, R.DM); floorM.color.set(HOSTS[host()].color).multiplyScalar(0.92);
     if (cave) { drop(inCave); inCave.clear(); cave = null; } for (const k in piles) piles[k].grp.visible = k === L.kind; if (fresh && piles[L.kind]) { const p = piles[L.kind]; scene.remove(p.grp); p.g.dispose(); p.s.dispose(); delete piles[L.kind]; } if (!piles[L.kind]) piles[L.kind] = newPile(); pile = piles[L.kind];
-    build(); if (V.cleft) { cave = buildCave(V.cleft); cave.sync(); } cloth.visible = !!V.cleft; if (cave) cave.gems.forEach((g, i) => { if (L.crystals[i].st === 1) { g.t = 1; layOut(g, i); } }); snap = true; swing = tapping = null; shade = 2;
+    build(); if (V.cleft) { cave = buildCave(V.cleft); cave.sync(); } cloth.visible = !!V.cleft; if (V.cleft) cloth.position.x = clamp(X(V.cleft.x), -0.42, 0.42); if (cave) cave.gems.forEach((g, i) => { if (L.crystals[i].st === 1) { g.t = 1; layOut(g, i); } }); snap = true; swing = tapping = null; shade = 2;
   }
   /** 떼어 낸 결정이 놓일 깔개 위 자리 */
   function layOut(g, i) { const n = L.crystals[i].no; g.lay = new THREE.Vector3(cloth.position.x - 0.24 + (n % 7) * 0.082, FLOOR + 0.022 + g.c.r * 0.8, cloth.position.z + (n < 7 ? -0.06 : 0.09)); g.layQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, (n * 1.7 % 1 - 0.5) * 0.5 + 0.1)); if (g.t >= 1) { g.q.position.copy(g.lay); g.q.quaternion.copy(g.layQ); } }
@@ -281,8 +286,10 @@ export function createLodeFace({ canvas, MOBILE }) {
     cam.z += (cam.zt - cam.z) * Math.min(1, dt * 8); cam.down += ((down ? 1 : 0) - cam.down) * Math.min(1, dt * 5); const hh = view.half * cam.z, hw = hh * camera.aspect, k = Math.min(1, dt * (aim && aim.pan ? 60 : aim && aim.held ? 0.9 : 3.2));
     let tx = cam.x, ty = cam.y; if (aim) { if (aim.pan) { tx = clamp(cam.x + cam.px, aim.x - hw * 0.72, aim.x + hw * 0.72); ty = clamp(cam.y + cam.py, aim.y - hh * 0.55, aim.y + hh * 0.42); cam.px = cam.py = 0; } else { tx = lerp(W / 2, aim.x, clamp(1.15 - hw / (W * 0.62), 0, 1)); ty = lerp(H * 0.74, aim.y + hh * 0.12, clamp(1.05 - hh / H, 0, 1)); } } tx = clamp(tx, Math.min(W / 2, hw * 0.72), Math.max(W / 2, W - hw * 0.72)); ty = clamp(ty, H * 0.16, H); cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
     shake = Math.max(0, shake - dt * 3.2); punch = Math.max(0, punch - dt * 7); const sh = shake * 0.022, pk = punch * punch, D = view.dist * cam.z + 0.05, d = ss(0, 1, cam.down), cx = X(cam.x), cy = Y(cam.y), wide = camera.aspect < 1 ? 1 : 0;
-    camera.position.set(lerp(cx - 0.20 * cam.z, clamp(cx, -0.45, 0.45), d) + Math.sin(time * 0.4) * 0.012 + (Math.random() - 0.5) * sh, lerp(cy + 0.16 * cam.z, FLOOR + 1.45 + wide * 0.25, d) + Math.sin(time * 0.31) * 0.010 + (Math.random() - 0.5) * sh - pk * 0.02 + heave * 0.016, lerp(D + heave * 0.05 - pk * 0.08, 2.05 + wide * 0.45, d));
-    vA.set(lerp(cx, clamp(cx, -0.45, 0.45), d), lerp(cy - 0.03, FLOOR + 0.12, d), lerp(-0.04, 0.72, d)); camera.lookAt(vA); head.position.set(camera.position.x + 0.42, camera.position.y + 0.42, camera.position.z - 0.1); head.target.position.copy(vA); head.intensity = 3.6 * Math.max(1, view.dist * cam.z / 1.9) ** 1.3;
+    // 발밑을 볼 때 결정을 올린 깔개가 화면 밖으로 나가지 않게 (폭이 좁은 세로 화면)
+    const lap = Math.max(0, Math.hypot(1.45 + wide * 0.25, 0.75 + wide * 0.45) * Math.tan(camera.fov * Math.PI / 360) * camera.aspect - 0.37), fx = cloth.visible ? clamp(cx, cloth.position.x - lap, cloth.position.x + lap) : clamp(cx, -0.45, 0.45);
+    camera.position.set(lerp(cx - 0.20 * cam.z, fx, d) + Math.sin(time * 0.4) * 0.012 + (Math.random() - 0.5) * sh, lerp(cy + 0.16 * cam.z, FLOOR + 1.45 + wide * 0.25, d) + Math.sin(time * 0.31) * 0.010 + (Math.random() - 0.5) * sh - pk * 0.02 + heave * 0.016, lerp(D + heave * 0.05 - pk * 0.08, 2.05 + wide * 0.45, d));
+    vA.set(lerp(cx, fx, d), lerp(cy - 0.03, FLOOR + 0.12, d), lerp(-0.04, 0.72, d)); camera.lookAt(vA); head.position.set(camera.position.x + 0.42, camera.position.y + 0.42, camera.position.z - 0.1); head.target.position.copy(vA); head.intensity = 3.6 * Math.max(1, view.dist * cam.z / 1.9) ** 1.3;
   }
   /** 화면 점 → 면 좌표 (겉의 굴곡을 따라) */
   function faceAt(px, py) { vA.set(px / view.w * 2 - 1, 1 - py / view.h * 2, 0.5).unproject(camera).sub(camera.position).normalize(); let z = 0, x = 0, y = 0; for (let i = 0; i < 7; i++) { const t = (z - camera.position.z) / vA.z; x = camera.position.x + vA.x * t + W / 2; y = H / 2 - (camera.position.y + vA.y * t); z = lerp(z, surfaceZ(x, y), i < 4 ? 1 : 0.6); } return [x, y]; }
@@ -313,6 +320,6 @@ export function createLodeFace({ canvas, MOBILE }) {
     /** 내려치기 시작. hit = 맞는 순간 부를 규칙 (결과를 돌려준다) */
     swing: (x, y, hit) => { const p = new THREE.Vector3(X(x), Y(y), tipZ(x, y)); swing = { t: 0, at: p, from: hands.clone().add(TIP).sub(p), th0: theta, hit, r: null }; },
     tap: (x, y, hit, R) => { tapping = { t: 0, x, y, R, at: new THREE.Vector3(X(x), Y(y), tipZ(x, y)), phi, hit, r: null }; },
-    get busy() { return !!(swing || tapping); }, get falling() { return bodies.length; }, setOnLand: (f) => { onLand = f; }, info: renderer.info, _d: { composer, renderer, scene, camera, lamp, head, hemi, wallM, stoneM, lu, fu, get cave() { return cave; }, get pile() { return pile; }, bodies, broken, wallZ, groundY, cutM, fill, relief: (x, y) => relief(x, y) },
+    get busy() { return !!(swing || tapping); }, get falling() { return bodies.length; }, setOnLand: (f) => { onLand = f; }, info: renderer.info, _d: { composer, renderer, scene, camera, lamp, head, hemi, wallM, stoneM, lu, fu, get cave() { return cave; }, get pile() { return pile; }, bodies, broken, wallZ, groundY, cutM, fill, crackA, inks, relief: (x, y) => relief(x, y) },
   };
 }
