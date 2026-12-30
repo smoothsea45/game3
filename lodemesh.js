@@ -41,6 +41,8 @@ function lots(THREE, mat, cap, wid, parts, step) {
     /** 꼭짓점 n개 자리 → [처음, 크기]. 자리가 없으면 null */
     rent(n) { const s = Math.ceil(n / step) * step, l = free.get(s); if (l && l.length) return [l.pop(), s]; if (top + s <= cap) { top += s; return [top - s, s]; } let b = 0; for (const [k, v] of free) if (k > s && v.length && (!b || k < b)) b = k; return b ? [free.get(b).pop(), b] : null; },
     back(at, size) { data.fill(0, at * wid, (at + size) * wid); touch(at, size); if (!free.has(size)) free.set(size, []); free.get(size).push(at); },
+    /** 흩어진 빈자리를 끝으로 모은다. list = 쓰고 있는 자리들 { at 처음, size 크기, use 쓰는 꼭짓점 } (자리가 앞당겨진다) */
+    pack(list) { let t = 0; for (const e of list.sort((a, b) => a.at - b.at)) { if (e.at !== t) data.copyWithin(t * wid, e.at * wid, (e.at + e.size) * wid); e.at = t; e.size = Math.ceil(e.use / step) * step; t += e.size; } data.fill(0, t * wid, top * wid); free.clear(); top = t; touch(0, t); },
     clear() { free.clear(); data.fill(0, 0, top * wid); top = 0; },
     flush(all) { geo.setDrawRange(0, top); if (all) { ib.clearUpdateRanges(); ib.needsUpdate = true; dirty.length = 0; return; } if (!dirty.length) return; dirty.sort((a, b) => a[0] - b[0]); let [a, n] = dirty[0]; for (const [p, q] of dirty) { if (p <= a + n + 90) n = Math.max(n, p + q - a); else { ib.addUpdateRange(a * wid, n * wid); a = p; n = q; } } ib.addUpdateRange(a * wid, n * wid); ib.needsUpdate = true; dirty.length = 0; },
   };
@@ -54,11 +56,15 @@ export function createBroken(THREE, mat, cap) {
   function drop(k) { const e = faces.get(k); if (!e) return; faces.delete(k); byCell.get(e.c.id).delete(k); P.back(e.at, e.size); }
   function paint(e) {
     const s = nook(L, e.f, e.g), i = up(e.c.id), shut = !R.isGone(L, e.f.nb), len = i ? SHUT[2] : SHUT[1];
-    write(P.data, e.at, e.g, { cut: 1 + 4 * i, tone: (p, j) => { const w = j < 0 ? e.g.O : e.g.W[j]; return s(j) * deep(p, w) * (shut ? SHUT[0] + (1 - SHUT[0]) * Math.exp(-sunk(w) / len) : 1); }, line: (i) => { const t = e.f.T[i]; if (t < 0 || R.isGone(L, t)) return e.f.S[i] > FLAT ? 0 : -1; const h = e.c.F.find((q) => q.nb === t); return h ? split(e.c, h) : 0; } }); P.touch(e.at, e.size);
+    write(P.data, e.at, e.g, { cut: 1 + 4 * i, tone: (p, j) => { const w = j < 0 ? e.g.O : e.g.W[j]; return s(j) * deep(p, w) * (shut ? SHUT[0] + (1 - SHUT[0]) * Math.exp(-sunk(w) / len) : 1); }, line: (i) => { const t = e.f.T[i]; if (t < 0 || R.isGone(L, t)) return e.f.S[i] > FLAT ? 0 : -1; const h = e.c.F.find((q) => q.nb === t); return h ? split(e.c, h) : 0; } }); P.touch(e.at, e.size); e.raw = false;
   }
-  /** 자리가 모자라면 틈 속의 면부터 비운다 (벽에 구멍이 나지 않게) */
-  function room(n, gap) { let r = P.rent(n); if (!r && !gap) for (const [k, e] of faces) if (e.gap) { drop(k); if ((r = P.rent(n))) break; } return r; }
-  function add(c, f, gap) { const k = key(c.id, f.nb), old = faces.get(k); if (old) { old.gap = gap; return; } const g = facet(L, f), r = room(g.Q.length * 3, gap); if (!r) return; g.W = g.Q.map((p) => to(p, [0, 0, 0])); g.O = to(g.C, [0, 0, 0]); const e = { c, f, g, at: r[0], size: r[1], gap }; faces.set(k, e); if (!byCell.has(c.id)) byCell.set(c.id, new Set()); byCell.get(c.id).add(k); }
+  /** 자리가 모자라면 틈 속의 면부터 비우고 빈자리를 한데 모은다: 잘게 흩어져 있으면 큰 면이 못 들어가 벽에 구멍이 난다. 빛이 새는 석영 틈 곁은 맨 나중에 */
+  function room(n, gap) {
+    const r = P.rent(n); if (r || gap) return r; let got = 0; const want = Math.max(n, cap * 0.05);
+    for (const last of [false, true]) for (const [k, e] of faces) { if (got >= want) break; if (!e.gap || (e.c.solid < 1 || R.cellOf(L, e.f.nb).solid < 1) !== last) continue; got += e.size; drop(k); }
+    P.pack([...faces.values()]); return P.rent(n);
+  }
+  function add(c, f, gap) { const k = key(c.id, f.nb), old = faces.get(k); if (old) { old.gap = gap; return; } const g = facet(L, f), use = g.Q.length * 3, r = room(use, gap); if (!r) return; g.W = g.Q.map((p) => to(p, [0, 0, 0])); g.O = to(g.C, [0, 0, 0]); const e = { c, f, g, at: r[0], size: r[1], use, gap, raw: true }; faces.set(k, e); if (!byCell.has(c.id)) byCell.set(c.id, new Set()); byCell.get(c.id).add(k); }
   /** 틈 속의 면을 그려야 하나: 들여다보이는 깊이까지만. 석영 틈 곁은 모두 그린다 (빠지면 등불 빛이 바위를 지나 틈 속에 샌다) */
   function peek(c, f) { if (c.solid < 1 || R.cellOf(L, f.nb).solid < 1) return true; let w = rims.get(f), s = 9; if (!w) rims.set(f, w = f.P.map((p) => to(p, [0, 0, 0]))); for (const p of w) s = Math.min(s, sunk(p)); return s < PEEK[0] + PEEK[1] * Math.max(lean(up(c.id)), lean(up(f.nb))); }
   /** 칸 하나가 보일 면을 맞춘다: 이웃이 빈 데이거나, 한쪽만 들떠 갈라선 자리 */
@@ -68,8 +74,8 @@ export function createBroken(THREE, mat, cap) {
     mesh: P.mesh, get count() { return faces.size; }, get top() { return P.top; }, cap,
     /** 새 막장: 이미 비었거나 들뜬 칸들의 둘레를 세운다 */
     set(l, fns) { L = l; ({ to, deep, sunk, up, lean, split } = fns); faces.clear(); byCell.clear(); P.clear(); for (const id of around([...Object.keys(L.gone).map(Number), ...fns.hollow, ...fns.hung])) fit(id); for (const e of faces.values()) paint(e); P.flush(true); },
-    /** 떨어지거나 들뜬 칸들과, 다시 칠할 둘레 near(면) → 참 */
-    update(cells, near) { for (const id of around(cells)) fit(id); for (const e of faces.values()) if (near(e)) paint(e); P.flush(false); },
+    /** 떨어지거나 들뜬 칸들과, 다시 칠할 둘레 near(면) → 참. 자리가 모자라 비웠다가 다시 넣은 면(raw)은 멀어도 칠한다 */
+    update(cells, near) { for (const id of around(cells)) fit(id); for (const e of faces.values()) if (e.raw || near(e)) paint(e); P.flush(false); },
   };
 }
 /** 들뜬 한 몸의 성한 겉: 벽의 겉에서 오려 낸 세모들. 한 몸마다 크기가 달라, 같은 크기의 쪽 여럿으로 나눠 담는다 (돌려받은 자리를 남김없이 다시 쓴다) */
