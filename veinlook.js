@@ -112,37 +112,55 @@ export function rockShader(m, u, key = 'tprock') {
 const LODE_BAND = `
           vec4 mq = texture2D(uMap, vec2(clamp(vRk.x / uFW, 0.0, 1.0) * uMapN.x + uMapN.y, clamp(vRk.z / uMapN.w, 0.0, 1.0) * uMapN.z + 0.5 - 0.5 * uMapN.z));
           float fd = vRk.x - uFault.x - uFault.y * vRk.z - uFault.z * (vRk.y - uFaultY), cy0 = mq.x + step(0.0, fd) * uFault.w, ub = abs(vRk.y - cy0), bd = mq.y < 0.002 ? -1.0 : min(mq.y + mq.z - ub, mq.z > 0.002 ? ub - mq.z : 1.0);
-          float cy = cy0 + vRk.z * 0.80, hw = max(0.004, mq.y * mix(1.0, 0.5, smoothstep(0.0, 0.012, mq.z))), dd0 = hw - bd, spread = 0.0, vnK = (1.0 - smoothstep(0.02, 0.30, length(eo))) * step(vCut, 1.5), fresh = clamp(vCut * 2.5, 0.0, 1.0), grav = 1.0, dripK = 0.20 + 0.65 * smoothstep(0.36, 0.60, fbm(vec2(fp.x * 26.0, fp.y * 3.4))), dripL = 0.7, rustK = vnK;
+          float cy = fp.y - (vRk.y - cy0), hw = max(0.004, mq.y * mix(1.0, 0.5, smoothstep(0.0, 0.012, mq.z))), dd0 = hw - bd, spread = 0.0, vnK = (1.0 - smoothstep(0.02, 0.30, length(eo))) * step(vCut, 1.5), fresh = clamp(vCut * 2.5, 0.0, 1.0), grav = 1.0, dripK = 0.20 + 0.65 * smoothstep(0.36, 0.60, fbm(vec2(fp.x * 26.0, fp.y * 3.4))), dripL = 0.7, rustK = vnK;
           if (uFault.w != 0.0) { float fl = abs(fd + (vn(fp * 23.0) - 0.5) * 0.008); diffuseColor.rgb *= 1.0 - 0.42 * (1.0 - smoothstep(0.0012, 0.0050, fl)) * smoothstep(0.25, 0.60, vn(fp * 6.0 + 3.0)); }      // 띠가 어긋난 자리: 가는 틈 한 줄`;
 // 성긴 데는 흰 맥석이 많고 조밀한 데는 광물이 꽉 찼다 (mq.w = 광물이 배인 정도)
 const LODE_RICH = `
           { float gk = clamp((fbm(fp * 15.0 + 5.0) - 0.22) / 0.56, 0.0, 1.0), keep = max(uGlow, smoothstep(-0.12, 0.12, mq.w * 1.06 - gk)); vec3 gang = vec3(0.60, 0.56, 0.50) * (0.42 + 0.85 * texL) * (0.80 + 0.40 * vn(fp * 70.0)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(gang, uHost * (0.5 + texL), (1.0 - fresh) * 0.45), vm * (1.0 - keep)); sp *= keep; }`;
-export function lodeUniforms(THREE) { return { uMap: { value: blankTex(THREE) }, uMapN: { value: new THREE.Vector4(1, 0, 1, 1) }, uFault: { value: new THREE.Vector4() }, uFaultY: { value: 0 }, uAim: { value: new THREE.Vector4(0, 0, 0.05, 0) } }; }
-/** 구운 광맥 지도를 넘긴다 (map: nx×nz×4) */
-export function setLode(THREE, u, { map, fault }, nx, nz, deep) {
+export function lodeUniforms(THREE) { return { uMap: { value: blankTex(THREE) }, uMapN: { value: new THREE.Vector4(1, 0, 1, 1) }, uFault: { value: new THREE.Vector4() }, uFaultY: { value: 0 }, uAim: { value: new THREE.Vector4(0, 0, 0.05, 0) }, uAimD: { value: 0 }, uMaskN: { value: new THREE.Vector4(0, 0, 1, 1) }, uCleft: { value: new THREE.Vector4() }, uCleftR: { value: new THREE.Vector4(1, 1, 1, 0) } }; }
+/** 구운 광맥 지도(map: nx×nz×4)와 빈 틈의 꼴을 넘긴다 */
+export function setLode(THREE, u, { map, fault, cleft: q }, nx, nz, deep) {
+  if (q) { u.uCleft.value.set(q.x, q.y, q.z, q.tilt); u.uCleftR.value.set(q.a, q.b, q.c, 1); } else u.uCleftR.value.w = 0;
   const h = new Uint16Array(map.length); for (let i = 0; i < map.length; i++) h[i] = THREE.DataUtils.toHalfFloat(map[i]);
   if (u.uMap.value !== blank) u.uMap.value.dispose(); const t = new THREE.DataTexture(h, nx, nz, THREE.RGBAFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; u.uMap.value = t;
   u.uMapN.value.set((nx - 1) / nx, 0.5 / nx, (nz - 1) / nz, deep); if (fault) { u.uFault.value.set(fault.x, fault.az, fault.ay, fault.off); u.uFaultY.value = fault.y; } else u.uFault.value.set(9, 0, 0, 0);
 }
-/** faceShader를 시험판에 맞춘다. 꼭짓점: aRk(바위 속 자리) · aCut(0 풍화된 겉 ~ 1 갓 깨진 속, 2 = 빈 틈의 속벽: 띠가 없다) · aOpen(1 = 빈 구멍). stone = 떨어진 돌 (돌아가도 결과 띠가 그 돌의 것) */
-export function lodeShader(m, u, lu, key, stone = false) {
-  faceShader(m, u, key); m.defines = { ...m.defines, LODE: 1, FPX: 'vRk.xy', ...(stone ? { STONE: 1 } : {}) }; const prev = m.onBeforeCompile;
+// 석영이 서 있던 빈 틈 속인가 (lode.mjs의 cleftAt과 같은 식. 틈의 벽 그물과 틈이 벌어지지 않게 2mm 덜 도려낸다)
+const LODE_HOLLOW = `
+  uniform vec4 uCleft; uniform vec4 uCleftR;
+  bool hollow(vec3 p) { if (uCleftR.w < 0.5) return false; float u = (p.x - uCleft.x) / uCleftR.x, v = (p.y - uCleft.y - uCleft.w * (p.x - uCleft.x)) / uCleftR.y, r = 1.0 - u * u - v * v; if (r <= 0.004) return false; float h = uCleftR.z * pow(r, 0.36); return h > 0.02 && abs(p.z - uCleft.z) < h - 0.002; }`;
+/** faceShader를 시험판에 맞춘다. part: 'front' 성한 겉 (깨져 나간 자리는 uCrackTex의 b로 도려낸다) · 'cut' 깨진 벽면과 틈의 벽 · 'stone' 떨어진 돌 (돌아가도 결과 띠가 그 돌의 것)
+ *  꼭짓점: aRk(바위 속 자리) · aMix(그늘, 깨진 정도 0 겉 ~ 1 속 · 2 = 틈의 벽: 띠가 없다, 모서리까지 거리 m, 모서리의 결 0~1 금 · 음수 = 튀어나온 모서리) */
+export function lodeShader(m, u, lu, key, part = 'front') {
+  const stone = part === 'stone', mix = part !== 'front';
+  faceShader(m, u, key); m.defines = { ...m.defines, LODE: 1, FPX: 'vRk.xy', ...(stone ? { STONE: 1 } : {}), ...(mix ? { LODE_MIX: 1 } : {}) }; const prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh) => {
     prev(sh); Object.assign(sh.uniforms, lu);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRk; attribute float aOpen; varying vec3 vRk; varying float vOpen;')
-      .replace('vFp = aFp;', `vRk = aRk; vOpen = aOpen; vFp = aRk.xy + aRk.z * vec2(0.55, 0.80);`);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aRk; varying vec3 vRk;${mix ? ' attribute vec4 aMix; varying vec4 vMix;' : ''}`)
+      .replace('vFp = aFp; vCut = aCut;', `vRk = aRk; vFp = aRk.xy + aRk.z * vec2(0.55, 0.80); ${mix ? 'vMix = aMix; vCut = aMix.y;' : 'vCut = 0.0;'}`);
     if (stone) sh.vertexShader = sh.vertexShader.replace('vTpPos = tpW.xyz;', 'vTpPos = vec3(aRk.x, -aRk.y, -aRk.z);');
-    const flat = `
-        vec3 rkFlat() { vec3 n = cross(dFdx(vTpPos), dFdy(vTpPos)); float l = dot(n, n); return l > 1e-16 ? n * inversesqrt(l) : vec3(0.0, 0.0, 1.0); }
-        vec3 rkN() { ${stone ? 'return rkFlat();' : 'vec3 a = vTpN / max(length(vTpN), 1e-5), b = rkFlat(), n = mix(a, b, smoothstep(0.35, 0.75, vCut) * (1.0 - smoothstep(0.50, 0.75, dot(a, b)))); return n / max(length(n), 1e-5);'} }`;
-    let f = (stone ? sh.fragmentShader.replace('if (uCrackOn > 0.5) {', 'if (false) {') : sh.fragmentShader).split('normalize(vTpN)').join('rkN()').replace('#include <color_fragment>', '\n if (vOpen > 0.985) discard;\n#include <color_fragment>');
-    f = f.replace('float h21(vec2 p)', `varying vec3 vRk; varying float vOpen; uniform sampler2D uMap; uniform vec4 uMapN; uniform vec4 uFault; uniform float uFaultY; uniform vec4 uAim;\n float h21(vec2 p)`).replace('uniform sampler2D tpMap;', `uniform sampler2D tpMap;${flat}`);
-    if (stone) f = f.replace('normal = normalize((viewMatrix * vec4(tpWN, 0.0)).xyz); tpGN = normalize((viewMatrix * vec4(tpNW, 0.0)).xyz);', '{ vec3 fv = cross(dFdx(vViewPosition), dFdy(vViewPosition)); fv /= max(length(fv), 1e-9); tpGN = fv; fv += (tpWN - tpNW) * 0.8; normal = fv / max(length(fv), 1e-5); }');
+    const flat = stone ? `
+        vec3 rkN() { vec3 n = cross(dFdx(vTpPos), dFdy(vTpPos)); float l = dot(n, n); return l > 1e-16 ? n * inversesqrt(l) : vec3(0.0, 0.0, 1.0); }` : `
+        vec3 rkN() { return vTpN / max(length(vTpN), 1e-5); }`;
+    let f = sh.fragmentShader.split('normalize(vTpN)').join('rkN()').replace('#include <color_fragment>', `\n${part === 'front' ? ' vec4 mk = texture2D(uCrackTex, (vRk.xy - uMaskN.xy) * uMaskN.zw); if (mk.b < 0.46) discard;' : part === 'cut' ? ' if (vCut < 1.5 && hollow(vRk)) discard;' : ''}\n#include <color_fragment>`);
+    f = f.replace('float h21(vec2 p)', `varying vec3 vRk; ${mix ? 'varying vec4 vMix;' : ''} uniform sampler2D uMap; uniform vec4 uMapN; uniform vec4 uFault; uniform float uFaultY; uniform vec4 uAim; uniform float uAimD; uniform vec4 uMaskN;${LODE_HOLLOW}\n float h21(vec2 p)`).replace('uniform sampler2D tpMap;', `uniform sampler2D tpMap;${flat}`);
+    // 깨진 면의 잔면: 손톱만 한 모난 면들이 저마다 조금씩 다른 쪽을 본다 (곧은 면이 칼로 자른 듯 보이지 않게)
+    if (mix) f = f.replace('float edgeDist(vec2 p)', `vec3 chipN(vec3 q, vec3 n) { vec3 a = abs(n); vec2 p = (a.y > a.x && a.y > a.z ? q.xz : a.x > a.z ? q.zy : q.xy) * 31.0; p += (vec2(vn(p * 0.7), vn(p * 0.7 + 9.0)) - 0.5) * 0.9; vec2 i = floor(p), f = fract(p), id = i; float d1 = 8.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), o = g + vec2(h21(i + g), h21(i + g + 17.3)) - f; float d = dot(o, o); if (d < d1) { d1 = d; id = i + g; } } vec3 r = vec3(h21(id + 3.1), h21(id + 7.7), h21(id + 11.9)) - 0.5; return r - n * dot(r, n); }
+  float edgeDist(vec2 p)`).replace('normal = normalize(normal + vTx * on.x + vTy * on.y);', `normal = normalize(normal + vTx * on.x + vTy * on.y${stone ? ' + chipN(vTpPos, rkN()) * 0.42' : ' + (viewMatrix * vec4(chipN(vTpPos, rkN()), 0.0)).xyz * 0.42'});`);
+    if (stone) f = f.replace('normal = normalize((viewMatrix * vec4(tpWN, 0.0)).xyz); tpGN = normalize((viewMatrix * vec4(tpNW, 0.0)).xyz);', '{ vec3 fv = cross(dFdx(vViewPosition), dFdy(vViewPosition)); fv /= max(length(fv), 1e-9); tpGN = fv; diffuseColor.rgb *= mix(0.58, 1.05, smoothstep(-0.75, 0.70, dot(viewMatrix[1].xyz, fv))); fv += (tpWN - tpNW) * 0.8; normal = fv / max(length(fv), 1e-5); }');
     // 겨눈 고리: 바위 겉을 따라 그린다. 보이는 원이 곧 맞을 자리와 갈라질 넓이다
-    else f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (uAim.w > 0.0) { float ad = distance(vRk.xy, uAim.xy), aw = 0.0016 + 0.010 * uAim.z, aa = max(fwidth(ad), 0.0003), ar = 1.0 - smoothstep(aw - aa, aw + aa, abs(ad - uAim.z)), an = 1.0 - smoothstep(0.004 - aa, 0.004 + aa, ad), ah = max(1.0 - smoothstep(aw, aw * 3.0, abs(ad - uAim.z)), 1.0 - smoothstep(0.004, 0.011, ad)); diffuseColor.rgb *= 1.0 - 0.55 * ah * uAim.w; totalEmissiveRadiance += vec3(1.0, 0.88, 0.66) * (ar * 0.62 + an * 0.9) * uAim.w; }');
+    else f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float aim1 = uAim.w * (1.0 - smoothstep(0.08, 0.14, abs(vRk.z - uAimD))); if (aim1 > 0.0) { float ad = distance(vRk.xy, uAim.xy), aw = 0.0016 + 0.010 * uAim.z, aa = max(fwidth(ad), 0.0003), ar = 1.0 - smoothstep(aw - aa, aw + aa, abs(ad - uAim.z)), an = 1.0 - smoothstep(0.004 - aa, 0.004 + aa, ad), ah = max(1.0 - smoothstep(aw, aw * 3.0, abs(ad - uAim.z)), 1.0 - smoothstep(0.004, 0.011, ad)); diffuseColor.rgb *= 1.0 - 0.55 * ah * aim1; totalEmissiveRadiance += vec3(1.0, 0.88, 0.66) * (ar * 0.62 + an * 0.9) * aim1; }');
     sh.fragmentShader = f;
   };
   m.customProgramCacheKey = () => key; return m;
+}
+/** 그림자에 쓰는 깊이 재질: 도려낸 자리로는 빛이 든다 */
+export function lodeDepth(THREE, u, lu, part) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uCrackTex: u.uCrackTex, uMaskN: lu.uMaskN, uCleft: lu.uCleft, uCleftR: lu.uCleftR }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRk; attribute vec4 aMix; varying vec3 vRk; varying float vHol;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRk = aRk; vHol = aMix.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vRk; varying float vHol; uniform sampler2D uCrackTex; uniform vec4 uMaskN;${LODE_HOLLOW}\nvoid main() {\n ${part === 'front' ? 'if (texture2D(uCrackTex, (vRk.xy - uMaskN.xy) * uMaskN.zw).b < 0.46) discard;' : 'if (vHol < 1.5 && hollow(vRk)) discard;'}`); };
+  m.customProgramCacheKey = () => 'lodedepth' + part; return m;
 }
 
 // ---- 광맥이 드러난 통바위 면 재질 (채굴 화면과 광산 벽 광맥이 같이 쓴다) ----
@@ -197,10 +215,17 @@ export function faceShader(m, u, key = 'tpface', rock = null) {
         ` + VEIN_NOISE + (rock ? ROCK_LOOK : ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 fp = vFp;
+        #ifdef LODE_MIX
+          // 깨진 면은 향한 쪽에서 무늬를 읽는다 (비스듬한 면에서 늘어나지 않게)
+          { vec3 fa = abs(rkN()); fp = fa.y > max(fa.x, fa.z) ? vec2(vRk.x, vRk.z + 2.0) : vec2(fa.x > fa.z ? vRk.z + 4.0 : vRk.x, vRk.y + vRk.z * 0.80); }
+        #endif
         // 꼭짓점 색 = 그늘(판 깊이·틈·가장자리). 빛깔을 다 그린 뒤 곱한다
         float ao = 1.0;
         #ifdef USE_COLOR
           ao = max(0.05, vColor.r);
+        #endif
+        #ifdef LODE_MIX
+          ao = max(0.05, vMix.x); diffuseColor.rgb *= ao;
         #endif
         float texL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / ao;
         // 가까이서 보이는 잔결
@@ -237,6 +262,10 @@ export function faceShader(m, u, key = 'tpface', rock = null) {
         diffuseColor.rgb = mix(diffuseColor.rgb, hc * mix(vec3(1.0), uTint, 0.6), uHostMix * (1.0 - uHostEdge * smoothstep(0.0, 0.5, length(eo))));
         // 깎인 자리: 풍화된 겉을 벗긴 속살 (조금 밝고 채도가 낮다)
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * 1.3, clamp(vCut * 1.5, 0.0, 1.0) * 0.55);
+        #ifdef LODE_MIX
+          // 갓 깨진 속살의 얼룩과 가는 켜 자국
+          diffuseColor.rgb *= (0.74 + 0.42 * smoothstep(0.22, 0.78, fbm(fp * 12.0 + 2.0))) * (0.93 + 0.12 * vn(vec2(fp.x * 3.0, fp.y * 52.0)));
+        #endif
         if (uHostLook > 0.5 && uHostLook < 1.5) {
           // 갓 갈라진 화강암: 흰 석영·살빛 장석·까만 운모가 또렷하다
           float gk = clamp(vCut * 1.5, 0.0, 1.0), g1 = vn(fp * 150.0 + 3.0), g2 = vn(fp * 96.0 + 21.0);
@@ -259,22 +288,39 @@ export function faceShader(m, u, key = 'tpface', rock = null) {
         ${LODE_RICH}
         #endif
         // 금: 곡괭이로 친 자리에 갈라진 선
-        float crim = 0.0, cr = (1.0 - smoothstep(0.0, 0.045, edgeDist(fp * 7.0 + 5.0))) * smoothstep(0.08, 0.55, vCrack);
+        float crim = 0.0, cr = 0.0;
+        #ifndef LODE
+        cr = (1.0 - smoothstep(0.0, 0.045, edgeDist(fp * 7.0 + 5.0))) * smoothstep(0.08, 0.55, vCrack);
         cr = max(cr, (1.0 - smoothstep(0.0, 0.035, edgeDist(fp * 15.0))) * smoothstep(0.45, 1.0, vCrack) * 0.7);
+        #endif
         if (uCrackOn > 0.5) {
           // 조각 경계까지 거리 그림: 선 굵기를 거리로 그려 확대해도 또렷하다
+          #ifdef LODE_MIX
+          vec2 tc = vec2(0.5), cs = vec2(min(1.0, vMix.z / 0.008), max(0.0, vMix.w));
+          #elif defined(LODE)
+          vec2 tc = vec2(0.5), cs = mk.rg;
+          #else
           vec2 tc = FPX / vec2(uFW, uFH);
           vec2 cs = texture2D(uCrackTex, tc).rg;
+          #endif
           // 다 갈라져 들뜬 조각은 틈이 벌어진다: 다음에 무너질 자리가 눈에 들어온다
           float ce = cs.r * 0.008, cw = 0.0009 + 0.0019 * cs.g + 0.0022 * smoothstep(0.86, 1.0, cs.g), caa = max(fwidth(ce) * 0.8, 0.00015);
-          #ifdef LODE
+          #ifdef LODE_MIX
           cw *= 0.62;
+          #elif defined(LODE)
+          cw = max(cw * 0.62, 0.0013) * (0.72 + 0.56 * vn(fp * 34.0));      // 거리 그림의 눈금(4mm)보다 가늘면 끊겨 점선이 된다
           #endif
           cr = cs.g * (1.0 - smoothstep(cw - caa, cw + caa, ce)) * step(0.0, tc.x) * step(tc.x, 1.0) * step(0.0, tc.y) * step(tc.y, 1.0);
           // 금 둘레 그늘 (갈라진 틈 깊이)
           cr = max(cr, cs.g * 0.35 * (1.0 - smoothstep(cw, cw * 3.0, ce)));
           // 갓 갈라진 모서리는 밝다: 알록달록한 광맥 위에서도 금이 읽힌다
           crim = cs.g * smoothstep(cw, cw + 0.0009 + caa, ce) * (1.0 - smoothstep(cw + 0.0012, cw + 0.0030 + caa, ce));
+          #ifdef LODE_MIX
+          // 튀어나온 모서리는 갓 깨져 밝고, 구석은 어둑하다
+          crim += step(vMix.w, -0.5) * (1.0 - smoothstep(0.0006, 0.0034, vMix.z + (vn(fp * 80.0) - 0.4) * 0.0024)) * 0.9 * step(vCut, 1.5) * smoothstep(0.28, 0.62, vn(fp * 27.0 + 3.0)) * clamp(0.0020 / max(fwidth(vMix.z), 1e-5), 0.0, 1.0);
+          #elif defined(LODE)
+          crim += 0.9 * (1.0 - smoothstep(0.0010, 0.0036, (mk.b - 0.5) * 0.016 + (vn(fp * 80.0) - 0.4) * 0.0024)) * step(mk.b, 0.99);      // 깨져 나간 자리의 언저리
+          #endif
         }
         diffuseColor.rgb = (diffuseColor.rgb + crim * 0.16) * (1.0 - cr * 0.82) * ao;
         float specM = sp * vm;`)
