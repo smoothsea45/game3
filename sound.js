@@ -107,6 +107,8 @@ export const sfx = {
   slab(r = 0.08) { const k = clamp(r / 0.17, 0.12, 1); play('rock', 0.42 + 0.6 * k, { rate: 1.3 - 0.42 * k }); play('stones', 0.3 + 0.55 * k, { rate: 1.22 - 0.3 * k, delay: 0.2 }); if (k > 0.55) play('ram', 0.7 * k, { rate: 0.85, delay: 0.24, cut: 1200 }); },
   // 채광 시험판: 뜯기는 소리와 바닥에 닿는 소리를 나눈다 (돌이 정말 닿을 때 낸다). 클수록 낮고 묵직하다
   tear(r = 0.08) { const k = clamp(r / 0.17, 0.12, 1); play('rock', 0.42 + 0.6 * k, { rate: 1.3 - 0.42 * k }); },
+  /** 들뜬 돌이 비집혀 밀려 나온다: 돌끼리 갈리고 부스러기가 조금 흐른다 */
+  budge(k = 0.5) { play('drag', 0.42 + 0.5 * k, { rate: 1.3 - 0.35 * k }); play('stones', 0.05 + 0.1 * k, { rate: rnd(1.5, 1.7), delay: 0.1 }); },
   drop(kg = 1) { const k = clamp(Math.sqrt(kg) / 3, 0.08, 1); play('stones', 0.14 + 0.5 * k, { rate: 1.42 - 0.5 * k }); if (kg > 0.8) play('ram', 0.12 + 0.62 * k, { rate: 1.15 - 0.35 * k, cut: 1300 }); },
   /** 석영: 금이 가면 짧고 맑게, 깨지면 쨍하고 부서진다 */
   quartz(broke) { play('clink', broke ? 0.95 : 0.5, { rate: broke ? 1.18 : 1.5 }); if (broke) play('stones', 0.42, { rate: 1.65, delay: 0.05 }); },

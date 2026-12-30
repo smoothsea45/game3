@@ -127,8 +127,35 @@ test('뗀 결정은 뗀 차례대로 자리를 받는다: 깔개에서 겹치지
   for (let s = 1; s <= 5; s++) { const L = R.newFace('quartz', s); open(L); open(L); for (const c of [...L.crystals].reverse()) for (let n = 0; n < 40 && !c.st && R.seenCrystal(L, c); n++) R.tap(L, ...body(c)); const got = L.crystals.filter((c) => c.st === 1); assert.deepEqual(got.map((c) => c.no).sort((a, b) => a - b), got.map((_, i) => i)); }
 });
 
+test('들뜬 돌: 치기 전에는 없고, 한 번 밀려 나온 것은 도로 들어가지 않는다. 떨어지면 들뜬 것에서 빠진다', () => {
+  for (const kind of KIND) {
+    const L = R.newFace(kind, 12), r = roll(3); assert.deepEqual(R.leaning(L), []); let was = {}, most = 0;
+    for (let i = 0; i < 26; i++) { const q = R.strike(L, 0.5 + r() * 1.4, 0.35 + r() * 0.8, 0.4 + r() * 0.5); for (const id in was) if (!L.gone[id]) assert.ok(L.lean[id] >= was[id], `칸 ${id}: ${was[id]} → ${L.lean[id]}`); for (const id in L.lean) { assert.ok(!L.gone[id], `떨어진 칸 ${id}이 들떠 있다`); assert.ok(L.lean[id] > 0 && L.lean[id] <= 1); if (!(L.lean[id] <= (was[id] || 0))) assert.ok(q.near.has(+id) || R.leaning(L, q.near).some((g) => g.cells.some((c) => c.id === +id)), '달라진 것은 near로 알린다'); } was = { ...L.lean }; most = Math.max(most, R.leaning(L).length); }
+    assert.ok(most >= 5, `${kind} 들뜬 돌 ${most}`);
+  }
+});
+
+test('들뜬 돌: 앞으로 밀려 나오고, 한 덩이를 넘지 않으며, 성한 바위에 붙은 둘레는 들뜨지 않는다', () => {
+  for (const kind of KIND) { const L = R.newFace(kind, 13); beat(L, 24, 7, 0.6); const G = R.leaning(L), ids = G.flatMap((g) => g.cells.map((c) => c.id)); assert.ok(G.length > 4); assert.equal(new Set(ids).size, ids.length, '한 칸은 한 몸에만 든다');
+    for (const g of G) { assert.ok(Math.abs(Math.hypot(...g.way) - 1) < 1e-9 && g.way[2] < -0.39, `나오는 쪽 ${g.way}`); assert.ok(Math.hypot(...g.turn) <= 1 + 1e-9); assert.ok([...g.at, g.x, g.y, g.z, g.kg, g.u].every(Number.isFinite)); assert.equal(new Set(g.cells.map((c) => c.lump)).size, 1); assert.ok(g.cells.every((c) => !c.fixed)); assert.ok(Math.hypot(g.at[0] - g.x, g.at[1] - g.y, g.at[2] - g.z) < 0.25); } }
+});
+
+test('들뜬 돌: 많이 벌어진 것일수록 떨어지기 직전이다 (같은 힘으로 쳐 보면 안다)', () => {
+  const few = [], much = []; for (const [kind, seed] of [['copper', 268], ['copper', 31], ['quartz', 4]]) { const L = R.newFace(kind, seed), r = roll(9), any = () => R.strike(L, 0.5 + r() * 1.4, 0.35 + r() * 0.8, 0.5); for (let i = 0; i < 12; i++) any();
+    for (let i = 0; i < 50; i++) { const G = R.leaning(L).filter((g) => g.cells.some((c) => c.id === R.topAt(L, g.x, g.y).id)); if (!G.length) { any(); continue; } const g = G[Math.floor(r() * G.length)]; R.strike(L, g.x, g.y, 0.5); (g.u < 0.2 ? few : g.u > 0.6 ? much : []).push(g.cells.filter((c) => L.gone[c.id]).length > g.cells.length / 2 ? 1 : 0); } }
+  assert.ok(few.length > 20 && much.length > 20, `${few.length} ${much.length}`); assert.ok(avg(few) < 0.3, `조금 들뜬 것 ${avg(few)}`); assert.ok(avg(much) > 0.5 && avg(much) > avg(few) * 2.5, `많이 들뜬 것 ${avg(much)}`);
+});
+
+test('들뜬 정도는 보이는 것일 뿐이다: 무엇이 언제 떨어지는지는 그대로다', () => {
+  for (const kind of KIND) { const a = R.newFace(kind, 14), b = R.newFace(kind, 14), r = roll(6); for (let i = 0; i < 22; i++) { const x = 0.5 + r() * 1.4, y = 0.35 + r() * 0.8, p = 0.4 + r() * 0.6, q = R.strike(a, x, y, p); b.lean = {}; const w = R.strike(b, x, y, p); assert.deepEqual(q.chunks.map((h) => h.cells.map((c) => c.id)), w.chunks.map((h) => h.cells.map((c) => c.id))); } assert.deepEqual(copy(a).cr, copy(b).cr); }
+});
+
+test('석영: 살아 있는 결정이 붙은 바위는 들뜨지 않는다 (결정이 허공에 뜨지 않게)', () => {
+  let n = 0; for (let s = 1; s <= 4; s++) { const L = R.newFace('quartz', s); open(L); open(L); beat(L, 10, s, 0.7); const on = new Set(R.leaning(L).flatMap((g) => g.cells.map((c) => c.id))); for (const c of L.crystals) { if (c.st) continue; n++; assert.ok(!on.has(R.cellAt(L, c.x, c.y, c.z + 0.012)), `씨앗 ${s} 결정 ${c.no}`); } } assert.ok(n > 15, `${n}개`);
+});
+
 test('떠났다 돌아와도 그대로다: 상태는 JSON으로 온전히 남는다', () => {
-  for (const kind of KIND) { const L = R.newFace(kind, 17); beat(L, 12); const M = copy(L); const a = beat(L, 7, 31), b = beat(M, 7, 31); assert.deepEqual(a.map((r) => [r.kg, r.loose, r.chunks.length]), b.map((r) => [r.kg, r.loose, r.chunks.length])); assert.deepEqual(copy(L), copy(M)); }
+  for (const kind of KIND) { const L = R.newFace(kind, 17); beat(L, 12); const M = copy(L); const a = beat(L, 7, 31), b = beat(M, 7, 31); assert.deepEqual(a.map((r) => [r.kg, r.loose, r.chunks.length]), b.map((r) => [r.kg, r.loose, r.chunks.length])); assert.deepEqual(copy(L), copy(M)); const near = (G) => G.map((g) => [g.u, g.at, g.way, g.turn, g.cells.map((c) => c.id)]); assert.ok(L.lean && R.leaning(L).length); assert.deepEqual(near(R.leaning(L)), near(R.leaning(copy(L)))); }
 });
 
 test('떨어진 돌은 모두 바닥에 내려앉아 멎는다: 가라앉지도, 떠 있지도, 벽 속으로 들어가지도 않는다', () => {
