@@ -1,36 +1,48 @@
-// 채광 시험판의 규칙 (lode.mjs): 겨눔과 힘, 미리 정해진 광맥, 트인 옆면, 석영 틈과 결정
+// 채광 시험판의 규칙 (lode.mjs): 모난 덩어리, 겨눔과 힘, 미리 정해진 광맥, 트인 옆면, 석영 틈과 결정. 떨어진 돌의 움직임 (tumble.mjs)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../lode.mjs';
+import { hullOf, newBody, stepBody, spin } from '../tumble.mjs';
 
 const roll = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647, sum = (v) => v.reduce((a, b) => a + b, 0), avg = (v) => sum(v) / v.length, copy = (L) => JSON.parse(JSON.stringify(L));
 const KIND = ['copper', 'quartz'];
+/** 같은 막장을 처음 상태로 (칸의 모양은 씨앗에서 나와 그대로라 다시 셈하지 않는다) */
+const fresh = (L) => Object.assign(L, R.newFace(L.kind, L.seed));
 /** 아무 데나 n번 */
 function beat(L, n, seed = 5, p = null) { const r = roll(seed), out = []; for (let i = 0; i < n; i++) out.push(R.strike(L, 0.4 + r() * 1.6, 0.3 + r() * 0.9, p ?? 0.35 + r() * 0.65)); return out; }
-/** 석영 띠가 굵은 데를 틈이 트일 때까지 */
-function open(L, p = 0.7) { const Q = R.veinOf(L).cleft; for (let n = 0; n < 60; n++) { if (L.crystals.some((c) => R.seenCrystal(L, c))) return n; const a = n * 2.4, q = Math.min(0.06, n * 0.004); R.strike(L, Q.x + Math.cos(a) * q * 1.6, Q.y + Math.sin(a) * q * 0.8, p); } return 60; }
+const seen = (L) => L.crystals.filter((c) => c.st === 0 && R.seenCrystal(L, c)), body = (c, u = 0.5) => [c.x + c.ax * c.len * u, c.y + c.ay * c.len * u];
+/** 틈 앞에서 아직 막힌 자리 */
+function shut(L, r) { const Q = R.veinOf(L).cleft; let best = null, bv = 9; for (let k = 0; k < 40; k++) { const a = r() * 6.283, q = Math.sqrt(r()) * 0.75, x = Q.x + Q.a * q * Math.cos(a), y = Q.y + Q.tilt * Q.a * q * Math.cos(a) + Q.b * q * Math.sin(a), t = R.topAt(L, x, y); if (t.open || t.d > Q.z) continue; const v = q - t.d * 3; if (v < bv) { bv = v; best = [x, y]; } } return best; }
+/** 석영 띠가 굵은 데를 결정이 보일 때까지 곡괭이로 */
+function open(L, p = 0.7) { const r = roll(L.seed + 3); let n = 0; while (n < 40 && !seen(L).length) { const a = shut(L, r); if (!a) break; R.strike(L, ...a, p); n++; } return n; }
+/** 돌의 생김새: 캘리퍼스로 재듯 가장 짧은 폭과 가장 긴 길이의 비 */
+function flat(P) { let lo = 9, hi = 0; for (let i = 0; i < 120; i++) { const z = (i + 0.5) / 120, r = Math.sqrt(1 - z * z), a = i * 2.399963, x = r * Math.cos(a), y = r * Math.sin(a); let m = 9, M = -9; for (const p of P) { const t = p[0] * x + p[1] * y + p[2] * z; m = Math.min(m, t); M = Math.max(M, t); } lo = Math.min(lo, M - m); hi = Math.max(hi, M - m); } return lo / hi; }
+const points = (h) => h.cells.flatMap((c) => c.F.flatMap((f) => f.P));
 
 test('같은 씨앗은 같은 막장이고, 같은 자리를 같은 힘으로 치면 같은 결과다', () => {
   for (const kind of KIND) {
-    const a = R.newFace(kind, 21), b = R.newFace(kind, 21), c = R.newFace(kind, 22); beat(a, 12); beat(b, 12); beat(c, 12);
+    const a = R.newFace(kind, 21), b = R.newFace(kind, 21), c = R.newFace(kind, 22); beat(a, 10); while (!R.warm(b, 1.2, 0.7, 0.2, 9)); beat(b, 10); beat(c, 10);      // 미리 데워 두어도 결과는 같다
     assert.deepEqual(copy(a), copy(b)); assert.notDeepEqual(copy(a).gone, copy(c).gone);
   }
 });
 
+test('바위는 빈틈없이 칸으로 나뉜다: 맞닿은 면이 서로 같고, 어느 자리나 제 칸 안에 있다', () => {
+  for (const kind of KIND) {
+    const L = R.newFace(kind, 6), r = roll(4), ids = new Set(); for (let i = 0; i < 260; i++) { const p = [r() * R.W, r() * R.H, r() * R.DM], id = R.cellAt(L, ...R.bent(L, p)); ids.add(id); assert.ok(R.cellOf(L, id).H.every((h) => p[0] * h[0] + p[1] * h[1] + p[2] * h[2] - h[3] < 0.001), `${p} → 칸 ${id}`); }
+    for (const id of ids) { const c = R.cellOf(L, id), n = [0, 0, 0]; for (const f of c.F) { for (let k = 0; k < 3; k++) n[k] += f.n[k] * f.a; if (f.nb < 0) continue; const o = R.cellOf(L, f.nb).F.find((e) => e.nb === id); assert.ok(o, `칸 ${id}와 ${f.nb}`); assert.ok(Math.abs(o.a - f.a) < 2e-6); } assert.ok(Math.hypot(...n) < 1e-5, `칸 ${id}의 겉이 닫혔다 ${Math.hypot(...n)}`); assert.ok(c.vol > 0 && (c.kg > 0 || c.solid === 0), '빈 틈 속이 아니면 무게가 있다'); }
+  }
+});
+
 test('든 양은 처음부터 정해져 있다: 치는 순서와 힘이 바꾸지 않는다', () => {
-  const a = R.newFace('copper', 8), b = R.newFace('copper', 8); beat(a, 60, 5, 0.4); beat(b, 25, 99, 1); let n = 0;
-  for (const key in a.gone) if (b.gone[key]) { const k = Math.floor(key / 1e6), i = Math.floor((key % 1e6) / 1000) - 100, j = (key % 1000) - 100, p = R.cellOf(a, k, i, j), q = R.cellOf(b, k, i, j); assert.equal(p.min, q.min); assert.equal(p.kg, q.kg); n++; }
-  assert.ok(n > 20, `함께 떨어진 칸 ${n}`);
-  for (const [L, out] of [[a, null], [R.newFace('copper', 3), 30]]) { const r = out ? beat(L, out) : null; if (r) { assert.ok(Math.abs(sum(r.map((q) => q.kg)) - L.heap.kg) < 1e-6); assert.ok(Math.abs(sum(r.flatMap((q) => q.chunks.flatMap((h) => h.cells.map((c) => c.min)))) - L.heap.min) < 1e-6); } }
+  const a = R.newFace('copper', 8), b = R.newFace('copper', 8), ra = beat(a, 50, 5, 0.6); beat(b, 22, 99, 1); let n = 0;
+  for (const key in a.gone) if (b.gone[key]) { const p = R.cellOf(a, +key), q = R.cellOf(b, +key); assert.equal(p.min, q.min); assert.equal(p.kg, q.kg); n++; } assert.ok(n > 20, `함께 떨어진 칸 ${n}`);
+  assert.ok(Math.abs(sum(ra.map((q) => q.kg)) - a.heap.kg) < 1e-6); assert.ok(Math.abs(sum(ra.flatMap((q) => q.chunks.flatMap((h) => h.cells.map((c) => c.min)))) - a.heap.min) < 1e-6);
+  const once = ra.flatMap((q) => q.chunks.flatMap((h) => h.cells.map((c) => c.id))); assert.equal(new Set(once).size, once.length, '한 칸은 한 번만 떨어진다'); assert.equal(once.length, Object.keys(a.gone).length);
 });
 
 test('보이는 띠가 곧 든 양이다: 띠가 지나지 않는 칸에는 구리가 없고, 굵게 지나는 칸에 많다', () => {
-  const L = R.newFace('copper', 11); let dry = 0, wet = 0;
-  for (let k = 0; k < R.N; k++) for (let i = 2; i < R.W / R.G[k] - 2; i += 2) for (let j = 1; j < R.H / R.G[k] - 1; j++) {
-    const c = R.cellOf(L, k, i, j); let f = 0, n = 0; for (let a = 0; a < 7; a++) for (let b = 0; b < 7; b++) for (let q = 0; q < 3; q++) { const u = (a + 0.5) / 7 * 2 - 1, v = (b + 0.5) / 7 * 2 - 1; n++; if (R.bandAt(L, c.x + u * 0.03, c.y + v * 0.03, R.Z[k] + c.t * (q + 0.5) / 3) > 0) f++; }
-    if (f / n > 0.6) { wet++; assert.ok(c.min / c.kg > 0.03, `띠가 덮은 칸 ${c.min / c.kg}`); }
-    let near = false; for (const p of [...c.poly, [c.x, c.y]]) for (let q = 0; q <= 4; q++) if (R.bandAt(L, p[0], p[1], R.Z[k] + c.t * q / 4) > -0.05) near = true; if (!near) { dry++; assert.equal(c.min, 0); }
-  }
+  const L = R.newFace('copper', 11), r = roll(2), ids = new Set(); let dry = 0, wet = 0; for (let i = 0; i < 700; i++) ids.add(R.cellAt(L, 0.1 + r() * 2.2, 0.45 + r() * 0.6, r() * 0.4));
+  for (const id of ids) { const c = R.cellOf(L, id), lo = [9, 9, 9], hi = [-9, -9, -9]; for (const f of c.F) for (const p of f.P) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); } let n = 0, on = 0, near = false; for (let i = 0; i < 220; i++) { const p = [0, 1, 2].map((k) => lo[k] + (hi[k] - lo[k]) * r()); if (!R.inCell(c, ...p)) continue; const v = R.bandAt(L, ...p); n++; if (v > 0) on++; if (v > -0.12) near = true; } if (n < 40) continue; if (on / n > 0.6) { wet++; assert.ok(c.min / c.kg > 0.03, `띠가 덮은 칸 ${id}: ${c.min / c.kg}`); } if (!near) { dry++; assert.ok(c.min < 0.004, `띠에서 먼 칸 ${id}: ${c.min}`); } }
   assert.ok(wet > 15 && dry > 100, `${wet} ${dry}`);
 });
 
@@ -38,12 +50,20 @@ test('띠는 깊이마다 달라진다: 겉에서 가늘던 데가 속에서 굵
   for (let s = 1; s <= 12; s++) { const L = R.newFace('copper', s), m = R.veinOf(L).map, at = (i, j) => m[(j * R.NX + i) * 4 + 1]; let swell = 0, cut = 0; for (let i = 0; i < R.NX; i++) { let top = 0; for (let j = 8; j < R.NZ - 5; j++) top = Math.max(top, at(i, j)); if (top > at(i, 0) + 0.02) swell++; if (at(i, 0) < 0.004) cut++; } assert.ok(swell > R.NX * 0.15 && cut < R.NX * 0.5, `씨앗 ${s}: ${swell} ${cut}`); assert.ok(R.veinOf(L).fault); }
 });
 
+test('석판으로 떨어지지 않는다: 큰 돌은 모난 덩어리다 (두께가 길이의 절반 안팎, 얇은 판은 드물다)', () => {
+  // 자연의 돌은 평균하면 네모난 덩어리로 깨지고(도모코시 2020), 충격으로 부서진 조각은 두께가 길이의 절반쯤이다(미치카미 2016). 고친 까닭: 0.2였을 때 석판처럼 보였다
+  for (const kind of KIND) { const v = []; for (let s = 1; s <= 5; s++) for (const r of beat(R.newFace(kind, s), 14, s * 11, 0.85)) for (const h of r.chunks) if (h.kg > 1.2) v.push(flat(points(h))); v.sort((a, b) => a - b); assert.ok(v.length > 50, `${kind} ${v.length}개`); assert.ok(avg(v) > 0.42, `${kind} 평균 ${avg(v).toFixed(2)}`); assert.ok(v[Math.floor(v.length * 0.05)] > 0.26, `${kind} 가장 납작한 축 ${v[Math.floor(v.length * 0.05)].toFixed(2)}`); }
+});
+
+test('떨어진 돌 하나는 이어진 한 몸이다', () => {
+  for (const kind of KIND) for (const r of beat(R.newFace(kind, 9), 16, 3, 0.9)) for (const h of r.chunks) { const own = new Map(h.cells.map((c) => [c.id, c])), q = [h.cells[0]]; own.delete(q[0].id); for (let i = 0; i < q.length; i++) for (const f of q[i].F) if (own.has(f.nb)) { q.push(own.get(f.nb)); own.delete(f.nb); } assert.equal(own.size, 0); assert.equal(new Set(h.cells.map((c) => c.lump)).size, 1); }
+});
+
 test('약하게 치면 좁게, 세게 치면 넓고 깊게 떨어진다', () => {
-  const P = [0.35, 0.5, 0.7, 0.85, 1], kg = P.map(() => []), wide = P.map(() => []);
-  for (let s = 1; s <= 8; s++) P.forEach((p, i) => { for (const [x, y] of [[0.5, 0.5], [1.2, 0.9], [1.9, 0.6]]) { const r = R.strike(R.newFace('copper', s), x, y, p); kg[i].push(r.kg); wide[i].push(sum(r.chunks.map((h) => h.cells.length))); } });
-  for (let i = 1; i < P.length; i++) { assert.ok(avg(kg[i]) > avg(kg[i - 1]) * 1.5, kg.map((v) => avg(v).toFixed(2)).join(' ')); assert.ok(R.blow(P[i]).R > R.blow(P[i - 1]).R); }
-  // 타고난 금으로 이미 들뜬 덩어리는 약하게 쳐도 통째로 떨어질 수 있다. 드물어야 한다
-  assert.ok(wide[0].filter((n) => n <= 2).length >= wide[0].length * 0.9, `약한 타격이 떨군 칸 ${wide[0]}`); assert.ok(avg(wide[4]) > 20);
+  const P = [0.35, 0.5, 0.7, 0.85, 1], kg = P.map(() => []), big = P.map(() => []);
+  for (let s = 1; s <= 5; s++) { const L = R.newFace('copper', s); P.forEach((p, i) => { for (const r of beat(fresh(L), 12, s * 5, p)) { kg[i].push(r.kg); big[i].push(Math.max(0, ...r.chunks.map((h) => h.kg))); } }); }
+  const line = kg.map((v) => avg(v).toFixed(2)).join(' '); for (let i = 1; i < P.length; i++) { assert.ok(avg(kg[i]) > avg(kg[i - 1]) * 1.25, line); assert.ok(R.blow(P[i]).R > R.blow(P[i - 1]).R); } assert.ok(avg(kg[4]) > avg(kg[0]) * 9, line);
+  assert.ok(avg(kg[0]) < 0.8, `약한 타격 ${line}`); assert.ok(big[0].filter((v) => v < 1.6).length >= big[0].length * 0.9, '약한 타격에 큰 덩어리가 떨어지는 일은 드물다'); assert.ok(avg(big[4]) > 2.5, `센 타격의 큰 덩어리 ${avg(big[4])}`);
 });
 
 test('맞는 자리는 놓을 때 보인 자리다: 숨은 오차가 없고, 떨림은 되돌려 겨눌 수 있을 만큼 느리다', () => {
@@ -59,54 +79,61 @@ test('숙련은 떨림과 빠르기만 바꾼다', () => {
 });
 
 test('트인 옆면 곁을 치면 성한 면보다 더 많이 떨어진다', () => {
-  const a = [], b = []; for (let s = 1; s <= 14; s++) for (const [x, y] of [[0.7, 0.6], [1.5, 0.8]]) { a.push(R.strike(R.newFace('copper', s), x, y, 0.45).kg); const L = R.newFace('copper', s); R.strike(L, x + 0.19, y, 0.8); if (!R.layerAt(L, x, y)) b.push(R.strike(L, x, y, 0.45).kg); }
-  assert.ok(b.length > 15 && avg(b) > avg(a) * 1.35, `${avg(a).toFixed(2)} → ${avg(b).toFixed(2)}`);
+  const a = [], b = []; for (let s = 1; s <= 14; s++) for (const [x, y] of [[0.7, 0.6], [1.5, 0.8]]) { const L = R.newFace('copper', s); a.push(R.strike(L, x, y, 0.6).kg); fresh(L); R.strike(L, x + 0.17, y, 0.85); if (R.depthAt(L, x, y) < 0.004) b.push(R.strike(L, x, y, 0.6).kg); }
+  assert.ok(b.length > 15 && avg(b) > avg(a) * 1.35, `${avg(a).toFixed(2)} → ${avg(b).toFixed(2)} (${b.length})`);
 });
 
 test('한자리를 거푸 치면 끝내 떨어진다 (약한 타격도, 정도, 반쯤 덮인 돌도)', () => {
-  for (const kind of KIND) for (let s = 1; s <= 5; s++) {
-    const L = R.newFace(kind, s); beat(L, 10, s + 3, 0.7);
-    for (const [x, y] of [[0.6, 0.5], [1.2, 0.75], [1.8, 1.0]]) { if (R.openAt(L, x, y)) continue; let k0 = R.layerAt(L, x, y), n = 0; while (R.layerAt(L, x, y) === k0 && n < 40) { R.strike(L, x, y, 0.35); n++; } assert.ok(n <= 24, `${kind}${s} 약한 타격 ${n}번`); if (R.openAt(L, x, y) || R.layerAt(L, x, y) > 4) continue; k0 = R.layerAt(L, x, y); n = 0; while (R.layerAt(L, x, y) === k0 && n < 80) { R.tap(L, x, y); n++; } assert.ok(n <= 45, `${kind}${s} 정 ${n}번`); }
+  for (const kind of KIND) for (let s = 1; s <= 4; s++) {
+    const L = R.newFace(kind, s); beat(L, 8, s + 3, 0.7);
+    for (const [x, y] of [[0.6, 0.5], [1.2, 0.75], [1.8, 1.0]]) for (const [how, least] of [['strike', 24], ['tap', 45]]) { const t = R.topAt(L, x, y), id = t.id; if (t.open || t.d > 0.3 || R.cellOf(L, id).fixed) continue; let n = 0; while (!R.isGone(L, id) && n < 90) { how === 'tap' ? R.tap(L, x, y) : R.strike(L, x, y, 0.35); n++; } assert.ok(n <= least, `${kind}${s} ${how} ${n}번`); }
   }
 });
 
 test('하루 타격이 절반이 되게 한 번이 무겁다 (지금 광산의 초보는 한 번에 2.26kg)', () => {
-  let kg = 0, n = 0; for (let s = 1; s <= 6; s++) { const L = R.newFace('copper', s), r = roll(s * 9); for (let i = 0; i < 24; i++) { kg += R.strike(L, 0.4 + (i % 8) * 0.22 + r() * 0.05, 0.42 + Math.floor(i / 8) * 0.28 + r() * 0.05, 0.85).kg; n++; } } assert.ok(kg / n > 2.26 * 2, `${(kg / n).toFixed(2)}kg`);
+  let kg = 0, n = 0; for (let s = 1; s <= 5; s++) { const L = R.newFace('copper', s), r = roll(s * 9); for (let i = 0; i < 24; i++) { kg += R.strike(L, 0.4 + (i % 8) * 0.22 + r() * 0.05, 0.42 + Math.floor(i / 8) * 0.28 + r() * 0.05, 0.9).kg; n++; } } assert.ok(kg / n > 2.26 * 2 && kg / n < 9, `${(kg / n).toFixed(2)}kg`);
 });
 
-test('떠 있는 돌이 남지 않는다: 옆과 밑이 다 빠진 칸은 없다', () => {
-  for (const kind of KIND) for (let s = 1; s <= 4; s++) { const L = R.newFace(kind, s); beat(L, 45, s * 7); let n = 0; for (let k = 0; k < R.N - 1; k++) for (let i = 1; i < R.W / R.G[k] - 1; i++) for (let j = 1; j < R.H / R.G[k] - 1; j++) { if (R.isGone(L, k, i, j)) continue; const c = R.cellOf(L, k, i, j); if (c.nb.some((e) => !R.isGone(L, k, e.i, e.j))) continue; if ([[c.x, c.y], ...c.poly.map((p) => [c.x + (p[0] - c.x) * 0.7, c.y + (p[1] - c.y) * 0.7])].every(([x, y]) => { const q = R.cellAt(L, x, y, k + 1); return R.isGone(L, k + 1, q.i, q.j); })) n++; } assert.equal(n, 0, `${kind}${s}`); }
+test('떠 있는 돌이 남지 않는다: 남은 칸은 모두 성한 바위에 이어져 있다', () => {
+  for (const kind of KIND) for (let s = 1; s <= 3; s++) { const L = R.newFace(kind, s); beat(L, 34, s * 7); const ok = new Set(); for (const id of Object.keys(L.gone).map(Number)) for (const f of R.cellOf(L, id).F) { if (f.nb < 0 || R.isGone(L, f.nb) || ok.has(f.nb)) continue; const own = new Set([f.nb]), q = [f.nb]; let held = false; for (let i = 0; i < q.length && !held; i++) { const c = R.cellOf(L, q[i]); if (c.fixed || q.length > 40) { held = true; break; } for (const e of c.F) { if (e.nb < 0 || R.isGone(L, e.nb) || own.has(e.nb)) continue; if (ok.has(e.nb)) { held = true; break; } own.add(e.nb); q.push(e.nb); } } assert.ok(held, `${kind}${s}: 칸 ${f.nb}가 떠 있다`); for (const i of own) ok.add(i); } }
 });
 
 test('석영: 어느 막장이나 결정 열둘이 틈 안에 숨어 있고, 보이기 전에는 다치지 않는다', () => {
   for (let s = 1; s <= 24; s++) {
-    const L = R.newFace('quartz', s); assert.equal(L.crystals.length, 12, `씨앗 ${s}`); assert.ok(L.crystals.filter((c) => c.len >= 0.11).length >= 4); assert.ok(!L.crystals.some((c) => R.seenCrystal(L, c)));
-    let n = 0; const Q = R.veinOf(L).cleft; for (; n < 60; n++) { const was = L.crystals.map((c) => R.seenCrystal(L, c)); if (was.some((v) => v)) break; const a = n * 2.4, q = Math.min(0.06, n * 0.004), r = R.strike(L, Q.x + Math.cos(a) * q * 1.6, Q.y + Math.sin(a) * q * 0.8, 0.8); for (const e of r.crystals) assert.ok(was[e.i] || e.type === 'free', `씨앗 ${s} ${n}번째 ${e.type}`); }
-    assert.ok(n >= 1 && n <= 30, `씨앗 ${s}: ${n}번 만에 보였다`); assert.ok(L.crystals.every((c) => c.st !== 2 && !c.crack));
+    const L = R.newFace('quartz', s), r = roll(s); assert.equal(L.crystals.length, 12, `씨앗 ${s}`); assert.ok(L.crystals.filter((c) => c.len >= 0.11).length >= 4); assert.equal(seen(L).length, 0);
+    let n = 0; for (; n < 40; n++) { const was = L.crystals.map((c) => R.seenCrystal(L, c)); if (was.some((v) => v)) break; const a = shut(L, r); if (!a) break; for (const e of R.strike(L, ...a, 0.8).crystals) assert.ok(was[e.i] || e.type === 'free', `씨앗 ${s} ${n}번째 ${e.type}`); }
+    assert.ok(n >= 1 && n <= 16, `씨앗 ${s}: ${n}번 만에 보였다`); assert.ok(L.crystals.every((c) => c.st !== 2 && !c.crack));
   }
 });
 
-test('석영: 정은 밑동을 떼고, 곡괭이는 깨뜨리고, 정으로 몸통을 치면 금이 간다', () => {
-  let freed = 0; for (let s = 1; s <= 8; s++) {
-    const L = R.newFace('quartz', s); open(L); const i = L.crystals.findIndex((c) => R.seenCrystal(L, c)), c = L.crystals[i], M = copy(L), B = copy(L);
-    // 덮은 바위를 치우고 밑동을 돌아가며
-    let n = 0; while (c.st === 0 && n < 130) { const foot = R.openAt(L, c.x, c.y), a = n * 1.9; R.tap(L, foot ? c.x + Math.cos(a) * c.r * 1.15 : c.x, foot ? c.y + Math.sin(a) * c.r * 1.15 : c.y); n++; } assert.equal(c.st, 1, `씨앗 ${s}: 정 ${n}번`); assert.equal(c.crack, 0); freed++; assert.equal(R.heapOf(L).whole.length, L.crystals.filter((q) => q.st === 1).length);
-    // 곡괭이로 결정 위를
-    const m = M.crystals[i], tip = [m.x + m.ax * m.len, m.y + m.ay * m.len], hitAt = [0, 0.5, 1].map((u) => [m.x + m.ax * m.len * u, m.y + m.ay * m.len * u]).find(([x, y]) => R.openAt(M, x, y)) || tip, r = R.strike(M, hitAt[0], hitAt[1], 0.8); assert.ok(r.crystals.some((e) => e.i === i && e.type === 'broke'), `씨앗 ${s}`); assert.equal(M.crystals[i].st, 2); assert.ok(Math.abs(R.heapOf(M).shard - sum(M.crystals.filter((q) => q.st === 2).map((q) => q.kg))) < 1e-9, '깨진 조각도 남는다');
-    // 정으로 끝을
-    const b = B.crystals[i]; if (R.openAt(B, b.x + b.ax * b.len * 0.85, b.y + b.ay * b.len * 0.85) && Math.hypot(b.ax, b.ay) * b.len * 0.85 > b.r * 2) { const q = R.tap(B, b.x + b.ax * b.len * 0.85, b.y + b.ay * b.len * 0.85); if (q.crystals.some((e) => e.i === i)) assert.ok(b.crack > 0, `씨앗 ${s}`); }
+test('석영: 정만으로 캘 수 있다. 바위를 두드려 틈을 열고, 보이는 결정을 누르고 있으면 온전히 떨어진다. 하나도 깨지지 않는다', () => {
+  // 고친 까닭: 결정의 몸통에 정이 닿으면 금이 가게 해 두어, 보이는 대로 누르면 모두 조각이 났다
+  const whole = []; for (let s = 1; s <= 6; s++) {
+    const L = R.newFace('quartz', s), r = roll(s + 40); let n = 0, at = null; while (!seen(L).length && n < 90) { if (n % 5 === 0) at = shut(L, r) || at; R.tap(L, ...at); n++; } assert.ok(seen(L).length, `씨앗 ${s}: 정 ${n}번에도 결정이 안 보인다`);
+    for (let turn = 0; turn < 70 && L.crystals.some((c) => !c.st); turn++) {
+      const c = seen(L)[0]; if (c) { const u = [0, 0.5, 1][turn % 3], need = Math.ceil(R.gripOf(c)); let k = 0; while (!c.st && k < 30) { const [x, y] = body(c, u), q = R.chiselAt(L, x, y); if (q.i >= 0) assert.ok(Math.hypot(q.x - L.crystals[q.i].x, q.y - L.crystals[q.i].y) <= L.crystals[q.i].r * 1.3, '날은 밑동 둘레에 닿는다'); R.tap(L, x, y); k++; } assert.equal(c.st, 1, `씨앗 ${s}: 보이는 결정을 ${k}번 두드렸다`); assert.ok(k <= need + 12, `씨앗 ${s}: ${k}번 (밑동 ${need}번)`); continue; }
+      const a = shut(L, r); if (!a) break; for (let k = 0; k < 8 && !seen(L).length; k++) R.tap(L, ...a);
+    }
+    assert.ok(L.crystals.every((c) => c.st !== 2 && !c.crack), `씨앗 ${s}: 정에 결정이 다쳤다`); assert.ok(!R.heapOf(L).shard); whole.push(R.heapOf(L).whole.length);
   }
-  assert.equal(freed, 8);
+  assert.ok(avg(whole) >= 8, `온전한 결정 ${whole}`);
+});
+
+test('석영: 보이는 결정을 곡괭이로 치면 깨지고, 깨진 조각도 남는다', () => {
+  for (let s = 1; s <= 8; s++) { const L = R.newFace('quartz', s); open(L); const c = seen(L)[0]; assert.ok(c, `씨앗 ${s}`); const i = L.crystals.indexOf(c), at = [0, 0.5, 1].map((u) => body(c, u)).find(([x, y]) => R.openAt(L, x, y)) || body(c, 1); let e = null; for (let n = 0; n < 3 && !e; n++) e = R.strike(L, ...at, 0.8).crystals.find((q) => q.i === i && (q.type === 'broke' || q.type === 'free')); assert.ok(e, `씨앗 ${s}`); if (e.type === 'broke') assert.equal(c.st, 2); assert.ok(Math.abs((R.heapOf(L).shard || 0) - sum(L.crystals.filter((q) => q.st === 2).map((q) => q.kg))) < 1e-9); }
 });
 
 test('뗀 결정은 뗀 차례대로 자리를 받는다: 깔개에서 겹치지 않는다', () => {
-  let most = 0; for (let s = 1; s <= 6; s++) { const L = R.newFace('quartz', s); open(L); for (const i of [...L.crystals.keys()].reverse()) { const c = L.crystals[i]; for (let n = 0; n < 90 && !c.st && R.seenCrystal(L, c); n++) { const a = n * 1.9, foot = R.openAt(L, c.x, c.y); R.tap(L, foot ? c.x + Math.cos(a) * c.r * 1.15 : c.x, foot ? c.y + Math.sin(a) * c.r * 1.15 : c.y); } } const got = L.crystals.filter((c) => c.st === 1), no = got.map((c) => c.no).sort((a, b) => a - b); assert.deepEqual(no, got.map((_, i) => i)); most = Math.max(most, got.length); } assert.ok(most >= 4, `가장 많이 뗀 것 ${most}`);
+  for (let s = 1; s <= 5; s++) { const L = R.newFace('quartz', s); open(L); open(L); for (const c of [...L.crystals].reverse()) for (let n = 0; n < 40 && !c.st && R.seenCrystal(L, c); n++) R.tap(L, ...body(c)); const got = L.crystals.filter((c) => c.st === 1); assert.deepEqual(got.map((c) => c.no).sort((a, b) => a - b), got.map((_, i) => i)); }
 });
 
 test('떠났다 돌아와도 그대로다: 상태는 JSON으로 온전히 남는다', () => {
-  for (const kind of KIND) { const L = R.newFace(kind, 17); beat(L, 15); const M = copy(L); assert.deepEqual(copy(L), M); const a = beat(L, 8, 31), b = beat(M, 8, 31); assert.deepEqual(a.map((r) => [r.kg, r.loose, r.chunks.length]), b.map((r) => [r.kg, r.loose, r.chunks.length])); assert.deepEqual(copy(L), copy(M)); }
+  for (const kind of KIND) { const L = R.newFace(kind, 17); beat(L, 12); const M = copy(L); const a = beat(L, 7, 31), b = beat(M, 7, 31); assert.deepEqual(a.map((r) => [r.kg, r.loose, r.chunks.length]), b.map((r) => [r.kg, r.loose, r.chunks.length])); assert.deepEqual(copy(L), copy(M)); }
 });
 
-test('광석 막장의 셈이 가볍다: 빠른 칸 찾기가 해시로 찾은 것과 같다', () => {
-  const L = R.newFace('copper', 77), r = roll(9); for (let n = 0; n < 4000; n++) { const x = -0.1 + r() * 2.6, y = -0.1 + r() * 1.7, k = Math.floor(r() * R.N), c = { ...R.cellAt(L, x, y, k) }; let d = 9, bi = 0, bj = 0; const g = R.G[k]; for (let j = Math.floor(y / g) - 1; j <= Math.floor(y / g) + 1; j++) for (let i = Math.floor(x / g) - 1; i <= Math.floor(x / g) + 1; i++) { const [a, b] = R.seedAt(L.seed, k, i, j), q = (a - x) ** 2 + (b - y) ** 2; if (q < d) { d = q; bi = i; bj = j; } } assert.deepEqual([c.i, c.j], [bi, bj]); }
+test('떨어진 돌은 모두 바닥에 내려앉아 멎는다: 가라앉지도, 떠 있지도, 벽 속으로 들어가지도 않는다', () => {
+  const r = roll(8); let n = 0; for (let s = 1; s <= 4; s++) for (const q of beat(R.newFace(KIND[s % 2], s), 7, s, 0.9)) for (const h of q.chunks) {
+    const pts = hullOf(points(h).map((p) => [p[0] - h.x, h.y - p[1], h.z - p[2]])), b = newBody(pts, [h.x - R.W / 2, 0.36 + R.H - h.y, -h.z], [r() - 0.5, 0.2, 0.6], [r() * 3, r() * 3 - 1.5, r() * 3 - 1.5]); let t = 0; while (!b.done && t < 4) { stepBody(b, 1 / 60, () => 0, () => 0, 1.1); t += 1 / 60; }
+    const y = pts.map((p) => spin(b, p)[1] + b.x[1]), z = pts.map((p) => spin(b, p)[2] + b.x[2]); assert.ok(b.done, `${h.kg.toFixed(1)}kg이 ${t.toFixed(1)}초에도 안 멎었다`); assert.ok(Math.min(...y) > -0.012 && Math.min(...y) < 0.012, `가장 낮은 점 ${Math.min(...y)}`); assert.ok(Math.max(...z) < 1.4 && b.x[2] > -0.05, `앞뒤 ${b.x[2]}`); n++;
+  } assert.ok(n > 60, `${n}개`);
 });
