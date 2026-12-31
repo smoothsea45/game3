@@ -51,19 +51,19 @@ function aim(h = hold, live = false) {
 }
 /** 시험판이 파이는 끝에 닿았다: 막힌 벽으로 여기지 않게 그때만 알린다 (석영 틈 속에서는 둘레에 뗄 결정이 없을 때) */
 const bottom = (r) => { if (!r.chunks.length && !r.crystals.length && r.fixed && !(r.hole && L.crystals.some((c) => !(c.st & 1) && Math.hypot(c.x - r.x, c.y - r.y) < 0.12))) say('시험판은 여기까지만 파인다. 옆을 넓히거나 새 막장을 고른다', 5); };
-function hit(s) { const r = R.strike(L, s.x, s.y, s.p); bottom(r); sfx.strike(s.p, S.kind === 'quartz' ? 3 : 1, r.rich > 0.3, r.loose); after(r); buzz(r.chunks.length ? [18 + Math.round(30 * s.p), 26, Math.round(20 + Math.min(70, r.kg * 9))] : Math.round(14 + 34 * s.p)); return r; }
+function hit(s) { const r = R.strike(L, s.x, s.y, s.p); bottom(r); sfx.strike(s.p, S.kind === 'quartz' ? 3 : 1, r.rich > 0.3, r.loose); after(r); buzz(r.big ? [48, 24, 120] : r.snap ? [Math.round(18 + 30 * s.p), 34, 14, 26, 14, 26, 22] : r.chunks.length ? [18 + Math.round(30 * s.p), 26, Math.round(20 + Math.min(70, r.kg * 9))] : Math.round(14 + 34 * s.p)); return r; }
 function tapHit(a) { const r = R.tap(L, ...a.at); bottom(r); sfx.chisel(r.chunks.length || r.crystals.length, r.crystals.length ? r.loose : 0.2); after(r); buzz(9); return r; }
 function after(r) {
-  if (r.chunks.length) { sfx.tear(Math.sqrt(r.chunks.reduce((s, h) => s + h.r * h.r, 0))); said.add('how'); }
+  if (r.big) { sfx.burst(); said.add('how'); }
+  else if (r.chunks.length) { sfx.tear(Math.sqrt(r.chunks.reduce((s, h) => s + h.r * h.r, 0))); said.add('how'); }
   else if (r.tool === 'pick' && r.grew > 0.25) setTimeout(() => sfx.rockCrack(clamp(r.grew / 3, 0.15, 1)), 45);
+  if (r.snap) setTimeout(() => sfx.rip(), 60);
   if (r.tool === 'pick' && r.loose > 0.55 && !r.chunks.length) setTimeout(() => sfx.dribble(r.loose), 130);
   for (const e of r.crystals) { if (e.type === 'broke' || (e.type === 'stub' && !r.crystals.some((q) => q.type === 'broke' && q.i === e.i))) sfx.quartz(true); else if (e.type === 'crack') sfx.quartz(false); else if (e.type === 'free') sfx.pop(); }
   if (S.kind === 'quartz' && L.crystals.some((c) => c.st === 0 && R.seenCrystal(L, c))) once('gem', '결정이 보인다. 정으로 두드리면 밑동부터 떨어지고, 곡괭이에는 깨진다', 9);
 }
-// 거의 함께 닿은 돌은 무게를 합쳐 한 번 울린다 (따로 울리면 스무 겹이 뭉개진다)
-let fell = 0, fellT = 0; face.setOnLand((b, v) => { fell += b.kg * clamp(v / 3, 0.3, 1.2); });
-// 들뜬 돌이 연장에 비집혀 밀려 나올 때: 돌끼리 갈리는 소리가 나고 손에도 온다
-let budge = 0; face.setOnBudge((kg, u, du) => { budge = Math.max(budge, clamp(du * 2.2 + u * 0.3, 0.1, 1) * clamp(kg / 4, 0.4, 1)); });
+// 거의 함께 닿은 돌은 무게를 합쳐 한 번 울린다 (따로 울리면 스무 겹이 뭉개진다). 큰 바위가 처음 닿을 때만 따로 크게
+let fell = 0, fellT = 0; face.setOnLand((b, v) => { if (b.big && v > 1.2) { sfx.thump(b.kg); buzz(110); } else fell += b.kg * clamp(v / 3, 0.3, 1.2); });
 
 // ---- 막대·손가락·마우스·키 ----
 const stick = { x: 0, y: 0 }, keys = new Set(), ptr = new Map(); let pinch = 0;
@@ -89,7 +89,7 @@ const size = () => face.resize(innerWidth, innerHeight, ratio); addEventListener
 /** 버거우면 해상도를 조금씩 낮춘다 */
 function autoRes(dt) { if (FIX || !ready) return; slow += ((dt > 0.026 ? 1 : dt < 0.019 ? -0.6 : 0) - slow * 0.01); slow = clamp(slow, -200, 45); if (slow >= 45 && ratio > 0.62) { ratio = Math.max(0.6, ratio * 0.86); slow = 0; size(); } }
 function step(dt) {
-  time += dt; cool = Math.max(0, cool - dt); fellT -= dt; if (fell > 0 && fellT <= 0) { sfx.drop(fell); fell = 0; fellT = 0.07; } if (budge > 0) { sfx.budge(budge); buzz(Math.round(6 + 16 * budge)); budge = 0; } let mx = stick.x, my = stick.y; for (const k of keys) { mx += KEY[k][0]; my += KEY[k][1]; } const m = Math.hypot(mx, my); if (m > 0.05 && !S.down) { const v = (S.tool === 'pick' ? 1.35 : 0.85) * Math.min(1, m) ** 1.6 / m * face.cam.z * dt; S.x = clamp(S.x + mx * v, 0.02, R.W - 0.02); S.y = clamp(S.y + my * v, 0.02, R.H - 0.02); S.pan = false; }
+  time += dt; cool = Math.max(0, cool - dt); fellT -= dt; if (fell > 0 && fellT <= 0) { sfx.drop(fell); fell = 0; fellT = 0.07; } let mx = stick.x, my = stick.y; for (const k of keys) { mx += KEY[k][0]; my += KEY[k][1]; } const m = Math.hypot(mx, my); if (m > 0.05 && !S.down) { const v = (S.tool === 'pick' ? 1.35 : 0.85) * Math.min(1, m) ** 1.6 / m * face.cam.z * dt; S.x = clamp(S.x + mx * v, 0.02, R.W - 0.02); S.y = clamp(S.y + my * v, 0.02, R.H - 0.02); S.pan = false; }
   if (hold) { hold.secs += dt; if (hold.kind === 'pick') R.warm(L, S.x, S.y, 0.2, 6); if (hold.kind === 'chisel' && (hold.next -= dt) <= 0) { hold.next += hand().tap; const a = aim(); face.tap(a.x, a.y, () => tapHit(a), a.R); } }
   if (shot && !shot.go && cool <= 0 && !face.busy) { const s = shot; s.go = true; cool = hand().cool; sfx.heft(s.p); face.swing(s.x, s.y, () => { const r = hit(s); if (shot === s) shot = null; return r; }); }
   const p = hold && hold.kind === 'pick' ? R.powerAt(hand(), hold.secs) : 0; $('gfill').style.width = p * 100 + '%'; $('gauge').classList.toggle('low', p < R.PICK.least); if (quietT > 0 && (quietT -= dt) <= 0) say('');

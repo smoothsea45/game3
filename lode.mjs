@@ -15,19 +15,21 @@ export const HANDS = {
   master: { name: '숙련자', fill: 1.35, cool: 0.62, sway: 0.012, tap: 0.38 },
 };
 /** 곡괭이 한 번: 힘 p(0~1) → 갈라지는 반지름 R·깊이 D(m), 가운데 세기 E, 덩어리를 뜯어내는 힘 F, 결정을 다치게 하는 정도 X */
-export const PICK = { p0: 0.08, least: 0.30, R0: 0.054, R1: 0.078, Rq: 1.35, D0: 0.024, D1: 0.058, Dq: 1.2, E0: 1.35, E1: 3.0, Eq: 0.95, F1: 9.0, Fq: 1.25, X0: 0.6, X1: 1.6 };
-export const blow = (p) => ({ R: PICK.R0 + PICK.R1 * p ** PICK.Rq, D: PICK.D0 + PICK.D1 * p ** PICK.Dq, E: PICK.E0 + PICK.E1 * p ** PICK.Eq, F: PICK.F1 * p ** PICK.Fq, X: PICK.X0 + PICK.X1 * p ** 1.2 });
+export const PICK = { p0: 0.08, least: 0.30, R0: 0.054, R1: 0.078, Rq: 1.35, D0: 0.024, D1: 0.058, Dq: 1.2, E0: 1.35, E1: 2.4, Eq: 0.95, F1: 4.0, Fq: 1.25, X0: 0.6, X1: 1.6 };
+export const blow = (p) => ({ p, R: PICK.R0 + PICK.R1 * p ** PICK.Rq, D: PICK.D0 + PICK.D1 * p ** PICK.Dq, E: PICK.E0 + PICK.E1 * p ** PICK.Eq, F: PICK.F1 * p ** PICK.Fq, X: PICK.X0 + PICK.X1 * p ** 1.2 });
 /** 정 한 번: 겨눈 칸만 조금씩 */
 export const CHISEL = { R: 0.052, D: 0.045, E: 1.6, F: 1.3 };
 /** 바위가 붙어 있는 힘: 뭉친 덩어리 안(in)과 덩어리 사이(out), 트인 면이 떼어 내는 힘을 키우는 정도(free) */
-export const BOND = { in: 1.15, out: 0.74, free: 1.6 };
+export const BOND = { in: 1.15, out: 0.74, free: 2.4 };
 /** 세게 쳐도 한 번에 다 무너지지 않는다. once: 맞은 칸 말고는 한 번에 여기까지만 갈라진다 · most: 돌 하나를 뜯어내는 힘의 끝 (성한 돌은 먼저 벌어지고, 다음 타격에 무너진다) · kg: 돌이 하나 떨어질 때마다 제 무게만큼 힘이 빠진다 */
-export const PULL = { once: 0.80, most: 6, kg: 0.5 };
+export const PULL = { once: 0.80, most: 3.2, kg: 0.5 };
+/** 큰 바위: pitch 놓이는 간격(켜를 따라 옆 · 켜를 가로질러 · 속으로, m) · some 그 자리에 정말 있을 몫 · a 반지름 · size 크고 작은 정도 · hug 둘레의 이만큼도 안 닿은 덩이는 빼고, 이보다 많이 둘러싸인 덩이는 넣는다 · least 이보다 작아지면 큰 바위로 치지 않는다(kg) · chip 그 속의 돌이 따로 깨지는 정도(나머지 힘은 둘레로 간다) · grow 한 번에 둘레가 갈라지는 정도 · snap 둘레가 이만큼 끊기면 나머지도 마저 끊긴다 · cover 앞이 이보다 많이 덮였으면 나오지 못한다 · hard 통째로 떨구는 힘 */
+export const MASS = { pitch: [0.365, 0.268, 0.20], some: 0.95, a: [0.205, 0.142, 0.128], size: [0.80, 1.08], hug: [0.22, 0.52], least: 10, chip: 0.30, grow: 0.52, by: 1.1, snap: 0.62, cover: 0.45, hard: 0.62 };
 const DENS = { rock: 2650, min: 4200, quartz: 2650 }, FILL = 0.42, CU = 0.345;      // 부피에서 광물이 차지하는 몫(가장 진한 데), 황동석 속 구리의 몫
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), ss = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const ih = (a, b, c, d) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647 + d * 1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-const pair = (a, b) => (a < b ? a * 1e7 + b : b * 1e7 + a);
+export const pair = (a, b) => (a < b ? a * 1e7 + b : b * 1e7 + a);
 /** 부드러운 값 잡음 (-1~1) */
 function noise(seed) {
   const r = rng(seed), n = 32, v = Float32Array.from({ length: n * n }, () => r() * 2 - 1), at = (x, y) => v[(y & 31) * n + (x & 31)], f = (t) => t * t * (3 - 2 * t);
@@ -37,10 +39,10 @@ function noise(seed) {
 // ---- 한 막장 ----
 const MEMO = new WeakMap();      // 씨앗에서 다시 셈할 수 있는 것(광맥 지도·칸 모양)은 상태에 넣지 않는다
 let lastL = null, lastM = null;
-const memo = (L) => { if (L === lastL) return lastM; let m = MEMO.get(L); if (!m) { m = { lumps: new Map(), cells: new Map(), hollow: new Map(), holds: new Map(), c0: new Map(), seen: new Map(), seenN: -1, G: lattice(L.seed, L.kind), ...(L.kind === 'quartz' ? quartzVein(L.seed) : copperVein(L.seed)) }; m.joints = joints(L.seed, L.kind); MEMO.set(L, m); } lastL = L; return (lastM = m); };
+const memo = (L) => { if (L === lastL) return lastM; let m = MEMO.get(L); if (!m) { m = { lumps: new Map(), cells: new Map(), hollow: new Map(), seats: new Map(), mass: new Map(), rocks: new Map(), holds: new Map(), c0: new Map(), seen: new Map(), seenN: -1, G: lattice(L.seed, L.kind), ...(L.kind === 'quartz' ? quartzVein(L.seed) : copperVein(L.seed)) }; m.joints = joints(L.seed, L.kind); MEMO.set(L, m); } lastL = L; return (lastM = m); };
 /** 새 막장. kind: 'copper' | 'quartz' */
 export function newFace(kind, seed) {
-  const L = { kind, seed: seed >>> 0, gone: {}, cr: {}, lean: {}, n: 0, heap: { kg: 0, min: 0, cu: 0, cells: 0 }, crystals: [] };
+  const L = { kind, seed: seed >>> 0, gone: {}, cr: {}, n: 0, heap: { kg: 0, min: 0, cu: 0, cells: 0 }, crystals: [] };
   if (kind === 'quartz') L.crystals = memo(L).set.map((c) => ({ ...c, crack: 0, root: 0, st: 0 }));      // st: 0 틈 안에 · 1 온전히 떼어 냄 · 2 부러져 밑동만 벽에 남음 · 3 그 밑동까지 나옴. root 밑동이 떨어진 정도, crack 곡괭이에 간 금
   return L;
 }
@@ -258,9 +260,9 @@ export function cracked(L) {
 }
 /** 칸 a와 그 면 f 너머 칸 사이의 금 (0 성함 ~ 1 갈라짐) */
 export function crackOf(L, a, f) { const k = pair(a.id, f.nb), v = L.cr[k]; if (v !== undefined) return v; const M = memo(L); let c = M.c0.get(k); if (c === undefined) M.c0.set(k, c = M.joints(a, cellOf(L, f.nb))); return c; }
-// 맞닿은 면이 버티는 힘: 넓이만큼. 덩이 안은 단단히 붙어 있고 덩이 사이가 먼저 갈라져, 돌이 한 몸으로 떨어진다. 켜를 따라서는 잘 갈라지고, 광맥과 바위가 만나는 데는 벌어지기 쉽다. 틈에 닿은 만큼은 붙어 있지 않다
+// 맞닿은 면이 버티는 힘: 넓이만큼. 덩이 안과 큰 바위 안은 단단히 붙어 있고 그 사이가 먼저 갈라져, 돌이 한 몸으로 떨어진다. 켜를 따라서는 잘 갈라지고, 광맥과 바위가 만나는 데는 벌어지기 쉽다. 틈에 닿은 만큼은 붙어 있지 않다
 function holdOf(L, a, f) {
-  const M = memo(L), k = pair(a.id, f.nb), bond = Math.floor(f.nb / KIDS) === a.lump ? BOND.in : BOND.out; let h = M.holds.get(k); if (h !== undefined) return h * bond; let b = cellOf(L, f.nb); if (f.nb < a.id) { f = b.F.find((e) => e.nb === a.id) || f; const t = a; a = b; b = t; }      // 어느 쪽에서 재도 같은 값이 나오게 늘 번호가 앞선 칸의 면으로 잰다
+  const M = memo(L), k = pair(a.id, f.nb), to = Math.floor(f.nb / KIDS), no = to === a.lump ? 0 : massOf(M, a.lump), bond = to === a.lump || (no && no === massOf(M, to)) ? BOND.in : BOND.out; let h = M.holds.get(k); if (h !== undefined) return h * bond; let b = cellOf(L, f.nb); if (f.nb < a.id) { f = b.F.find((e) => e.nb === a.id) || f; const t = a; a = b; b = t; }      // 어느 쪽에서 재도 같은 값이 나오게 늘 번호가 앞선 칸의 면으로 잰다
   const C = M.G.C, t = Math.abs(dot3(f.n, M.G.v)); let on = 1;
   if (M.cleft) { let n = 0, q = 0; for (const p of f.P) for (const u of [0.15, 0.5, 0.85]) { const x = f.x + (p[0] - f.x) * u, y = f.y + (p[1] - f.y) * u, z = f.z + (p[2] - f.z) * u, v = cleftAt(L, x, y); n++; if (!v || z < v[0] || z > v[1]) q++; } on = q / n; }
   h = Math.max(0.03, f.a / 0.0042) * (a.tough + b.tough) / 2 * (C.cross + (C.bed - C.cross) * ss(0.45, 0.85, t)) * (Math.abs(a.rich - b.rich) > 0.18 ? 0.72 : 1) * on; M.holds.set(k, h); return h * bond;
@@ -277,38 +279,66 @@ function around(L, x, y, z, r) {
   return out;
 }
 /** 미리 셈해 둔다 (치켜드는 동안 프레임마다 조금씩: max = 한 번에 새로 빚을 칸 수). 다 되었으면 참. 처음 치는 자리에서 화면이 멈칫하지 않게 */
-export function warm(L, x, y, r = 0.2, max = Infinity) { const M = memo(L), n = M.cells.size + max; for (const c of around(L, x, y, topAt(L, x, y).d, r)) for (const f of c.F) if (touch(L, f)) { crackOf(L, c, f); holdOf(L, c, f); if (M.cells.size >= n) return false; } return true; }
+export function warm(L, x, y, r = 0.2, max = Infinity) {
+  const M = memo(L), n = M.cells.size + max, t = topAt(L, x, y), z = t.d, id = t.id, ready = (c) => { for (const f of c.F) if (touch(L, f)) { crackOf(L, c, f); holdOf(L, c, f); if (M.cells.size >= n) return false; } return true; }; for (const c of around(L, x, y, z, r)) if (!ready(c)) return false;
+  const no = id >= 0 ? massOf(M, Math.floor(id / KIDS)) : 0; if (no) for (const o of lumpsOf(M, no)) for (let i = lumpAt(M, o).K.length - 1; i >= 0; i--) if (!ready(cellOf(L, o * KIDS + i))) return false; return true;
+}
 
-// ---- 한 몸 ---- 같은 덩이에서 아직 갈라지지 않은 칸들은 한 몸으로 들뜨고 한 몸으로 떨어진다
+// ---- 한 몸 ---- 같은 덩이에서 아직 갈라지지 않은 칸들은 한 몸으로 떨어진다
 function bodyOf(L, c0) { const own = new Set([c0.id]), list = [c0]; for (let q = 0; q < list.length; q++) for (const f of list[q].F) { if (!touch(L, f) || own.has(f.nb) || crackOf(L, list[q], f) >= 0.85) continue; const c = cellOf(L, f.nb); if (c.fixed || c.lump !== c0.lump) continue; own.add(c.id); list.push(c); } return { own, list }; }
 const leftOf = (L, a, own) => { let s = 0; for (const f of a.F) if (touch(L, f) && !(own && own.has(f.nb))) s += holdOf(L, a, f) * (1 - crackOf(L, a, f)); return s; };
 /** 한 몸이 둘레에 아직 붙어 있는 힘 s, 겉넓이 all, 그 가운데 트인 넓이 free (석영 틈에 닿은 만큼도 트인 것이다) */
 function gripBy(L, B) { let s = 0, all = 0, free = 0; for (const q of B.list) { s += leftOf(L, q, B.own); const h = (1 - q.solid) * q.all * 0.4; all += h; free += h; for (const e of q.F) if (!B.own.has(e.nb)) { all += e.a; if (!touch(L, e)) free += e.a; } } return { s, all, free }; }
 
-// ---- 들뜬 덩어리 ---- 둘러 갈라졌지만 아직 걸려 있는 한 몸은 맞을 때마다 조금씩 밀려 나온다 (L.lean: 칸 → 0~1, 도로 들어가지 않는다)
-// 무엇이 언제 떨어지는지에는 끼어들지 않는다. 떼어 내는 데 드는 힘이 얼마 안 남았고 남은 자리에도 금이 갔을수록 많이 밀려 나와 있다: 눈으로 읽는 것과 실제가 같다
-export const LEAN = { cut: [0.08, 0.46], need: [11.5, 2.6] };
-function leanOf(L, B) { const g = gripBy(L, B); if (g.free <= g.all * 0.08) return 0; let t = 0; for (const q of B.list) for (const e of q.F) if (touch(L, e) && !B.own.has(e.nb)) t += holdOf(L, q, e); return ss(...LEAN.cut, t ? 1 - g.s / t : 1) * clamp((LEAN.need[0] - g.s / (0.45 + BOND.free * g.free / g.all)) / (LEAN.need[0] - LEAN.need[1])); }
-/** 친 뒤: near 칸들이 든 한 몸마다 밀려 나온 정도를 고쳐 적는다 */
-function lift(L, near) {
-  const feet = new Set(feetOf(L).filter((_, i) => inWall(L.crystals[i]))), done = new Set();      // 결정이 붙어 있는 바위는 그대로 둔다
-  for (const id of near) { if (done.has(id) || isGone(L, id)) continue; const c = cellOf(L, id); if (c.fixed) continue; const B = bodyOf(L, c); let u = 0; for (const i of B.own) { done.add(i); u = Math.max(u, L.lean[i] || 0); } if (B.list.some((q) => feet.has(q.id))) continue; u = Math.max(u, Math.round(leanOf(L, B) * 1000) / 1000); if (u > 0.02) for (const i of B.own) L.lean[i] = u; }
+// ---- 큰 바위 ---- 이웃한 덩이 여럿이 한 몸으로 굳은 바위가 드문드문 박혀 있다. 어디에 얼마만 한 것이 있는지는 막장의 씨앗이 정한다
+// 치면 맞은 데만 조금 부서지고, 힘은 둘레로 번져 금이 그 바위를 에워싼다. 다 에워싸면 뜯기는 소리가 나고(snap), 그 뒤 힘껏 친 한 번에 통째로 떨어진다
+// 실제 광부도 밑과 둘레를 먼저 끊어 놓고 큰 덩어리를 한꺼번에 떨어뜨렸다 (그때는 쐐기나 화약을 많이 썼다: 곡괭이만으로 하는 것은 게임 편의)
+/** 큰 바위 no의 자리(결의 세 방향으로 잰 m)·반지름·질김. 없으면 null */
+function rockAt(M, i, j, k) {
+  const no = 1 + (i + 32) + (j + 32) * 64 + (k + 32) * 4096; let q = M.rocks.get(no); if (q !== undefined) return q; const s = M.G.s, h = (n) => ih(s + 101 + n, i, j, k); q = null;
+  if (h(0) < MASS.some) { const z = MASS.size[0] + (MASS.size[1] - MASS.size[0]) * h(1), at = [i, j, k].map((v, n) => (v + 0.5 + 0.55 * (h(2 + n) - 0.5) + (n === 0 ? 0.5 * ((j + k) & 1) : 0)) * MASS.pitch[n]); q = { no, at, a: MASS.a.map((v, n) => v * z * (0.88 + 0.24 * h(5 + n))), tough: 0.75 + 0.75 * h(8), lumps: null, all: 0 }; } M.rocks.set(no, q); return q;
 }
-const unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
-/** 들뜬 한 몸들: cells 칸 · u 밀려 나온 정도 · x·y·z 무게 가운데 · at 아직 붙어 있는 자리 · way 밀려 나오는 쪽 · turn 기우는 축과 정도 (모두 바위 속 자리: x 오른쪽, y 아래, z 속). ids = 살필 칸 (없으면 모두) */
-export function leaning(L, ids = Object.keys(L.lean).map(Number)) {
-  const out = [], done = new Set();
-  for (const id of ids) {
-    if (done.has(id) || !L.lean[id] || isGone(L, id)) continue; const B = bodyOf(L, cellOf(L, id)), on = [], at = [0, 0, 0], m = [0, 0, 0]; let s = 0, vol = 0, kg = 0; for (const i of B.own) done.add(i);
-    for (const q of B.list) { vol += q.vol; kg += q.kg; [q.x, q.y, q.z].forEach((v, i) => { m[i] += v * q.vol; }); for (const e of q.F) { if (!touch(L, e) || B.own.has(e.nb)) continue; const h = holdOf(L, q, e) * (1.03 - crackOf(L, q, e)); s += h; at[0] += e.x * h; at[1] += e.y * h; at[2] += e.z * h; on.push(e.n); } } for (let i = 0; i < 3; i++) { m[i] /= vol; at[i] = s ? at[i] / s : m[i]; }
-    // 앞으로, 그리고 제 무게로 아래로. 맞닿은 이웃을 뚫을 만큼은 그 면을 따라 미끄러진다 (켜가 앞으로 기울어 있어 대개 켜를 타고 나온다)
-    let d = unit([0, 0.62, -1]); for (let k = 0; k < 10; k++) { let v = 0.03, n = null; for (const e of on) { const t = dot3(d, e); if (t > v) { v = t; n = e; } } if (!n) break; d = unit(d.map((q, i) => q - n[i] * v)); } if (d[2] > -0.4) d = unit([d[0] * 0.5, d[1] * 0.5, -0.75]);
-    // 붙은 자리를 축으로 먼 쪽이 나온다. 뒤가 붙어 있으면 앞으로 숙는다
-    const r = [m[0] - at[0], m[1] - at[1], m[2] - at[2]], l = Math.hypot(...r) || 1, t = cross3(r, d).map((v) => v / l); t[0] += 0.35; const w = Math.hypot(...t) || 1, a = Math.min(1, 0.45 + 0.55 * w);
-    out.push({ cells: B.list, u: L.lean[id], kg, vol, x: m[0], y: m[1], z: m[2], at, way: d, turn: t.map((v) => v / w * a) });
-  }
-  return out;
+const along = (G, x, y, z) => { const px = x - W / 2, py = y - H / 2; return [G.u, G.v, G.w].map((e) => px * e[0] + py * e[1] + z * e[2]); };
+/** 덩이 o의 한가운데가 놓인 큰 바위 (0 = 없음, -1 = 큰 바위가 될 수 없는 자리: 면 바깥, 석영이 뿌리를 댄 바위와 틈 뒤의 바위) */
+function seatOf(M, o) {
+  let v = M.seats.get(o); if (v !== undefined) return v; v = -1; const G = M.G, S = G.xyz; site(G, o); const x = S[o * 3], y = S[o * 3 + 1], z = S[o * 3 + 2], Q = M.cleft;
+  if (G.ok[o] > 0 && x > 0 && x < W && y > 0 && y < H && z < DM - 0.05 && !(Q && z > Q.z - 0.03 && ((x - Q.x) / (Q.a + 0.10)) ** 2 + ((y - Q.y - Q.tilt * (x - Q.x)) / (Q.b + 0.10)) ** 2 < 1)) {
+    v = 0; const p = along(G, x, y, z), c = p.map((t, n) => Math.floor(t / MASS.pitch[n])); let near = 1; for (let k = -1; k <= 1; k++) for (let j = -1; j <= 1; j++) for (let i = -2; i <= 1; i++) { const q = rockAt(M, c[0] + i, c[1] + j, c[2] + k); if (!q) continue; const d = ((p[0] - q.at[0]) / q.a[0]) ** 2 + ((p[1] - q.at[1]) / q.a[1]) ** 2 + ((p[2] - q.at[2]) / q.a[2]) ** 2; if (d < near) { near = d; v = q.no; } }
+  } M.seats.set(o, v); return v;
 }
+/** 덩이 o가 든 큰 바위의 번호 (0 = 없음). 한 귀퉁이만 닿은 덩이는 빼고 거의 둘러싸인 덩이는 넣어, 가는 목이나 깊은 골이 없이 뭉친 꼴이 되게 한다 */
+function massOf(M, o) {
+  let v = M.mass.get(o); if (v !== undefined) return v; v = Math.max(0, seatOf(M, o)); const by = new Map(); let all = 0, most = 0, top = 0;
+  if (seatOf(M, o) >= 0) { for (const f of lumpAt(M, o).F) { if (f.nb < 0) continue; all += f.a; const n = seatOf(M, f.nb); if (n > 0) by.set(n, (by.get(n) || 0) + f.a); } for (const [n, a] of by) if (a > most) { most = a; top = n; } if (v ? (by.get(v) || 0) < all * MASS.hug[0] : most > all * MASS.hug[1]) v = v ? 0 : top; }
+  M.mass.set(o, v); return v;
+}
+/** 큰 바위 no를 이루는 덩이들 */
+function lumpsOf(M, no) {
+  const q = M.rocks.get(no); if (q.lumps) return q.lumps; const G = M.G, { g, at, n } = G, c = q.at.map((t, i) => Math.floor(t / g[i]) - at[i]), r = q.a.map((t, i) => Math.ceil(t / g[i]) + 1), out = [];
+  for (let k = Math.max(0, c[2] - r[2] - 1); k <= Math.min(n[2] - 1, c[2] + r[2]); k++) for (let j = Math.max(0, c[1] - r[1]); j <= Math.min(n[1] - 1, c[1] + r[1]); j++) for (let i = Math.max(0, c[0] - r[0] - 1); i <= Math.min(n[0] - 1, c[0] + r[0]); i++) { const o = (k * n[1] + j) * n[0] + i, seat = seatOf(M, o); if (seat < 0 || (seat > 0 && seat !== no)) continue; if (!seat) { const S = G.xyz, p = along(G, S[o * 3], S[o * 3 + 1], S[o * 3 + 2]); if (((p[0] - q.at[0]) / q.a[0]) ** 2 + ((p[1] - q.at[1]) / q.a[1]) ** 2 + ((p[2] - q.at[2]) / q.a[2]) ** 2 > 2.6) continue; } if (massOf(M, o) === no) out.push(o); } return (q.lumps = out);
+}
+/** 칸 c가 든 큰 바위의 지금: 남은 칸 list · 둘레의 면 rim [칸, 면] · 끊긴 정도 loose (0 성함 ~ 1) · 앞이 덮인 몫 cover · 무게 kg. 큰 바위가 아니면 null */
+function massNow(L, c) {
+  const M = memo(L), no = massOf(M, c.lump); if (!no || c.fixed) return null; const q = M.rocks.get(no); if (!q.all) for (const o of lumpsOf(M, no)) lumpAt(M, o).K.forEach((_, i) => { const a = cellOf(L, o * KIDS + i); for (const f of a.F) if (f.nb >= 0 && massOf(M, Math.floor(f.nb / KIDS)) !== no) q.all += holdOf(L, a, f); });
+  const own = new Set([c.id]), list = [c], rim = []; let s = 0, kg = 0, front = 0, hid = 0;
+  for (let i = 0; i < list.length; i++) { const a = list[i]; kg += a.kg; for (const f of a.F) { const on = touch(L, f), b = on && massOf(M, Math.floor(f.nb / KIDS)) === no ? cellOf(L, f.nb) : null; if (b && !b.fixed) { if (!own.has(b.id)) { own.add(b.id); list.push(b); } continue; } const see = f.n[2] < -0.35 ? -f.n[2] * f.a : 0; front += see; if (!on) continue; hid += see; rim.push([a, f]); s += holdOf(L, a, f) * (1 - crackOf(L, a, f)); } }
+  return { no, list, rim, kg, loose: q.all ? 1 - s / q.all : 1, cover: front ? hid / front : 1, tough: q.tough };
+}
+/** 큰 바위를 힘 p로 쳤다: 둘레의 금이 자란다. 맞은 데 가까운 쪽부터, 많이 끊겼을수록 멀리까지. 넉넉히 끊겼으면 나머지도 마저 끊긴다 → 참 */
+function spread(L, K, x, y, z, p, grown) {
+  const M = memo(L), g = MASS.grow * p ** MASS.by / K.tough, r = 0.15 + 0.22 * clamp(K.loose), set = (a, f, v) => { const v0 = crackOf(L, a, f); if (v > v0 + 0.004) { L.cr[pair(a.id, f.nb)] = v; grown.add(a.id); grown.add(f.nb); } return Math.max(v, v0); }; let s = 0;
+  for (const [a, f] of K.rim) { const d = Math.hypot(f.x - x, f.y - y, f.z - z) / r, k = (0.25 + 0.75 * Math.exp(-d * d)) * (0.7 + 0.6 * ih(57, a.id, f.nb, L.seed)), v0 = crackOf(L, a, f); s += holdOf(L, a, f) * (1 - set(a, f, v0 >= 0.92 ? Math.min(1, v0 + 0.03 * p) : Math.min(0.92, v0 + g * k))); }
+  if (K.kg < MASS.least || K.cover > MASS.cover || K.loose >= 0.90 || 1 - s / M.rocks.get(K.no).all < MASS.snap) return false; for (const [a, f] of K.rim) set(a, f, 0.93 + 0.05 * ih(59, a.id, f.nb, L.seed)); return true;
+}
+
+// 큰 바위가 나오는 길을 막은 칸들: 앞에 있고, 앞에서 볼 때 절반 가까이 그 바위와 겹치는 것
+const over = (q, x, y) => { let a = -9, b = 9; for (const h of q.H) { const r = h[3] - x * h[0] - y * h[1]; if (h[2] > 1e-6) b = Math.min(b, r / h[2]); else if (h[2] < -1e-6) a = Math.max(a, r / h[2]); else if (r < 0) return false; } return a < b; };
+function inWay(L, K) {
+  const way = new Set(), no = new Set(), ask = (id) => { if (way.has(id) || no.has(id)) return; const c = cellOf(L, id); let n = 0, on = 0; if (!c.fixed) for (const f of c.F) { n++; const x = c.x + (f.x - c.x) * 0.7, y = c.y + (f.y - c.y) * 0.7; if (K.list.some((q) => q.z > c.z && over(q, x, y))) on++; } (on > n * 0.45 ? way : no).add(id); };
+  for (const [, f] of K.rim) if (f.n[2] < -0.35) ask(f.nb); for (const id of way) for (const f of cellOf(L, id).F) if (f.n[2] < -0.35 && touch(L, f) && !K.list.some((q) => q.id === f.nb)) ask(f.nb); return way;
+}
+/** (x, y)에서 만나는 큰 바위의 지금 (없으면 null) */
+export function rockOf(L, x, y) { const t = topAt(L, x, y); return t.id < 0 || isGone(L, t.id) ? null : massNow(L, cellOf(L, t.id)); }
 
 // ---- 한 번 치기 ----
 /** 한 칸이 빠져 속이 깊이 팬 덩어리는 떨어지며 그 목에서 갈라진다: 돌마다 모난 덩어리로 남는다. 귀퉁이만 빠진 것은 그대로 둔다 */
@@ -323,23 +353,25 @@ function part(M, list) {
   for (const half of [list.filter((c) => side(c, cut) > 0.004), list.filter((c) => side(c, cut) <= 0.004)]) { const rest = new Set(half); for (const c of half) { if (!rest.delete(c)) continue; const grp = [c]; for (let i = 0; i < grp.length; i++) for (const q of rest) if (grp[i].F.some((f) => f.nb === q.id)) { rest.delete(q); grp.push(q); } out.push(...part(M, grp)); } }
   return out;
 }
-/** b = blow(힘) 또는 CHISEL. 갈라지고 떨어진 것을 돌려준다: chunks = 한 몸으로 떨어진 덩어리들, hit 맞은 칸, grown 금이 자란 칸 */
+/** b = blow(힘) 또는 CHISEL. 갈라지고 떨어진 것을 돌려준다: chunks = 한 몸으로 떨어진 덩어리들(big = 큰 바위, marks = 그 속에 나 있던 금), hit 맞은 칸, grown 금이 자란 칸, rock 맞은 뒤의 큰 바위(massNow), snap 그 둘레가 이번에 다 끊겼나, big 통째로 떨어졌나 */
 export function crackRock(L, x, y, b) {
-  const M = memo(L), t = topAt(L, x, y), hit = t.id, d0 = t.d, hole = t.open, z = d0 + 0.012, set = around(L, x, y, z, Math.max(b.R, b.D) + 0.07), seen = new Set(), grown = new Set(), fell = [], chunks = [], E = b.E * (hole ? 0.55 : 1), Rc = 0.55 * b.R; let grew = 0;
+  const M = memo(L), t = topAt(L, x, y), hit = t.id, rock = b.p && hit >= 0 && !isGone(L, hit) ? massNow(L, cellOf(L, hit)) : null, whole = !!rock && rock.kg >= MASS.least && rock.cover <= MASS.cover && rock.loose >= (b.p >= MASS.hard ? 0.90 : 0.985), d0 = t.d, hole = t.open, z = d0 + 0.012, set = around(L, x, y, z, Math.max(b.R, b.D) + 0.07), seen = new Set(), grown = new Set(), fell = [], chunks = [], E = b.E * (hole ? 0.55 : 1), Rc = 0.55 * b.R, firm = rock && rock.kg >= MASS.least && rock.cover <= MASS.cover ? MASS.chip : 1; let grew = 0;
   const cr = (a, f) => (f.nb < 0 || isGone(L, f.nb) ? 1 : crackOf(L, a, f)), i0 = set.findIndex((c) => c.id === hit); if (i0 > 0) set.unshift(set.splice(i0, 1)[0]); else if (i0 < 0 && hit >= 0 && !isGone(L, hit)) set.unshift(cellOf(L, hit));      // 맞은 칸부터
   // 1) 금: 가운데일수록 많이. 맞은 칸은 바스러지고, 둘레는 덩어리 사이의 결을 따라 갈라진다. 이미 갈라졌거나 트인 데로 먼저 이어진다 (연결부가 먼저 끊긴다)
-  for (const a of set) {
+  if (!whole) for (const a of set) {
     // 맞은 칸은 가까운 금이 벌어진 만큼 힘이 남은 면으로 옮겨 간다: 정으로 한자리만 두드려도 끝내 떨어진다
     let pass = 0; if (a.id === hit) { let s = 0, d = 0; for (const f of a.F) { if (f.nb < 0) continue; const h = holdOf(L, a, f); s += h; d += h * cr(a, f); } pass = 0.12 + 0.30 * d / (s || 1); }
     for (const f of a.F) {
       if (!touch(L, f)) continue; const k = pair(a.id, f.nb); if (seen.has(k)) continue; seen.add(k); const c = cellOf(L, f.nb); if (a.fixed && c.fixed) continue;
-      const dl = Math.max(0, Math.hypot(f.x - x, f.y - y) - 0.30 * Math.sqrt(f.a)), dz = f.z < z ? (z - f.z) * 0.75 : f.z - z; let w = Math.max(pass, 1 - (dl / b.R) ** 2 - (dz / b.D) ** 2); if (w <= 0) continue; if (a.id !== hit && c.id !== hit && a.lump === c.lump) w *= Math.max(0.12, 1 - dl / Rc);
+      const dl = Math.max(0, Math.hypot(f.x - x, f.y - y) - 0.30 * Math.sqrt(f.a)), dz = f.z < z ? (z - f.z) * 0.75 : f.z - z; let w = Math.max(pass, 1 - (dl / b.R) ** 2 - (dz / b.D) ** 2); if (w <= 0) continue; if (a.id !== hit && c.id !== hit) { if (a.lump === c.lump) w *= Math.max(0.12, 1 - dl / Rc); if (firm < 1 && massOf(M, a.lump) === rock.no && massOf(M, c.lump) === rock.no) w *= firm; }
       let open = 0; for (const q of f.T) open += q < 0 || isGone(L, q) ? 1 : 0; open /= f.T.length; const v0 = crackOf(L, a, f), v = Math.min(v0 > 0.5 || a.id === hit || c.id === hit ? 1 : PULL.once, v0 + E * w * (0.75 + 0.75 * open) / Math.max(0.25, holdOf(L, a, f))); if (v > v0 + 0.004) { L.cr[k] = v; grew += v - v0; grown.add(a.id); grown.add(c.id); }
     }
   }
   // 2) 떨어지기: 다 갈라진 칸은 낱개로, 결로 뭉친 덩어리는 아직 붙어 있는 힘이 치는 힘보다 약하면 통째로 (트인 면과 금이 많을수록 잘 떨어진다). 트인 면이 없는 칸은 나올 길이 없다
-  const drop = (cells) => { for (const c of cells) { L.gone[c.id] = 1; fell.push(c); for (const f of c.F) if (f.nb >= 0) delete L.cr[pair(c.id, f.nb)]; } for (const g of part(M, cells)) chunks.push({ cells: g }); };
-  let F = b.F;
+  const drop = (cells, one) => { for (const c of cells) { L.gone[c.id] = 1; fell.push(c); for (const f of c.F) if (f.nb >= 0) delete L.cr[pair(c.id, f.nb)]; } for (const g of one ? [cells] : part(M, cells)) chunks.push({ cells: g }); };
+  let F = b.F * firm;
+  // 둘레가 다 갈라진 큰 바위를 힘껏 쳤다: 통째로. 나오는 길을 막고 있던 돌도 함께 밀려 떨어진다
+  if (whole) { F = 0; const way = inWay(L, rock), marks = {}; for (const a of rock.list) for (const f of a.F) if (touch(L, f)) { const v = crackOf(L, a, f); if (v > 0.05) marks[pair(a.id, f.nb)] = v; } drop(rock.list, true); Object.assign(chunks[0], { big: true, marks }); for (const id of way) { if (L.gone[id]) continue; const c = cellOf(L, id), own = new Set([id]), list = [c]; for (let q = 0; q < list.length; q++) for (const f of list[q].F) if (way.has(f.nb) && !L.gone[f.nb] && !own.has(f.nb) && Math.floor(f.nb / KIDS) === c.lump) { own.add(f.nb); list.push(cellOf(L, f.nb)); } drop(list); } }
   for (let pass = 0; pass < 4; pass++) {
     let any = false; const far = (c) => Math.hypot(c.x - x, c.y - y) + Math.abs(c.z - z) * 0.7, live = set.filter((c) => !L.gone[c.id] && !c.fixed).sort((a, c) => far(a) - far(c)), tried = new Set();
     for (const c of live) {
@@ -354,11 +386,11 @@ export function crackRock(L, x, y, b) {
     if (!any) break;
   }
   for (const h of chunks) { h.kg = h.min = h.x = h.y = h.z = h.vol = 0; for (const c of h.cells) { h.kg += c.kg; h.min += c.min; h.vol += c.vol; h.x += c.x * c.vol; h.y += c.y * c.vol; h.z += c.z * c.vol; } h.x /= h.vol; h.y /= h.vol; h.z /= h.vol; h.r = Math.cbrt(h.vol * 0.75 / Math.PI); L.heap.kg += h.kg; L.heap.min += h.min; L.heap.cu += L.kind === 'copper' ? h.min * CU : 0; L.heap.cells += h.cells.length; }
-  chunks.sort((a, c) => c.kg - a.kg); L.n++;
-  const near = new Set(grown); for (const c of fell) { delete L.lean[c.id]; for (const f of c.F) if (touch(L, f)) near.add(f.nb); } lift(L, near);
+  chunks.sort((a, c) => !!c.big - !!a.big || c.kg - a.kg); L.n++;
+  let snap = false, now = null; if (rock && !whole) { let c = null, m = 9; for (const q of rock.list) { const d = L.gone[q.id] ? 9 : Math.hypot(q.x - x, q.y - y, q.z - z); if (d < m) { m = d; c = q; } } if (c) snap = spread(L, now = massNow(L, c), x, y, z, b.p, grown); }
   // 친 자리가 얼마나 들떴나 (소리로 알린다). 틈 앞의 얇은 바위도 속이 빈 소리가 난다
-  const c = hit >= 0 && !L.gone[hit] ? cellOf(L, hit) : null; let loose = 1; if (c) { loose = slackOf(L, c); const v = cleftAt(L, x, y); if (v && v[0] > d0) loose = Math.max(loose, 1 - (v[0] - d0) / 0.09); }
-  return { x, y, d: d0, hole, hit, fixed: hit >= 0 && cellOf(L, hit).fixed, chunks, grown, near, grew, loose: clamp(loose), rich: richAt(L, x, y, d0 + 0.004), kg: chunks.reduce((s, h) => s + h.kg, 0), min: chunks.reduce((s, h) => s + h.min, 0) };
+  const c = hit >= 0 && !L.gone[hit] ? cellOf(L, hit) : null; let loose = 1; if (c) { loose = slackOf(L, c); const v = cleftAt(L, x, y); if (v && v[0] > d0) loose = Math.max(loose, 1 - (v[0] - d0) / 0.09); } if (rock && !whole) loose = Math.max(loose, rock.loose);
+  return { x, y, d: d0, hole, hit, fixed: hit >= 0 && cellOf(L, hit).fixed, chunks, grown, grew, snap, rock: now, big: whole, loose: clamp(loose), rich: richAt(L, x, y, d0 + 0.004), kg: chunks.reduce((s, h) => s + h.kg, 0), min: chunks.reduce((s, h) => s + h.min, 0) };
 }
 
 // ---- 결정 ----
@@ -394,7 +426,7 @@ export function chiselAt(L, x, y) {
 /** 정 한 번. 결정은 깨지지 않는다: 밑동을 두드리면 붙은 자리가 조금씩 떨어지고, 바위에 대면 겨눈 칸만 조금씩 깬다 */
 export function tap(L, x, y) {
   x = clamp(x, 0.03, W - 0.03); y = clamp(y, 0.03, H - 0.03); const t = chiselAt(L, x, y), ev = []; x = t.x; y = t.y;
-  if (t.i >= 0) { const c = L.crystals[t.i]; pry(L, t.i, 1 / gripOf(c), ev); L.n++; return { x, y, d: c.z, hole: true, hit: -1, fixed: false, tool: 'chisel', power: 0.3, R: CHISEL.R, chunks: [], grown: new Set(), near: new Set(), grew: 0, loose: c.root, rich: 0, kg: 0, min: 0, crystals: ev }; }
+  if (t.i >= 0) { const c = L.crystals[t.i]; pry(L, t.i, 1 / gripOf(c), ev); L.n++; return { x, y, d: c.z, hole: true, hit: -1, fixed: false, tool: 'chisel', power: 0.3, R: CHISEL.R, chunks: [], grown: new Set(), grew: 0, snap: false, big: false, loose: c.root, rich: 0, kg: 0, min: 0, crystals: ev }; }
   const r = crackRock(L, x, y, CHISEL); loosen(L, r, ev, null); return { ...r, tool: 'chisel', power: 0.3, R: CHISEL.R, crystals: ev };
 }
 /** 결정 밑동이 떨어진 정도 (0~1) */
