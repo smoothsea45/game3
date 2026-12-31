@@ -1,7 +1,7 @@
 // 의식주 — 채광 시험판(dig.html)의 3D (그리기만). 규칙과 상태는 lode.mjs, 조작은 lodeplay.js
 // 풍화된 겉(그물 한 장, 깨져 나간 데는 그림으로 도려낸다) + 깨진 벽면과 떨어진 돌(lodemesh.js: 규칙의 칸 그대로) → 발밑 더미 + 석영 틈과 결정. 이야기의 채굴 화면(digface.js)과 따로다
 // 떨어진 돌은 저마다 제가 있던 바위 속 자리(aRk)를 지녀, 돌에 보이는 띠가 벽에 있던 그 띠다. 떨어지고 구르는 움직임은 tumble.mjs
-// 들뜬 돌(lode.mjs의 leaning)은 벽 그물 속에서 제 번호를 받아 따로 움직인다: 맞으면 덜컥거리고, 연장이 비집을 때 밀려 나오고, 떨어질 때는 그 자세에서 무너진다
+// 벽에 붙은 돌은 움직이지 않는다: 맞으면 금이 굵어질 뿐이고, 떨어지는 돌만 움직인다
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -15,9 +15,9 @@ import * as R from './lode.mjs';
 import { rng, hash } from './world.mjs';
 import { at } from './files.js';
 import { paintOutput } from './toonlook.js';
-import { faceUniforms, setFace, lodeUniforms, setLode, lodeShader, lodeDepth, SLOTS } from './veinlook.js';
-import { WID, createBroken, createSkins, snip, carve, trim, crumble, stoneOf } from './lodemesh.js';
-import { hullOf, newBody, stepBody, spin } from './tumble.mjs';
+import { faceUniforms, setFace, lodeUniforms, setLode, lodeShader, lodeDepth } from './veinlook.js';
+import { WID, createBroken, carve, trim, crumble, stoneOf } from './lodemesh.js';
+import { hullOf, newBody, stepBody } from './tumble.mjs';
 import { oreTex, objTri, brokenGeo, gemMat, gemGeo, makePickModel } from './orekit.js';
 
 const { W, H } = R, X = (x) => x - W / 2, Y = (y) => H / 2 - y, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -79,7 +79,6 @@ export function createLodeFace({ canvas, MOBILE }) {
   for (const [n, a, q] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['aRk', rk, 3]]) wg.setAttribute(n, new THREE.BufferAttribute(a, q));
   const wall = new THREE.Mesh(wg, wallM); wall.castShadow = wall.receiveShadow = true; wall.customDepthMaterial = lodeDepth(THREE, fu, lu, 'front'); wall.frustumCulled = false; scene.add(wall);
   const broken = createBroken(THREE, cutM, MOBILE ? 184000 : 200000); broken.mesh.customDepthMaterial = lodeDepth(THREE, fu, lu, 'cut'); scene.add(broken.mesh);
-  const skins = createSkins(THREE, wallM, MOBILE ? 66000 : 90000); skins.mesh.customDepthMaterial = wall.customDepthMaterial; scene.add(skins.mesh);
   let L = null, relief = null;
   /** 바위 속 자리 → 장면 자리 */
   const onScene = (p, o) => { o[0] = X(p[0]); o[1] = Y(p[1]); o[2] = relief(p[0], p[1]) - p[2]; return o; };
@@ -93,6 +92,10 @@ export function createLodeFace({ canvas, MOBILE }) {
     for (const a of Object.values(wg.attributes)) a.needsUpdate = true;
   }
 
+  const IX = GX.indexOf(0), IY = GY.indexOf(0);
+  /** (x, y)에서 성한 겉이 보는 쪽 셋과 그늘 */
+  function skin(x, y) { const u = clamp(IX + x / STEP, 0, NX - 1.001), v = clamp(IY + y / STEP, 0, NY - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, n = j * NX + i, q = [0, 0, 0, 0]; for (const [o, w] of [[n, (1 - a) * (1 - b)], [n + 1, a * (1 - b)], [n + NX, (1 - a) * b], [n + NX + 1, a * b]]) { for (let k = 0; k < 3; k++) q[k] += nor[o * 3 + k] * w; q[3] += col[o * 3] * w; } return q; }
+
   // ---- 드러난 겉의 높이 그림 ---- 큰 그늘과, 떨어지는 돌이 스치는 벽을 여기서 읽는다
   const deepG = new Float32Array(DX * DY), base = new Float32Array(DX * DY);
   function plumb(x0, y0, x1, y1) { const i0 = clamp(Math.floor((x0 + DM) / DS), 0, DX - 1), i1 = clamp(Math.ceil((x1 + DM) / DS), 0, DX - 1), j0 = clamp(Math.floor((y0 + DM) / DS), 0, DY - 1), j1 = clamp(Math.ceil((y1 + DM) / DS), 0, DY - 1); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = i * DS - DM, y = j * DS - DM; deepG[j * DX + i] = base[j * DX + i] - (x > -EDGE && x < W + EDGE && y > -EDGE && y < H + EDGE ? R.depthAt(L, x, y) : 0); } }
@@ -101,9 +104,6 @@ export function createLodeFace({ canvas, MOBILE }) {
   const RING = Array.from({ length: 16 }, (_, k) => { const a = (k >> 1) / 8 * Math.PI * 2 + (k & 1) * 0.39, r = k & 1 ? 0.10 : 0.04; return [Math.round(Math.cos(a) * r / DS), Math.round(Math.sin(a) * r / DS), 1 / r]; });
   /** 바위 속 자리 p(장면 자리 w)의 큰 그늘: 둘레가 얼마나 솟아 있나 */
   function gloom(p, w) { const i = Math.round((p[0] + DM) / DS), j = Math.round((p[1] + DM) / DS), z = w[2]; let s = 0; for (const [a, b, k] of RING) { const u = clamp(i + a, 0, DX - 1), v = clamp(j + b, 0, DY - 1), up = deepG[v * DX + u] - z; if (up > 0) s += Math.min(1.5, up * k); } return 1 - 0.68 * Math.min(1, s / 13); }
-
-  /** 장면 자리 w가 지금 드러난 겉에서 얼마나 깊이 묻혔나 (m) */
-  const sunk = (w) => Math.max(0, wallZ(w[0], w[1]) - w[2]);
 
   // ---- 겉 그림 ---- 칸마다 제가 맡은 점들을 한 번 찾아 두고, 바뀔 때마다 다시 칠한다
   const inks = new Map(), ubX = new Float32Array(CW * CH), ubY = new Float32Array(CW * CH);      // 점마다 굽이를 펴 본 자리 (이웃한 칸이 같은 점을 거듭 잰다)
@@ -114,18 +114,18 @@ export function createLodeFace({ canvas, MOBILE }) {
     for (let j = Math.max(0, Math.floor((Math.min(...ys) - e + EDGE) / MS)); j <= Math.min(CH - 1, Math.ceil((Math.max(...ys) + e + EDGE) / MS)); j++) for (let i = Math.max(0, Math.floor((Math.min(...xs) - e + EDGE) / MS)); i <= Math.min(CW - 1, Math.ceil((Math.max(...xs) + e + EDGE) / MS)); i++) { const o = j * CW + i; flat(o); const u = ubX[o], v = ubY[o]; if (line.every((l) => l[0] * u + l[1] * v <= l[2] + 1e-7)) { at.push(o); uv.push(u, v); } } for (const o of at) { flat(o - 1); flat(o + 1); flat(o - CW); flat(o + CW); }
     inks.set(id, q = { f, c, line, at: Int32Array.from(at), uv: Float32Array.from(uv), side: f.T.map((t) => c.F.find((h) => h.nb === t) || null) }); return q;
   }
-  /** 맞닿은 면의 금: 들뜬 돌의 둘레는 들뜬 만큼 갈라져 보인다 */
-  const split = (c, f) => { const i = up(c.id), j = up(f.nb), v = R.crackOf(L, c, f), k = i === j ? v : Math.max(v, 0.24 + 0.66 * Math.max(i ? hung.get(i).G.u : 0, j ? hung.get(j).G.u : 0)); return k < 0.05 ? 0 : k; };
+  /** 맞닿은 면의 금. 갓 간 실금은 그리지 않는다 */
+  const split = (c, f) => { const k = R.crackOf(L, c, f); return k < 0.05 ? 0 : k; };
   function ink(id) {
-    const q = inkOf(id); if (!q.f) return; const gone = R.isGone(L, id), away = gone || up(id) > 0, n = q.line.length, T = q.f.T, hole = T.map((t) => t >= 0 && R.isGone(L, t)), off = T.map((t, i) => hole[i] || (t >= 0 && up(t) > 0)), g = q.side.map((h) => { return h && h.nb >= 0 && !gone && !R.isGone(L, h.nb) ? split(q.c, h) : 0; }); q.on = g.some((v) => v);
+    const q = inkOf(id); if (!q.f) return; const gone = R.isGone(L, id), n = q.line.length, T = q.f.T, hole = T.map((t) => t >= 0 && R.isGone(L, t)), g = q.side.map((h) => { return h && h.nb >= 0 && !gone && !R.isGone(L, h.nb) ? split(q.c, h) : 0; }); q.on = g.some((v) => v);
     // 변의 끝에서 이어지는 금이 얼마나 센가: 이어지지 않으면 끝이 가늘어지며 사라진다
     const on = (i, j) => { const a = T[i], b = T[j]; if (a < 0 || b < 0 || hole[i] || hole[j]) return g[i]; let m = g[j]; const c = R.cellOf(L, a), h = c.F.find((e) => e.nb === b); if (h) m = Math.max(m, split(c, h)); return Math.min(g[i], m); }, ends = g.map((v, i) => (v ? [on(i, (i + n - 1) % n), on(i, (i + 1) % n)] : null)), k1 = (v) => { const t = Math.min(1, v / 0.018); return t * (2 - t); };
     for (let k = 0; k < q.at.length; k++) {
       const u = q.uv[k * 2], v = q.uv[k * 2 + 1], o = q.at[k] * 4; let b = 9, e = 0.008, s = 0, best = 9, way = 0, w = -1;
-      for (let i = 0; i < n; i++) { const l = q.line[i], d = Math.max(0, l[2] - l[0] * u - l[1] * v), t = l[0] * v - l[1] * u, z = Math.max(Math.min(l[3], l[4]) - t, t - Math.max(l[3], l[4]), 0); if (off[i] !== away && d < b) b = Math.min(b, z ? Math.hypot(d, z) : d); if (g[i] && z < 0.0015 && d < 0.008) { const h = ends[i], r = Math.min(h[0] + (g[i] - h[0]) * k1(Math.abs(t - l[3])), h[1] + (g[i] - h[1]) * k1(Math.abs(t - l[4]))), m = d - (0.0009 + 0.0019 * r + (r > 0.93 ? 0.0022 : 0)) * 0.64; if (r > 0.03 && m < best) { best = m; e = d; s = r; w = i; } } }      // 줄의 굵기는 셰이더(veinlook.js의 seamAt)와 같은 셈
+      for (let i = 0; i < n; i++) { const l = q.line[i], d = Math.max(0, l[2] - l[0] * u - l[1] * v), t = l[0] * v - l[1] * u, z = Math.max(Math.min(l[3], l[4]) - t, t - Math.max(l[3], l[4]), 0); if (hole[i] !== gone && d < b) b = Math.min(b, z ? Math.hypot(d, z) : d); if (g[i] && z < 0.0015 && d < 0.008) { const h = ends[i], r = Math.min(h[0] + (g[i] - h[0]) * k1(Math.abs(t - l[3])), h[1] + (g[i] - h[1]) * k1(Math.abs(t - l[4]))), m = d - (0.0009 + 0.0019 * r + (r > 0.93 ? 0.0022 : 0)) * 0.64; if (r > 0.03 && m < best) { best = m; e = d; s = r; w = i; } } }      // 줄의 굵기는 셰이더(veinlook.js의 seamAt)와 같은 셈
       // 줄은 굽이를 편 자리에서 곧으니, 보이는 자리에서 얼마나 떨어졌고 어느 쪽인지는 그 점의 굽이만큼 고쳐 적는다
       if (w >= 0) { const l = q.line[w], c = q.at[k], a = Math.min(c + 1, ubX.length - 1), h = Math.max(c - 1, 0), y1 = Math.min(c + CW, ubX.length - 1), y0 = Math.max(c - CW, 0), gx = (l[0] * (ubX[a] - ubX[h]) + l[1] * (ubY[a] - ubY[h])) / (2 * MS), gy = (l[0] * (ubX[y1] - ubX[y0]) + l[1] * (ubY[y1] - ubY[y0])) / (2 * MS), m = Math.hypot(gx, gy); if (m > 0.2) { e = Math.min(0.008, e / m); way = Math.round((Math.atan2(gy, gx) / (Math.PI * 2) + 1) % 1 * 255); } else s = 0; }
-      crackA[o] = e / 0.008 * 255; crackA[o + 1] = s * 255; crackA[o + 2] = clamp(0.5 + (away ? -1 : 1) * b / 0.016) * 255; crackA[o + 3] = way;
+      crackA[o] = e / 0.008 * 255; crackA[o + 1] = s * 255; crackA[o + 2] = clamp(0.5 + (gone ? -1 : 1) * b / 0.016) * 255; crackA[o + 3] = way;
     }
   }
   // 금이 있는 칸은 막장을 세울 때 다 그린다. 성한 칸은 그릴 것이 없으니, 칠 때 느려지지 않게 맡은 점만 가운데부터 프레임마다 조금씩 찾아 둔다 (한꺼번에 찾으면 막장을 바꿀 때 화면이 멎는다)
@@ -133,77 +133,21 @@ export function createLodeFace({ canvas, MOBILE }) {
   function fill(ms) { if (spot >= spots.length) return; const t = performance.now(); while (spot < spots.length && performance.now() - t < ms) inkOf(R.cellAt(L, ...spots[spot++], 0)); }
   /** 지금 상태대로 벽을 처음부터 세운다 */
   function build() {
-    inks.clear(); ubX.fill(NaN); wu.fill(NaN); spot = 0; pend = null; for (let i = 0; i < crackA.length; i += 4) { crackA[i] = 255; crackA[i + 1] = 0; crackA[i + 2] = crackA[i + 3] = 255; } for (let j = 0, n = 0; j < DY; j++) for (let i = 0; i < DX; i++, n++) base[n] = relief(i * DS - DM, j * DS - DM); deepG.set(base);
-    const gone = Object.keys(L.gone).map(Number), near = new Set(R.cracked(L)), hollow = new Set(); hung.clear(); slotOf.clear(); skins.clear(); slots.length = 0; for (let i = SLOTS - 1; i > 0; i--) slots.push(i); for (const id of hang(Object.keys(L.lean).map(Number))) { near.add(id); for (const f of R.cellOf(L, id).F) if (f.nb >= 0) near.add(f.nb); } for (const b of hung.values()) { b.p.set(b.next); b.to.set(b.next); b.next = null; pose(b); } skins.flush(true);
+    inks.clear(); ubX.fill(NaN); spot = 0; for (let i = 0; i < crackA.length; i += 4) { crackA[i] = 255; crackA[i + 1] = 0; crackA[i + 2] = crackA[i + 3] = 255; } for (let j = 0, n = 0; j < DY; j++) for (let i = 0; i < DX; i++, n++) base[n] = relief(i * DS - DM, j * DS - DM); deepG.set(base);
+    const gone = Object.keys(L.gone).map(Number), near = new Set(R.cracked(L)), hollow = new Set();
     if (gone.length) { plumb(-9, -9, 99, 99); for (const id of gone) { near.add(id); for (const f of R.cellOf(L, id).F) if (f.nb >= 0) near.add(f.nb); } } for (const id of near) if (R.cellOf(L, id).front) ink(id); crackT.needsUpdate = true;
     const Q = R.veinOf(L).cleft; if (Q) for (let z = Q.z - Q.c; z <= Q.z + Q.c; z += 0.02) for (let y = Q.y - Q.b - 0.12; y <= Q.y + Q.b + 0.12; y += 0.02) for (let x = Q.x - Q.a; x <= Q.x + Q.a; x += 0.02) { const id = R.cellAt(L, x, y, z); if (!hollow.has(id) && R.isGone(L, id)) hollow.add(id); }
-    broken.set(L, { to: onScene, deep: gloom, sunk, up, lean: (i) => (i ? hung.get(i).G.u : 0), split, hollow, hung: slotOf.keys() });
+    broken.set(L, { to: onScene, deep: gloom, split, hollow });
   }
-  /** 떨어진 칸 gone과 금이 자란 칸 grown의 둘레, ids가 든 들뜬 돌만 다시 세운다 */
-  function patch(gone, grown, ids) {
-    const moved = hang(ids), paint = new Set([...gone, ...grown]), fresh = new Set([...paint, ...moved]); for (const id of moved) { paint.add(id); for (const f of R.cellOf(L, id).F) if (f.nb >= 0) paint.add(f.nb); }
+  /** 한 번 친 뒤: 떨어진 칸과 금이 자란 칸의 둘레만 고친다. 나머지 벽은 그대로다 */
+  function mend(r) {
+    const gone = r.chunks.flatMap((h) => h.cells.map((c) => c.id)), paint = new Set([...gone, ...r.grown]), fresh = new Set(paint);
     let a = 9, b = 9, c = -9, d = -9; for (const id of gone) { const q = R.cellOf(L, id); a = Math.min(a, q.x); b = Math.min(b, q.y); c = Math.max(c, q.x); d = Math.max(d, q.y); for (const f of q.F) if (f.nb >= 0) { paint.add(f.nb); fresh.add(f.nb); } }
-    if (gone.length) plumb(a - 0.09, b - 0.09, c + 0.09, d + 0.09); const more = new Set(paint); for (const id of grown) { const q = inks.get(id); if (q && q.f) for (const t of q.f.T) { const w = t >= 0 && inks.get(t); if (w && w.on) more.add(t); } } for (const id of more) if (R.cellOf(L, id).front) { ink(id); crackT.needsUpdate = true; }
-    const m = gone.length ? 0.20 : -9, side = gone.length ? [...hung.values()].filter((o) => o.G.x > a - m && o.G.x < c + m && o.G.y > b - m && o.G.y < d + m).flatMap((o) => o.ids) : []; skins.flush(false); broken.update([...gone, ...moved, ...side], (e) => fresh.has(e.c.id) || moved.has(e.f.nb) || e.f.T.some((t) => moved.has(t)) || (e.f.x > a - m && e.f.x < c + m && e.f.y > b - m && e.f.y < d + m)); if (cave) cave.sync(); shade = 2;
+    if (gone.length) plumb(a - 0.09, b - 0.09, c + 0.09, d + 0.09); const more = new Set(paint); for (const id of r.grown) { const q = inks.get(id); if (q && q.f) for (const t of q.f.T) { const w = t >= 0 && inks.get(t); if (w && w.on) more.add(t); } } for (const id of more) if (R.cellOf(L, id).front) { ink(id); crackT.needsUpdate = true; }
+    const m = gone.length ? 0.20 : -9; broken.update(gone, (e) => fresh.has(e.c.id) || (e.f.x > a - m && e.f.x < c + m && e.f.y > b - m && e.f.y < d + m)); if (cave) cave.sync(); shade = 2;
   }
-  let pend = null;
-  /** 한 번 친 뒤: 떨어진 데부터 고치고, 새로 들뜬 돌은 다음 프레임에 잡는다 (맞는 프레임에 셈이 몰리지 않게) */
-  function mend(r) { const gone = r.chunks.flatMap((h) => h.cells.map((c) => c.id)); patch(gone, r.grown, gone); pend = r.near; }
   /** (x, y)에 보이는 겉의 장면 z */
-  function surfaceZ(x, y) { x = clamp(x, 0, W); y = clamp(y, 0, H); const t = R.topAt(L, x, y), z = relief(x, y) - t.d, b = hung.get(up(t.id)); return b ? z + b.p[5] + b.p[0] * (Y(y) - b.C[1]) - b.p[1] * (X(x) - b.C[0]) : z; }
-
-  // ---- 들뜬 돌 ---- 한 몸마다: i 번호 · ids 칸 · C 제자리의 무게 가운데(장면) · p 지금 자세 [돌림 벡터 3, 가운데의 옮김 3] · v 그 빠르기 · to 가려는 자세 · next 비집을 때 갈 자세
-  const SLIDE = 0.040, TILT = 0.27, hung = new Map(), slotOf = new Map(), slots = [], wu = new Float32Array(NV), wv = new Float32Array(NV), up = (id) => slotOf.get(id) || 0, tA = new THREE.Vector3(), tB = new THREE.Vector3(), tQ = new THREE.Quaternion();
-  const quat = (p, q) => { const a = Math.hypot(p[0], p[1], p[2]); return a < 1e-7 ? q.identity() : q.setFromAxisAngle(tA.set(p[0] / a, p[1] / a, p[2] / a), a); };
-  /** 한 몸 b가 지금 자세일 때, 제자리가 at인 점이 가 있을 자리 */
-  const carry = (b, at) => tB.set(at[0] - b.C[0], at[1] - b.C[1], at[2] - b.C[2]).applyQuaternion(quat(b.p, tQ)).add(tA.set(b.C[0] + b.p[3], b.C[1] + b.p[4], b.C[2] + b.p[5]));
-  function pose(b) { quat(b.p, tQ); lu.uPose.value[b.i * 2].set(tQ.x, tQ.y, tQ.z, tQ.w); carry(b, [0, 0, 0]); lu.uPose.value[b.i * 2 + 1].set(tB.x, tB.y, tB.z, 0); }
-  /** 들뜬 정도만큼: 나오는 쪽으로 미끄러지고, 아직 붙은 자리를 축으로 기운다 */
-  function leanTo(G, C) { const k = G.u ** 1.3, s = Math.min(SLIDE, Math.cbrt(G.vol) * 0.30) * k, a = TILT * k, h = onScene(G.at, [0, 0, 0]), w = [G.turn[0] * a, -G.turn[1] * a, -G.turn[2] * a], d = [C[0] - h[0], C[1] - h[1], C[2] - h[2]]; tB.set(...d).applyQuaternion(quat(w, tQ)); return [...w, tB.x - d[0] + G.way[0] * s, tB.y - d[1] - G.way[1] * s, tB.z - d[2] - G.way[2] * s]; }
-  /** 성한 겉에서 그 한 몸의 몫: 벽의 세모를 그대로 오려 써서, 떼기 전과 똑같아 보인다 */
-  function skinOf(ids, slot, edge) {
-    const own = new Set(ids), V = [], bare = (n) => { if (wu[n] === wu[n]) return; const q = R.unbent(L, rk[n * 3], rk[n * 3 + 1], 0); wu[n] = q[0]; wv[n] = q[1]; }, low = (A, v) => { let i = 0; while (i < A.length - 2 && A[i + 1] <= v) i++; return i; };
-    for (const id of ids) {
-      const q = inkOf(id); if (!q.f) continue; const rim = q.line.filter((_, e) => !own.has(q.f.T[e])), xs = q.f.P.map((p) => p[0]), ys = q.f.P.map((p) => p[1]), i0 = low(GX, Math.min(...xs) - 0.012), i1 = low(GX, Math.max(...xs) + 0.012), j0 = low(GY, Math.min(...ys) - 0.012), j1 = low(GY, Math.max(...ys) + 0.012);
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1; for (const t of (i + j) & 1 ? [[a, c, b], [b, c, d]] : [[a, c, d], [a, d, b]]) {
-        t.forEach(bare); let P = t.map((n, k) => [wu[n], wv[n], k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0]); for (const l of q.line) { P = snip(P, l); if (P.length < 3) break; } if (P.length < 3) continue;
-        const at = P.map((p) => { const mix = (A) => [0, 1, 2].map((k) => A[t[0] * 3 + k] * p[2] + A[t[1] * 3 + k] * p[3] + A[t[2] * 3 + k] * p[4]); let e = 1; for (const l of rim) e = Math.min(e, l[2] - l[0] * p[0] - l[1] * p[1]); if (e < 1e-6 && edge.length < 400) edge.push(mix(pos)); return [...mix(pos), ...mix(rk), ...mix(nor), ...mix(col), slot, e]; }); for (let k = 1; k < at.length - 1; k++) V.push(...at[0], ...at[k], ...at[k + 1]);
-      } }
-    }
-    return Float32Array.from(V);
-  }
-  const HOLD = MOBILE ? 40 : 56;      // 따로 움직이는 돌의 수. 넘치면 가장 덜 들뜨고 먼 것부터 벽으로 돌려보낸다 (몇 mm라 눈에 띄지 않는다)
-  const rank = (G) => G.u + 0.5 * Math.exp(-Math.hypot(pry.x - X(G.x), pry.y - Y(G.y)) / 0.3), least = () => { let w = null, m = 9; for (const b of hung.values()) { const r = rank(b.G); if (r < m) { m = r; w = b; } } return w; };
-  function shut(b, moved) { hung.delete(b.i); slots.push(b.i); skins.drop(b.i); for (const id of b.ids) { slotOf.delete(id); moved.add(id); } }
-  const late = (b) => Math.max(1e-3, pry.t - time) + Math.max(0, Math.hypot(pry.x - b.C[0], pry.y - b.C[1]) - b.r) * 0.35;
-  /** ids 칸들이 든 들뜬 한 몸을 다시 잡는다. 번호가 바뀐 칸들을 돌려준다. 갈라져 나온 것은 앞선 한 몸의 자세를 물려받는다 */
-  function hang(ids) {
-    ids = [...ids]; for (const i of new Set(ids.map(up))) if (i) ids.push(...hung.get(i).ids); const moved = new Set(), old = new Set(), list = R.leaning(L, ids).filter((G) => G.u > 0.08).sort((a, b) => rank(b) - rank(a)).map((G) => { const n = new Map(); for (const c of G.cells) { const i = up(c.id); if (i) n.set(i, (n.get(i) || 0) + 1); } let from = null, m = 0; for (const [i, k] of n) if (k > m) { m = k; from = hung.get(i); } return { G, from, same: from && m === G.cells.length && from.ids.length === m }; }), stay = new Set(list.filter((e) => e.same).map((e) => e.from));
-    for (const id of ids) { const b = hung.get(up(id)); if (b && !stay.has(b)) old.add(b); } for (const b of old) shut(b, moved);
-    for (const { G, from, same } of list) {
-      if (same) { if (hung.get(from.i) !== from) continue; from.du = (from.next ? from.du : 0) + G.u - from.G.u; if (from.du > 0.04) for (const c of G.cells) moved.add(c.id); from.G = G; from.next = leanTo(G, from.C); from.wait = late(from); continue; } if (hung.size >= HOLD) { const w = least(); if (rank(w.G) >= rank(G)) continue; shut(w, moved); }
-      const b = { i: slots.pop(), ids: G.cells.map((c) => c.id), G, C: onScene([G.x, G.y, G.z], [0, 0, 0]), r: Math.cbrt(G.vol) * 0.62, p: new Float64Array(6), v: new Float64Array(6), to: new Float64Array(6), next: null, du: G.u - (from ? from.G.u : 0), wait: 0, leak: 0, rest: true, edge: [] }; const V = skinOf(b.ids, b.i, b.edge); let ok = skins.put(b.i, V); while (!ok) { const w = least(); if (!w || rank(w.G) >= rank(G)) break; shut(w, moved); ok = skins.put(b.i, V); } if (!ok) { slots.push(b.i); continue; }
-      if (from) { for (const k of ['p', 'to']) { const f = { ...from, p: from[k] }; carry(f, b.C); b[k].set([from[k][0], from[k][1], from[k][2], tB.x - b.C[0], tB.y - b.C[1], tB.z - b.C[2]]); } const w = from.v, x = b.C[0] - from.C[0], y = b.C[1] - from.C[1], z = b.C[2] - from.C[2]; b.v.set([w[0], w[1], w[2], w[3] + w[1] * z - w[2] * y, w[4] + w[2] * x - w[0] * z, w[5] + w[0] * y - w[1] * x]); b.rest = from.rest; } else b.young = true; b.next = leanTo(G, b.C); b.wait = late(b); hung.set(b.i, b); for (const id of b.ids) { slotOf.set(id, b.i); moved.add(id); } pose(b);
-    }
-    return moved;
-  }
-  const QUICK = 50, CALM = 0.19, pry = { t: 0, x: 0, y: 0 }; let onBudge = null;      // 덜컥거리는 빠르기(rad/s)와 잦아드는 정도
-  let blow = null;
-  /** 맞은 뒤: 가까운 돌일수록, 많이 들뜬 돌일수록 크게 울린다. young = 이번에 처음 들뜬 돌만 */
-  function rattle(r, young) {
-    const hx = X(r.x), hy = Y(r.y); for (const b of hung.values()) {
-      if (young && !b.young) continue; const dx = hx - b.C[0], dy = hy - b.C[1], l = Math.hypot(dx, dy), a = 1 - Math.exp(-r.power * Math.exp(-Math.max(0, l - b.r) / 0.13) * (0.3 + 1.4 * b.G.u) / (1 + b.G.kg * 0.05)), m = Math.max(b.r, l), n = (k) => (Math.random() - 0.5) * k; b.young = false; if (a < 0.03) continue;
-      const v = b.v; v[0] += (-dy / m * 5 + n(4)) * a; v[1] += (dx / m * 5 + n(4)) * a; v[2] += n(9) * a; v[3] += (n(0.4) - dx / m * 0.5) * a; v[4] += (n(0.4) - dy / m * 0.5) * a; v[5] -= 0.45 * a; b.rest = false;      // 끝이 박히며 둘레를 밀어 벌린다
-    }
-  }
-  function stepHung(dt) {
-    for (const b of hung.values()) {
-      if (b.next && (b.wait -= dt) <= 0) { b.to.set(b.next); b.next = null; b.wait = 0; b.rest = false; if (b.du > 0.015) { b.leak = Math.max(b.leak, 0.25 + 1.1 * b.G.u); if (onBudge) onBudge(b.G.kg, b.G.u, b.du); } }
-      // 벌어진 틈에서 부스러기가 흘러내리다 그친다
-      if (b.leak > 0) { b.leak -= dt; if (b.edge.length && Math.random() < dt * (4 + 20 * b.G.u)) { carry(b, b.edge[Math.floor(Math.random() * b.edge.length)]); scrap(tB.x, tB.y, tB.z, 1, 0.10, HOSTS[host()].color, 0.35 + 0.35 * Math.random()); } }
-      if (b.rest) continue; const n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n, { p, v, to } = b; let e = 0; for (let s = 0; s < n; s++) for (let i = 0; i < 6; i++) { v[i] += ((to[i] - p[i]) * QUICK * QUICK - 2 * CALM * QUICK * v[i]) * h; p[i] += v[i] * h; } for (let i = 0; i < 6; i++) e = Math.max(e, (Math.abs(to[i] - p[i]) + Math.abs(v[i]) / QUICK) * (i < 3 ? 0.1 : 1)); if (e < 0.00008) { p.set(to); v.fill(0); b.rest = true; } pose(b); shade = 2;
-    }
-  }
+  function surfaceZ(x, y) { x = clamp(x, 0, W); y = clamp(y, 0, H); return relief(x, y) - R.depthAt(L, x, y); }
 
   // ---- 석영 틈 ---- 뒷벽 그물과 결정. 앞을 덮은 바위가 떨어지면 벽에 구멍이 뚫려 보인다
   let cave = null; const inCave = new THREE.Group(); scene.add(inCave);
@@ -222,7 +166,7 @@ export function createLodeFace({ canvas, MOBILE }) {
     // 빈 데를 빙 둘러싼 벽: 뒷벽 → 가장자리 → 앞벽. 규칙의 틈(cleftAt)보다 조금 안쪽으로 울퉁불퉁 나와, 도려낸 바위와의 사이가 벌어지지 않는다
     const RN = 12, TN = 40, P = [], tris = [], rg = facets(hash(L.seed, 77), 0.07, 1), deep = (x, y) => ((x - Q.x) / Q.a) ** 2 + ((y - Q.y - Q.tilt * (x - Q.x)) / Q.b) ** 2, rim = Math.sqrt(1 - (0.0205 / Q.c) ** (1 / 0.36)), row = [...Array.from({ length: RN + 1 }, (_, i) => [i, 1]), ...Array.from({ length: RN + 1 }, (_, i) => [RN - i, -1])];
     row.forEach(([i, s], k) => { for (let j = 0; j <= TN; j++) { const r = Math.sin(i / RN * Math.PI / 2) * rim, a = (j % TN + (i & 1) * 0.5) / TN * Math.PI * 2, x = Q.x + Q.a * r * Math.cos(a), y = Q.y + Q.tilt * Q.a * r * Math.cos(a) + Q.b * r * Math.sin(a), v = P.length, h = Q.c * (1 - r * r) ** 0.36, o = 1 + 0.004 * r / Q.b; P.push([Q.x + (x - Q.x) * o, Q.y + (y - Q.y) * o, Q.z + s * (h + 0.004 * (1 - r)), x, y, Q.z + s * (h - (0.002 + 0.013 * (0.5 + rg(x + (s < 0 ? 5 : 0), y))) * (1 - r * r))]); if (k < row.length - 1 && j < TN) tris.push([v, v + 1, v + TN + 1], [v + 1, v + TN + 2, v + TN + 1]); } });
-    const parts = carve(L, tris.filter((t) => new Set(t.map((k) => P[k].map((u) => u.toFixed(6)).join())).size > 2).map((t) => t.map((k) => P[k]))), cells = [], heart = onScene([Q.x, Q.y, Q.z], [0, 0, 0]); let n = 0; for (const [id, ps] of parts) { const m = ps.reduce((s, p) => s + (p.length - 2) * 3, 0); cells.push({ id, at: n, n: m, off: false, up: 0 }); n += m; }
+    const parts = carve(L, tris.filter((t) => new Set(t.map((k) => P[k].map((u) => u.toFixed(6)).join())).size > 2).map((t) => t.map((k) => P[k]))), cells = [], heart = onScene([Q.x, Q.y, Q.z], [0, 0, 0]); let n = 0; for (const [id, ps] of parts) { const m = ps.reduce((s, p) => s + (p.length - 2) * 3, 0); cells.push({ id, at: n, n: m, off: false }); n += m; }
     const A = new Float32Array(n * WID), ib = new THREE.InterleavedBuffer(A, WID), g = new THREE.BufferGeometry(); let v = 0; for (const [q, m, o] of [['position', 3, 0], ['aRk', 3, 3], ['normal', 3, 6], ['aMix', 4, 9]]) g.setAttribute(q, new THREE.InterleavedBufferAttribute(ib, m, o));
     for (const ps of parts.values()) for (const p of ps) for (let i = 1; i < p.length - 1; i++) { let t = [p[0], p[i], p[i + 1]], w = t.map((u) => onScene(u, [0, 0, 0])); vA.set(w[1][0] - w[0][0], w[1][1] - w[0][1], w[1][2] - w[0][2]); vB.set(w[2][0] - w[0][0], w[2][1] - w[0][1], w[2][2] - w[0][2]); vA.cross(vB).normalize(); if (vA.x * (heart[0] - w[0][0]) + vA.y * (heart[1] - w[0][1]) + vA.z * (heart[2] - w[0][2]) < 0) { t = [t[0], t[2], t[1]]; w = [w[0], w[2], w[1]]; vA.negate(); } for (let k = 0; k < 3; k++, v++) A.set([...w[k], ...t[k], vA.x, vA.y, vA.z, 0.46 - 0.34 * Math.min(1, deep(t[k][0], t[k][1])), 2, 1, 0], v * WID); }
     const m = new THREE.Mesh(g, cutM); m.receiveShadow = true; m.frustumCulled = false; inCave.add(m); const gems = [];
@@ -242,7 +186,7 @@ export function createLodeFace({ canvas, MOBILE }) {
     const shed = (w, p) => { const c = w.c, left = c.st & 1 ? 0 : w.teeth.length - Math.floor((c.root || 0) * R.gripOf(c) + 1e-6), out = []; for (;;) { const on = w.teeth.filter((t) => t.on); if (on.length <= left) break; const t = p ? on.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a)) : on[0]; t.on = false; grips.setMatrixAt(t.k, mA.makeScale(0, 0, 0)); out.push(t); } if (out.length) grips.instanceMatrix.needsUpdate = true; return out; };
     gems.forEach((w) => shed(w));
     return { gems, shed, sync() {
-      for (const e of cells) { if (e.off) continue; if (R.isGone(L, e.id)) { e.off = true; A.fill(0, e.at * WID, (e.at + e.n) * WID); ib.needsUpdate = true; } else if (e.up !== up(e.id)) { e.up = up(e.id); for (let v = e.at; v < e.at + e.n; v++) A[v * WID + 10] = 2 + 4 * e.up; ib.needsUpdate = true; } }
+      for (const e of cells) { if (e.off) continue; if (R.isGone(L, e.id)) { e.off = true; A.fill(0, e.at * WID, (e.at + e.n) * WID); ib.needsUpdate = true; } }
       gems.forEach((w, i) => { const c = L.crystals[i]; w.cr[0].visible = c.st === 0 && c.crack > 0.02; w.cr[1].visible = c.st === 0 && c.crack > 0.4; w.cr[2].visible = c.st === 0 && c.crack > 0.7; if (c.st > 1) w.body.visible = false; if (c.st === 2 && !w.stub) w.q.add(w.stub = stubOf(c, w.lop, hash(L.seed, i, 6))); });
     } };
   }
@@ -262,22 +206,22 @@ export function createLodeFace({ canvas, MOBILE }) {
     for (let t = 0; t < 14; t++) { let any = false; for (let j = 0; j < HZ; j++) for (let i = 0; i < HX; i++) { const n = j * HX + i; if (p.h[n] < 0.004) continue; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + a, v = j + b; if (u < 0 || v < 0 || u >= HX || v >= HZ) continue; const m = v * HX + u, d = p.h[n] - p.h[m] - HS * 0.72; if (d > 0.002) { p.h[n] -= d * 0.25; p.h[m] += d * 0.25; any = true; } } } if (!any) break; }
     const top = DROP - 0.05; for (let i = 0; i < p.h.length; i++) if (p.h[i] > top) p.h[i] = top;
   }
-  const bodies = [], vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), mA = new THREE.Matrix4(), cA = new THREE.Color();
+  const bodies = [], vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), qA = new THREE.Quaternion(), mA = new THREE.Matrix4(), cA = new THREE.Color();
   let pile = null, shade = 2;
   const toneOf = (c) => 0.86 + (hash(c.id, 5) & 255) / 255 * 0.24;
   /** 덩어리 하나를 떨어뜨린다. (hx, hy) = 맞은 자리: 앞으로 튀어나오며 그 반대쪽으로 비킨다 */
-  function release(h, power, delay, hx, hy, was) {
-    const s = stoneOf(L, h, onScene, toneOf), [g] = stoneGeo(s.A), m = new THREE.Mesh(g, stoneM), k = 1 / (1 + h.kg * 0.16), rn = (a) => (Math.random() - 0.5) * a, dx = h.x - hx, dy = hy - h.y, l = Math.hypot(dx, dy) || 1;
+  function release(h, power, delay, hx, hy) {
+    const s = stoneOf(L, h, onScene, toneOf, skin), [g] = stoneGeo(s.A), m = new THREE.Mesh(g, stoneM), k = 1 / (1 + h.kg * 0.16), rn = (a) => (Math.random() - 0.5) * a, dx = h.x - hx, dy = hy - h.y, l = Math.hypot(dx, dy) || 1;
     m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.position.fromArray(s.at); scene.add(m);
     const b = newBody(hullOf(s.pts), s.at, [dx / l * 0.35 * k + rn(0.3), 0.10 + power * 0.35 * k + Math.max(0, dy / l) * 0.2, (0.45 + power * 0.75) * k + 0.22 + Math.random() * 0.25], [(1.0 + Math.random() * 2.6) * k, rn(3.4) * k, rn(3.4) * k]);
-    // 들떠 있던 돌은 기울어 있던 그 자세에서, 기울던 쪽으로 마저 넘어간다
-    if (was) { const t = was.G.turn, w = (1.4 + Math.random() * 1.8) * (0.4 + 0.6 * k); carry(was, s.at).toArray(b.x); quat(was.p, qA).toArray(b.q); b.w = [t[0] * w + rn(1.2) * k, -t[1] * w + rn(1.2) * k, -t[2] * w + rn(1.2) * k]; b.v[1] *= 0.5; m.position.fromArray(b.x); m.quaternion.fromArray(b.q); }
-    bodies.push({ m, s, kg: h.kg, r: h.r, pile, wait: delay, b });
+    // 큰 바위는 턱에 걸린 채 앞으로 기울다가 제 무게로 넘어간다
+    if (h.big) { b.v = [rn(0.10), 0, 0.12 + power * 0.10]; b.w = [0.25 + Math.random() * 0.35, rn(0.35), rn(0.35)]; b.hold = 0.30; b.thud = 3; }
+    bodies.push({ m, s, kg: h.kg, r: h.r, pile, wait: delay, b, big: !!h.big });
   }
   let onLand = null;
   function stepBodies(dt) {
     for (let i = bodies.length - 1; i >= 0; i--) {
-      const e = bodies[i], b = e.b; if (e.wait > 0) { e.wait -= dt; continue; } shade = 2; stepBody(b, dt, (x, z) => groundY(e.pile, x, z), wallZ, 1.12); e.m.position.fromArray(b.x); e.m.quaternion.fromArray(b.q); if (b.hit > 0.6 && onLand) onLand(e, b.hit); if (b.done) { settle(e); bodies.splice(i, 1); }
+      const e = bodies[i], b = e.b; if (e.wait > 0) { e.wait -= dt; continue; } shade = 2; stepBody(b, dt, (x, z) => groundY(e.pile, x, z), wallZ, 1.12); e.m.position.fromArray(b.x); e.m.quaternion.fromArray(b.q); if (b.hit > 0.6 && onLand) onLand(e, b.hit); if (e.big && b.hit > 1.2) { e.big = false; const [x, , z] = b.x, y = groundY(e.pile, x, z); bump(0.030, 27, 8); for (const a of [-1, 0, 1]) puff(x + a * 0.20, y + 0.05, z + 0.10, 2, 0.46, 0.42, 0.10); scrap(x, y + 0.04, z + e.r, 16, 0.75, HOSTS[host()].color, 1.2); } if (b.done) { settle(e); bodies.splice(i, 1); }
     }
   }
   /** 멎은 돌을 더미에 옮겨 적는다 */
@@ -289,17 +233,32 @@ export function createLodeFace({ canvas, MOBILE }) {
   }
 
   // ---- 부스러기·먼지·불똥 ----
-  function scrap(x, y, z, n, power, color, size = 1) { const p = pile; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = Math.random(), k = p.sn++ % MAXS; p.bits = p.bits.filter((b) => b.k !== k); p.bits.push({ k, x: x + (Math.random() - 0.5) * 0.04, y: y + (Math.random() - 0.5) * 0.04, z: z + 0.01, vx: Math.cos(a) * 1.0 * power * v, vy: (0.1 + Math.random() * 1.1) * power, vz: (0.3 + Math.random() * 1.2) * power, s: (0.0035 + Math.random() ** 2 * 0.0115) * size, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, 0)), w: 6 + Math.random() * 10 }); p.s.setColorAt(k, cA.set(color).multiplyScalar(0.55 + Math.random() * 0.4)); } p.s.instanceColor.needsUpdate = true; }
+  function scrap(x, y, z, n, power, color, size = 1) { const p = pile; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = Math.random(), k = p.sn++ % MAXS; p.bits = p.bits.filter((b) => b.k !== k); p.bits.push({ k, x: x + (Math.random() - 0.5) * 0.04, y: y + (Math.random() - 0.5) * 0.04, z: z + 0.01, vx: Math.cos(a) * 1.0 * power * v, vy: (0.1 + Math.random() * 1.1) * power, vz: (0.3 + Math.random() * 1.2) * power, s: (0.0035 + Math.random() ** 2 * 0.0115) * size, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, 0)), w: 6 + Math.random() * 10 }); p.s.setColorAt(k, cA.set(color).multiplyScalar(0.42 + Math.random() * 0.34)); } p.s.instanceColor.needsUpdate = true; }
   function stepScrap(dt) { for (const p of Object.values(piles)) { if (!p.bits.length) continue; for (let i = p.bits.length - 1; i >= 0; i--) { const b = p.bits[i]; b.vy -= 9.8 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z = Math.max(0.03, b.z + b.vz * dt); const g = groundY(p, b.x, b.z) + b.s * 0.5; qA.setFromAxisAngle(vA.set(0.7, 0.2, 0.7), b.w * dt); b.q.multiply(qA); if (b.y < g) { b.y = g; if (b.vy < -0.8) { b.vy *= -0.25; b.vx *= 0.5; b.vz *= 0.5; } else p.bits.splice(i, 1); } mA.compose(vA.set(b.x, b.y, b.z), b.q, vB.setScalar(b.s)); p.s.setMatrixAt(b.k, mA); } p.s.instanceMatrix.needsUpdate = true; } }
   const smoke = [1, 2, 3].map((sd) => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = rng(sd * 97); for (let k = 0; k < 46; k++) { const a = r() * 6.283, d = Math.sqrt(r()) * 34, q = 9 + r() * 20, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, l = 190 + r() * 65 | 0, G = g.createRadialGradient(x, y, 0, x, y, q); G.addColorStop(0, `rgba(${l},${l},${l},${0.10 + r() * 0.12})`); G.addColorStop(1, `rgba(${l},${l},${l},0)`); g.fillStyle = G; g.fillRect(0, 0, 128, 128); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; });
-  const dust = Array.from({ length: 14 }, (_, i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smoke[i % 3], transparent: true, opacity: 0, depthWrite: false })); s.visible = false; s.userData = { t: 1, max: 1 }; scene.add(s); return s; }); let dustN = 0;
-  function puff(x, y, z, n, size, o = 0.34, fall = 0.04) { for (let i = 0; i < n; i++) { const s = dust[dustN++ % dust.length], u = s.userData; s.visible = true; s.position.set(x + (Math.random() - 0.5) * 0.12, y + (Math.random() - 0.5) * 0.10, z + 0.06); s.material.rotation = Math.random() * 6.28; s.material.color.set(HOSTS[host()].color).multiplyScalar(0.72); Object.assign(u, { t: 0, max: 0.9 + Math.random() * 0.8, size: size * (0.8 + Math.random() * 0.5), o, vx: (Math.random() - 0.5) * 0.2, vy: fall * (0.6 + Math.random()), rot: (Math.random() - 0.5) * 0.8 }); } }
+  const dust = Array.from({ length: 24 }, (_, i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smoke[i % 3], transparent: true, opacity: 0, depthWrite: false })); s.visible = false; s.userData = { t: 1, max: 1 }; scene.add(s); return s; }); let dustN = 0;
+  const WARM = new THREE.Color().setRGB(1.0, 0.86, 0.70);      // 등불에 비친 먼지
+  function puff(x, y, z, n, size, o = 0.34, fall = 0.04) { for (let i = 0; i < n; i++) { const s = dust[dustN++ % dust.length], u = s.userData; s.visible = true; s.position.set(x + (Math.random() - 0.5) * 0.12, y + (Math.random() - 0.5) * 0.10, z + 0.06); s.material.rotation = Math.random() * 6.28; s.material.color.set(HOSTS[host()].color).multiply(WARM); Object.assign(u, { t: 0, max: 0.9 + Math.random() * 0.8, size: size * (0.8 + Math.random() * 0.5), o, vx: (Math.random() - 0.5) * 0.2, vy: fall * (0.6 + Math.random()), rot: (Math.random() - 0.5) * 0.8 }); } }
   function stepDust(dt) { for (const s of dust) { if (!s.visible) continue; const u = s.userData; u.t += dt; const k = u.t / u.max; if (k >= 1) { s.visible = false; continue; } s.position.x += u.vx * dt; s.position.y += u.vy * dt; s.position.z += dt * 0.10; s.material.rotation += u.rot * dt; s.scale.setScalar(u.size * (0.45 + 0.75 * Math.sqrt(k))); s.material.opacity = u.o * Math.min(1, k * 8) * (1 - k) ** 1.4; } }
-  // 불똥: 석영처럼 쇠보다 단단한 것을 칠 때만 (날아가는 쪽으로 누운 가는 줄)
-  const MAXF = 120, flT = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 8; const g = c.getContext('2d'), G = g.createLinearGradient(0, 0, 64, 0); G.addColorStop(0, 'rgba(255,255,255,0)'); G.addColorStop(0.55, 'rgba(255,255,255,.55)'); G.addColorStop(0.92, 'rgba(255,255,255,1)'); G.addColorStop(1, 'rgba(255,255,255,.6)'); g.fillStyle = G; g.fillRect(0, 2, 64, 4); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  const flM = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: flT, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }), MAXF), FL = []; for (let i = 0; i < MAXF; i++) flM.setColorAt(i, cA.set(0xffffff)); flM.frustumCulled = false; flM.renderOrder = 12; flM.count = 0; scene.add(flM);
-  function flint(x, y, z, n, power) { for (let i = 0; i < n; i++) { if (FL.length >= MAXF) FL.shift(); const a = Math.PI * (0.55 + Math.random() * 1.1) + (Math.random() < 0.25 ? Math.PI : 0), v = (2 + Math.random() * 4.5) * (0.6 + power * 0.6), l = 0.25 + Math.random() * 0.5; FL.push({ x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7 + 1.2, vz: 0.6 + Math.random() * 2, l, m: l, w: 0.006 + Math.random() * 0.005 }); } }
-  function stepFlint(dt) { for (const p of FL) { p.vy -= 9 * dt; p.vx *= 1 - dt * 0.6; p.vz *= 1 - dt * 0.6; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.l -= dt; } for (let i = FL.length - 1; i >= 0; i--) if (FL[i].l <= 0) FL.splice(i, 1); flM.count = FL.length; FL.forEach((p, i) => { const s = Math.hypot(p.vx, p.vy), len = 0.012 + s * 0.015, t = p.l / p.m, h = 0.5 + 1.3 * t; qA.setFromAxisAngle(vA.set(0, 0, 1), Math.atan2(p.vy, p.vx)); mA.compose(vB.set(p.x - p.vx / (s || 1) * len * 0.5, p.y - p.vy / (s || 1) * len * 0.5, p.z), qA, vC.set(len, p.w * (0.4 + 0.6 * t), 1)); flM.setMatrixAt(i, mA); flM.setColorAt(i, cA.setRGB(h * 1.4, h * (0.38 + 0.5 * t), h * (0.05 + 0.25 * t * t))); }); if (FL.length) { flM.instanceMatrix.needsUpdate = true; flM.instanceColor.needsUpdate = true; } }
+  // 불꽃: 쇠끝이 바위를 긁으며 떨어져 나온 쇳가루가 달아올라 튄다. 나는 쪽으로 누운 가는 줄이 노랗다가 붉게 식고, 바닥과 벽에 튀긴다. 맞는 순간에는 둘레 바위도 잠깐 비춘다
+  const MAXF = 170, flT = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 8; const g = c.getContext('2d'), G = g.createLinearGradient(0, 0, 64, 0); G.addColorStop(0, 'rgba(255,255,255,0)'); G.addColorStop(0.55, 'rgba(255,255,255,.55)'); G.addColorStop(0.92, 'rgba(255,255,255,1)'); G.addColorStop(1, 'rgba(255,255,255,.6)'); g.fillStyle = G; g.fillRect(0, 2, 64, 4); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const HOT = { transparent: true, depthWrite: false, depthTest: false, toneMapped: false }, flM = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: flT, ...HOT }), MAXF), FL = []; for (let i = 0; i < MAXF; i++) flM.setColorAt(i, cA.set(0xffffff)); flM.frustumCulled = false; flM.renderOrder = 12; flM.count = 0; scene.add(flM);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), G = g.createRadialGradient(32, 32, 0, 32, 32, 32); G.addColorStop(0, 'rgba(255,250,232,1)'); G.addColorStop(0.10, 'rgba(255,214,140,.75)'); G.addColorStop(0.32, 'rgba(255,150,60,.20)'); G.addColorStop(1, 'rgba(255,110,30,0)'); g.fillStyle = G; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })(), ...HOT, blending: THREE.AdditiveBlending })), spark = { k: 0, at: new THREE.Vector3() }; glow.visible = false; glow.renderOrder = 11; scene.add(glow);
+  function bit(x, y, z, vx, vy, vz, l, w, end) { if (FL.length >= MAXF) FL.shift(); FL.push({ x, y, z, vx, vy, vz, l, m: l, w, end }); }
+  /** (x, y, z)에서 불꽃 n개. 자루가 있는 오른쪽보다 왼쪽과 아래위로 많이 튄다 */
+  function flint(x, y, z, n, power) {
+    for (let i = 0; i < n; i++) { const a = Math.random() < 0.2 ? Math.random() * 6.283 : Math.PI * (0.38 + Math.random() * 1.30), v = (1.2 + 6.2 * Math.random() ** 1.6) * (0.65 + 0.5 * power); bit(x, y, z, Math.cos(a) * v, Math.sin(a) * v * 0.8 + 1.0, 0.5 + Math.random() * 2.4, 0.14 + Math.random() ** 2 * 0.62, 0.0026 + Math.random() * 0.0034, Math.random() < 0.16); }
+    spark.k = Math.max(spark.k, Math.min(1, n / 26)); spark.at.set(x, y, z + 0.045);
+  }
+  function stepFlint(dt) {
+    for (let i = FL.length - 1; i >= 0; i--) {
+      const p = FL[i], d = Math.exp(-dt * 1.5); p.vy -= 9.8 * dt; p.vx *= d; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.l -= dt;
+      if (p.y < -0.2) { const g = groundY(pile, p.x, p.z) + 0.004; if (p.y < g) { p.y = g; p.vy = Math.abs(p.vy) * 0.34; p.vx *= 0.6; p.vz *= 0.6; p.l *= 0.72; } } if (p.z < 0.12) { const w = wallZ(p.x, p.y) + 0.004; if (p.z < w) { p.z = w; p.vz = Math.abs(p.vz) * 0.3 + 0.1; } }
+      if (p.l > 0) continue; FL.splice(i, 1); if (p.end) for (let q = 0; q < 3; q++) bit(p.x, p.y, p.z, p.vx * 0.4 + (Math.random() - 0.5) * 2.2, p.vy * 0.4 + (Math.random() - 0.5) * 2.2, p.vz * 0.4, 0.06 + Math.random() * 0.09, 0.0024, false);      // 꼬리 끝에서 한 번 더 터지는 것도 있다
+    }
+    flM.count = FL.length; FL.forEach((p, i) => { const s = Math.hypot(p.vx, p.vy), len = 0.010 + s * 0.017, t = p.l / p.m, h = 0.6 + 1.7 * t; qA.setFromAxisAngle(vA.set(0, 0, 1), Math.atan2(p.vy, p.vx)); mA.compose(vB.set(p.x - p.vx / (s || 1) * len * 0.5, p.y - p.vy / (s || 1) * len * 0.5, p.z), qA, vC.set(len, p.w * (0.5 + 0.5 * t) * 2, 1)); flM.setMatrixAt(i, mA); flM.setColorAt(i, cA.setRGB(h * 1.4, h * (0.34 + 0.54 * t), h * (0.04 + 0.34 * t * t))); }); if (FL.length) { flM.instanceMatrix.needsUpdate = true; flM.instanceColor.needsUpdate = true; }
+    spark.k = Math.max(0, spark.k - dt * 10); glow.visible = spark.k > 0; if (glow.visible) { glow.position.copy(spark.at); glow.scale.setScalar(0.10 + 0.26 * spark.k); glow.material.opacity = Math.min(1, spark.k * 1.3); }
+  }
 
   // ---- 둘레 ---- 바닥, 양옆 동발과 도리, 결정을 놓을 가죽 깔개
   const floorM = TP('mud', 0xb0a596, 0.55, { envMapIntensity: 0.2 }, 0.8), woodM = TP('cutwood', 0xa8957c, 0.9, { envMapIntensity: 0.3 }, 0.8);
@@ -318,7 +277,7 @@ export function createLodeFace({ canvas, MOBILE }) {
   { const mk = (g, m, x = 0, y = 0, z = 0) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); return q; }, oct = (r0, r1, z0, z1, m) => { const q = mk(new THREE.CylinderGeometry(r1, r0, z1 - z0, 8).toNonIndexed(), m, 0, 0, (z0 + z1) / 2); q.rotation.x = Math.PI / 2; q.geometry.computeVertexNormals(); return q; };
     tilt.add(oct(0.0025, 0.0115, 0, 0.045, worn), oct(0.0115, 0.0125, 0.045, 0.245, steel), oct(0.0125, 0.0185, 0.245, 0.262, steel), oct(0.0185, 0.0165, 0.262, 0.272, worn));
     const h = mk(new THREE.LatheGeometry([[0, -0.01], [0.014, -0.01], [0.0165, 0.01], [0.0135, 0.06], [0.0115, 0.16], [0.0125, 0.262], [0, 0.262]].map(([x, y]) => new THREE.Vector2(x, y)), 12), handleM); h.rotation.z = Math.PI / 2; ham.add(h); for (const [w, d, z, m] of [[0.036, 0.07, -0.005, steel], [0.031, 0.014, -0.046, steel], [0.032, 0.005, -0.054, worn], [0.031, 0.014, 0.036, steel], [0.032, 0.005, 0.044, worn]]) { const q = mk(new THREE.CylinderGeometry(w * 0.72, w * 0.72, d, 8).toNonIndexed(), m, -0.24, 0, z); q.rotation.set(Math.PI / 2, Math.PI / 8, 0); q.geometry.computeVertexNormals(); ham.add(q); } top(chisel); chisel.visible = false; scene.add(chisel); }
-  let theta = HIT - 0.24, phi = 0.9, swing = null, tapping = null, snap = true, stopT = 0, punch = 0, shake = 0, heave = 0, time = 0; const hands = new THREE.Vector3(), want = new THREE.Vector3(), chAt = new THREE.Vector3();
+  let theta = HIT - 0.24, phi = 0.9, swing = null, tapping = null, snap = true, stopT = 0, punch = 0, heave = 0, time = 0; const hands = new THREE.Vector3(), want = new THREE.Vector3(), chAt = new THREE.Vector3();
 
   // ---- 막장 바꾸기 ----
   const piles = {}, host = () => (L.kind === 'quartz' ? 'schist' : 'limestone');
@@ -337,13 +296,18 @@ export function createLodeFace({ canvas, MOBILE }) {
     if (g.t < 0) { if (g.jolt > 0) { g.jolt = Math.max(0, g.jolt - dt * 2.6); const k = g.c.root; g.lean += (0.17 * k * k - g.lean) * Math.min(1, dt * 14); g.q.quaternion.copy(g.turn).premultiply(qA.setFromAxisAngle(g.side, g.lean + Math.sin(time * 44) * (0.02 + 0.11 * k) * g.jolt)); g.q.position.copy(g.home).addScaledVector(g.ax, 0.005 * k * k); shade = 2; } continue; } if (g.t >= 1) continue; shade = 2; g.t = Math.min(1, g.t + dt / 1.25); const u = g.t, a = ss(0, 0.35, u), b = ss(0.30, 1, u); vA.copy(g.home).addScaledVector(vB.set(0, 1, 0).applyQuaternion(g.turn), 0.07 * a); vA.z += 0.10 * a; g.q.position.lerpVectors(vA, g.lay, b); g.q.position.z += Math.sin(b * Math.PI) * 0.18; g.q.quaternion.slerpQuaternions(g.turn, g.layQ, b); } }
 
   // ---- 맞는 순간 ----
+  const GRIT = { copper: 0.56, quartz: 0.70 };      // 바위가 쇠를 긁는 정도 (광맥은 1): 불꽃의 수. 석회암은 쇠보다 물러서 실제로는 거의 튀지 않는다 (손맛을 위한 게임 편의)
+  /** 칸 무리의 앞쪽 둘레에서 고른 자리 n개 */
+  function rimOf(cells, n) { const own = new Set(cells.map((c) => c.id)), on = cells.flatMap((c) => c.F.filter((f) => f.nb >= 0 && !own.has(f.nb) && Math.abs(f.n[2]) < 0.75)).sort((a, b) => a.z - b.z), m = Math.max(1, Math.ceil(on.length * 0.45)); return on.length ? Array.from({ length: n }, () => { const f = on[Math.floor(Math.random() * m)]; return onScene([f.x, f.y, f.z], [0, 0, 0]); }) : []; }
   function impact(r, p) {
-    const big = r.chunks.length ? Math.sqrt(r.kg) : 0, hc = HOSTS[host()].color, k = r.power, was = new Map(); for (const h of r.chunks) for (const c of h.cells) { const b = hung.get(up(c.id)); if (b) was.set(c.id, b); }
-    if (r.tool === 'pick') stopT = (r.chunks.length ? 0.055 : 0.03) + k * 0.05 + Math.min(0.04, big * 0.012); pry.t = time + (r.tool === 'pick' ? stopT + 0.15 : 0.05); pry.x = X(r.x); pry.y = Y(r.y); mend(r); blow = r; rattle(r);      // 들뜬 돌은 맞을 때 울리고, 연장이 비집을 때 밀려 나온다
+    const big = r.chunks.length ? Math.sqrt(Math.min(12, r.kg)) : 0, hc = HOSTS[host()].color, k = r.power, whole = r.big ? r.chunks[0].cells : null;
+    if (r.tool === 'pick') stopT = whole ? 0.17 : (r.chunks.length ? 0.055 : 0.03) + k * 0.05 + Math.min(0.04, big * 0.012); mend(r);
+    // 큰 바위의 둘레가 다 끊기면 금에서 돌가루가 흐르고, 통째로 떨어질 때는 둘레를 따라 먼지가 터진다
+    if (whole || r.snap) for (const [x, y, z] of rimOf(whole || r.rock.list, whole ? 18 : 9)) { scrap(x, y, z, 2, whole ? 0.6 : 0.16, hc, whole ? 1.1 : 0.6); if (Math.random() < 0.3) puff(x, y, z, 1, whole ? 0.20 : 0.15, 0.26, -0.22); }
     // 연장 끝에 바로 맞은 칸은 부스러지고, 결로 뭉친 덩어리는 통째로 떨어진다
-    let i = 0; for (const h of r.chunks) { const cells = h.cells.map((c) => trim(L, c)), far = Math.hypot(h.x - r.x, h.y - r.y), n = h.cells.length > 1 ? 1 : h.cells[0].id === r.hit ? 3 + Math.round(Math.random() * 2) : far < r.R * 0.7 && Math.random() < 0.5 ? 2 : 1; for (const q of n > 1 ? crumble(cells[0], n, Math.random).map((c) => ({ ...c, cells: [c], r: Math.cbrt(c.vol * 0.75 / Math.PI) })) : [{ ...h, cells }]) { release(q, k, i ? Math.min(0.16, i * 0.012) : 0, r.x, r.y, was.get(h.cells[0].id)); i++; } }
-    if (r.tool === 'pick') { scrap(p.x, p.y, p.z, Math.round(3 + k * 7), 0.5 + k * 0.7, hc); puff(p.x, p.y, p.z, 1 + Math.round(k * 2 + Math.min(2, big * 0.6)), 0.20 + k * 0.28 + big * 0.05); if (r.chunks.length) puff(X(r.chunks[0].x), Y(r.chunks[0].y) - 0.05, p.z, Math.min(3, 1 + r.chunks.length >> 1), 0.22, 0.24, -0.45); punch = 0.32 + k * 0.45 + Math.min(0.35, big * 0.11); shake = Math.max(shake, 0.15 + k * 0.6 + Math.min(0.7, big * 0.20)); if (L.kind === 'quartz') flint(p.x, p.y, p.z + 0.02, Math.round((0.15 + r.rich * 0.85) * (5 + k * 26)), k); }
-    else { scrap(p.x, p.y, p.z, 2 + (r.chunks.length ? 4 : 0), 0.35, r.crystals.length ? 0xe6eaee : hc, 0.7); if (r.chunks.length) puff(p.x, p.y, p.z, 1, 0.16); shake = Math.max(shake, 0.07); if (r.rich > 0.3 && L.kind === 'quartz') flint(p.x, p.y, p.z + 0.01, 3, 0.2); }
+    let i = 0; for (const h of r.chunks) { const cells = h.cells.map((c) => trim(L, c)), far = Math.hypot(h.x - r.x, h.y - r.y), n = h.cells.length > 1 ? 1 : h.cells[0].id === r.hit ? 3 + Math.round(Math.random() * 2) : far < r.R * 0.7 && Math.random() < 0.5 ? 2 : 1; for (const q of n > 1 ? crumble(cells[0], n, Math.random).map((c) => ({ ...c, cells: [c], r: Math.cbrt(c.vol * 0.75 / Math.PI) })) : [{ ...h, cells }]) { release(q, k, (whole ? 0.11 : 0) + (i ? Math.min(0.16, i * 0.012) : 0), r.x, r.y); i++; } }
+    if (r.tool === 'pick') { scrap(p.x, p.y, p.z, Math.round(3 + k * 7), 0.5 + k * 0.7, hc); if (whole) puff(p.x, p.y, p.z, 2, 0.26, 0.26); else puff(p.x, p.y, p.z, 1 + Math.round(k * 2 + Math.min(2, big * 0.6)), 0.20 + k * 0.28 + big * 0.05); if (r.chunks.length && !whole) puff(X(r.chunks[0].x), Y(r.chunks[0].y) - 0.05, p.z, Math.min(3, 1 + r.chunks.length >> 1), 0.22, 0.24, -0.45); punch = 0.32 + k * 0.45 + Math.min(0.35, big * 0.11); bump(0.004 + k * 0.007 + (whole ? 0.007 : 0)); flint(p.x, p.y, p.z + 0.012, Math.round((GRIT[L.kind] + (1 - GRIT[L.kind]) * clamp(r.rich * 1.6)) * (8 + 30 * k ** 1.4)), k); }
+    else { scrap(p.x, p.y, p.z, 2 + (r.chunks.length ? 4 : 0), 0.35, r.crystals.length ? 0xe6eaee : hc, 0.7); if (r.chunks.length) puff(p.x, p.y, p.z, 1, 0.16); bump(0.0016); flint(p.x, p.y, p.z + 0.008, 2 + Math.round(Math.random() * 3), 0.1); }
     for (const e of r.crystals) { const g = cave.gems[e.i], q = g.home; for (const t of cave.shed(g, r)) scrap(t.o[0], t.o[1], t.o[2], 2, 0.32, hc, clamp(t.s / 0.011, 0.5, 1.4)); if (e.type === 'broke') shatter(g); else if (e.type === 'stub') uproot(g, r.tool === 'pick'); else if (e.type === 'free') { g.t = 0; g.turn.copy(g.q.quaternion); g.cr.forEach((f) => { f.visible = false; }); layOut(g, e.i); } else if (e.type === 'loose') g.jolt = 1; else if (e.type === 'crack') scrap(q.x + g.c.ax * g.c.len * 0.5, q.y - g.c.ay * g.c.len * 0.5, q.z - g.c.az * g.c.len * 0.5, 4, 0.4, 0xeef2f5, 0.6); }
   }
   // 깨진 결정: 조각으로 흩어져 더미에 섞인다
@@ -358,14 +322,16 @@ export function createLodeFace({ canvas, MOBILE }) {
 
   // ---- 카메라 ---- 세로 화면은 폭, 가로 화면은 높이를 정해 둔다. 겨눈 쪽을 천천히 따라가고, 발밑을 내려다볼 수 있다
   const cam = { x: W / 2, y: H * 0.74, z: 1, zt: 1, down: 0, px: 0, py: 0 }, view = { w: 1, h: 1, half: 0.6, dist: 2 };
+  // 맞으면 시점이 한 번 눌렸다 돌아온다. 프레임마다 떨리게 하지 않는다: 벽이 살아 움직이는 것처럼 보인다
+  const jolt = { a: 0, t: 9, w: 40, d: 14 }, bump = (a, w = 40, d = 14) => { if (a > jolt.a * Math.exp(-jolt.t * jolt.d)) Object.assign(jolt, { a, w, d, t: 0 }); };
   function resize(w, h, ratio) { view.w = w; view.h = h; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); camera.aspect = w / h; const span = w < h ? 1.02 / camera.aspect : h < 520 ? 1.40 : 1.96; camera.fov = w < h ? 56 : h < 520 ? 42 : 44; view.half = span / 2; view.dist = view.half / Math.tan(camera.fov * Math.PI / 360); camera.updateProjectionMatrix(); }
   function place(dt, aim, down) {
     cam.z += (cam.zt - cam.z) * Math.min(1, dt * 8); cam.down += ((down ? 1 : 0) - cam.down) * Math.min(1, dt * 5); const hh = view.half * cam.z, hw = hh * camera.aspect, k = Math.min(1, dt * (aim && aim.pan ? 60 : aim && aim.held ? 0.9 : 3.2));
     let tx = cam.x, ty = cam.y; if (aim) { if (aim.pan) { tx = clamp(cam.x + cam.px, aim.x - hw * 0.72, aim.x + hw * 0.72); ty = clamp(cam.y + cam.py, aim.y - hh * 0.55, aim.y + hh * 0.42); cam.px = cam.py = 0; } else { tx = lerp(W / 2, aim.x, clamp(1.15 - hw / (W * 0.62), 0, 1)); ty = lerp(H * 0.74, aim.y + hh * 0.12, clamp(1.05 - hh / H, 0, 1)); } } tx = clamp(tx, Math.min(W / 2, hw * 0.72), Math.max(W / 2, W - hw * 0.72)); ty = clamp(ty, H * 0.16, H); cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
-    shake = Math.max(0, shake - dt * 3.2); punch = Math.max(0, punch - dt * 7); const sh = shake * 0.022, pk = punch * punch, D = view.dist * cam.z + 0.05, d = ss(0, 1, cam.down), cx = X(cam.x), cy = Y(cam.y), wide = camera.aspect < 1 ? 1 : 0;
+    jolt.t += dt; punch = Math.max(0, punch - dt * 7); const sh = jolt.a * Math.exp(-jolt.t * jolt.d) * Math.sin(jolt.t * jolt.w), pk = punch * punch, D = view.dist * cam.z + 0.05, d = ss(0, 1, cam.down), cx = X(cam.x), cy = Y(cam.y), wide = camera.aspect < 1 ? 1 : 0;
     // 발밑을 볼 때 결정을 올린 깔개가 화면 밖으로 나가지 않게 (폭이 좁은 세로 화면)
     const lap = Math.max(0, Math.hypot(1.45 + wide * 0.25, 0.75 + wide * 0.45) * Math.tan(camera.fov * Math.PI / 360) * camera.aspect - 0.37), fx = cloth.visible ? clamp(cx, cloth.position.x - lap, cloth.position.x + lap) : clamp(cx, -0.45, 0.45);
-    camera.position.set(lerp(cx - 0.20 * cam.z, fx, d) + Math.sin(time * 0.4) * 0.012 + (Math.random() - 0.5) * sh, lerp(cy + 0.16 * cam.z, FLOOR + 1.45 + wide * 0.25, d) + Math.sin(time * 0.31) * 0.010 + (Math.random() - 0.5) * sh - pk * 0.02 + heave * 0.016, lerp(D + heave * 0.05 - pk * 0.08, 2.05 + wide * 0.45, d));
+    camera.position.set(lerp(cx - 0.20 * cam.z, fx, d) + Math.sin(time * 0.4) * 0.012 + sh * 0.35, lerp(cy + 0.16 * cam.z, FLOOR + 1.45 + wide * 0.25, d) + Math.sin(time * 0.31) * 0.010 - sh - pk * 0.012 + heave * 0.016, lerp(D + heave * 0.05 - pk * 0.045, 2.05 + wide * 0.45, d));
     vA.set(lerp(cx, fx, d), lerp(cy - 0.03, FLOOR + 0.12, d), lerp(-0.04, 0.72, d)); camera.lookAt(vA); head.position.set(camera.position.x + 0.42, camera.position.y + 0.42, camera.position.z - 0.1); head.target.position.copy(vA); head.intensity = 3.6 * Math.max(1, view.dist * cam.z / 1.9) ** 1.3;
   }
   /** 화면 점 → 면 좌표 (겉의 굴곡을 따라) */
@@ -374,7 +340,7 @@ export function createLodeFace({ canvas, MOBILE }) {
   function tipZ(x, y) { let z = surfaceZ(x, y); if (cave && R.openAt(L, x, y)) for (const c of L.crystals) { if (c.st & 1) continue; const top = c.st ? R.STUB : 1, vx = c.ax * c.len, vy = c.ay * c.len, q = vx * vx + vy * vy, u = q < 1e-6 ? top : clamp(((x - c.x) * vx + (y - c.y) * vy) / q, 0, top), d = Math.hypot(c.x + vx * u - x, c.y + vy * u - y); if (d < c.r) z = Math.max(z, relief(x, y) - (c.z + c.az * c.len * u) + Math.sqrt(c.r * c.r - d * d) * 0.8); } return z; }
 
   function render(dt, ui) {
-    time += dt; if (!L) return; fill(6); if (pend) { const n = pend; pend = null; patch([], new Set(), n); rattle(blow, true); } stepHung(dt); stepBodies(dt); stepScrap(dt); stepShards(dt); stepDust(dt); stepFlint(dt); stepGems(dt); const aim = ui.aim, down = ui.down;
+    time += dt; if (!L) return; fill(6); stepBodies(dt); stepScrap(dt); stepShards(dt); stepDust(dt); stepFlint(dt); stepGems(dt); const aim = ui.aim, down = ui.down;
     const ring = tapping || aim; lu.uAim.value.set(aim ? ring.x : 0, aim ? ring.y : 0, aim ? ring.R || aim.R : 0.05, aim && !down ? (aim.held ? 1 : 0.55) : 0); if (aim) lu.uAimD.value = R.depthAt(L, ring.x, ring.y);      // 두드리는 동안에는 고리도 날 끝에 머문다. 고리는 겨눈 깊이의 바위에만 그린다 (깊은 데를 겨눌 때 앞벽에 또 하나가 비쳐 보이지 않게)
     vC.set(X(aim ? aim.x : W / 2), Y(aim ? aim.y : H / 2), aim ? tipZ(aim.x, aim.y) : 0); const tgt = vC, held = aim && aim.held && ui.tool === 'pick', usePick = ui.tool === 'pick' || swing;
     if (swing) {
@@ -387,7 +353,8 @@ export function createLodeFace({ canvas, MOBILE }) {
     chisel.visible = ui.tool === 'chisel' && !swing && cam.down < 0.6 && !!aim;
     if (tapping) { tapping.t += dt; const u = tapping.t, T1 = 0.08; if (u < T1) phi = tapping.phi * (1 - (u / T1) ** 2); else { if (!tapping.r) { tapping.r = tapping.hit(); impact(tapping.r, tapping.at); } phi = Math.min(0.5, (u - T1) * 3); } chAt.copy(tapping.at); if (u > 0.3) tapping = null; } else { phi += ((aim && aim.held ? 0.55 : 0.85) - phi) * Math.min(1, dt * 8); chAt.lerp(vB.copy(tgt).add(vA.set(0, 0, aim && aim.held ? 0.004 : 0.03)), Math.min(1, dt * 16)); }
     chisel.position.copy(chAt); ham.rotation.y = phi;
-    place(dt, aim, down); const fl = 0.93 + Math.sin(time * 11) * 0.03 + Math.sin(time * 6.3) * 0.035; lamp.position.set(-1.12 + Math.sin(time * 5) * 0.006, 0.94, 1.02); lamp.target.position.set(0.18, -0.26, 0); lamp.intensity = 8.5 * fl; grade.uniforms.time.value = time % 10;
+    place(dt, aim, down); const fl = 0.93 + Math.sin(time * 11) * 0.03 + Math.sin(time * 6.3) * 0.035; lamp.position.set(-1.12, 0.94, 1.02); lamp.target.position.set(0.18, -0.26, 0); lamp.intensity = 8.5 * fl; grade.uniforms.time.value = time % 10;
+    camera.updateMatrixWorld(); vA.copy(spark.at).applyMatrix4(camera.matrixWorldInverse); lu.uSpark.value.set(vA.x, vA.y, vA.z, spark.k * spark.k * 0.030);
     if (shade > 0) { renderer.shadowMap.needsUpdate = true; shade--; } composer.render(dt);
   }
   return {
@@ -397,8 +364,6 @@ export function createLodeFace({ canvas, MOBILE }) {
     /** 내려치기 시작. hit = 맞는 순간 부를 규칙 (결과를 돌려준다) */
     swing: (x, y, hit) => { const p = new THREE.Vector3(X(x), Y(y), tipZ(x, y)); swing = { t: 0, at: p, from: hands.clone().add(TIP).sub(p), th0: theta, hit, r: null }; },
     tap: (x, y, hit, R) => { tapping = { t: 0, x, y, R, at: new THREE.Vector3(X(x), Y(y), tipZ(x, y)), phi, hit, r: null }; },
-    get busy() { return !!(swing || tapping); }, get falling() { return bodies.length; }, setOnLand: (f) => { onLand = f; },
-    /** 들뜬 돌이 밀려 나올 때 (kg, 들뜬 정도, 이번에 더 나온 만큼) */
-    setOnBudge: (f) => { onBudge = f; }, info: renderer.info, _d: { composer, renderer, scene, camera, lamp, head, hemi, wallM, stoneM, lu, fu, get cave() { return cave; }, get pile() { return pile; }, bodies, broken, skins, hung, wallZ, groundY, cutM, fill, crackA, inks, relief: (x, y) => relief(x, y) },
+    get busy() { return !!(swing || tapping); }, get falling() { return bodies.length; }, setOnLand: (f) => { onLand = f; }, info: renderer.info, _d: { composer, renderer, scene, camera, lamp, head, hemi, wallM, stoneM, lu, fu, get cave() { return cave; }, get pile() { return pile; }, bodies, broken, wallZ, groundY, cutM, fill, crackA, inks, relief: (x, y) => relief(x, y) },
   };
 }

@@ -7,10 +7,10 @@ export function hullOf(pts, n = 40) {
   const on = new Set(); for (let i = 0; i < n; i++) { const z = 1 - (2 * i + 1) / n, r = Math.sqrt(1 - z * z), a = i * 2.399963, x = r * Math.cos(a), y = r * Math.sin(a); let best = 0, bd = -1e9; for (let k = 0; k < pts.length; k++) { const p = pts[k], d = p[0] * x + p[1] * y + p[2] * z; if (d > bd) { bd = d; best = k; } } on.add(best); }
   return [...on].map((k) => pts[k]);
 }
-/** pts 바깥 꼭짓점, at 자리, v 빠르기(m/s), w 도는 빠르기(rad/s) */
+/** pts 바깥 꼭짓점, at 자리, v 빠르기(m/s), w 도는 빠르기(rad/s). hold = 제 자리의 턱에 걸린 채 앞으로 기울며 미끄러져 나오는 동안 (초), thud = 땅에 닿아 잦아드는 빠르기 (큰 바위는 구르지 않고 쿵 박힌다) */
 export function newBody(pts, at, v, w) {
   let k = 0, r = 0; for (const p of pts) { const d = p[0] * p[0] + p[1] * p[1] + p[2] * p[2]; k += d; r = Math.max(r, d); }
-  return { pts, x: [...at], q: [0, 0, 0, 1], v: [...v], w: [...w], I: Math.max(1e-6, 0.30 * k / pts.length), r: Math.sqrt(r), age: 0, still: 0, hit: 0, on: false, done: false };
+  return { pts, x: [...at], q: [0, 0, 0, 1], v: [...v], w: [...w], I: Math.max(1e-6, 0.30 * k / pts.length), r: Math.sqrt(r), hold: 0, thud: 1, age: 0, still: 0, hit: 0, on: false, done: false };
 }
 const M = new Float64Array(9), n = [0, 1, 0], C = Array.from({ length: 64 }, () => ({ r: [0, 0, 0], n: [0, 1, 0], pen: 0, wall: false, j: 0 }));
 function turn(b) { const [x, y, z, w] = b.q; M[0] = 1 - 2 * (y * y + z * z); M[1] = 2 * (x * y - z * w); M[2] = 2 * (x * z + y * w); M[3] = 2 * (x * y + z * w); M[4] = 1 - 2 * (x * x + z * z); M[5] = 2 * (y * z - x * w); M[6] = 2 * (x * z - y * w); M[7] = 2 * (y * z + x * w); M[8] = 1 - 2 * (x * x + y * y); }
@@ -21,7 +21,7 @@ const give = (b, r, d) => { const x = r[1] * d[2] - r[2] * d[1], y = r[2] * d[0]
 export function stepBody(b, dt, ground, wall = null, far = 9) {
   b.hit = 0; if (b.done) return b; const steps = Math.max(1, Math.round(dt / SUB)), h = dt / steps, e = 0.03;
   for (let s = 0; s < steps; s++) {
-    b.age += h; b.v[1] -= G * h; for (let i = 0; i < 3; i++) b.x[i] += b.v[i] * h;
+    b.age += h; b.v[1] -= (b.hold > 0 ? 0.13 : 1) * G * h; if (b.hold > 0) { b.hold -= h; b.v[2] += 1.7 * h; b.w[0] += 4.6 * h; } for (let i = 0; i < 3; i++) b.x[i] += b.v[i] * h;
     { const [x, y, z, w] = b.q, [a, c, d] = b.w, k = h / 2, q = b.q; q[0] = x + k * (a * w + c * z - d * y); q[1] = y + k * (c * w + d * x - a * z); q[2] = z + k * (d * w + a * y - c * x); q[3] = w - k * (a * x + c * y + d * z); const l = Math.hypot(...q); for (let i = 0; i < 4; i++) q[i] /= l; }
     turn(b); let c = 0, deep = 0; b.on = false;
     for (const p of b.pts) {
@@ -38,7 +38,7 @@ export function stepBody(b, dt, ground, wall = null, far = 9) {
       const tx = ux - un * m[0], ty = uy - un * m[1], tz = uz - un * m[2], tl = Math.hypot(tx, ty, tz); if (tl > 1e-5 && j > 0) { n[0] = -tx / tl; n[1] = -ty / tl; n[2] = -tz / tl; push(b, r, n, Math.min((k.wall ? 0.3 : GRIP) * j, tl * give(b, r, n))); }
     }
     if (deep > 0.001) b.x[1] += Math.min(0.004, (deep - 0.001) * 0.22);
-    if (b.on) { const f = Math.exp(-h * 2.2), o = Math.exp(-h * 4.5); for (let i = 0; i < 3; i++) { b.v[i] *= f; b.w[i] *= o; } }
+    if (b.on) { const f = Math.exp(-h * 2.2 * b.thud), o = Math.exp(-h * 4.5 * b.thud); for (let i = 0; i < 3; i++) { b.v[i] *= f; b.w[i] *= o; } }
     const slow = b.on && Math.hypot(...b.v) < 0.14 && Math.hypot(...b.w) < 1.0; b.still = slow ? b.still + h : 0; if (b.still > 0.14 || (b.on && b.age > 2.6)) { b.done = true; break; }
   }
   return b;
