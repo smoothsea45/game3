@@ -105,7 +105,7 @@ const LODE = async (kinds) => {
         out.push({ x, z, yaw: +ya.toFixed(2), pitch: pt, pixels: c, who: blame() }); if (out.length > 9) return { n, out };
       } if (performance.now() - T > 480000) return { n, out, cut: [x, z] }; }
       return { n, out };
-    }, box.split(',').map(Number)); await ctx.close(); bad += r.out.length; console.log(`${r.out.length ? '✗' : '✓'} ${name}: ${r.n}개 시점, 깨진 시점 ${r.out.length}${r.cut ? ` (시간이 다 되어 ${r.cut}까지)` : ''}${r.kg ? ` (캔 돌 ${r.kg}kg${r.gems ? `, 결정 ${r.gems}: 1 뗌 2 깨짐` : ''})` : ''}`); for (const q of r.out) console.log('   ', JSON.stringify(q));
+    }, box.split(',').map(Number)); await ctx.close(); bad += r.out.length; console.log(`${r.out.length ? '✗' : '✓'} ${name}: ${r.n}개 시점, 깨진 시점 ${r.out.length}${r.cut ? ` (시간이 다 되어 ${r.cut}까지)` : ''}${r.kg ? ` (캔 돌 ${r.kg}kg${r.gems ? `, 결정 ${r.gems}: 1 뗌 2 밑동만 남음 3 깨져 다 나옴` : ''})` : ''}`); for (const q of r.out) console.log('   ', JSON.stringify(q));
   }
   await b.close(); process.exit(bad ? 1 : 0);
 })();
