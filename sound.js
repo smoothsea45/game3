@@ -107,9 +107,11 @@ export const sfx = {
   slab(r = 0.08) { const k = clamp(r / 0.17, 0.12, 1); play('rock', 0.42 + 0.6 * k, { rate: 1.3 - 0.42 * k }); play('stones', 0.3 + 0.55 * k, { rate: 1.22 - 0.3 * k, delay: 0.2 }); if (k > 0.55) play('ram', 0.7 * k, { rate: 0.85, delay: 0.24, cut: 1200 }); },
   // 채광 시험판: 뜯기는 소리와 바닥에 닿는 소리를 나눈다 (돌이 정말 닿을 때 낸다). 클수록 낮고 묵직하다
   tear(r = 0.08) { const k = clamp(r / 0.17, 0.12, 1); play('rock', 0.42 + 0.6 * k, { rate: 1.3 - 0.42 * k }); },
-  /** 들뜬 돌이 비집혀 밀려 나온다: 돌끼리 갈리고 부스러기가 조금 흐른다 */
-  budge(k = 0.5) { play('drag', 0.42 + 0.5 * k, { rate: 1.3 - 0.35 * k }); play('stones', 0.05 + 0.1 * k, { rate: rnd(1.5, 1.7), delay: 0.1 }); },
   drop(kg = 1) { const k = clamp(Math.sqrt(kg) / 3, 0.08, 1); play('stones', 0.14 + 0.5 * k, { rate: 1.42 - 0.5 * k }); if (kg > 0.8) play('ram', 0.12 + 0.62 * k, { rate: 1.15 - 0.35 * k, cut: 1300 }); },
+  /** 큰 바위: 둘레가 다 끊기며 낮게 뜯긴다 (아직 걸려 있다) → 통째로 터져 나온다 → 바닥을 울린다 */
+  rip() { play('rock', 0.6, { rate: 0.8, cut: 2600 }); play('stones', 0.24, { rate: 1.25, delay: 0.16 }); },
+  burst() { play('rock', 1.2, { rate: 0.68 }); play('rock', 0.55, { rate: 1, delay: 0.05 }); play('stones', 0.4, { rate: 1, delay: 0.14 }); },
+  thump(kg = 25) { const k = clamp(Math.sqrt(kg / 30), 0.5, 1.2); play('ram', 1.15 * k, { rate: 0.62, cut: 1100 }); play('rock', 0.5 * k, { rate: 0.6, cut: 1600 }); play('stones', 0.7 * k, { rate: 0.82, delay: 0.03 }); },
   /** 석영: 금이 가면 짧고 맑게, 깨지면 쨍하고 부서진다 */
   quartz(broke) { play('clink', broke ? 0.95 : 0.5, { rate: broke ? 1.18 : 1.5 }); if (broke) play('stones', 0.42, { rate: 1.65, delay: 0.05 }); },
   /** 떠낸 돌덩이가 땅에 떨어진다 */
