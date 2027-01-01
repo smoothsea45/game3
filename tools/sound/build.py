@@ -158,6 +158,13 @@ def stone():
     def h(k, r, g=1., at=0., hi=5500, o=.7): a = load(k[0]); i = int(k[1] / 1000 * SR); q = lp(pitch(a[i:i + int(k[2] * SR)], r), hi, 1); return gain(fade(q, .0008, len(q) / SR * o), 1), g, at
     low = lambda k, r, g: h(k, r, g, 0, 3000); dust = lambda k, r, g, at=.003, hi=4500: h(k, r, g, at, hi, .5)
     fin = lambda r, pk, d, *L: rmsn(fade(mix(*L)[:int(d * SR)], .0006, .05), r, pk)
+    # 곡괭이가 바위를 친다: 깡(사용자 요구: "나는 좀 깡깡 소리가날줄알았는데"). 실제 광부 곡괭이를 재면 650·1300·1950Hz의 쇠 울림이 0.15초쯤 또렷하다
+    # 무쇠 그릇을 치는 녹음을 한 높이(880Hz 언저리)로 맞춰 몸통으로 삼고, 대장간 망치질의 밝은 머리와 바위 부스러기를 얹는다: 몸통(녹음, 시작 ms, 제 높이, 맞출 높이, 잦아듦), 망치(시작 ms, 크기), 바위
+    PAN = '33-metal-clang-sounds-cast-iron-pans/x/cast iron clangs - Marker #%d.wav'; ham = '68-workshop-sounds/x/workshop/workshop - more metal hammering.wav'
+    def rg(f, ms, r, g, o, lo=0): a = load(f); i = int(ms / 1000 * SR); q = pitch(a[i:i + int(.5 * r * SR)], r); q = hp(q, lo, 1) if lo else q; return gain(fade(q, .0006, len(q) / SR * o), 1), g, 0
+    F['kang'] = [rmsn(shelf(fin(.2, .85, .5, rg(f, ms, to / own, 1, o), rg(ham, hm, .84, g, .7, 500), st), 1500, 9), .2, .85) for f, ms, own, to, o, hm, g, st in (   # 낮은 쪽을 9dB 살린다: 그대로 두면 '깡'이 아니라 '챙'이 된다
+        (PAN % 8, 18, 807, 890, .75, 2512, .4, h(brk, 1.1, .3, .008, 6000)), (PAN % 14, 5, 818, 888, .45, 2512, .8, h(item, .9, .3, .001, 6000)), (PAN % 1, 0, 1047, 865, .6, 1310, 1, h(brk, .9, .2, .008, 6000)),
+        (PAN % 8, 18, 807, 886, .45, 2512, .4, h(two, .7, .2, .001, 6000)), ('metal-impact-sounds/clink3.wav', 30, 1155, 886, .6, 2512, 1, h(brk, .9, .2, .001, 6000)), (PAN % 14, 5, 818, 884, .75, 2512, 1, h(two, .7, .12, .001, 6000)))]
     F['rockS'] = [fin(.15, .5, .2, *L) for L in (
         [h(item2, 1.05), h(f7, 1.2, .55, .034, 3500), low(gnd, 1.1, .25)], [h(four, .9, 1, 0, 9000), h(f4, 1.05, .55, .034, 3500), dust(cr2, 1.05, .2, .003, 5000)], [h(fall, 1.2), h(four, 1.4, .55, .034, 3500), h(four, 1.05, .2, .055)],
         [h(two, 1.05, 1, 0, 3500), low(hit8, 1.5, .12)], [h(item, .75, 1, 0, 9000), h(fall, 1.05, .35, .007, 9000), dust(cr6, .9, .4, .025, 2000)], [h(fall, 1.05, 1, 0, 3500), h(f4, 1.4, .2, .021), h(three, 1.2, .55, .042, 3500)])]

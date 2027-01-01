@@ -189,14 +189,16 @@ export const sfx = {
 /** 채광 시험판의 바위 소리 (묶음 fx4: 돌이 떨어지고 깨지는 녹음). 나무와 자갈 녹음은 쓰지 않는다(사용자 지적: "합판위에 자갈떨어지는거같아")
  *  떨어진 돌은 저마다 제 무게대로 한 번씩 울린다: 무거울수록 낮고 크다 */
 export const rock = {
-  /** 곡괭이: 성한 바위는 쇠가 맑게 울고, 들뜬 바위(loose)는 쇳소리가 죽고 속이 먹먹하다 */
+  /** 곡괭이: 칠 때마다 쇠가 깡 하고 운다. 들뜬 바위(loose)는 조금 낮고, 속이 빈 소리가 밑에 깔린다. 쇳소리를 죽이지는 않는다: 치는 자리는 거의 언제나 금이 간 데라 여기서 죽이면 늘 둔하게 들린다 */
   blow(p = 1, tier = 1, vein = false, loose = 0) {
-    const v = 0.5 + 0.5 * p, r = 1.05 + 0.05 * (tier - 1) + (vein ? 0.04 : 0) - 0.17 * loose; play('pick', 1.15 * v, { rate: r }); play('metal', 0.68 * v * (1 - 0.72 * loose), { rate: r + 0.05 });
-    play('rockM', (0.28 + 0.34 * p) * (1 - 0.3 * loose), { rate: 1.34 - 0.12 * loose }); if (loose > 0.3) play('loose', 0.75 * (loose - 0.15) * v, { rate: 1.14 - 0.2 * loose });
+    const v = 0.45 + 0.55 * p, r = 1 + 0.03 * (tier - 1) + (vein ? 0.02 : 0) - 0.04 * loose; play('kang', v * (1 - 0.1 * loose), { rate: r }); play('pick', 0.3 * v, { rate: r });
+    play('rockM', 0.06 + 0.12 * p, { rate: 1.3 - 0.1 * loose }); if (loose > 0.3) play('loose', 0.15 * (loose - 0.15) * v, { rate: 1.1 - 0.15 * loose });
   },
   tap(cut, deep = 0) { play('chisel', cut ? 1 : 0.7, { rate: 1.07 - 0.2 * deep }); if (cut) play('rockS', 0.2, { rate: 1.4, delay: 0.02 }); },
-  /** 벽에서 떨어져 나온다 (kg = 한 번에 떨어진 무게) */
-  tear(kg = 1) { const k = clamp(Math.sqrt(kg / 6), 0.2, 1); play('tear', 0.45 + 0.55 * k, { rate: 1.28 - 0.36 * k }); },
+  /** 떨어지지는 않고 금만 간다 */
+  crack(k = 0.7) { play('rockS', 0.16 + 0.26 * k, { rate: 1.2 - 0.15 * k }); },
+  /** 벽에서 떨어져 나온다 (kg = 한 번에 떨어진 무게). 깡 소리를 덮지 않게 0.05초 뒤에 난다 */
+  tear(kg = 1) { const k = clamp(Math.sqrt(kg / 6), 0.2, 1); play('tear', 0.14 + 0.54 * k, { rate: 1.28 - 0.36 * k, delay: 0.05 }); },
   /** 큰 바위: 둘레가 끊긴다 (아직 걸려 있다) → 통째로 떨어져 나온다 */
   rip() { play('rip', 0.8); }, burst() { play('burst', 1.1); },
   /** 돌 하나가 바닥이나 더미에 닿는다 (v = 부딪는 빠르기 m/s) */
