@@ -56,7 +56,7 @@ function tapHit(a) { const r = R.tap(L, ...a.at); bottom(r); rock.tap(r.chunks.l
 function after(r) {
   if (r.big) { rock.burst(); said.add('how'); }
   else if (r.chunks.length) { rock.tear(r.kg); said.add('how'); }
-  else if (r.tool === 'pick' && r.grew > 0.25) setTimeout(() => sfx.rockCrack(clamp(r.grew / 3, 0.15, 1)), 45);
+  else if (r.tool === 'pick' && r.grew > 0.25) setTimeout(() => rock.crack(clamp(r.grew / 3, 0.15, 1)), 45);
   if (r.snap) setTimeout(() => rock.rip(), 60);
   if (r.tool === 'pick' && r.loose > 0.55 && !r.chunks.length) setTimeout(() => rock.trickle(r.loose), 130);
   for (const e of r.crystals) { if (e.type === 'broke' || (e.type === 'stub' && !r.crystals.some((q) => q.type === 'broke' && q.i === e.i))) rock.quartz(true); else if (e.type === 'crack') rock.quartz(false); else if (e.type === 'free') sfx.pop(); }

@@ -3,26 +3,31 @@
 import * as R from './lode.mjs';
 import { rng } from './world.mjs';
 
-export const WID = 13;      // 꼭짓점 하나에 적는 수: 자리 3 · 바위 속 자리 3 · 바깥쪽 3 · 그늘 · 깨진 정도(0 겉 ~ 1 속, 2 틈의 벽) · 모서리까지 거리(m) · 모서리의 결(0~1 금, 음수 = 튀어나온 모서리)
+export const WID = 13;      // 꼭짓점 하나에 적는 수: 자리 3 · 바위 속 자리 3 · 바깥쪽 3 · 그늘 · 깨진 정도(0 겉 ~ 1 속, 2 틈의 벽. 떨어진 돌은 소수 첫째 자리에 무늬를 읽을 쪽을 적는다 `axisOf`) · 모서리까지 거리(m) · 모서리의 결(0~1 금, 음수 = 튀어나온 모서리)
 const LONG = 0.026, FINE = 0.0085, JAG = 0.0022, JAGS = 0.013, PUFF = 0.055;      // 이보다 긴 변은 둘로, 겉에 닿은 변은 촘촘히 · 모서리의 잔굽이 · 면 가운데가 들고 나는 정도
 const T3 = (() => { const r = rng(8123); return Float32Array.from({ length: 4096 * 3 }, () => r() * 2 - 1); })(), n3 = [0, 0, 0];
 const place = (L, x, y, z) => { const p = R.bent(L, [x, y, z]); if (z > 1e-6) { R.noise3(T3, x / JAGS + 80, y / JAGS + 80, z / JAGS + 80, n3); p[0] += n3[0] * JAG; p[1] += n3[1] * JAG; p[2] = Math.max(0.0005, p[2] + n3[2] * JAG * Math.min(1, z / 0.02)); } return p; };
-/** 면 하나를 잘게: Q 둘레 점, E 점마다 그 뒤 변의 번호, K 1 = 변의 중간, C 가운데 점. gap = 떨어진 돌: 이만큼 긴 변만 나눈다 */
-export function facet(L, f, gap = 0) {
+/** 면 하나를 잘게: Q 둘레 점, E 점마다 그 뒤 변의 번호, K 1 = 변의 중간, C 가운데 점. gap = 떨어진 돌: 이만큼 긴 변만 나눈다 (split(변) = 참이면 짧아도 한 번은) */
+export function facet(L, f, gap = 0, split = null) {
   const P = f.P, m = P.length, Q = [], E = [], K = [];
-  for (let i = 0; i < m; i++) { const a = P[i], b = P[(i + 1) % m], l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = !gap && (f.nb === R.FRONT || f.T[i] === R.FRONT) ? Math.max(1, Math.ceil(l / FINE)) : Math.min(5, Math.max(1, Math.round(l / (gap || LONG)))); for (let q = 0; q < n; q++) { const t = q / n; Q.push(place(L, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)); E.push(i); K.push(q ? 1 : 0); } }
+  for (let i = 0; i < m; i++) { const a = P[i], b = P[(i + 1) % m], l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = !gap && (f.nb === R.FRONT || f.T[i] === R.FRONT) ? Math.max(1, Math.ceil(l / FINE)) : Math.min(5, Math.max(split && split(i) ? 2 : 1, Math.round(l / (gap || LONG)))); for (let q = 0; q < n; q++) { const t = q / n; Q.push(place(L, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)); E.push(i); K.push(q ? 1 : 0); } }
   // 가운데는 조금 들거나 눌린다 (어느 칸에서 보아도 같은 쪽으로)
   R.noise3(T3, f.x / 0.021 + 40, f.y / 0.021 + 40, f.z / 0.021 + 40, n3); const s = f.nb === R.FRONT ? 0 : n3[0] * PUFF * Math.sqrt(f.a) * (f.n[0] + f.n[1] * 0.31 + f.n[2] * 0.17 > 0 ? 1 : -1); return { Q, E, K, C: place(L, f.x + f.n[0] * s, f.y + f.n[1] * s, Math.max(0, f.z + f.n[2] * s)) };
 }
 const FLAT = 0.985;      // 이만큼 나란하면 한 면이 이어진 것: 그 사이에는 모서리가 없다
 const A = [0, 0, 0], B = [0, 0, 0], D = [0, 0, 0];
-/** 세모들을 적는다. to = 바위 속 자리 → 그릴 자리, tone(꼭짓점, 둘레 번호 또는 -1) = 그늘, line(변 번호) = 모서리의 결. 적은 꼭짓점 수를 돌려준다 */
-export function write(out, o, g, { to, tone, line, cut }) {
-  const { Q, E, C } = g, n = Q.length, w = g.W || Q.map((p) => to(p, [0, 0, 0])), c = g.O || to(C, [0, 0, 0]), tc = tone(C, -1); let v = o * WID;
+/** 면 하나를 둥글게 이어 비출 바깥쪽: 둘레 점마다, 끝에 가운데. 한 번에 갈라진 면 속에는 모서리가 없다 (세모마다 따로 비추면 구긴 종이처럼 보인다) */
+function round(w, c) {
+  const n = w.length, T = w.map((p, j) => { const q = w[(j + 1) % n], a = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], b = [q[0] - c[0], q[1] - c[1], q[2] - c[2]]; return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }), unit = (v) => { const l = Math.hypot(...v) || 1e-12; return v.map((e) => e / l); }, all = unit(T.reduce((s, t) => [s[0] + t[0], s[1] + t[1], s[2] + t[2]], [0, 0, 0]));
+  return [...T.map((t, j) => { const u = T[(j + n - 1) % n], e = unit([t[0] + u[0], t[1] + u[1], t[2] + u[2]]); return unit([e[0] + all[0] * 0.5, e[1] + all[1] * 0.5, e[2] + all[2] * 0.5]); }), all];
+}
+/** 세모들을 적는다. to = 바위 속 자리 → 그릴 자리, tone(꼭짓점, 둘레 번호 또는 -1) = 그늘, line(변 번호, 둘레 번호) = 모서리의 결, soft = 면 하나를 둥글게 이어 비춘다. 적은 꼭짓점 수를 돌려준다 */
+export function write(out, o, g, { to, tone, line, cut, soft = false }) {
+  const { Q, E, C } = g, n = Q.length, w = g.W || Q.map((p) => to(p, [0, 0, 0])), c = g.O || to(C, [0, 0, 0]), tc = tone(C, -1), N = soft ? round(w, c) : null; let v = o * WID;
   for (let j = 0; j < n; j++) {
     const k = (j + 1) % n, p = w[j], q = w[k]; for (let i = 0; i < 3; i++) { A[i] = p[i] - c[i]; B[i] = q[i] - c[i]; } D[0] = A[1] * B[2] - A[2] * B[1]; D[1] = A[2] * B[0] - A[0] * B[2]; D[2] = A[0] * B[1] - A[1] * B[0];
-    const l = Math.hypot(D[0], D[1], D[2]) || 1e-12, e = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1e-9, s = line(E[j]);
-    for (let t = 0; t < 3; t++) { const a = t ? (t > 1 ? q : p) : c, r = t ? (t > 1 ? Q[k] : Q[j]) : C; for (let i = 0; i < 3; i++) { out[v + i] = a[i]; out[v + 3 + i] = r[i]; out[v + 6 + i] = D[i] / l; } out[v + 9] = t ? tone(r, t > 1 ? k : j) : tc; out[v + 10] = cut; out[v + 11] = t ? 0 : l / e; out[v + 12] = s; v += WID; }
+    const l = Math.hypot(D[0], D[1], D[2]) || 1e-12, e = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1e-9, s = line(E[j], j), u = line(E[j], k);
+    for (let t = 0; t < 3; t++) { const a = t ? (t > 1 ? q : p) : c, r = t ? (t > 1 ? Q[k] : Q[j]) : C, h = N && N[t ? (t > 1 ? k : j) : n]; for (let i = 0; i < 3; i++) { out[v + i] = a[i]; out[v + 3 + i] = r[i]; out[v + 6 + i] = h ? h[i] : D[i] / l; } out[v + 9] = t ? tone(r, t > 1 ? k : j) : tc; out[v + 10] = cut; out[v + 11] = t ? 0 : l / e; out[v + 12] = t ? (t > 1 ? u : s) : (s + u) / 2; v += WID; }
   }
   return n * 3;
 }
@@ -96,17 +101,21 @@ export function crumble(c, n, rand) {
 function crust(out, o, g, n, { to, at, skin, line }) {
   const { Q, E, C } = g, m = Q.length, c = at(C), q = Q.map((p) => to(p, [0, 0, 0])); let v = o * WID;
   const put = (j, t, d, s) => { const p = Q[j].map((e, i) => C[i] + (e - C[i]) * t), w = t < 1 ? at(p) : q[j], k = skin(p[0], p[1]); for (let i = 0; i < 3; i++) { out[v + i] = w[i]; out[v + 3 + i] = p[i]; out[v + 6 + i] = k[i]; } out[v + 9] = k[3]; out[v + 10] = 0; out[v + 11] = d * (1 - t); out[v + 12] = s; v += WID; };
-  for (let j = 0; j < m; j++) { const k = (j + 1) % m, a = q[j], b = q[k], x = b[0] - a[0], y = b[1] - a[1], d = Math.abs((c[0] - a[0]) * y - (c[1] - a[1]) * x) / (Math.hypot(x, y) || 1e-9), s = line(E[j]); for (let r = 0; r < n; r++) { const t = r / n, u = (r + 1) / n; put(j, t, d, s); put(j, u, d, s); put(k, u, d, s); if (r) { put(j, t, d, s); put(k, u, d, s); put(k, t, d, s); } } }
+  for (let j = 0; j < m; j++) { const k = (j + 1) % m, a = q[j], b = q[k], x = b[0] - a[0], y = b[1] - a[1], d = Math.abs((c[0] - a[0]) * y - (c[1] - a[1]) * x) / (Math.hypot(x, y) || 1e-9), s = line(E[j], j), h = line(E[j], k); for (let r = 0; r < n; r++) { const t = r / n, u = (r + 1) / n; put(j, t, d, s); put(j, u, d, s); put(k, u, d, h); if (r) { put(j, t, d, s); put(k, u, d, h); put(k, t, d, h); } } }
 }
+const axisOf = (n) => { const [x, y, z] = n.map(Math.abs); return y > Math.max(x, z) ? 1 : x > z ? 2 : 0; };      // 무늬를 어느 쪽에서 읽나: 한 면은 한쪽에서 (세모마다 바꾸면 무늬가 딱 끊긴다)
 /** 덩어리 하나의 그물: 무게 가운데에서 잰 자리로 적는다. pts = 부딪칠 꼭짓점들. skin(x, y) = 성한 겉의 바깥쪽과 그늘 (큰 바위에만 쓴다) */
 export function stoneOf(L, h, onScene, tone, skin) {
-  const o = onScene([h.x, h.y, h.z], [0, 0, 0]), own = new Set(h.cells.map((c) => c.id)), big = !!h.big, list = [], pts = new Map(), one = h.cells.length < 2; let n = 0;
-  for (const c of h.cells) for (const f of c.F) { if (f.nb >= 0 && !one && own.has(f.nb)) continue; const g = facet(L, f, big ? LONG * 1.4 : LONG * 1.7), k = big && f.nb === R.FRONT ? Math.max(1, Math.round(Math.sqrt(f.a / Math.PI) / 0.030)) : 1; list.push([c, f, g, k]); n += g.Q.length * 3 * (2 * k - 1); }
+  const o = onScene([h.x, h.y, h.z], [0, 0, 0]), own = new Set(h.cells.map((c) => c.id)), big = !!h.big, list = [], pts = new Map(), one = h.cells.length < 2, mark = (c, t) => (t >= 0 && !one && own.has(t) && h.marks && h.marks[R.pair(c.id, t)]) || 0; let n = 0;
+  for (const c of h.cells) for (const f of c.F) { if (f.nb >= 0 && !one && own.has(f.nb)) continue; const g = facet(L, f, big ? LONG * 1.4 : LONG * 1.7, (i) => mark(c, f.T[i]) > 0), k = big && f.nb === R.FRONT ? Math.max(1, Math.round(Math.sqrt(f.a / Math.PI) / 0.030)) : 1; list.push([c, f, g, k]); n += g.Q.length * 3 * (2 * k - 1); }
   // 모서리는 저마다 조금씩 떨어져 나갔다 (자리만 보고 정해 이웃한 면끼리 어긋나지 않는다)
   const at = (p) => { const q = onScene(p, [0, 0, 0]); for (let i = 0; i < 3; i++) q[i] -= o[i]; return q; }, to = (p, q) => { onScene(p, q); R.noise3(T3, p[0] / 0.017 + 60, p[1] / 0.017 + 60, p[2] / 0.017 + 60, n3); for (let i = 0; i < 3; i++) q[i] -= o[i]; const k = big ? 1 - (0.0025 + 0.0025 * n3[0]) / Math.max(0.02, Math.hypot(q[0], q[1], q[2])) : 0.955 + 0.075 * n3[0]; for (let i = 0; i < 3; i++) q[i] *= k; return q; }, A = new Float32Array(n * WID); let v = 0;
+  // 금의 끝: 그 점에서 같은 금이 모퉁이를 돌아 이어지면 그대로, 다른 금과 만나면 그 금만큼, 아무것도 없으면 가늘어지며 사라진다
+  const meet = new Map(), spot = (p) => p.map((e) => Math.round(e * 1000 + 0.37)).join(); for (const [c, f] of list) f.T.forEach((t, i) => { const m = mark(c, t); if (!m) return; for (const p of [f.P[i], f.P[(i + 1) % f.P.length]]) { const e = spot(p), q = R.pair(c.id, t); if (!meet.has(e)) meet.set(e, new Map()); const u = meet.get(e), r = u.get(q) || [0, m]; r[0]++; u.set(q, r); } });
+  const tip = (c, t, p, m) => { const u = meet.get(spot(p)), q = R.pair(c.id, t); if (!u || (u.get(q) || [0])[0] > 2) return m; let w = 0; for (const [e, [, b]] of u) if (e !== q) w = Math.max(w, b); return Math.min(m, w); };
   for (const [c, f, g, k] of list) {
-    const s = tone(c), line = (i) => (f.T[i] >= 0 && !one && own.has(f.T[i]) ? (h.marks && h.marks[R.pair(c.id, f.T[i])]) || 0 : f.S && f.S[i] > FLAT ? 0 : -1);
-    if (big && f.nb === R.FRONT) { crust(A, v, g, k, { to, at, skin, line }); v += g.Q.length * 3 * (2 * k - 1); } else v += write(A, v, g, { to, cut: f.nb === R.FRONT ? 0 : f.nb === CAVE ? 2 : 1, tone: (p, j) => s * (j < 0 ? 1 : 0.94), line });
+    const s = tone(c), ends = f.T.map((t, i) => { const m = mark(c, t); return m ? [tip(c, t, f.P[i], m), tip(c, t, f.P[(i + 1) % f.P.length], m)] : null; }), line = (i, j) => (f.T[i] >= 0 && !one && own.has(f.T[i]) ? (!ends[i] ? 0 : g.K[j] ? mark(c, f.T[i]) : ends[i][g.E[j] === i ? 0 : 1]) : f.S && f.S[i] > FLAT ? 0 : -1);
+    if (big && f.nb === R.FRONT) { crust(A, v, g, k, { to, at, skin, line }); v += g.Q.length * 3 * (2 * k - 1); } else v += write(A, v, g, { to, cut: f.nb === R.FRONT ? 0 : (f.nb === CAVE ? 2 : 1) + 0.1 * axisOf(f.n), tone: (p, j) => s * (j < 0 ? 1 : 0.94), line, soft: true });
     g.Q.forEach((p, i) => { if (!g.K[i]) { const q = to(p, [0, 0, 0]); pts.set(q.map((u) => Math.round(u * 500)).join(), q); } });
   }
   return { A, n, at: o, pts: [...pts.values()] };
