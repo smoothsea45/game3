@@ -3,7 +3,7 @@
 // 남은 양·진행률·품삯·정답 표시는 두지 않는다. 캔 것은 발밑을 볼 때만 적는다. 저장하지 않는다
 import * as R from './lode.mjs';
 import { createLodeFace } from './lodeface.js';
-import { sfx, unlock, preload, ambience, setVolumes } from './sound.js';
+import { sfx, rock, unlock, preload, ambience, setVolumes } from './sound.js';
 import { ic, gl } from './ui.js';
 
 const Q = new URLSearchParams(location.search), MOBILE = matchMedia('(pointer: coarse)').matches, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), canvas = document.getElementById('view');
@@ -51,19 +51,19 @@ function aim(h = hold, live = false) {
 }
 /** 시험판이 파이는 끝에 닿았다: 막힌 벽으로 여기지 않게 그때만 알린다 (석영 틈 속에서는 둘레에 뗄 결정이 없을 때) */
 const bottom = (r) => { if (!r.chunks.length && !r.crystals.length && r.fixed && !(r.hole && L.crystals.some((c) => !(c.st & 1) && Math.hypot(c.x - r.x, c.y - r.y) < 0.12))) say('시험판은 여기까지만 파인다. 옆을 넓히거나 새 막장을 고른다', 5); };
-function hit(s) { const r = R.strike(L, s.x, s.y, s.p); bottom(r); sfx.strike(s.p, S.kind === 'quartz' ? 3 : 1, r.rich > 0.3, r.loose); after(r); buzz(r.big ? [48, 24, 120] : r.snap ? [Math.round(18 + 30 * s.p), 34, 14, 26, 14, 26, 22] : r.chunks.length ? [18 + Math.round(30 * s.p), 26, Math.round(20 + Math.min(70, r.kg * 9))] : Math.round(14 + 34 * s.p)); return r; }
-function tapHit(a) { const r = R.tap(L, ...a.at); bottom(r); sfx.chisel(r.chunks.length || r.crystals.length, r.crystals.length ? r.loose : 0.2); after(r); buzz(9); return r; }
+function hit(s) { const r = R.strike(L, s.x, s.y, s.p); bottom(r); rock.blow(s.p, S.kind === 'quartz' ? 3 : 1, r.rich > 0.3, r.loose); after(r); buzz(r.big ? [48, 24, 120] : r.snap ? [Math.round(18 + 30 * s.p), 34, 14, 26, 14, 26, 22] : r.chunks.length ? [18 + Math.round(30 * s.p), 26, Math.round(20 + Math.min(70, r.kg * 9))] : Math.round(14 + 34 * s.p)); return r; }
+function tapHit(a) { const r = R.tap(L, ...a.at); bottom(r); rock.tap(r.chunks.length || r.crystals.length, r.crystals.length ? r.loose : 0.2); after(r); buzz(9); return r; }
 function after(r) {
-  if (r.big) { sfx.burst(); said.add('how'); }
-  else if (r.chunks.length) { sfx.tear(Math.sqrt(r.chunks.reduce((s, h) => s + h.r * h.r, 0))); said.add('how'); }
+  if (r.big) { rock.burst(); said.add('how'); }
+  else if (r.chunks.length) { rock.tear(r.kg); said.add('how'); }
   else if (r.tool === 'pick' && r.grew > 0.25) setTimeout(() => sfx.rockCrack(clamp(r.grew / 3, 0.15, 1)), 45);
-  if (r.snap) setTimeout(() => sfx.rip(), 60);
-  if (r.tool === 'pick' && r.loose > 0.55 && !r.chunks.length) setTimeout(() => sfx.dribble(r.loose), 130);
-  for (const e of r.crystals) { if (e.type === 'broke' || (e.type === 'stub' && !r.crystals.some((q) => q.type === 'broke' && q.i === e.i))) sfx.quartz(true); else if (e.type === 'crack') sfx.quartz(false); else if (e.type === 'free') sfx.pop(); }
+  if (r.snap) setTimeout(() => rock.rip(), 60);
+  if (r.tool === 'pick' && r.loose > 0.55 && !r.chunks.length) setTimeout(() => rock.trickle(r.loose), 130);
+  for (const e of r.crystals) { if (e.type === 'broke' || (e.type === 'stub' && !r.crystals.some((q) => q.type === 'broke' && q.i === e.i))) rock.quartz(true); else if (e.type === 'crack') rock.quartz(false); else if (e.type === 'free') sfx.pop(); }
   if (S.kind === 'quartz' && L.crystals.some((c) => c.st === 0 && R.seenCrystal(L, c))) once('gem', '결정이 보인다. 정으로 두드리면 밑동부터 떨어지고, 곡괭이에는 깨진다', 9);
 }
-// 거의 함께 닿은 돌은 무게를 합쳐 한 번 울린다 (따로 울리면 스무 겹이 뭉개진다). 큰 바위가 처음 닿을 때만 따로 크게
-let fell = 0, fellT = 0; face.setOnLand((b, v) => { if (b.big && v > 1.2) { sfx.thump(b.kg); buzz(110); } else fell += b.kg * clamp(v / 3, 0.3, 1.2); });
+// 돌마다 닿을 때 한 번씩 울린다. 들썩이며 자리 잡는 것은 소리 내지 않고, 잔돌이 한꺼번에 닿으면 조금씩 벌려 울린다 (겹치면 자갈 쏟는 소리로 뭉개진다)
+let nextT = 0; face.setOnLand((b, v) => { if (b.big && v > 1.2) buzz(110); if (v < 1 || time - b.rang < 0.12) return; const t = b.kg < 0.7 ? Math.max(time, nextT) : time; if (t - time > 0.16) return; b.rang = time; nextT = t + 0.03 + 0.07 * Math.random(); rock.land(b.kg, v, t - time); });
 
 // ---- 막대·손가락·마우스·키 ----
 const stick = { x: 0, y: 0 }, keys = new Set(), ptr = new Map(); let pinch = 0;
@@ -89,14 +89,14 @@ const size = () => face.resize(innerWidth, innerHeight, ratio); addEventListener
 /** 버거우면 해상도를 조금씩 낮춘다 */
 function autoRes(dt) { if (FIX || !ready) return; slow += ((dt > 0.026 ? 1 : dt < 0.019 ? -0.6 : 0) - slow * 0.01); slow = clamp(slow, -200, 45); if (slow >= 45 && ratio > 0.62) { ratio = Math.max(0.6, ratio * 0.86); slow = 0; size(); } }
 function step(dt) {
-  time += dt; cool = Math.max(0, cool - dt); fellT -= dt; if (fell > 0 && fellT <= 0) { sfx.drop(fell); fell = 0; fellT = 0.07; } let mx = stick.x, my = stick.y; for (const k of keys) { mx += KEY[k][0]; my += KEY[k][1]; } const m = Math.hypot(mx, my); if (m > 0.05 && !S.down) { const v = (S.tool === 'pick' ? 1.35 : 0.85) * Math.min(1, m) ** 1.6 / m * face.cam.z * dt; S.x = clamp(S.x + mx * v, 0.02, R.W - 0.02); S.y = clamp(S.y + my * v, 0.02, R.H - 0.02); S.pan = false; }
+  time += dt; cool = Math.max(0, cool - dt); let mx = stick.x, my = stick.y; for (const k of keys) { mx += KEY[k][0]; my += KEY[k][1]; } const m = Math.hypot(mx, my); if (m > 0.05 && !S.down) { const v = (S.tool === 'pick' ? 1.35 : 0.85) * Math.min(1, m) ** 1.6 / m * face.cam.z * dt; S.x = clamp(S.x + mx * v, 0.02, R.W - 0.02); S.y = clamp(S.y + my * v, 0.02, R.H - 0.02); S.pan = false; }
   if (hold) { hold.secs += dt; if (hold.kind === 'pick') R.warm(L, S.x, S.y, 0.2, 6); if (hold.kind === 'chisel' && (hold.next -= dt) <= 0) { hold.next += hand().tap; const a = aim(); face.tap(a.x, a.y, () => tapHit(a), a.R); } }
   if (shot && !shot.go && cool <= 0 && !face.busy) { const s = shot; s.go = true; cool = hand().cool; sfx.heft(s.p); face.swing(s.x, s.y, () => { const r = hit(s); if (shot === s) shot = null; return r; }); }
   const p = hold && hold.kind === 'pick' ? R.powerAt(hand(), hold.secs) : 0; $('gfill').style.width = p * 100 + '%'; $('gauge').classList.toggle('low', p < R.PICK.least); if (quietT > 0 && (quietT -= dt) <= 0) say('');
 }
 function frame(now) { requestAnimationFrame(frame); const raw = Math.min(0.25, (now - last) / 1000), dt = Math.min(0.05, raw); last = now; step(dt); face.render(dt, { aim: { ...aim(), pan: S.pan }, tool: S.tool, down: S.down }); ambience(dt, { where: 'mine', x: 0, z: 0, yaw: 0, hour: 12, rain: 0, wind: 0, forest: 0, fire: { d: 1.5, x: -1, z: 1 }, hush: true }); autoRes(raw); }
 try { setVolumes(JSON.parse(localStorage.getItem('uisikju-opt')) || {}); } catch { /* 설정이 없으면 처음 값 그대로 */ }
-size(); show(Q.get('face') === 'quartz' ? 'quartz' : 'copper'); if (Q.get('hand') === 'master') { S.hand = 'master'; marks(); } preload();
+size(); show(Q.get('face') === 'quartz' ? 'quartz' : 'copper'); if (Q.get('hand') === 'master') { S.hand = 'master'; marks(); } preload(['fx', 'fx4']);
 /** 규칙의 셈도 버리는 막장으로 미리 데운다 */
 function warmUp() { for (const k of ['copper', 'quartz']) { const t = R.newFace(k, 3); for (let i = 0; i < 9; i++) { const x = 0.4 + i * 0.2, y = 0.45 + (i % 3) * 0.22; R.warm(t, x, y); R.strike(t, x, y, 0.85); } } face.warm(); }
 face.ready.then(() => { warmUp(); ready = true; $('lodeWait').remove(); once('how', document.body.classList.contains('touch') ? '막대로 겨누고 눌렀다 놓는다. 오래 누를수록 세고 흔들린다' : '눌렀다 놓는다. 오래 누를수록 세고 흔들린다', 9); });
