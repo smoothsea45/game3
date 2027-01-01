@@ -156,6 +156,8 @@ export const FILES = {
   'assets/snd/fx2.mp3': '13ca112d',
   'assets/snd/fx3.json': '0cc56179',
   'assets/snd/fx3.mp3': '2597f4ea',
+  'assets/snd/fx4.json': '2a2f6297',
+  'assets/snd/fx4.mp3': 'c31510ef',
   'assets/snd/level.mp3': '68db90a8',
   'assets/snd/loops.json': '92da4847',
   'assets/snd/m_dance.mp3': '6541622e',

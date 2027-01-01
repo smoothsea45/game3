@@ -1,6 +1,6 @@
 """녹음(모두 CC0, 출처는 assets/CREDITS.txt)을 다듬어 게임 소리로 묶는다.
 쓰기: python tools/sound/build.py <녹음 폴더> <assets/snd> [fx|loops|music|kitchen ...]  (녹음 폴더 = CREDITS의 주소 끝 이름마다 한 폴더, 묶음은 그 안의 x/)
-fx.mp3 = 짧은 소리를 한 줄로 이어 붙인 것, fx.json = 이름 → [[시작, 길이], ...]. 맨 앞 딸깍 하나로 해독기마다 다른 앞 여백을 맞춘다. fx2 = 부엌 소리(kitchen), fx3 = 보석 갈기·종(craft)."""
+fx.mp3 = 짧은 소리를 한 줄로 이어 붙인 것, fx.json = 이름 → [[시작, 길이], ...]. 맨 앞 딸깍 하나로 해독기마다 다른 앞 여백을 맞춘다. fx2 = 부엌 소리(kitchen), fx3 = 보석 갈기·종(craft), fx4 = 바위(stone)."""
 import glob, json, os, subprocess, sys
 import numpy as np
 from scipy import signal as sg
@@ -144,6 +144,47 @@ def craft():
         a = trim(load(f'bell-dingschimes/bell_ding{i}.wav')); a = a * 10 ** (np.minimum(np.arange(len(a)) / SR, 1.7) * up / 20); return fade(pitch(a, r), .001, .55)
     F['bell'] = [rmsn(ring(4, 1.75, 17), .13), rmsn(ring(3, 1.75, 11), .13)]
     pack(F, 'fx3')
+def stone():
+    """바위 소리(채광 시험판): 돌이 떨어지고 부딪고 깨지는 녹음만 쓴다. 나무와 자갈 녹음은 넣지 않는다(사용자 지적: "합판위에 자갈떨어지는거같아")
+    돌은 널빤지처럼 울지 않는다: 둔하게 부딪고 바로 죽으며, 거친 겉이 으스러지는 소리가 짧게 따른다. 클수록 낮다(주먹 돌 1.5~2kHz, 머리만 한 돌 800~1200Hz, 큰 바위 800Hz 아래)
+    자갈 소리가 되지 않게 녹음에서 부딪힘 하나씩만 떼어 쓴다: 이름 = (녹음, 시작 ms, 길이 초)"""
+    F = {}; B = '75-cc0-breaking-falling-hit-sfx/x/bfh1_'; P = '80-cc0-rpg-sfx/x/'; V = '100-cc0-sfx-2/x/sfx100v2_'; RB = 'breaking-rock/rock_break*.ogg'
+    # 돌에 돌이 부딪는 머리
+    brk, brk2, item, item2, two, three, four, fall, roll, f4, f7 = (RB, 0, .16), (RB, 15, .10), (P + 'item_stone_01.ogg', 284, .07), (P + 'item_stone_01.ogg', 262, .10), (P + 'stones_02.ogg', 240, .05), (P + 'stones_03.ogg', 170, .045), (P + 'stones_04.ogg', 50, .06), (B + 'rock_falling_02.ogg', 2, .09), (B + 'rock_falling_01.ogg', 218, .10), (B + 'rock_falling_04.ogg', 8, .05), (B + 'rock_falling_07.ogg', 39, .09)
+    # 땅이 받는 소리: 낮고 바로 죽는 것 (hit_*는 무엇에 부딪는지 적혀 있지 않은 녹음이다)
+    gnd, gnd2, gnd3, hit8, wall, grate = ('impact/x/qubodupImpact/qubodupImpactStone.flac', 0, .14), (V + 'hit_02.ogg', 0, .12), (B + 'hit_07.ogg', 80, .05), (B + 'hit_08.ogg', 8, .17), ('battle-at-sea/cannon_hit_wall_1.ogg', 385, .10), ('moving-boulder/move_boulder*.ogg', 645, .10)
+    # 으스러지는 소리: 늘 어둡고 작게 깐다
+    cr, cr2, cr3, cr4, cr5, cr6 = (P + 'item_stone_01.ogg', 0, .20), (V + 'stones_01.ogg', 0, .30), (V + 'stones_02.ogg', 0, .30), (B + 'rock_falling_03.ogg', 0, .30), (RB, 0, .30), (B + 'rock_falling_09.ogg', 0, .30)
+    def h(k, r, g=1., at=0., hi=5500, o=.7): a = load(k[0]); i = int(k[1] / 1000 * SR); q = lp(pitch(a[i:i + int(k[2] * SR)], r), hi, 1); return gain(fade(q, .0008, len(q) / SR * o), 1), g, at
+    low = lambda k, r, g: h(k, r, g, 0, 3000); dust = lambda k, r, g, at=.003, hi=4500: h(k, r, g, at, hi, .5)
+    fin = lambda r, pk, d, *L: rmsn(fade(mix(*L)[:int(d * SR)], .0006, .05), r, pk)
+    F['rockS'] = [fin(.15, .5, .2, *L) for L in (
+        [h(item2, 1.05), h(f7, 1.2, .55, .034, 3500), low(gnd, 1.1, .25)], [h(four, .9, 1, 0, 9000), h(f4, 1.05, .55, .034, 3500), dust(cr2, 1.05, .2, .003, 5000)], [h(fall, 1.2), h(four, 1.4, .55, .034, 3500), h(four, 1.05, .2, .055)],
+        [h(two, 1.05, 1, 0, 3500), low(hit8, 1.5, .12)], [h(item, .75, 1, 0, 9000), h(fall, 1.05, .35, .007, 9000), dust(cr6, .9, .4, .025, 2000)], [h(fall, 1.05, 1, 0, 3500), h(f4, 1.4, .2, .021), h(three, 1.2, .55, .042, 3500)])]
+    F['rockM'] = [fin(.22, .6, .36, *L) for L in (
+        [h(item, .65, 1, 0, 3500), h(roll, .6, .2, .05, 3500), h(roll, .9, .2, .063, 9000), low(gnd2, .75, .9)], [h(brk2, .65, 1, 0, 3500), h(fall, .75, .2, .007, 3500), h(f4, .9, .55, .02), h(item, .9, .35, .07, 9000)], [h(f7, .9, 1, 0, 3500), low(gnd, .75, .9)],
+        [h(brk2, .9, 1, 0, 3500), low(hit8, .9, .9), dust(cr, .7, .7, .012, 5000)], [h(fall, .55, 1, 0, 3500), h(four, .9, .35, .013, 3500), h(item, .75, .55, .026), low(gnd, .75, .9)], [h(brk2, .55), h(fall, .75, .2, .013, 3500), low(gnd, .9, .9)])]
+    # 큰 바위가 땅에 박힌다: 낮고 무겁게 쿵, 밑에서 잔돌이 으스러진다 (더 낮추거나 길게 끌면 폭죽·대포 소리가 된다)
+    F['rockL'] = [fin(.34, .95, .8, *L) for L in (
+        [h(brk, .45, 1, 0, 9000), h(brk2, .85, .7, .006, 3500), low(gnd, .65, 1.2), dust(cr4, .7, .6, .015, 1800), dust(cr2, .75, .2, .06, 2600)], [h(brk, .55), h(brk2, .55, .5, .035), h(item2, .9, .5, .08, 3500), low(wall, .55, .9), dust(cr5, .7, .9, .015, 1800)],
+        [h(brk2, .55, 1, 0, 3500), h(item, .55, .5, .006, 3500), low(gnd, .65, .9), dust(cr, .6, .4, .015, 1800)])]
+    # 벽에서 떨어져 나온다: 쩍 갈라지고 짧게 부서진다
+    F['tear'] = [fin(.24, .7, .42, *L) for L in (
+        [h(brk, .9, 1, 0, 3500), low(gnd2, .7, .7), dust(cr4, .85, .5, .012), dust(cr3, .55, .5, .03, 2000)], [h(brk2, .5), h(item2, .8, .7), low(gnd3, .7, .7), dust(cr3, .55, 1.1), dust(cr4, .85, .6, .003, 2000)], [h(item, .8), low(gnd2, .9, .7), dust(cr5, .85, .5, .03, 3000), dust(cr, .45, 1, .03, 3000)],
+        [h(brk, .75), low(gnd3, .7, .5), dust(cr4, .85, .9, 0, 3000)], [h(brk2, .8, 1, 0, 9000), low(wall, .7, .7), dust(cr2, .85, 1, .012), dust(cr, .65, 1, .012, 3000)])]
+    # 큰 바위가 통째로 떨어져 나온다: 깊게 쩍, 쩌적 → 제 턱을 갈며 미끄러진다
+    slide = lambda r, g: (gain(fade(lp(pitch(load('moving-boulder/move_boulder*.ogg'), r), 1500, 1)[:int(.55 * SR)], .04, .30), 1), g, .15)
+    F['burst'] = [fin(.32, .95, 1., *L) for L in (
+        [h(brk2, .4, 1, 0, 3500), h(brk, .45, .5, .006, 3500), low(gnd, .6, .7), dust(cr5, .8, .6, .004, 2600), h(item2, .55, .8, .06, 3500), dust(cr4, .7, .5, .07, 3000), slide(1., .15)],
+        [h(item2, .7, 1, 0, 3500), h(three, .7, .5), low(grate, .6, .7), dust(cr, .8, .9, 0, 2600), h(brk2, .45, .8, .08, 3500), dust(cr2, .55, .5, .10, 2000), slide(.85, .15)],
+        [h(brk2, .5, 1, 0, 3500), h(two, .55, .5), low(gnd, .9, .4), dust(cr, .45, .6, .004, 5000), h(brk2, .45, .8, .11, 3500), dust(cr3, .55, .8, .10, 2000), slide(.92, .15)])]
+    # 둘레가 끊긴다: 뚝, 뚜둑. 아직 벽에 걸려 있다
+    F['rip'] = [fin(.19, .7, .7, *L) for L in (
+        [h(item, .7, 1, 0, 3000), low(grate, .75, .6), h(three, .7, .7, .05, 3000), h(item2, .85, .45, .17), h(two, .6, .44, .22), dust(cr5, .55, .7, 0, 2600)], [h(two, .5), low(grate, .9, .3), h(fall, .6, .7, .05, 3000), h(three, .7, .45, .14, 3000), h(brk, .5, .44, .21), dust(cr4, .45, .4, 0, 2600)])]
+    # 들뜬 바위를 쳤을 때 속에서 나는 먹먹한 소리 · 틈에서 흘러내리는 부스러기
+    F['loose'] = [fin(.20, .55, .3, *L) for L in ([low(gnd2, .7, 1), low(gnd, .62, .6), dust(cr, .6, .35, .004, 1600)], [low(gnd, .7, 1), low(wall, .7, .6), dust(cr5, .6, .4, .004, 1600)])]
+    F['grit'] = [fin(.09, .5, .5, *L) for L in ([dust(cr4, .8, 1, 0, 3200), dust(cr2, .7, .6, .12, 3000)], [dust(cr2, .8, 1, 0, 3200), dust(cr4, .7, .6, .09, 3000)], [dust(cr, 1., 1, 0, 3200), dust(cr4, .9, .6, .14, 3000)])]
+    pack(F, 'fx4')
 def tune(bpm, secs, parts):
     import tempfile
     with tempfile.TemporaryDirectory() as d:
