@@ -11,9 +11,9 @@ const decode = (a) => new Promise((ok, no) => { const p = ctx.decodeAudioData(a,
 const grab = (u) => fetch(at(DIR + u)).then((r) => { if (!r.ok) throw new Error(u); return r.arrayBuffer(); });
 function gain(v, to) { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }
 
-let pre = null;
-/** 불러오는 동안 미리 받아 둔다 (풀기는 첫 손짓 뒤에) */
-export function preload() { if (AC && !pre) pre = Promise.all(['fx', 'fx2', 'fx3'].map((k) => Promise.all([fetch(at(`${DIR}${k}.json`)).then((r) => r.json()), grab(`${k}.mp3`)]))).catch(() => (pre = null)); }
+let pre = null, packs = ['fx', 'fx2', 'fx3'];
+/** 불러오는 동안 미리 받아 둔다 (풀기는 첫 손짓 뒤에). list = 이 화면이 쓰는 묶음 */
+export function preload(list) { if (list) packs = list; if (AC && !pre) pre = Promise.all(packs.map((k) => Promise.all([fetch(at(`${DIR}${k}.json`)).then((r) => r.json()), grab(`${k}.mp3`)]))).catch(() => (pre = null)); }
 /** 첫 손짓에 부른다 (브라우저는 그 전에 소리를 못 내게 한다) */
 export function unlock() {
   if (!AC) return;
@@ -105,13 +105,6 @@ export const sfx = {
   break() { play('rock', 1, { delay: 0.13 }); play('stones', 0.8, { delay: 0.34 }); },
   /** 금이 이어진 바위가 무너진다(r = 한 덩어리로 친 반지름 m): 뜯기는 소리 → 바닥에 쏟아지는 돌. 클수록 낮고 크다 */
   slab(r = 0.08) { const k = clamp(r / 0.17, 0.12, 1); play('rock', 0.42 + 0.6 * k, { rate: 1.3 - 0.42 * k }); play('stones', 0.3 + 0.55 * k, { rate: 1.22 - 0.3 * k, delay: 0.2 }); if (k > 0.55) play('ram', 0.7 * k, { rate: 0.85, delay: 0.24, cut: 1200 }); },
-  // 채광 시험판: 뜯기는 소리와 바닥에 닿는 소리를 나눈다 (돌이 정말 닿을 때 낸다). 클수록 낮고 묵직하다
-  tear(r = 0.08) { const k = clamp(r / 0.17, 0.12, 1); play('rock', 0.42 + 0.6 * k, { rate: 1.3 - 0.42 * k }); },
-  drop(kg = 1) { const k = clamp(Math.sqrt(kg) / 3, 0.08, 1); play('stones', 0.14 + 0.5 * k, { rate: 1.42 - 0.5 * k }); if (kg > 0.8) play('ram', 0.12 + 0.62 * k, { rate: 1.15 - 0.35 * k, cut: 1300 }); },
-  /** 큰 바위: 둘레가 다 끊기며 낮게 뜯긴다 (아직 걸려 있다) → 통째로 터져 나온다 → 바닥을 울린다 */
-  rip() { play('rock', 0.6, { rate: 0.8, cut: 2600 }); play('stones', 0.24, { rate: 1.25, delay: 0.16 }); },
-  burst() { play('rock', 1.2, { rate: 0.68 }); play('rock', 0.55, { rate: 1, delay: 0.05 }); play('stones', 0.4, { rate: 1, delay: 0.14 }); },
-  thump(kg = 25) { const k = clamp(Math.sqrt(kg / 30), 0.5, 1.2); play('ram', 1.15 * k, { rate: 0.62, cut: 1100 }); play('rock', 0.5 * k, { rate: 0.6, cut: 1600 }); play('stones', 0.7 * k, { rate: 0.82, delay: 0.03 }); },
   /** 석영: 금이 가면 짧고 맑게, 깨지면 쨍하고 부서진다 */
   quartz(broke) { play('clink', broke ? 0.95 : 0.5, { rate: broke ? 1.18 : 1.5 }); if (broke) play('stones', 0.42, { rate: 1.65, delay: 0.05 }); },
   /** 떠낸 돌덩이가 땅에 떨어진다 */
@@ -191,6 +184,31 @@ export const sfx = {
   work(kind, at) { if (kind === 'anvil') play('anvil', 0.95, { at }); else if (kind === 'wood') play('axe', 0.8, { at }); else if (kind === 'stone') play('chisel', 0.9, { at }); else play('shovel', 0.35, { at, rate: 1.2 }); },
   climb() { play('stepWood', 1); play('stepWood', 0.9, { delay: 0.42 }); play('stepWood', 0.8, { delay: 0.86 }); }, pour() { play('shovel', 0.7); play('stones', 0.9, { delay: 0.18 }); }, iron() { play('clink', 0.8); },
   land(v = 1) { play('stepDirt', v); },
+};
+
+/** 채광 시험판의 바위 소리 (묶음 fx4: 돌이 떨어지고 깨지는 녹음). 나무와 자갈 녹음은 쓰지 않는다(사용자 지적: "합판위에 자갈떨어지는거같아")
+ *  떨어진 돌은 저마다 제 무게대로 한 번씩 울린다: 무거울수록 낮고 크다 */
+export const rock = {
+  /** 곡괭이: 칠 때마다 쇠가 깡 하고 운다. 들뜬 바위(loose)는 조금 낮고, 속이 빈 소리가 밑에 깔린다. 쇳소리를 죽이지는 않는다: 치는 자리는 거의 언제나 금이 간 데라 여기서 죽이면 늘 둔하게 들린다 */
+  blow(p = 1, tier = 1, vein = false, loose = 0) {
+    const v = 0.45 + 0.55 * p, r = 1 + 0.03 * (tier - 1) + (vein ? 0.02 : 0) - 0.04 * loose; play('kang', v * (1 - 0.1 * loose), { rate: r }); play('pick', 0.3 * v, { rate: r });
+    play('rockM', 0.06 + 0.12 * p, { rate: 1.3 - 0.1 * loose }); if (loose > 0.3) play('loose', 0.15 * (loose - 0.15) * v, { rate: 1.1 - 0.15 * loose });
+  },
+  tap(cut, deep = 0) { play('chisel', cut ? 1 : 0.7, { rate: 1.07 - 0.2 * deep }); if (cut) play('rockS', 0.2, { rate: 1.4, delay: 0.02 }); },
+  /** 떨어지지는 않고 금만 간다 */
+  crack(k = 0.7) { play('rockS', 0.16 + 0.26 * k, { rate: 1.2 - 0.15 * k }); },
+  /** 벽에서 떨어져 나온다 (kg = 한 번에 떨어진 무게). 깡 소리를 덮지 않게 0.05초 뒤에 난다 */
+  tear(kg = 1) { const k = clamp(Math.sqrt(kg / 6), 0.2, 1); play('tear', 0.14 + 0.54 * k, { rate: 1.28 - 0.36 * k, delay: 0.05 }); },
+  /** 큰 바위: 둘레가 끊긴다 (아직 걸려 있다) → 통째로 떨어져 나온다 */
+  rip() { play('rip', 0.8); }, burst() { play('burst', 1.1); },
+  /** 돌 하나가 바닥이나 더미에 닿는다 (v = 부딪는 빠르기 m/s) */
+  land(kg, v, delay = 0) {
+    const q = Math.min(1.2, v / 4.2); if (kg >= 9) return play('rockL', 1.05 * q ** 0.8, { rate: clamp(Math.cbrt(28 / kg), 0.82, 1.25), delay });
+    if (kg >= 0.7) play('rockM', (0.36 + 0.5 * Math.min(1, Math.sqrt(kg / 6))) * q, { rate: clamp(Math.cbrt(2.5 / kg), 0.74, 1.4), delay }); else play('rockS', (0.1 + 0.5 * Math.sqrt(kg / 0.7)) * q * rnd(0.7, 1.1), { rate: clamp(Math.cbrt(0.22 / kg), 0.8, 1.5), delay });
+  },
+  trickle(k = 0.6) { play('grit', 0.2 + 0.2 * k, { rate: rnd(0.95, 1.1) }); },
+  /** 석영: 금이 가면 짧고 맑게, 깨지면 쨍하고 부서진다 */
+  quartz(broke) { play('clink', broke ? 0.95 : 0.5, { rate: broke ? 1.18 : 1.5 }); if (broke) play('rockS', 0.34, { rate: 1.5, delay: 0.03 }); }
 };
 /** 자동 확인용 */
 export const soundState = () => ({ ctx: ctx && ctx.state, fx: fx.map((q) => ({ n: Object.keys(q.s).length, off: q.off, len: q.buf.duration })), loops: Object.fromEntries(Object.entries(LO).map(([k, o]) => [k, [!!o.src, +o.g.gain.value.toFixed(3)]])), music: { mood: M.mood, cur: M.cur, rest: +M.rest.toFixed(1), v: B.track && +B.track.gain.value.toFixed(2), t: el && el.currentTime }, wet: B.wet && B.wet.gain.value });
