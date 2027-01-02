@@ -52,7 +52,7 @@ function aim(h = hold, live = false) {
 }
 /** 시험판이 파이는 끝에 닿았다: 막힌 벽으로 여기지 않게 그때만 알린다 (석영 틈 속에서는 둘레에 뗄 결정이 없을 때) */
 const bottom = (r) => { if (!r.chunks.length && !r.crystals.length && r.fixed && !(r.hole && L.crystals.some((c) => !(c.st & 1) && Math.hypot(c.x - r.x, c.y - r.y) < 0.12))) say('시험판은 여기까지만 파인다. 옆을 넓히거나 새 막장을 고른다', 5); };
-function hit(s) { const r = R.strike(L, ...s.at, s.p, s.who.hard); if (Math.hypot(s.at[0] - s.x, s.at[1] - s.y) > 0.05) once('wide', '원 안 어딘가에 맞는다. 약하게 칠수록 바르다', 6); bottom(r); rock.blow(s.p, S.kind === 'quartz' ? 3 : 1, r.rich > 0.3, r.loose); after(r); buzz(r.big ? [48, 24, 120] : r.snap ? [Math.round(18 + 30 * s.p), 34, 14, 26, 14, 26, 22] : r.chunks.length ? [18 + Math.round(30 * s.p), 26, Math.round(20 + Math.min(70, r.kg * 9))] : Math.round(14 + 34 * s.p)); return r; }
+function hit(s) { const r = R.strike(L, ...s.at, s.p, s.who.hard); if (Math.hypot(s.at[0] - s.x, s.at[1] - s.y) > 0.05) once('wide', '원 안 어딘가에 맞는다. 약하게 칠수록 정확하다', 6); bottom(r); rock.blow(s.p, S.kind === 'quartz' ? 3 : 1, r.rich > 0.3, r.loose); after(r); buzz(r.big ? [48, 24, 120] : r.snap ? [Math.round(18 + 30 * s.p), 34, 14, 26, 14, 26, 22] : r.chunks.length ? [18 + Math.round(30 * s.p), 26, Math.round(20 + Math.min(70, r.kg * 9))] : Math.round(14 + 34 * s.p)); return r; }
 function tapHit(a) { const r = R.tap(L, ...a.at); bottom(r); rock.tap(r.chunks.length || r.crystals.length, r.crystals.length ? r.loose : 0.2); after(r); buzz(9); return r; }
 function after(r) {
   if (r.big) { rock.burst(); said.add('how'); }
