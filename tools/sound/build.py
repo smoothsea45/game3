@@ -1,9 +1,11 @@
 """녹음(모두 CC0, 출처는 assets/CREDITS.txt)을 다듬어 게임 소리로 묶는다.
 쓰기: python tools/sound/build.py <녹음 폴더> <assets/snd> [fx|loops|music|kitchen ...]  (녹음 폴더 = CREDITS의 주소 끝 이름마다 한 폴더, 묶음은 그 안의 x/)
-fx.mp3 = 짧은 소리를 한 줄로 이어 붙인 것, fx.json = 이름 → [[시작, 길이], ...]. 맨 앞 딸깍 하나로 해독기마다 다른 앞 여백을 맞춘다. fx2 = 부엌 소리(kitchen), fx3 = 보석 갈기·종(craft), fx4 = 바위(stone)."""
+fx.mp3 = 짧은 소리를 한 줄로 이어 붙인 것, fx.json = 이름 → [[시작, 길이], ...]. 맨 앞 딸깍 하나로 해독기마다 다른 앞 여백을 맞춘다. fx2 = 부엌 소리(kitchen), fx3 = 보석 갈기·종(craft), fx4 = 바위(stone).
+Freesound 녹음은 <녹음 폴더>/freesound/<번호>.mp3 (그 쪽의 미리 듣기 파일)로 둔다."""
 import glob, json, os, subprocess, sys
 import numpy as np
 from scipy import signal as sg
+from scipy.ndimage import median_filter, uniform_filter1d
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import sting
 SR = 44100
 SRC, OUT = sys.argv[1], sys.argv[2]; WHAT = sys.argv[3:] or ['fx', 'loops', 'music']
@@ -158,13 +160,26 @@ def stone():
     def h(k, r, g=1., at=0., hi=5500, o=.7): a = load(k[0]); i = int(k[1] / 1000 * SR); q = lp(pitch(a[i:i + int(k[2] * SR)], r), hi, 1); return gain(fade(q, .0008, len(q) / SR * o), 1), g, at
     low = lambda k, r, g: h(k, r, g, 0, 3000); dust = lambda k, r, g, at=.003, hi=4500: h(k, r, g, at, hi, .5)
     fin = lambda r, pk, d, *L: rmsn(fade(mix(*L)[:int(d * SR)], .0006, .05), r, pk)
-    # 곡괭이가 바위를 친다: 깡(사용자 요구: "나는 좀 깡깡 소리가날줄알았는데"). 실제 광부 곡괭이를 재면 650·1300·1950Hz의 쇠 울림이 0.15초쯤 또렷하다
-    # 무쇠 그릇을 치는 녹음을 한 높이(880Hz 언저리)로 맞춰 몸통으로 삼고, 대장간 망치질의 밝은 머리와 바위 부스러기를 얹는다: 몸통(녹음, 시작 ms, 제 높이, 맞출 높이, 잦아듦), 망치(시작 ms, 크기), 바위
-    PAN = '33-metal-clang-sounds-cast-iron-pans/x/cast iron clangs - Marker #%d.wav'; ham = '68-workshop-sounds/x/workshop/workshop - more metal hammering.wav'
-    def rg(f, ms, r, g, o, lo=0): a = load(f); i = int(ms / 1000 * SR); q = pitch(a[i:i + int(.5 * r * SR)], r); q = hp(q, lo, 1) if lo else q; return gain(fade(q, .0006, len(q) / SR * o), 1), g, 0
-    F['kang'] = [rmsn(shelf(fin(.2, .85, .5, rg(f, ms, to / own, 1, o), rg(ham, hm, .84, g, .7, 500), st), 1500, 9), .2, .85) for f, ms, own, to, o, hm, g, st in (   # 낮은 쪽을 9dB 살린다: 그대로 두면 '깡'이 아니라 '챙'이 된다
-        (PAN % 8, 18, 807, 890, .75, 2512, .4, h(brk, 1.1, .3, .008, 6000)), (PAN % 14, 5, 818, 888, .45, 2512, .8, h(item, .9, .3, .001, 6000)), (PAN % 1, 0, 1047, 865, .6, 1310, 1, h(brk, .9, .2, .008, 6000)),
-        (PAN % 8, 18, 807, 886, .45, 2512, .4, h(two, .7, .2, .001, 6000)), ('metal-impact-sounds/clink3.wav', 30, 1155, 886, .6, 2512, 1, h(brk, .9, .2, .001, 6000)), (PAN % 14, 5, 818, 884, .75, 2512, 1, h(two, .7, .12, .001, 6000)))]
+    # 곡괭이가 바위를 친다: 깡. 진짜 곡괭이가 암벽을 치는 녹음(bite)과 마른 닿는 소리(tak)에 또렷한 쇳소리(kang)를 얹는다. 셋을 게임에서 칠 때마다 다르게 골라 겹친다(사용자 요구: "최대한 현실적으로 몇가지 섞어서 나오게해줘")
+    # 곡괭이 머리는 한 덩이 쇠라 우는 높이가 정해져 있고, 맞은 자리와 세기에 따라 그 가운데 앞서는 것만 달라진다. 그래서 녹음마다 높이를 10% 안에서만 옮겨 모두 한 쇠의 높이 718·1436·2154·2872·4308Hz에 맞춘다
+    ear = lambda a: np.sqrt(np.convolve(shelf(hp(a, 80), 1500, -4) ** 2, np.ones(4410) / 4410, 'same')).max()      # 귀에 들리는 크기: 낮은 쪽을 덜 센다
+    def lv(a, v, pk=.95): a = a * (v / ear(a)); return np.tanh(a / pk) * pk if np.abs(a).max() > pk else a
+    def clean(q, keep, n=2048):
+        """쇳소리가 우는 높이들 사이에 낀 잡음(공방의 울림)을 keep만큼만 남긴다. 머리 20ms는 그대로 둔다"""
+        f, t, Z = sg.stft(np.pad(q, n), SR, nperseg=n, noverlap=n - n // 8); M = np.abs(Z) + 1e-9; G = np.clip(1 - (1.7 * median_filter(M, size=(45, 1), mode='nearest') / M) ** 2, 0, 1); G = uniform_filter1d(uniform_filter1d(G, 3, axis=0), 3, axis=1)
+        y = sg.istft(Z * (keep + (1 - keep) * G), SR, nperseg=n, noverlap=n - n // 8)[1][n:n + len(q)]; w = np.clip((.022 - np.arange(len(q)) / SR) / .016, 0, 1); w = w * w * (3 - 2 * w); return q * w + y * (1 - w)
+    def one(f, r, s, d, lo, tau, head=1., top=0, keep=1.):
+        """녹음 f의 s초 타격 하나를 r배 높이로 d초. 소리가 솟는 바로 그 표본부터 뗀다(겹쳐도 두 번 친 것처럼 들리지 않게). tau = 그만큼 더 빨리 잦아든다(초), head = 쇠끼리 부딪는 머리를 줄인 몫, top = 4.5kHz 위를 줄인다(dB)"""
+        a = load(f'freesound/{f}.mp3'); i = max(0, int(s * SR) - 529); e = np.abs(hp(a[i:i + 1058], 500)); i = max(0, i + int(np.argmax(e > e.max() * .12)) - 26); q = np.pad(a[i:i + int((d * r + .02) * SR)], 4096)
+        q = hp(sg.resample(q, round(len(q) / r))[int(4096 / r) - 24:][:int(d * SR)], lo); q = q + bf(q, 'highpass', 4500, 1) * (10 ** (top / 20) - 1); n = np.arange(len(q)) / SR; q = q * (head + (1 - head) * np.clip((n - .0006) / .01, 0, 1) ** .7) * np.exp(-n / tau)
+        q = fade(q, .0004, d * .45); return clean(q, keep) if keep < 1 else q
+    PIPE, FORGE, TUBE, ANVIL = (530216, 1.073, -7, .65), (137836, .99, -4, .65), (96132, 1., 0, 1), (434339, 1.05, -4, 1)       # 쇠파이프 · 대장간 모루 · 맑은 쇠관 · 큰 모루: (녹음, 높이, 위쪽, 잡음)
+    F['kang'] = [lv(shelf(mix(*[(lv(one(k[0], k[1], s, .6, 350, .4, .85, *k[2:]), 1, 1e9), 10 ** (g / 20), 0) for k, s, g in L]), 1700, 4), .11, .62) for L in (      # (녹음, 몇 초, 크기 dB). 대장간 소리를 몸통으로 삼고 낮은 쪽을 살린다: 쇠파이프나 쇠관이 앞서거나 높은 소리만 남으면 '깡'이 아니라 유리 깨지는 소리에 가까워진다
+        [(FORGE, 14.408, 0), (TUBE, .031, -9)], [(FORGE, 15.050, 0), (PIPE, 40.453, -4)], [(FORGE, 17.618, 0), (TUBE, .031, -9)], [(FORGE, 21.289, 0), (PIPE, 40.453, 3)], [(FORGE, 15.050, 0), (PIPE, 30.269, 0)], [(FORGE, 17.618, 0), (PIPE, 12.879, -4)],
+        [(FORGE, 14.408, 0), (PIPE, 10.647, -4)], [(FORGE, 15.050, 0), (PIPE, 23.745, -2), (TUBE, .031, -10)], [(FORGE, 21.289, 0), (PIPE, 19.437, -4), (TUBE, .031, -11)], [(FORGE, 17.618, 0), (PIPE, 24.305, -4)],
+        [(FORGE, 14.408, 0), (ANVIL, 15.446, -9)], [(FORGE, 17.618, 0), (ANVIL, 17.006, -9)], [(FORGE, 15.050, 0), (ANVIL, 18.690, -9)])]
+    F['bite'] = [lv(one(202103, 1.10, s, .36, 60, .1), .07, .42) for s in (.456, 1.849, 3.152, 4.456, 5.793)]
+    F['tak'] = [lv(one(457585, 1., s, .12, 200, 9), .033, .25) for s in (2.528, 3.126, 5.966, 12.156, 12.749, 14.971, 18.687, 19.667)]
     F['rockS'] = [fin(.15, .5, .2, *L) for L in (
         [h(item2, 1.05), h(f7, 1.2, .55, .034, 3500), low(gnd, 1.1, .25)], [h(four, .9, 1, 0, 9000), h(f4, 1.05, .55, .034, 3500), dust(cr2, 1.05, .2, .003, 5000)], [h(fall, 1.2), h(four, 1.4, .55, .034, 3500), h(four, 1.05, .2, .055)],
         [h(two, 1.05, 1, 0, 3500), low(hit8, 1.5, .12)], [h(item, .75, 1, 0, 9000), h(fall, 1.05, .35, .007, 9000), dust(cr6, .9, .4, .025, 2000)], [h(fall, 1.05, 1, 0, 3500), h(f4, 1.4, .2, .021), h(three, 1.2, .55, .042, 3500)])]
