@@ -37,14 +37,19 @@ function build() {
 export function setVolumes(o) { for (const k of Object.keys(VOL)) { if (o[k] != null) VOL[k] = o[k]; if (B[k]) B[k].gain.setTargetAtTime(VOL[k] ** 1.6 * TRIM[k], ctx.currentTime, 0.05); } muted = VOL.sfx <= 0; }
 
 // ---- 녹음 하나 틀기 ----
-const last = {};
-/** o = { rate, delay, at: {x, z}, pan, cut(낮은 소리만), ui(울림 없이) } */
+const last = {}, bags = {};
+/** 벌 번호 여럿을 섞어 놓고 하나씩 꺼낸다: 다 나오기 전에는 같은 것이 다시 나오지 않는다 */
+function draw(name, list) {
+  let b = bags[name]; if (!b || !b.length || b.of !== list) { b = bags[name] = list.slice(); b.of = list; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } if (b[b.length - 1] === last[name]) b.unshift(b.pop()); }
+  return b.pop();
+}
+/** o = { rate, delay, at: {x, z}, pan, cut(낮은 소리만), i(벌 번호), bag(번호 여럿을 섞어 하나씩), fix(높이를 흔들지 않는다) } */
 function play(name, vol = 1, o = {}) {
   if (!ctx || muted) return; const K = fx.find((q) => q.s[name]); if (!K) return; const L = K.s[name];
-  let i = o.i ?? Math.floor(Math.random() * L.length); if (o.i == null && L.length > 1 && i === last[name]) i = (i + 1) % L.length; last[name] = i;
+  let i = o.i ?? (o.bag ? draw(name, o.bag) : Math.floor(Math.random() * L.length)); if (o.i == null && L.length > 1 && i === last[name]) i = (i + 1) % L.length; last[name] = i;
   let pan = o.pan || 0, cut = o.cut || 0, v = vol;
   if (o.at) { const dx = o.at.x - ear.x, dz = o.at.z - ear.z, d = Math.hypot(dx, dz); v *= 1 / (1 + (d / 3.4) ** 2); if (v < 0.004) return; pan = clamp((dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / Math.max(d, 1.4) * 0.75, -0.8, 0.8); if (d > 3) cut = 15000 * Math.exp(-(d - 3) / 9) + 900; }
-  const t = ctx.currentTime + (o.delay || 0), src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = K.buf; src.playbackRate.value = (o.rate || 1) * rnd(0.975, 1.025); g.gain.value = v; let n = src;
+  const t = ctx.currentTime + (o.delay || 0), src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = K.buf; src.playbackRate.value = (o.rate || 1) * (o.fix ? 1 : rnd(0.975, 1.025)); g.gain.value = v; let n = src;
   if (cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; f.Q.value = 0.4; n.connect(f); n = f; }
   if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; n.connect(p); n = p; }
   n.connect(g).connect(B.sfx); src.start(t, Math.max(0, L[i][0] + K.off), L[i][1]);
@@ -186,19 +191,23 @@ export const sfx = {
   land(v = 1) { play('stepDirt', v); },
 };
 
+// 곡괭이가 골라 쓰는 벌의 번호 (차례는 tools/sound/build.py의 stone): LIME = 석회암에서 나는 쇳소리, FLINT = 석영에서 나는 더 밝은 쇳소리
+const LIME = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], FLINT = [0, 2, 3, 4, 7, 8, 10, 11, 12], FIVE = [0, 1, 2, 3, 4], EIGHT = [0, 1, 2, 3, 4, 5, 6, 7];
 /** 채광 시험판의 바위 소리 (묶음 fx4: 돌이 떨어지고 깨지는 녹음). 나무와 자갈 녹음은 쓰지 않는다(사용자 지적: "합판위에 자갈떨어지는거같아")
  *  떨어진 돌은 저마다 제 무게대로 한 번씩 울린다: 무거울수록 낮고 크다 */
 export const rock = {
-  /** 곡괭이: 칠 때마다 쇠가 깡 하고 운다. 들뜬 바위(loose)는 조금 낮고, 속이 빈 소리가 밑에 깔린다. 쇳소리를 죽이지는 않는다: 치는 자리는 거의 언제나 금이 간 데라 여기서 죽이면 늘 둔하게 들린다 */
-  blow(p = 1, tier = 1, vein = false, loose = 0) {
-    const v = 0.45 + 0.55 * p, r = 1 + 0.03 * (tier - 1) + (vein ? 0.02 : 0) - 0.04 * loose; play('kang', v * (1 - 0.1 * loose), { rate: r }); play('pick', 0.3 * v, { rate: r });
+  /** 곡괭이: 칠 때마다 쇠가 깡 하고 운다. 세 겹을 그때그때 골라 겹친다: 또렷한 쇳소리 kang · 진짜 곡괭이가 암벽을 치는 소리 bite · 쇠끝이 바위에 닿는 마른 소리 tak. 그래서 같은 소리가 거듭 나지 않는다
+   *  곡괭이 머리는 한 덩이 쇠라 우는 높이는 그대로 두고(모두 한 쇠의 높이에 맞춰 구웠다), 세게 칠수록 크고 밝다. 석영처럼 단단한 돌에서는 더 밝다. 들뜬 바위(loose)를 쳐도 쇳소리를 죽이지 않는다: 치는 자리는 거의 언제나 금이 간 데라 여기서 죽이면 늘 둔하게 들린다 */
+  blow(p = 1, hard = false, loose = 0) {
+    const v = 0.45 + 0.55 * p, o = { rate: rnd(0.994, 1.006), fix: true, cut: 2600 + 8000 * p + (hard ? 6000 : 0) };
+    play('kang', v * rnd(0.92, 1.08), { ...o, bag: hard ? FLINT : LIME }); play('bite', v * rnd(0.85, 1.15), { ...o, bag: FIVE }); play('tak', v * rnd(0.8, 1.2) * (hard ? 1.3 : 1), { ...o, bag: EIGHT });
     play('rockM', 0.06 + 0.12 * p, { rate: 1.3 - 0.1 * loose }); if (loose > 0.3) play('loose', 0.15 * (loose - 0.15) * v, { rate: 1.1 - 0.15 * loose });
   },
   tap(cut, deep = 0) { play('chisel', cut ? 1 : 0.7, { rate: 1.07 - 0.2 * deep }); if (cut) play('rockS', 0.2, { rate: 1.4, delay: 0.02 }); },
   /** 떨어지지는 않고 금만 간다 */
   crack(k = 0.7) { play('rockS', 0.16 + 0.26 * k, { rate: 1.2 - 0.15 * k }); },
-  /** 벽에서 떨어져 나온다 (kg = 한 번에 떨어진 무게). 깡 소리를 덮지 않게 0.05초 뒤에 난다 */
-  tear(kg = 1) { const k = clamp(Math.sqrt(kg / 6), 0.2, 1); play('tear', 0.14 + 0.54 * k, { rate: 1.28 - 0.36 * k, delay: 0.05 }); },
+  /** 벽에서 떨어져 나온다 (kg = 한 번에 떨어진 무게). 깡 소리를 덮지 않게 조금 뒤에 나고 그보다 작다 */
+  tear(kg = 1) { const k = clamp(Math.sqrt(kg / 6), 0.2, 1); play('tear', 0.1 + 0.4 * k, { rate: 1.28 - 0.36 * k, delay: 0.085 }); },
   /** 큰 바위: 둘레가 끊긴다 (아직 걸려 있다) → 통째로 떨어져 나온다 */
   rip() { play('rip', 0.8); }, burst() { play('burst', 1.1); },
   /** 돌 하나가 바닥이나 더미에 닿는다 (v = 부딪는 빠르기 m/s) */

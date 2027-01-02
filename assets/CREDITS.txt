@@ -28,7 +28,6 @@ From OpenGameArt.org:
   "100 CC0 metal and wood SFX" — rubberduck, https://opengameart.org/content/100-cc0-metal-and-wood-sfx
   "100 CC0 SFX #2" — rubberduck, https://opengameart.org/content/100-cc0-sfx-2
   "30 CC0 SFX loops" — rubberduck, https://opengameart.org/content/30-cc0-sfx-loops
-  "33 metal clang sounds from cast iron pans" — bart, https://opengameart.org/content/33-metal-clang-sounds-cast-iron-pans
   "35 wooden cracks/hits/destructions" — qubodup, https://opengameart.org/content/35-wooden-crackshitsdestructions
   "40 CC0 water / splash / slime SFX" — rubberduck, https://opengameart.org/content/40-cc0-water-splash-slime-sfx
   "68 Workshop Sounds" — bart, https://opengameart.org/content/68-workshop-sounds
@@ -62,7 +61,6 @@ From OpenGameArt.org:
   "Medieval: Rejoicing" — RandomMind, https://opengameart.org/content/medieval-rejoicing
   "Medieval: The Bard's Tale" — RandomMind, https://opengameart.org/content/medieval-the-bards-tale
   "Medieval: The Old Tower Inn" — RandomMind, https://opengameart.org/content/medieval-the-old-tower-inn
-  "Metal Impact Sounds" — BMacZero, https://opengameart.org/content/metal-impact-sounds
   "Moving Boulder" — themightyglider, https://opengameart.org/content/moving-boulder
   "Park ambiences" — Thimras, https://opengameart.org/content/park-ambiences
   "Scrapes" — AntumDeluge, https://opengameart.org/content/scrapes
@@ -70,6 +68,13 @@ From OpenGameArt.org:
   "Steam release sounds" — bart, https://opengameart.org/content/steam-release-sounds
   "tree chop fall thud" — kheetor, https://opengameart.org/content/tree-chop-fall-thud
   "wind1" — Luke.RUSTLTD, https://opengameart.org/content/wind1
+From Freesound.org (the pick on the rock face, in fx4):
+  "Bing1" — BMacZero, https://freesound.org/people/BMacZero/sounds/96132/
+  "Blacksmith Workshop" — thefilmbakery, https://freesound.org/people/thefilmbakery/sounds/137836/
+  "Hammer hitting an anvil" — draftcraft, https://freesound.org/people/draftcraft/sounds/434339/
+  "Hitting a Pipe with a Hammer" — brittmosel, https://freesound.org/people/brittmosel/sounds/530216/
+  "Mining with Pick Axe in a group" — MiraclesHappen, https://freesound.org/people/MiraclesHappen/sounds/457585/
+  "Pick Hitting Rock" — spookymodem, https://freesound.org/people/spookymodem/sounds/202103/
 Music: m_title (The Bard's Tale), m_inn (The Old Tower Inn), m_harvest (Harvest Season), m_explore (Exploration), m_lament (Lament for a Warrior's Soul), m_feast (Rejoicing), m_dance (Minstrel Dance) — all by RandomMind, loudness adjusted.
 From Kenney Impact Sounds (https://kenney.nl): assets/sfx/pick0-4.mp3 = "impactMining_000-004", metal0-4.mp3 = "impactMetal_light_000-004". See Kenney-Impact-Sounds-License.txt.
 Cues (chapter, quest, level, feat, sleep, under, finale, harp): written here (tools/sound/sting.py), played with the MuseScore_General soundfont by S. Christian Collins (MIT license).
