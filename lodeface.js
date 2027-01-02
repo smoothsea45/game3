@@ -281,6 +281,9 @@ export function createLodeFace({ canvas, MOBILE }) {
   { const mk = (g, m, x = 0, y = 0, z = 0) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); return q; }, oct = (r0, r1, z0, z1, m) => { const q = mk(new THREE.CylinderGeometry(r1, r0, z1 - z0, 8).toNonIndexed(), m, 0, 0, (z0 + z1) / 2); q.rotation.x = Math.PI / 2; q.geometry.computeVertexNormals(); return q; };
     tilt.add(oct(0.0025, 0.0115, 0, 0.045, worn), oct(0.0115, 0.0125, 0.045, 0.245, steel), oct(0.0125, 0.0185, 0.245, 0.262, steel), oct(0.0185, 0.0165, 0.262, 0.272, worn));
     const h = mk(new THREE.LatheGeometry([[0, -0.01], [0.014, -0.01], [0.0165, 0.01], [0.0135, 0.06], [0.0115, 0.16], [0.0125, 0.262], [0, 0.262]].map(([x, y]) => new THREE.Vector2(x, y)), 12), handleM); h.rotation.z = Math.PI / 2; ham.add(h); for (const [w, d, z, m] of [[0.036, 0.07, -0.005, steel], [0.031, 0.014, -0.046, steel], [0.032, 0.005, -0.054, worn], [0.031, 0.014, 0.036, steel], [0.032, 0.005, 0.044, worn]]) { const q = mk(new THREE.CylinderGeometry(w * 0.72, w * 0.72, d, 8).toNonIndexed(), m, -0.24, 0, z); q.rotation.set(Math.PI / 2, Math.PI / 8, 0); q.geometry.computeVertexNormals(); ham.add(q); } top(chisel); chisel.visible = false; scene.add(chisel); }
+  // 겨눔 원: 겨눈 깊이에 떠 있는 얇은 원. 바위 겉에 그리면 패인 자리의 가장자리에서 반이 끊기고 울퉁불퉁해진다. 연장보다는 뒤에 보인다 (깊이는 wipe가 지웠다)
+  const eyeU = { uR: { value: 0.05 }, uS: { value: 0.1 }, uPx: { value: 0.002 }, uOn: { value: 0 } }, eye = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: eyeU, transparent: true, depthWrite: false, vertexShader: 'varying vec2 vQ; void main() { vQ = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vQ; uniform float uR, uS, uPx, uOn; void main() { float d = length(vQ) * uS, w = max(0.0014 + 0.008 * uR, 0.9 * uPx), e = abs(d - uR), n = max(0.0035, 1.5 * uPx), a = max(1.0 - smoothstep(w - 0.6 * uPx, w + 0.6 * uPx, e), 1.0 - smoothstep(n - 0.6 * uPx, n + 0.6 * uPx, d)), h = 0.5 * max(1.0 - smoothstep(w, w + 2.2 * w + uPx, e), 1.0 - smoothstep(n, n * 2.6, d)), o = a + h - a * h; if (o < 0.004) discard; gl_FragColor = vec4(vec3(0.90, 0.80, 0.61) * a / o, o * uOn); }` })); eye.renderOrder = -1; eye.frustumCulled = false; eye.visible = false; scene.add(eye); let eyeZ = 0;
   let theta = HIT - 0.24, phi = 0.9, swing = null, tapping = null, snap = true, stopT = 0, punch = 0, heave = 0, time = 0; const hands = new THREE.Vector3(), want = new THREE.Vector3(), chAt = new THREE.Vector3();
 
   // ---- 막장 바꾸기 ----
@@ -345,19 +348,20 @@ export function createLodeFace({ canvas, MOBILE }) {
 
   function render(dt, ui) {
     time += dt; if (!L) return; fill(6); stepBodies(dt); stepScrap(dt); stepShards(dt); stepDust(dt); stepFlint(dt); stepGems(dt); const aim = ui.aim, down = ui.down;
-    const ring = tapping || aim; lu.uAim.value.set(aim ? ring.x : 0, aim ? ring.y : 0, aim ? ring.R || aim.R : 0.05, aim && !down ? (aim.held ? 1 : 0.55) : 0); if (aim) lu.uAimD.value = R.depthAt(L, ring.x, ring.y);      // 두드리는 동안에는 고리도 날 끝에 머문다. 고리는 겨눈 깊이의 바위에만 그린다 (깊은 데를 겨눌 때 앞벽에 또 하나가 비쳐 보이지 않게)
     vC.set(X(aim ? aim.x : W / 2), Y(aim ? aim.y : H / 2), aim ? tipZ(aim.x, aim.y) : 0); const tgt = vC, held = aim && aim.held && ui.tool === 'pick', usePick = ui.tool === 'pick' || swing;
     if (swing) {
       if (stopT > 0) stopT -= dt; else swing.t += dt; const u = swing.t, T1 = 0.12; hands.copy(swing.at).sub(TIP);
       if (u < T1) { const q = u / T1; theta = swing.th0 + (HIT - swing.th0) * q ** 2.6; hands.addScaledVector(swing.from, 1 - q ** 1.4); }
-      else { if (!swing.r) { swing.r = swing.hit(); impact(swing.r, swing.at); } const v = u - T1, brk = swing.r.chunks.length; if (v < 0.13) theta = HIT + 0.05 * Math.exp(-v * 26) * Math.cos(v * 150); else { const q = Math.min(1, (v - 0.13) / 0.32), pry = Math.sin(Math.min(1, q / 0.45) * Math.PI) * (brk ? 0.20 : 0.09), o = q < 0.4 ? 0 : (q - 0.4) / 0.6, o2 = o * o * (3 - 2 * o); theta = HIT + pry - 0.42 * o2; hands.add(vB.set(0.03 * o2, -0.02 * Math.sin(q * Math.PI), 0.14 * o2)); } }
-      if (u > 0.57) swing = null;
+      else { if (!swing.r) { swing.r = swing.hit(); impact(swing.r, swing.at); } const v = u - T1, brk = swing.r.chunks.length; if (v < 0.13 * swing.k) theta = HIT + 0.05 * Math.exp(-v * 26) * Math.cos(v * 150); else { const q = Math.min(1, (v / swing.k - 0.13) / 0.32), pry = Math.sin(Math.min(1, q / 0.45) * Math.PI) * (brk ? 0.20 : 0.09), o = q < 0.4 ? 0 : (q - 0.4) / 0.6, o2 = o * o * (3 - 2 * o); theta = HIT + pry - 0.42 * o2; hands.add(vB.set(0.03 * o2, -0.02 * Math.sin(q * Math.PI), 0.14 * o2)); } }
+      if (u > T1 + 0.45 * swing.k) swing = null;
     } else { const th = held ? HIT - 0.45 - aim.p * 1.2 : HIT - 0.24; theta += (th - theta) * Math.min(1, dt * 7); want.copy(tgt).sub(TIP).add(!usePick || down ? vB.set(0.4, -1.1, 0.5) : held ? vB.set(0.02 + 0.05 * aim.p, -0.02 + 0.13 * aim.p, 0.05 + 0.16 * aim.p) : vB.set(0.08 + Math.sin(time * 1.1) * 0.006, -0.12 + Math.sin(time * 1.7) * 0.008, 0.2)); if (snap) { hands.copy(want); snap = false; } hands.lerp(want, Math.min(1, dt * (held ? 14 : 9))); }
     pickRoot.position.copy(hands); pickArm.rotation.x = -theta; pickRoot.visible = !!usePick && cam.down < 0.6; heave += ((held && !swing ? aim.p : 0) - heave) * Math.min(1, dt * (held ? 5 : 16));
     chisel.visible = ui.tool === 'chisel' && !swing && cam.down < 0.6 && !!aim;
     if (tapping) { tapping.t += dt; const u = tapping.t, T1 = 0.08; if (u < T1) phi = tapping.phi * (1 - (u / T1) ** 2); else { if (!tapping.r) { tapping.r = tapping.hit(); impact(tapping.r, tapping.at); } phi = Math.min(0.5, (u - T1) * 3); } chAt.copy(tapping.at); if (u > 0.3) tapping = null; } else { phi += ((aim && aim.held ? 0.55 : 0.85) - phi) * Math.min(1, dt * 8); chAt.lerp(vB.copy(tgt).add(vA.set(0, 0, aim && aim.held ? 0.004 : 0.03)), Math.min(1, dt * 16)); }
     chisel.position.copy(chAt); ham.rotation.y = phi;
-    place(dt, aim, down); const fl = 0.93 + Math.sin(time * 11) * 0.03 + Math.sin(time * 6.3) * 0.035; lamp.position.set(-1.12, 0.94, 1.02); lamp.target.position.set(0.18, -0.26, 0); lamp.intensity = 8.5 * fl; grade.uniforms.time.value = time % 10;
+    place(dt, aim, down); eye.visible = !!aim && cam.down < 0.3;      // 두드리는 동안에는 원도 날 끝에 머문다
+    if (eye.visible) { const q = tapping ? tapping.at : tgt, r = tapping ? tapping.R : aim.R; eyeZ += (q.z - eyeZ) * Math.min(1, dt * 16); eye.position.set(q.x, q.y, eyeZ + 0.004); eyeU.uR.value = r; eyeU.uS.value = r * 1.12 + 0.02; eye.scale.setScalar(eyeU.uS.value); eyeU.uPx.value = (camera.position.z - eyeZ) * Math.tan(camera.fov * Math.PI / 360) * 2 / (view.h * renderer.getPixelRatio()); eyeU.uOn.value = aim.held ? 1 : 0.6; }
+    const fl = 0.93 + Math.sin(time * 11) * 0.03 + Math.sin(time * 6.3) * 0.035; lamp.position.set(-1.12, 0.94, 1.02); lamp.target.position.set(0.18, -0.26, 0); lamp.intensity = 8.5 * fl; grade.uniforms.time.value = time % 10;
     camera.updateMatrixWorld(); vA.copy(spark.at).applyMatrix4(camera.matrixWorldInverse); lu.uSpark.value.set(vA.x, vA.y, vA.z, spark.k * spark.k * spark.s * 0.055);
     if (shade > 0) { renderer.shadowMap.needsUpdate = true; shade--; } composer.render(dt);
   }
@@ -365,8 +369,8 @@ export function createLodeFace({ canvas, MOBILE }) {
     ready: Promise.all([loaded, sky]), set: setLodeFace, pan: (dx, dy) => { const k = 2 * view.half * cam.z / view.h; cam.px -= dx * k; cam.py -= dy * k; }, resize, render, faceAt, surfaceZ, renderer, cam, 
     /** 불러오는 동안 셰이더와 벽 빚는 셈을 미리 데운다 (첫 타격에서 멈칫하지 않게) */
     warm: () => { renderer.compile(scene, camera); },
-    /** 내려치기 시작. hit = 맞는 순간 부를 규칙 (결과를 돌려준다) */
-    swing: (x, y, hit) => { const p = new THREE.Vector3(X(x), Y(y), tipZ(x, y)); swing = { t: 0, at: p, from: hands.clone().add(TIP).sub(p), th0: theta, hit, r: null }; },
+    /** 내려치기 시작. hit = 맞는 순간 부를 규칙 (결과를 돌려준다) · cool = 손의 빠르기: 숙련자는 박힌 날을 바로 빼낸다 */
+    swing: (x, y, hit, cool = 0.8) => { const p = new THREE.Vector3(X(x), Y(y), tipZ(x, y)); swing = { t: 0, at: p, from: hands.clone().add(TIP).sub(p), th0: theta, hit, r: null, k: cool / 0.8 }; },
     tap: (x, y, hit, R) => { tapping = { t: 0, x, y, R, at: new THREE.Vector3(X(x), Y(y), tipZ(x, y)), phi, hit, r: null }; },
     get busy() { return !!(swing || tapping); }, get falling() { return bodies.length; }, setOnLand: (f) => { onLand = f; }, info: renderer.info, _d: { composer, renderer, scene, camera, lamp, head, hemi, wallM, stoneM, lu, fu, get cave() { return cave; }, get pile() { return pile; }, bodies, broken, wallZ, groundY, cutM, fill, crackA, inks, relief: (x, y) => relief(x, y) },
   };

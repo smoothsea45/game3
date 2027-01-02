@@ -78,16 +78,21 @@ test('약하게 치면 좁게, 세게 치면 넓고 깊게 떨어진다', () => 
   assert.ok(avg(kg[0]) < 0.5, `약한 타격 ${line}`); assert.ok(big[0].filter((v) => v < 1.6).length >= big[0].length * 0.95, '약한 타격에 큰 덩어리가 떨어지는 일은 드물다'); assert.ok(avg(big[4]) > 1.3, `센 타격의 큰 덩어리 ${avg(big[4])}`);
 });
 
-test('맞는 자리는 놓을 때 보인 자리다: 숨은 오차가 없고, 떨림은 되돌려 겨눌 수 있을 만큼 느리다', () => {
-  const r = R.strike(R.newFace('copper', 4), 1.234, 0.654, 0.8); assert.equal(r.x, 1.234); assert.equal(r.y, 0.654); assert.equal(r.R, R.blow(0.8).R);
-  const far = (h, p) => { let m = 0, v = 0, o = null; for (let t = 0; t < 40; t += 1 / 60) { const w = R.wobble(h, p, t), d = Math.hypot(...w); m = Math.max(m, d); if (o) v = Math.max(v, Math.hypot(w[0] - o[0], w[1] - o[1]) * 60); o = w; } return [m, v]; }, { novice, master } = R.HANDS;
-  const of = (h, p) => far(h, p)[0] / R.blow(p).R;      // 고리 반지름에 견준 떨림
-  assert.ok(far(novice, 0.35)[0] < 0.01, '초보도 약한 타격은 바르다'); assert.ok(of(novice, 1) > 0.4 && of(novice, 1) < 0.8, `초보의 센 타격은 흔들리되 고리 안이다 ${of(novice, 1)}`); assert.ok(of(master, 1) < 0.16, `숙련자는 끝까지 실어도 거의 안 흔들린다 ${of(master, 1)}`); assert.ok(far(novice, 1)[1] < 1.35 / 2, `가장 빠른 떨림 ${far(novice, 1)[1]}: 막대를 끝까지 민 빠르기(초당 1.35m)의 절반 아래`);
+test('겨눔 원은 힘을 실을수록 커지고, 맞는 자리는 늘 그 원 안이다: 가운데일수록 잦다', () => {
+  // 사용자: "원이 흔들리지말고, 힘을줄수록 원이 더 커져서, 실제로 때릴때 그 원 안의 무작위(완전무작위는 아니고) 위치를 때리면 좋겠어"
+  for (const h of Object.values(R.HANDS)) { let o = R.ringOf(h, 0); assert.equal(o, h.r0); for (let p = 0.12; p <= 1.001; p += 0.04) { const r = R.ringOf(h, p); assert.ok(r > o, `${h.name} 힘 ${p.toFixed(2)}`); o = r; } assert.ok(Math.abs(o - h.r1) < 1e-9 && o > h.r0 * 2); }
+  const r = roll(77), D = [], m = [0, 0], n = 6000, far = 0.16; for (let i = 0; i < n; i++) { const [x, y] = R.landAt(1.2, 0.7, far, r(), r()), d = Math.hypot(x - 1.2, y - 0.7) / far; assert.ok(d <= 1 + 1e-9, `원 밖 ${d}`); D.push(d); m[0] += (x - 1.2) / n; m[1] += (y - 0.7) / n; }
+  const inside = (k) => D.filter((d) => d < k).length / n; assert.ok(inside(0.5) > 0.5 && inside(0.5) < 0.65, `반지름의 절반 안 ${inside(0.5)} (아무 데나라면 0.25)`); assert.ok(inside(0.8) > 0.87 && inside(0.8) < 0.97, `가장자리는 드물지만 있다 ${inside(0.8)}`); assert.ok(Math.hypot(...m) < far * 0.03, '한쪽으로 쏠리지 않는다');
+  const s = R.strike(R.newFace('copper', 4), 1.234, 0.654, 0.8); assert.equal(s.x, 1.234); assert.equal(s.y, 0.654); assert.equal(s.R, R.blow(0.8).R);      // 규칙은 닿은 자리를 더 흔들지 않는다
 });
 
-test('숙련은 떨림과 빠르기만 바꾼다', () => {
-  const { novice, master } = R.HANDS; assert.deepEqual(Object.keys(novice).sort(), ['cool', 'fill', 'name', 'sway', 'tap']); for (const k of ['cool', 'fill', 'sway', 'tap']) assert.ok(master[k] < novice[k]);
-  assert.equal(R.powerAt(novice, 9), 1); assert.ok(R.powerAt(master, 0.8) > R.powerAt(novice, 0.8)); assert.ok(R.powerAt(novice, 0.2) < R.PICK.least, '잠깐 스친 것은 치지 않는다');
+test('초보와 숙련자는 크게 다르다: 원과 빠르기, 같은 시간에 캐는 돌', () => {
+  // 사용자: "초보자랑 숙련자 차이가 많이 났으면 좋겠어"
+  const { novice, master } = R.HANDS; assert.ok(R.ringOf(novice, 1) > R.ringOf(master, 1) * 4); assert.ok(R.ringOf(novice, R.PICK.least) > R.ringOf(master, 1), '초보는 살살 쳐도 숙련자가 끝까지 실은 것보다 어긋난다'); for (const k of ['fill', 'cool', 'tap']) assert.ok(novice[k] > master[k] * 2, k);
+  assert.equal(R.powerAt(novice, 9), 1); for (const h of [novice, master]) assert.ok(R.powerAt(h, 0.14) < R.PICK.least, '잠깐 스친 것은 치지 않는다');
+  // 끝까지 실어 치기를 되풀이할 때: 손이 드는 시간은 둘이 같게 0.35초로 둔다
+  const rate = (h) => { let kg = 0, n = 0; for (let s = 1; s <= 5; s++) { const L = R.newFace('copper', s), r = roll(s * 31 + 7); let c = null; for (let i = 0; i < 24; i++) { if (i % 3 === 0) { let bv = 9; for (let k = 0; k < 8; k++) { const x = 0.95 + r() * 0.5, y = 0.55 + r() * 0.4, d = R.topAt(L, x, y).d; if (d < bv) { bv = d; c = [x, y]; } } } kg += R.strike(L, ...R.landAt(...c, R.ringOf(h, 1), r(), r()), 1, h.hard).kg; n++; } } return kg / n / Math.max(h.cool, h.fill * (1 - R.PICK.p0) + 0.35); }, a = rate(novice), b = rate(master);
+  assert.ok(b > a * 2.2 && b < a * 5, `1분에 초보 ${(a * 60).toFixed(0)}kg, 숙련자 ${(b * 60).toFixed(0)}kg`);
 });
 
 test('트인 옆면 곁을 치면 성한 면보다 더 많이 떨어진다', () => {
