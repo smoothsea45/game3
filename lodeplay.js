@@ -1,5 +1,5 @@
 // 의식주 — 채광 시험판(dig.html)의 진입점: 조작·소리·화면 글. 규칙은 lode.mjs, 그리기는 lodeface.js
-// 겨누기와 치기를 나눈다: 겨눔은 늦지도 어긋나지도 않고, 힘을 실을수록 고리가 흔들린다. 놓을 때 고리가 있던 그 자리에 맞는다
+// 겨누기와 치기를 나눈다: 겨눔 원은 흔들리지 않고, 힘을 실을수록 커진다. 놓으면 그 원 안 어딘가에 맞는다 (가운데일수록 잦다)
 // 남은 양·진행률·품삯·정답 표시는 두지 않는다. 캔 것은 발밑을 볼 때만 적는다. 저장하지 않는다
 import * as R from './lode.mjs';
 import { createLodeFace } from './lodeface.js';
@@ -36,22 +36,23 @@ function look(on) {
 }
 
 // ---- 치기 ----
-function press(t = S.tool) { unlock(); if (!ready || S.down) return; if (t !== S.tool) tool(t); if (S.tool !== t || hold) return; hold = { kind: t, secs: 0, next: 0 }; }
+function press(t = S.tool) { unlock(); if (!ready || S.down) return; if (t !== S.tool) tool(t); if (S.tool !== t || hold) return; hold = { kind: t, secs: 0, next: 0, u: Math.random(), v: Math.random() }; }
 function release() {
   const h = hold; hold = null; if (!h || h.kind !== 'pick' || (shot && !shot.go)) return; const a = aim(h, true), p = a.p; if (p < R.PICK.least) return;      // 헛누름은 치지 않는다
-  shot = { x: a.x, y: a.y, R: a.R, p, go: false };
+  shot = { ...a, at: fall(h), who: hand(), go: false };
 }
-/** 지금 고리가 있는 자리: 치켜든 만큼 흔들린다. 놓은 뒤에는 맞을 때까지 그 자리에 멎어 있다 */
+/** 이번 타격이 닿을 자리: 들 때 뽑은 대로 원 안의 한 점이고, 원이 커지면 그만큼 멀어진다 */
+const fall = (h) => R.landAt(S.x, S.y, R.ringOf(hand(), R.powerAt(hand(), h.secs)), h.u, h.v).map((v, i) => clamp(v, 0.03, (i ? R.H : R.W) - 0.03));
+/** 지금의 겨눔 원: 가운데는 겨눈 자리에 가만히 있고 힘만큼 커진다. 놓은 뒤에는 맞을 때까지 그대로다 */
 function aim(h = hold, live = false) {
   if (shot && !live) return { x: shot.x, y: shot.y, R: shot.R, p: shot.p, held: true };
-  const pick = S.tool === 'pick', p = h ? (h.kind === 'pick' ? R.powerAt(hand(), h.secs) : 0.3) : 0, over = h && h.kind === 'pick' ? Math.max(0, h.secs - hand().fill) : 0, w = h ? R.wobble(hand(), p, time, over) : [0, 0];
-  const x = clamp(S.x + w[0], 0.02, R.W - 0.02), y = clamp(S.y + w[1], 0.02, R.H - 0.02); if (pick) return { x, y, R: R.blow(Math.max(p, R.PICK.p0)).R, p, held: !!h };
-  // 정: 보이는 결정을 겨누면 날이 그 밑동 둘레로 간다. 고리와 연장이 있는 그 자리를 두드린다
+  const p = h ? (h.kind === 'pick' ? R.powerAt(hand(), h.secs) : 0.3) : 0, { x, y } = S; if (S.tool === 'pick') return { x, y, R: R.ringOf(hand(), p), p, held: !!h };
+  // 정: 바위에 대고 두드리니 벗어나지 않는다. 보이는 결정을 겨누면 날이 그 밑동 둘레로 간다
   const t = R.chiselAt(L, x, y); return { x: t.x, y: t.y, at: [x, y], gem: t.i, R: t.i < 0 ? R.CHISEL.R * 0.6 : L.crystals[t.i].r * 1.25, p, held: !!h };
 }
 /** 시험판이 파이는 끝에 닿았다: 막힌 벽으로 여기지 않게 그때만 알린다 (석영 틈 속에서는 둘레에 뗄 결정이 없을 때) */
 const bottom = (r) => { if (!r.chunks.length && !r.crystals.length && r.fixed && !(r.hole && L.crystals.some((c) => !(c.st & 1) && Math.hypot(c.x - r.x, c.y - r.y) < 0.12))) say('시험판은 여기까지만 파인다. 옆을 넓히거나 새 막장을 고른다', 5); };
-function hit(s) { const r = R.strike(L, s.x, s.y, s.p); bottom(r); rock.blow(s.p, S.kind === 'quartz' ? 3 : 1, r.rich > 0.3, r.loose); after(r); buzz(r.big ? [48, 24, 120] : r.snap ? [Math.round(18 + 30 * s.p), 34, 14, 26, 14, 26, 22] : r.chunks.length ? [18 + Math.round(30 * s.p), 26, Math.round(20 + Math.min(70, r.kg * 9))] : Math.round(14 + 34 * s.p)); return r; }
+function hit(s) { const r = R.strike(L, ...s.at, s.p, s.who.hard); if (Math.hypot(s.at[0] - s.x, s.at[1] - s.y) > 0.05) once('wide', '원 안 어딘가에 맞는다. 약하게 칠수록 정확하다', 6); bottom(r); rock.blow(s.p, S.kind === 'quartz' ? 3 : 1, r.rich > 0.3, r.loose); after(r); buzz(r.big ? [48, 24, 120] : r.snap ? [Math.round(18 + 30 * s.p), 34, 14, 26, 14, 26, 22] : r.chunks.length ? [18 + Math.round(30 * s.p), 26, Math.round(20 + Math.min(70, r.kg * 9))] : Math.round(14 + 34 * s.p)); return r; }
 function tapHit(a) { const r = R.tap(L, ...a.at); bottom(r); rock.tap(r.chunks.length || r.crystals.length, r.crystals.length ? r.loose : 0.2); after(r); buzz(9); return r; }
 function after(r) {
   if (r.big) { rock.burst(); said.add('how'); }
@@ -90,15 +91,17 @@ const size = () => face.resize(innerWidth, innerHeight, ratio); addEventListener
 function autoRes(dt) { if (FIX || !ready) return; slow += ((dt > 0.026 ? 1 : dt < 0.019 ? -0.6 : 0) - slow * 0.01); slow = clamp(slow, -200, 45); if (slow >= 45 && ratio > 0.62) { ratio = Math.max(0.6, ratio * 0.86); slow = 0; size(); } }
 function step(dt) {
   time += dt; cool = Math.max(0, cool - dt); let mx = stick.x, my = stick.y; for (const k of keys) { mx += KEY[k][0]; my += KEY[k][1]; } const m = Math.hypot(mx, my); if (m > 0.05 && !S.down) { const v = (S.tool === 'pick' ? 1.35 : 0.85) * Math.min(1, m) ** 1.6 / m * face.cam.z * dt; S.x = clamp(S.x + mx * v, 0.02, R.W - 0.02); S.y = clamp(S.y + my * v, 0.02, R.H - 0.02); S.pan = false; }
-  if (hold) { hold.secs += dt; if (hold.kind === 'pick') R.warm(L, S.x, S.y, 0.2, 6); if (hold.kind === 'chisel' && (hold.next -= dt) <= 0) { hold.next += hand().tap; const a = aim(); face.tap(a.x, a.y, () => tapHit(a), a.R); } }
-  if (shot && !shot.go && cool <= 0 && !face.busy) { const s = shot; s.go = true; cool = hand().cool; sfx.heft(s.p); face.swing(s.x, s.y, () => { const r = hit(s); if (shot === s) shot = null; return r; }); }
+  if (hold) { hold.secs += dt; if (hold.kind === 'pick') R.warm(L, ...fall(hold), 0.2, 6); if (hold.kind === 'chisel' && (hold.next -= dt) <= 0) { hold.next += hand().tap; const a = aim(); face.tap(a.x, a.y, () => tapHit(a), a.R); } }
+  if (shot && !shot.go && cool <= 0 && !face.busy) { const s = shot; s.go = true; cool = s.who.cool; sfx.heft(s.p); face.swing(...s.at, () => { const r = hit(s); if (shot === s) shot = null; return r; }, s.who.cool); }
   const p = hold && hold.kind === 'pick' ? R.powerAt(hand(), hold.secs) : 0; $('gfill').style.width = p * 100 + '%'; $('gauge').classList.toggle('low', p < R.PICK.least); if (quietT > 0 && (quietT -= dt) <= 0) say('');
 }
-function frame(now) { requestAnimationFrame(frame); const raw = Math.min(0.25, (now - last) / 1000), dt = Math.min(0.05, raw); last = now; step(dt); face.render(dt, { aim: { ...aim(), pan: S.pan }, tool: S.tool, down: S.down }); ambience(dt, { where: 'mine', x: 0, z: 0, yaw: 0, hour: 12, rain: 0, wind: 0, forest: 0, fire: { d: 1.5, x: -1, z: 1 }, hush: true }); autoRes(raw); }
+/** 보이는 원: 커질 때는 힘 그대로, 치고 나면 스르르 줄어든다 */
+let ring = 0; function eye(dt) { const a = aim(); ring = a.R > ring ? a.R : ring + (a.R - ring) * Math.min(1, dt * 11); return { ...a, R: ring, pan: S.pan }; }
+function frame(now) { requestAnimationFrame(frame); const raw = Math.min(0.25, (now - last) / 1000), dt = Math.min(0.05, raw); last = now; step(dt); face.render(dt, { aim: eye(dt), tool: S.tool, down: S.down }); ambience(dt, { where: 'mine', x: 0, z: 0, yaw: 0, hour: 12, rain: 0, wind: 0, forest: 0, fire: { d: 1.5, x: -1, z: 1 }, hush: true }); autoRes(raw); }
 try { setVolumes(JSON.parse(localStorage.getItem('uisikju-opt')) || {}); } catch { /* 설정이 없으면 처음 값 그대로 */ }
 size(); show(Q.get('face') === 'quartz' ? 'quartz' : 'copper'); if (Q.get('hand') === 'master') { S.hand = 'master'; marks(); } preload(['fx', 'fx4']);
 /** 규칙의 셈도 버리는 막장으로 미리 데운다 */
 function warmUp() { for (const k of ['copper', 'quartz']) { const t = R.newFace(k, 3); for (let i = 0; i < 9; i++) { const x = 0.4 + i * 0.2, y = 0.45 + (i % 3) * 0.22; R.warm(t, x, y); R.strike(t, x, y, 0.85); } } face.warm(); }
-face.ready.then(() => { warmUp(); ready = true; $('lodeWait').remove(); once('how', document.body.classList.contains('touch') ? '막대로 겨누고 눌렀다 놓는다. 오래 누를수록 세고 흔들린다' : '눌렀다 놓는다. 오래 누를수록 세고 흔들린다', 9); });
+face.ready.then(() => { warmUp(); ready = true; $('lodeWait').remove(); once('how', document.body.classList.contains('touch') ? '막대로 겨누고 눌렀다 놓는다. 오래 누를수록 세고 원이 커진다' : '눌렀다 놓는다. 오래 누를수록 세고 원이 커진다', 9); });
 requestAnimationFrame((t) => { last = t; frame(t); });
-window.__lode = { S, face, R, faces, get L() { return L; }, get ready() { return ready; }, aim, press, release, step, show, tool, look, get ratio() { return ratio; } };
+window.__lode = { S, face, R, faces, get L() { return L; }, get ready() { return ready; }, aim, press, release, step, show, tool, look, get ratio() { return ratio; }, get shot() { return shot; } };
